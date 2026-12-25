@@ -1,27 +1,72 @@
 // Conteúdo da carreira solo: arquétipos, aparência, rotina, perks, patrocínios e dilemas.
 import type { ClubTier } from '../../data/realTeams.ts';
 import type { PlayerAttributes, PlayerRole } from '../../types.ts';
+import { pick, weightedIndex } from '../../../engine/rng.ts';
+import type { Rng } from '../../../engine/rng.ts';
 import { ATTR } from '../career.ts';
 import type {
   FacialHair, HairColor, HairStyle, HeadsetStyle, SkinTone, SoloAction, SoloAppearance, SoloArchetype, SoloBuyId, SoloCareerState,
   SoloEffects, SoloLifeEvent, SoloMomentKind, SoloPerkId, SoloSponsor,
 } from './types.ts';
 
+/** Os países da criação, pela região em que cada um joga (regionOfNation), com sugestões de cidade: a pessoa pode escrever outra. */
 export const SOLO_CITIES: Record<string, string[]> = {
+  // América do Sul
   BR: ['São Paulo', 'Rio de Janeiro', 'Belo Horizonte', 'Curitiba', 'Porto Alegre', 'Recife', 'Salvador', 'Fortaleza', 'Brasília', 'Goiânia', 'Manaus'],
-  AR: ['Buenos Aires', 'Córdoba'], UY: ['Montevidéu'], CL: ['Santiago'], PT: ['Lisboa', 'Porto'],
-  SE: ['Stockholm', 'Göteborg'], DK: ['København'], FR: ['Paris', 'Lyon'], PL: ['Kraków', 'Warszawa'],
-  DE: ['Berlin', 'Köln'], UA: ['Kyiv'], US: ['Los Angeles', 'New York'], CA: ['Toronto'], MN: ['Ulaanbaatar'],
+  AR: ['Buenos Aires', 'Córdoba', 'Rosario', 'Mendoza'], UY: ['Montevideo', 'Salto'], CL: ['Santiago', 'Valparaíso', 'Concepción'], PE: ['Lima', 'Arequipa', 'Trujillo'],
+  CO: ['Bogotá', 'Medellín', 'Cali', 'Barranquilla'], PY: ['Asunción', 'Ciudad del Este'], BO: ['La Paz', 'Santa Cruz de la Sierra', 'Cochabamba'],
+  EC: ['Quito', 'Guayaquil', 'Cuenca'], VE: ['Caracas', 'Maracaibo', 'Valencia'], GT: ['Ciudad de Guatemala', 'Quetzaltenango'],
+  // CIS
+  RU: ['Moscow', 'Saint Petersburg', 'Novosibirsk', 'Yekaterinburg', 'Kazan'], UA: ['Kyiv', 'Kharkiv', 'Odesa', 'Lviv', 'Dnipro'], KZ: ['Almaty', 'Astana', 'Shymkent', 'Karaganda'],
+  BY: ['Minsk', 'Gomel', 'Brest'], UZ: ['Tashkent', 'Samarkand'], AM: ['Yerevan', 'Gyumri'], AZ: ['Baku', 'Ganja'], KG: ['Bishkek', 'Osh'], GE: ['Tbilisi', 'Batumi', 'Kutaisi'],
+  // América do Norte
+  US: ['Los Angeles', 'New York', 'Dallas', 'Chicago', 'Seattle'], CA: ['Toronto', 'Montréal', 'Vancouver', 'Calgary'], MX: ['Ciudad de México', 'Guadalajara', 'Monterrey', 'Tijuana'],
+  // Ásia e Oceania
+  CN: ['Shanghai', 'Beijing', 'Chengdu', 'Guangzhou', 'Wuhan'], MN: ['Ulaanbaatar', 'Erdenet', 'Darkhan'], JP: ['Tokyo', 'Osaka', 'Nagoya', 'Fukuoka'], KR: ['Seoul', 'Busan', 'Incheon'],
+  AU: ['Sydney', 'Melbourne', 'Brisbane', 'Perth'], NZ: ['Auckland', 'Wellington', 'Christchurch'], IN: ['Mumbai', 'New Delhi', 'Bengaluru', 'Hyderabad'], ID: ['Jakarta', 'Surabaya', 'Bandung'],
+  MY: ['Kuala Lumpur', 'George Town', 'Johor Bahru'], PK: ['Karachi', 'Lahore', 'Islamabad'], JO: ['Amman', 'Irbid'], LB: ['Beirut', 'Tripoli'], SA: ['Riyadh', 'Jeddah', 'Dammam'],
+  IQ: ['Baghdad', 'Erbil', 'Basra'], PS: ['Ramallah', 'Nablus', 'Gaza'],
+  // Europa, e África, que joga o circuito europeu
+  PT: ['Lisboa', 'Porto', 'Braga', 'Coimbra'], ES: ['Madrid', 'Barcelona', 'Valencia', 'Sevilla'], FR: ['Paris', 'Lyon', 'Marseille', 'Toulouse'], DE: ['Berlin', 'Köln', 'Hamburg', 'München'],
+  GB: ['London', 'Manchester', 'Birmingham', 'Glasgow'], IE: ['Dublin', 'Cork', 'Galway'], NL: ['Amsterdam', 'Rotterdam', 'Utrecht', 'Eindhoven'], BE: ['Bruxelles', 'Antwerpen', 'Gent', 'Liège'],
+  LU: ['Luxembourg', 'Esch-sur-Alzette'], CH: ['Zürich', 'Genève', 'Basel', 'Bern'], AT: ['Wien', 'Graz', 'Salzburg'], IT: ['Milano', 'Roma', 'Torino', 'Napoli'],
+  DK: ['København', 'Aarhus', 'Odense', 'Aalborg'], SE: ['Stockholm', 'Göteborg', 'Malmö', 'Uppsala'], NO: ['Oslo', 'Bergen', 'Trondheim'], FI: ['Helsinki', 'Tampere', 'Turku', 'Oulu'],
+  IS: ['Reykjavík', 'Akureyri'], PL: ['Warszawa', 'Kraków', 'Wrocław', 'Poznań', 'Katowice'], CZ: ['Praha', 'Brno', 'Ostrava'], SK: ['Bratislava', 'Košice', 'Žilina'],
+  HU: ['Budapest', 'Debrecen', 'Szeged'], RO: ['București', 'Cluj-Napoca', 'Timișoara', 'Iași'], MD: ['Chișinău', 'Bălți'], BG: ['Sofia', 'Plovdiv', 'Varna'], GR: ['Athens', 'Thessaloniki', 'Patras'],
+  TR: ['İstanbul', 'Ankara', 'İzmir', 'Antalya'], RS: ['Beograd', 'Novi Sad', 'Niš'], HR: ['Zagreb', 'Split', 'Rijeka'], SI: ['Ljubljana', 'Maribor'], BA: ['Sarajevo', 'Banja Luka', 'Mostar'],
+  MK: ['Skopje', 'Bitola'], ME: ['Podgorica', 'Nikšić'], AL: ['Tiranë', 'Durrës'], XK: ['Prishtinë', 'Prizren'], LT: ['Vilnius', 'Kaunas', 'Klaipėda'], LV: ['Rīga', 'Daugavpils', 'Liepāja'],
+  EE: ['Tallinn', 'Tartu'], IL: ['Tel Aviv', 'Haifa'], ZA: ['Johannesburg', 'Cape Town', 'Durban', 'Pretoria'], AO: ['Luanda', 'Huambo', 'Benguela'], MZ: ['Maputo', 'Beira', 'Nampula'],
+  CV: ['Praia', 'Mindelo'], MA: ['Casablanca', 'Rabat', 'Marrakech'], DZ: ['Alger', 'Oran'], TN: ['Tunis', 'Sfax'], EG: ['Cairo', 'Alexandria', 'Giza'], NG: ['Lagos', 'Abuja'],
 };
 
-export const SKIN_TONES: SkinTone[] = ['CLARA', 'MEDIA', 'MORENA', 'PARDA', 'NEGRA'];
-export const HAIR_STYLES: HairStyle[] = ['CURTO', 'DEGRADE', 'CACHEADO', 'LONGO', 'COQUE', 'RASPADO', 'BONE'];
-export const HAIR_COLORS: HairColor[] = ['PRETO', 'CASTANHO', 'LOIRO', 'RUIVO', 'PLATINADO', 'AZUL'];
+/** Do mais claro ao mais escuro. */
+export const SKIN_TONES: SkinTone[] = ['CLARA', 'ROSADA', 'MEDIA', 'DOURADA', 'MORENA', 'PARDA', 'ESCURA', 'NEGRA'];
+export const HAIR_STYLES: HairStyle[] = [
+  'RASPADO', 'CURTO', 'DEGRADE', 'TOPETE', 'FRANJA', 'ESPETADO', 'MOICANO', 'PENTEADO', 'REPARTIDO', 'CACHEADO', 'CRESPO', 'LONGO', 'COQUE', 'BONE',
+];
+export const HAIR_COLORS: HairColor[] = ['PRETO', 'CASTANHO', 'CASTANHO_CLARO', 'LOIRO', 'RUIVO', 'PLATINADO', 'AZUL'];
 export const FACIAL_HAIRS: FacialHair[] = ['NENHUM', 'BIGODE', 'CAVANHAQUE', 'BARBA_CURTA', 'BARBA_CHEIA'];
 export const HEADSET_STYLES: HeadsetStyle[] = ['CLASSICO', 'ESTUDIO', 'NEON', 'PALCO', 'SEM_HEADSET'];
 export const DEFAULT_APPEARANCE: SoloAppearance = {
   skinTone: 'PARDA', hairStyle: 'DEGRADE', hairColor: 'PRETO', facialHair: 'NENHUM', headsetStyle: 'CLASSICO',
 };
+/** Quantos rostos a criação oferece: formato, sobrancelha, olhos e boca. */
+export const FACE_COUNT = 8;
+
+/** O que sai mais no sorteio. Quem tem 16 anos raramente tem barba cheia, e cabelo azul é escolha, não acaso. */
+const DRAW = {
+  hairColor: { PRETO: 34, CASTANHO: 28, CASTANHO_CLARO: 16, LOIRO: 12, RUIVO: 5, PLATINADO: 3, AZUL: 2 },
+  facialHair: { NENHUM: 66, BARBA_CURTA: 18, BIGODE: 9, CAVANHAQUE: 6, BARBA_CHEIA: 1 },
+  headsetStyle: { CLASSICO: 34, PALCO: 24, ESTUDIO: 22, NEON: 14, SEM_HEADSET: 6 },
+} as const;
+/** Uma aparência inteira sorteada: ninguém começa com a cara do vizinho. */
+export function drawAppearance(rng: Rng): SoloAppearance {
+  const odds = <K extends string>(table: Readonly<Record<K, number>>) => (Object.keys(table) as K[])[weightedIndex(rng, Object.values<number>(table))];
+  return {
+    skinTone: pick(rng, SKIN_TONES), hairStyle: pick(rng, HAIR_STYLES), hairColor: odds<HairColor>(DRAW.hairColor),
+    facialHair: odds<FacialHair>(DRAW.facialHair), headsetStyle: odds<HeadsetStyle>(DRAW.headsetStyle), face: Math.floor(rng() * FACE_COUNT),
+  };
+}
 
 export interface ArchetypeInfo {
   label: string;
@@ -38,6 +83,18 @@ export const SOLO_ARCHETYPES: Record<SoloArchetype, ArchetypeInfo> = {
   AWP_IMPACTO: { label: 'AWP de impacto', description: 'Um pick muda o mapa inteiro.', bonus: [7, 5, 2, 0, 2, 0, 0, 0, 1], bestRole: 'AWP' },
   CEREBRO_IGL: { label: 'Cérebro do time', description: 'Lê o round antes de ele acontecer.', bonus: [0, 0, 3, 4, 0, 5, 7, 0, 1], bestRole: 'IGL' },
   ANCORA_MURO: { label: 'Âncora de concreto', description: 'O bomb é dele até o último segundo.', bonus: [1, 0, 6, 4, 2, 1, 0, 4, 2], bestRole: 'ANCHOR' },
+};
+
+/**
+ * Quantas vezes cada momento aparece por mapa em cada função, medido em 560 mapas jogados pela engine. Na frente, o que
+ * só aquela função vive ou vive muito mais que as outras; o resto, do mais comum ao mais raro.
+ */
+export const ROLE_MOMENTS: Record<PlayerRole, readonly (readonly [kind: SoloMomentKind, perMap: number])[]> = {
+  IGL: [['CALL_IGL', 3.1], ['CLUTCH', 1.2], ['ECO_DEAGLE', 1], ['ENTRY', 0.9]],
+  AWP: [['PICK_AWP', 1.4], ['ECO_DEAGLE', 1.5], ['CLUTCH', 1.2], ['ENTRY', 0.8]],
+  ENTRY: [['ENTRY', 1.7], ['ECO_DEAGLE', 1.4], ['CLUTCH', 1.3], ['ANCORA', 0.5]],
+  LURKER: [['LURK', 1.6], ['CLUTCH', 2], ['ECO_DEAGLE', 1.3], ['ANCORA', 0.4]],
+  ANCHOR: [['ANCORA', 1.1], ['CLUTCH', 1.8], ['ECO_DEAGLE', 1.2], ['ENTRY', 1.1]],
 };
 
 // ─── Rotina ──────────────────────────────────────────────────────────────────

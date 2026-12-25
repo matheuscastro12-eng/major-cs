@@ -7,10 +7,10 @@ import { MAP_IDS } from '../../data/maps.ts';
 import {
   ACADEMY_PROSPECTS_POOL, buildPlayer, getClubById, marketSalaryK, PLAYER_ROLES, REAL_CLUBS, regionOfNation,
 } from '../../data/realTeams.ts';
-import type { ClubTier, RealClub } from '../../data/realTeams.ts';
+import type { ClubTier, RealClub, RegionId } from '../../data/realTeams.ts';
 import { getActiveTournamentForWeek, getCalendarWeek, MAJOR_FIELD, opensTwoWeeks, SEASON_WEEKS, VENUE_THEMES } from '../../data/tournaments.ts';
 import type { Tournament } from '../../data/tournaments.ts';
-import type { ClubInfo, FormResult, LiveMatchState, MapId, NewsItem, PlayerAttributes, PrepCard, VetoState } from '../../types.ts';
+import type { ClubInfo, FormResult, LiveMatchState, MapId, NewsItem, PlayerAttributes, PlayerRole, PrepCard, VetoState } from '../../types.ts';
 import { clamp, decimalText, hashSeed, mapDisplayName, roleScore } from '../career.ts';
 import { createCoach } from '../coach.ts';
 import { ageGrowthFactor, lineupStrength, rungOf, tierForRank, toClubInfo, vrsExpectation, winProbability } from '../career/shared.ts';
@@ -96,25 +96,41 @@ const emptySeason = (): SoloSeasonStats => ({ ...emptyTally(), maps: 0, wins: 0,
 /** Letras que cabem no nick. O formulário para aqui, e o motor corta o que passar. */
 export const SOLO_NICK_MAX = 16;
 
+export const SOLO_AGES = [16, 17, 18, 19] as const;
+/** De onde o jogador parte, com a parte de cada habilidade que o arquétipo põe. A criação mostra esta conta, e é ela que nasce. */
+export function soloStart({ role, archetype, age, seed }: Pick<CreateSoloInput, 'role' | 'archetype' | 'age'> & { seed: number }) {
+  const years = clamp(Math.round(age), SOLO_AGES[0], SOLO_AGES[SOLO_AGES.length - 1]);
+  const { attributes: base } = buildPlayer({ id: `solo-${seed}`, nick: '', nationality: '', age: years, role, overall: 60, clubId: 'solo', isStarter: true });
+  const { bonus } = SOLO_ARCHETYPES[archetype];
+  // Mais novo começa mais cru e vai mais longe.
+  const at = (extra: number[]) => base.map((v, i) => clamp(v + extra[i] + (years - 18), 35, 85)) as PlayerAttributes;
+  const attributes = at(bonus), plain = at(bonus.map(() => 0));
+  return {
+    age: years, attributes, added: attributes.map((v, i) => v - plain[i]) as PlayerAttributes,
+    overall: roleScore(role, attributes), potential: clamp(90 + (19 - years) * 2 + (seed % 3), 88, 97),
+  };
+}
+
+export interface SoloSuitor { clubId: string; clubName: string; /** O titular que ele teria de passar. */ holder: { nick: string; overall: number } }
+/** Quem procura esta função na região: os clubes da base do circuito com o titular mais fraco nela. É por ele que o olheiro mede o jogador. */
+export const soloSuitors = (role: PlayerRole, region: RegionId, count = 3): SoloSuitor[] =>
+  REAL_CLUBS.filter((c) => c.tier === 3 && c.region === region)
+    .map((c) => ({ club: c, holder: c.players.find((p) => p.isStarter && p.role === role)! }))
+    .sort((a, b) => a.holder.overall - b.holder.overall || a.club.vrsRank - b.club.vrsRank).slice(0, count)
+    .map(({ club, holder: { nick, overall } }) => ({ clubId: club.id, clubName: club.name, holder: { nick, overall } }));
+
 /** Jogador novo, sem um dólar e com 16 a 19 anos. Nick vazio lança erro. */
 export function createSoloCareer(input: CreateSoloInput): SoloCareerState {
   const nick = input.nick.trim().slice(0, SOLO_NICK_MAX);
   if (!nick) throw new Error('O jogador precisa de um nick');
   const seed = input.seed ?? randomSeed();
-  const age = clamp(Math.round(input.age), 16, 19);
   const nationality = (input.nationality ?? 'BR').trim().toUpperCase() || 'BR';
   const region = regionOfNation(nationality);
-  const base = buildPlayer({
-    id: `solo-${seed}`, nick, nationality, age, role: input.role, overall: 60, clubId: 'solo', isStarter: true,
-  });
-  const { bonus } = SOLO_ARCHETYPES[input.archetype];
-  // Mais novo começa mais cru e vai mais longe.
-  const attributes = base.attributes.map((v, i) => clamp(v + bonus[i] + (age - 18), 35, 85)) as PlayerAttributes;
-  const overall = roleScore(input.role, attributes);
+  const { age, attributes, overall, potential } = soloStart({ ...input, seed });
   const player: SoloPlayer = {
     id: SOLO_PLAYER_ID, nick, age, nationality, city: input.city.trim() || 'São Paulo', region, role: input.role,
     archetype: input.archetype, appearance: { ...DEFAULT_APPEARANCE, ...input.appearance },
-    attributes, progress: attributes.map(() => 0), overall, potential: clamp(90 + (19 - age) * 2 + (seed % 3), 88, 97),
+    attributes, progress: attributes.map(() => 0), overall, potential,
     perks: [], morale: 78, fatigue: 10,
   };
   const clubs: SoloClubStanding[] = REAL_CLUBS.map(({ id, vrsPoints, vrsRank, tier, region: home, form }) =>
