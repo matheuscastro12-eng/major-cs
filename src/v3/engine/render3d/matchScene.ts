@@ -103,6 +103,8 @@ export interface SceneProps {
   onDirectorChange?: (snapshot: DirectorSnapshot) => void;
   /** Uma vez por cena: a máquina não acompanha nem com a resolução no chão. */
   onDrowning?: () => void;
+  /** Medido atrás da tela de carregamento: a placa não dá conta desta qualidade. Quem recebe monta outra cena; esta para aqui. */
+  onHeavy?: () => void;
 }
 
 /** Um jogador no radar, 0..1 da imagem do mapa. `dx`/`dy` é a direção do olhar. */
@@ -2066,8 +2068,10 @@ export async function createMatchScene(
       await pace(true);
       if (disposed) return;
     }
-    rehearsing = false;
     governor.start(cost);
+    const { onHeavy } = getProps();
+    if (governor.heavy && onHeavy) return onHeavy();
+    rehearsing = false;
     if (governor.scale < 1) {
       resizeDue = true;
       await rehearsal.settled();

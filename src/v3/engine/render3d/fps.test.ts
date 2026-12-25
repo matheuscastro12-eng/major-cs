@@ -119,6 +119,15 @@ describe('resolução do canvas', () => {
     expect(fine.scale).toBe(1);
   });
 
+  it('na abertura diz se a placa não é para esta qualidade, nem encolhendo a imagem', () => {
+    const heavy = (ms: number) => {
+      const g = new ResolutionGovernor();
+      g.start(ms);
+      return g.heavy;
+    };
+    expect([18, 50, 90, Infinity].map(heavy)).toEqual([false, false, true, true]);
+  });
+
   it('quando baixar não adianta, não fica trocando de tamanho a partida inteira', () => {
     const g = new ResolutionGovernor();
     let changes = 0;

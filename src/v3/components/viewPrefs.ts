@@ -49,7 +49,7 @@ export const readGraphics = (): Graphics => {
   return saved === "HIGH" || saved === "LIGHT" ? saved : "AUTO";
 };
 export const saveGraphics = (graphics: Graphics) => write(GRAPHICS_KEY, graphics);
-/** A placa largou a cena no gráfico alto. */
+/** A placa largou a cena no gráfico alto, ou não deu conta dele. */
 export const noteFall = () => write(FELL_KEY, String(Date.now()));
 /** O gráfico da próxima cena. */
 export function sceneQuality(): Quality {

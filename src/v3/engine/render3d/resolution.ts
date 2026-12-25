@@ -24,6 +24,8 @@ const PATIENCE = 16;
 
 /** Perder pixels tem que encurtar o quadro pelo menos isto; senão o limite é outro (processador, bateria, monitor). */
 const WORTH = 0.92;
+/** Precisar abrir abaixo desta escala diz que a placa não é para esta qualidade: uns 17 quadros por segundo no tamanho inteiro. */
+const HEAVY_SCALE = 0.64;
 /** Menos de 30 quadros por segundo em tantas medidas seguidas, já sem ter o que baixar: a máquina não aguenta esta qualidade. */
 const DROWN_MS = 33;
 const DROWN_AFTER = 8;
@@ -53,6 +55,7 @@ export class ResolutionGovernor {
   private rest = 0;
   private useless = 0;
   private under = 0;
+  private hopeless = false;
   /** Da última medida fechada. */
   fps: number | null = null;
 
@@ -65,6 +68,11 @@ export class ResolutionGovernor {
     return STEPS[this.step];
   }
 
+  /** Medida na abertura: nem encolhendo a imagem esta qualidade cabe na placa. */
+  get heavy(): boolean {
+    return this.hopeless;
+  }
+
   /**
    * Quanto um quadro inteiro ocupou a placa atrás da tela de carregamento, em ms. Placa fraca abre no tamanho dela, sem segundos de
    * engasgo: o custo cai junto com a área. Em jogo é um degrau por vez, porque um engasgo passageiro não justifica um salto.
@@ -72,6 +80,7 @@ export class ResolutionGovernor {
   start(ms: number): void {
     const fits = STEPS.findIndex((s) => ms * s * s <= START_MS);
     this.step = fits < 0 ? STEPS.length - 1 : fits;
+    this.hopeless = ms * HEAVY_SCALE ** 2 > START_MS;
   }
 
   /**

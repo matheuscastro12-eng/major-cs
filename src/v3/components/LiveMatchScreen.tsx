@@ -49,7 +49,7 @@ import { BUILD } from "../build";
 import { openReport } from "./report/trouble";
 import SceneNote from "./SceneNote";
 import { useScene3d } from "./useScene3d";
-import { readEncore, readGraphics, readReel, readScreen, saveEncore, saveGraphics, saveReel, saveScreen, sceneQuality } from "./viewPrefs";
+import { noteFall, readEncore, readGraphics, readReel, readScreen, saveEncore, saveGraphics, saveReel, saveScreen, sceneQuality } from "./viewPrefs";
 import type { Graphics, MatchScreen } from "./viewPrefs";
 import type { ClubBadge } from "../engine/render3d/clubKit";
 import { MatchViewport3D } from "./MatchViewport3D";
@@ -846,7 +846,13 @@ export default function Live({
           toRadar();
           sendScene(why === "FELL" ? { kind: why, opening } : { kind: why });
         }}
-        onDrowning={() => drown(stage3d.quality === "high")}
+        onDrowning={() => {
+          if (stage3d.quality !== "high") return;
+          drown(true);
+          // No automático, a próxima partida já abre leve.
+          noteFall();
+        }}
+        onHeavy={graphics === "AUTO" && stage3d.quality === "high" ? () => sendScene({ kind: "HEAVY" }) : undefined}
         view={!hero ? view : gaming ? "GOTV_FPS" : "HERO"}
         povPlayerId={hero ?? pov}
         onPovChange={(id) => {
