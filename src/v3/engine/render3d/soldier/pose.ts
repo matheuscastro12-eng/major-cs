@@ -841,11 +841,18 @@ export class SoldierPose {
       a.x += sway * 0.006;
       this.weaponAt.set(hold.butt[0], hold.butt[1], hold.butt[2]).applyQuaternion(q).negate().add(a);
     } else {
-      const far = kind === 'pistol' ? 0.47 : 0.35;
+      const pistol = kind === 'pistol';
       const [s, c] = [Math.sin(look), Math.cos(look)];
-      const reachOut = far - rest * 0.1 - busy * 0.13 - draw * 0.16 - this.back.x * 1.1;
-      const under = (kind === 'pistol' ? 0.082 : 0.12) + rest * 0.12 + draw * 0.2 + busy * 0.05;
-      this.weaponAt.set(eye.x - (kind === 'pistol' ? 0.012 : 0.05) + sway * 0.008, eye.y + s * reachOut - c * under + bounce * 0.008 + this.rise.x * (kind === 'pistol' ? 0.16 : 0.05), eye.z + c * reachOut + s * under);
+      const reachOut = (pistol ? 0.47 : 0.35) - rest * 0.1 - busy * 0.13 - draw * 0.16;
+      const under = (pistol ? 0.082 : 0.12) + rest * 0.12 + draw * 0.2 + busy * 0.05;
+      this.weaponAt.set(eye.x - (pistol ? 0.012 : 0.05) + sway * 0.008, eye.y + s * reachOut - c * under + bounce * 0.008, eye.z + c * reachOut + s * under);
+      // O alcance é medido sem o coice, que entra por cima: quem cede no tiro é o cotovelo.
+      turn(q, yaw, pitch - kickUp, roll);
+      this.withinReach();
+      turn(q, yaw, pitch, roll);
+      const kicked = this.back.x * 1.1;
+      this.weaponAt.y += this.rise.x * (pistol ? 0.16 : 0.05) - s * kicked;
+      this.weaponAt.z -= c * kicked;
     }
     // O ferrolho vai e volta a cada bala; no fuzil de precisão quem o puxa é a mão.
     const slam = kind === 'sniper' || this.sinceShot >= SLIDE.seconds ? 0 : Math.sin(Math.PI * (this.sinceShot / SLIDE.seconds) ** 0.7);
@@ -862,6 +869,21 @@ export class SoldierPose {
     bones.reach(B.armL, T.wrist, T.pole);
     this.closeHand(false);
     if (drill.on) this.magazine();
+  }
+
+  /** Arma sem coronha recua até as duas mãos alcançarem com o cotovelo dobrado. Sem isso ela fica solta, à frente do punho fechado. */
+  private withinReach(): void {
+    const { bones, hold, weaponAt, weaponTurn } = this;
+    const most = (bones.rest.upper + bones.rest.fore) * 0.97;
+    for (const root of [B.armR, B.armL] as const) {
+      if (root === B.armL && !hold.left) return;
+      this.station(root === B.armR, 'hold');
+      const from = T.a.copy(T.wrist).sub(bones.place(root));
+      const rail = T.c.copy(Z).applyQuaternion(weaponTurn);
+      const along = from.dot(rail);
+      const missing = from.lengthSq() - most * most;
+      if (missing > 0) weaponAt.addScaledVector(rail, -along - Math.sqrt(Math.max(0, along * along - missing)));
+    }
   }
 
   /** Microajuste de quem segura um ângulo: de cinco em cinco segundos ele acomoda a arma, cada vez para um lado. */
@@ -915,7 +937,8 @@ export class SoldierPose {
       const lean = stock ? 0.28 : 0.2;
       t.set(0, Math.cos(lean), -Math.sin(lean));
       if (spot === 'charge') this.grab(true, b.set(0.07, 0.035 + 0.03 * drill.lift, 0.03 + drill.slide), n.set(-0.55, 0.75, -0.3), t, 0.02);
-      else this.grab(true, b.set(rx, ry, rz), n.set(-0.9, 0, -0.42), t, 0.02);
+      // Pistola e submetralhadora: a mão entra mais no punho, até os dedos passarem pela frente dele.
+      else this.grab(true, b.set(rx, ry, stock ? rz : rz - 0.026), n.set(-0.9, 0, -0.42), t, 0.02);
       pole.set(spot === 'charge' ? -0.77 : -0.62, -0.8, stock ? -0.25 : -0.12);
       return;
     }
@@ -925,7 +948,7 @@ export class SoldierPose {
       if (!stock) {
         const [lx, ly, lz] = hold.left!;
         if (kind === 'smg') this.grab(false, b.set(lx, ly - 0.02, lz), n.set(0.86, 0, -0.5), t.set(0, 0.97, -0.25), 0.02);
-        else this.grab(false, b.set(rx - 0.006, ry - 0.012, rz - 0.026), n.set(0.92, 0.05, -0.38), t.set(0.1, 0.72, -0.7), 0.034);
+        else this.grab(false, b.set(rx - 0.006, ry - 0.016, rz - 0.034), n.set(0.92, 0.05, -0.38), t.set(0.1, 0.88, -0.48), 0.034);
         return;
       }
       const [lx, ly, lz] = hold.left!;

@@ -97,6 +97,40 @@ describe('rifle no ombro', () => {
   }
 });
 
+describe('pistola e submetralhadora na mão', () => {
+  for (const id of ['Glock-18', 'USP-S', 'Desert Eagle', 'MP9'] as const) {
+    it(`${id}: as mãos fecham no punho com o cotovelo dobrado, e o tiro empurra a arma`, async () => {
+      const { body, rig, scene } = await soldierWith(id);
+      const hand = (rig as unknown as { hand: THREE.Group }).hand;
+      const step = (frames: number, pitch = 0, crouch = 0) => {
+        for (let i = 0; i < frames; i++) rig.update(1 / 60, 0, pitch, true, 0, { crouch, strafe: 0 });
+        scene.updateMatrixWorld(true);
+      };
+      const grip = weaponGrip(id);
+      const gap = (arm: { hand: THREE.Object3D }, spot: readonly number[]) => hand.worldToLocal(palmOf(arm.hand)).distanceTo(new THREE.Vector3(...spot));
+      for (const { crouch, pitch } of POSES) {
+        step(20, pitch, crouch);
+        const label = `${id} agachado=${crouch} pitch=${pitch}`;
+        // A arma ficava onde o braço não chegava: até 8 cm à frente do punho fechado, com os dois cotovelos travados.
+        expect(gap(body.right, grip.right), label).toBeLessThan(0.045);
+        expect(gap(body.left, id === 'MP9' ? grip.left! : grip.right), label).toBeLessThan(0.065);
+        for (const arm of [body.left, body.right]) expect(at(arm.upper).distanceTo(at(arm.hand)) / body.reach, label).toBeLessThan(0.98);
+      }
+      step(30);
+      const still = at(hand);
+      rig.shoot();
+      let pushed = 0;
+      for (let i = 0; i < 12; i++) {
+        step(1);
+        pushed = Math.max(pushed, at(hand).distanceTo(still));
+      }
+      expect(pushed).toBeGreaterThan(0.012);
+      step(60);
+      expect(at(hand).distanceTo(still)).toBeLessThan(0.01);
+    });
+  }
+});
+
 describe('roupa dos dez', () => {
   const material = new THREE.MeshStandardMaterial();
   const pair = [material, material];
