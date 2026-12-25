@@ -178,19 +178,15 @@ describe('textos do portal e do celular', () => {
   });
 
   it('cada campeonato do calendário tem o artigo dele: "pela Liga", "pelo Major"', () => {
-    const o = [
-      'CBCS', 'CCT Europe', 'CCT Global Finals', 'CCT South America', 'Circuito de Academias', 'Circuito online', 'Closed Qualifier', 'Major Austin',
-      'Major Budapest', 'Major Shanghai', 'Open Qualifier', 'Thunderpick World Championship',
-    ];
-    const a = [
-      'BLAST Open Copenhagen', 'BLAST Rivals Copenhagen', 'Cash Cup', 'ESL Challenger LAN Copenhagen', 'ESL Challenger LAN Malta', 'ESL Challenger League AP', 'ESL Challenger League EU',
-      'ESL Challenger League NA', 'ESL Challenger League SA', 'ESL Pro League Malta', 'Elisa Masters', 'Esports World Cup Riyadh', 'FiReLEAGUE', 'GC Série A',
-      'IEM Cologne', 'IEM Katowice', 'IEM Rio', 'Ladder da madrugada', 'Liga Dust2 Brasil', 'PGL Masters',
-    ];
-    // Campeonato novo entra em uma das duas listas.
+    const o = ['CBCS', 'CCT', 'Circuito', 'Closed Qualifier', 'Major', 'Open Qualifier', 'Thunderpick'];
+    const a = ['BLAST', 'Cash Cup', 'ESL', 'Elisa', 'Esports World Cup', 'FiReLEAGUE', 'GC Série A', 'IEM', 'Ladder', 'Liga', 'PGL'];
+    // O organizador novo entra em uma das duas listas; as edições dele vêm junto.
     const season = SEASON_CALENDAR.flatMap((w) => w.tournaments).filter((x) => x.kind !== 'PAUSA').map((x) => x.name);
-    expect([...new Set([...season, 'Circuito de Academias', 'Circuito online', 'Ladder da madrugada'])].sort()).toEqual([...o, ...a].sort());
-    for (const [names, article] of [[o, 'pelo'], [a, 'pela']] as const) for (const tournamentName of names) {
+    const names = [...new Set([...season, 'Circuito de Academias', 'Circuito online', 'Ladder da madrugada'])];
+    const brandOf = (name: string) => [...o, ...a].find((brand) => name.startsWith(brand)) ?? name;
+    expect([...new Set(names.map(brandOf))].sort()).toEqual([...o, ...a].sort());
+    for (const tournamentName of names) {
+      const article = o.includes(brandOf(tournamentName)) ? 'pelo' : 'pela';
       expect(publishMatch(portalOf('FURIA', 'furia'), story('artigo', { tournamentName })).articles[0].lead).toBe(`FURIA fez 13–8 em paiN na Mirage, ${article} ${tournamentName}.`);
     }
   });

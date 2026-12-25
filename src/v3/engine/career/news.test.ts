@@ -1,7 +1,7 @@
 // O que o técnico decide e o que os campeonatos entregam sai no portal: com o fato certo, a frase dele citada e tradução em todo idioma.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { storyText } from '../../components/portal/tale.ts';
-import { getActiveTournamentForWeek } from '../../data/tournaments.ts';
+import { getActiveTournamentForWeek, getCalendarWeek } from '../../data/tournaments.ts';
 import { getLocale, setLocale } from '../../i18n';
 import type { Locale } from '../../i18n';
 import type { HltvArticle } from '../hltv/hltvEngine.ts';
@@ -11,7 +11,7 @@ import { advance, atDesk, career, patch, playSeries, quiet, rich, setPlayers, st
 import * as F from './fmCareer.ts';
 import type { FmCareerState, FmMatchRecord } from './fmCareer.ts';
 import { championOf } from './formats.ts';
-import { tellRun, tellSigning } from './news.ts';
+import { reigningOf, tellRun, tellSigning } from './news.ts';
 
 const spoken = getLocale();
 beforeAll(() => setLocale('pt-BR'));
@@ -171,6 +171,17 @@ describe('a coletiva e o placar', () => {
 });
 
 describe('campeonatos', () => {
+  it('quem levou uma etapa chega à seguinte defendendo a taça, com o nome de hoje ou com o que o save antigo guardou', () => {
+    const [one, two, three] = [5, 7, 11].map((week) => getCalendarWeek(week).tournaments[0]);
+    const won = (event: typeof one, week: number, name = event.name) => ({ id: `t1-${event.id}`, season: 1, week, tournamentId: event.id, name, championId: 'vitality', runnerUpId: 'furia' });
+    const holds = (honours: FmCareerState['honours']) => reigningOf({ ...career(), honours });
+    expect(two.name).not.toBe(one.name);
+    expect(holds([won(one, 5, 'ESL Pro League Malta')])(two.id)).toEqual({ championId: 'vitality', runnerUpId: 'furia', times: 1 });
+    expect(holds([won(two, 7), won(one, 5)])(three.id)).toMatchObject({ championId: 'vitality', times: 2 });
+    // A taça é daquele evento, não de qualquer um.
+    expect(holds([won(one, 5)])(getCalendarWeek(6).tournaments[0].id)).toBeNull();
+  });
+
   it('o campeão de cada evento grande sai na edição seguinte, e o que continua diz quem segue vivo', () => {
     let s = quiet(career('legacy'));
     const champions: string[] = [];

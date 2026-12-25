@@ -1,4 +1,5 @@
 // A redação do portal: do fato para o título, o texto e o que muda na tabela. Só frase: não lê save nem guarda estado.
+import { isFeminineEvent } from '../../data/tournaments.ts';
 import type { FixtureOutcome } from '../career/formats.ts';
 import type { FmRound } from '../career/types.ts';
 import { decimalText, formatMoneyK, mapDisplayName } from '../career.ts';
@@ -38,9 +39,8 @@ export interface MatchTable {
   rerun?: Rerun;
 }
 
-/** "o Major", "a Liga": circuito, campeonato e classificatório são masculinos; liga, copa e a marca do organizador, femininas. */
-const MASCULINE_EVENT = /^(Major|CCT|CBCS|Circuito|Open Qualifier|Closed Qualifier|Thunderpick)/;
-export const theEvent = (before: 'pel' | '', name: string) => `${before}${MASCULINE_EVENT.test(name) ? 'o' : 'a'} ${name}`;
+/** "o Major", "a Liga". */
+export const theEvent = (before: 'pel' | '', name: string) => `${before}${isFeminineEvent(name) ? 'a' : 'o'} ${name}`;
 
 /** Pontos dentro de frase: 2064 → "2.064". A tradução troca o separador. */
 export const pointsText = (points: number) => points.toLocaleString('pt-BR');

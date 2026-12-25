@@ -5,7 +5,7 @@ import type { Rng } from '../../../engine/rng.ts';
 import type { BenchReason } from '../../data/marketNow.ts';
 import type { RealClub, RealPlayer, RegionId } from '../../data/realTeams.ts';
 import type { Tournament, VenueThemeId } from '../../data/tournaments.ts';
-import { getCalendarWeek, SEASON_CALENDAR, SEASON_WEEKS, VENUE_THEMES } from '../../data/tournaments.ts';
+import { getCalendarWeek, SEASON_CALENDAR, SEASON_WEEKS, seriesOf, VENUE_THEMES } from '../../data/tournaments.ts';
 import type { FormResult, LiveMatchState, MapId, PlayerStats, RoundResult } from '../../types.ts';
 import { ATTR, clamp, formatMoneyK, hashSeed, mapDisplayName } from '../career.ts';
 import { MATCH_DAY } from '../career/diary.ts';
@@ -288,8 +288,8 @@ const winsIn = (form: FormResult[]) => form.filter((r) => r === 'V').length;
 export const streakFact = (clubId: string, form: FormResult[]): HltvFact => ({ kind: 'SEQUENCIA', clubId, form: [...form].reverse() });
 const moved = (r: HltvRankingRow): HltvFact => ({ kind: 'POSICAO', clubId: r.clubId, from: r.previousRank, to: r.rank });
 
-/** Quem levou a última edição de um campeonato, sobre quem, e quantas levou seguidas. */
-export type ReigningOf = (event: string) => { championId: string; runnerUpId: string; times: number } | null;
+/** Quem levou a última edição do evento, sobre quem, e quantas levou seguidas. Recebe o id do campeonato que começa. */
+export type ReigningOf = (eventId: string) => { championId: string; runnerUpId: string; times: number } | null;
 
 /** Vira a semana do ranking e publica o que mudou de verdade. Onde a carreira anda por dia, o resto da pauta espera o dia dele. */
 export function rollRankingWeek(portal: HltvPortal, when: When, clubs: RealClub[], userClubId: string | null, reigningOf?: ReigningOf): HltvPortal {
@@ -369,8 +369,8 @@ function aheadOf(rows: HltvRankingRow[], mine: HltvRankingRow): { above: string;
 }
 
 const opens = (t: Tournament) => !!t.format && !t.opensAt && t.majorStage !== 'LEGENDS';
-/** As semanas da temporada em que o maior campeonato é este e está começando. */
-const stopsOf = (name: string) => SEASON_CALENDAR.filter(({ tournaments: [t] }) => t.name === name && opens(t)).map((w) => w.week);
+/** As semanas da temporada em que o maior campeonato é uma edição deste e está começando. */
+const stopsOf = ({ id }: Tournament) => SEASON_CALENDAR.filter(({ tournaments: [t] }) => seriesOf(t.id) === seriesOf(id) && opens(t)).map((w) => w.week);
 
 /** O campeonato da semana. Sai em toda edição: com ela, a capa nunca é a da semana passada. */
 function weekAgenda(portal: HltvPortal, when: When, rows: HltvRankingRow[], reigningOf?: ReigningOf): Draft | null {
@@ -392,13 +392,14 @@ function weekAgenda(portal: HltvPortal, when: When, rows: HltvRankingRow[], reig
     };
   }
   const teams = FORMATS[main.format].size;
-  const last = reigningOf?.(main.name);
+  const last = reigningOf?.(main.id);
   const [champ, rival] = [last?.championId, last?.runnerUpId].map((id) => rows.find((r) => r.clubId === id));
   // Só defende a taça quem tem ranking para estar lá.
   const holder = last && champ && rival && champ.rank <= teams ? { champ: champ.name, rival: rival.name, times: last.times } : null;
-  const stops = stopsOf(main.name);
+  const stops = stopsOf(main);
   const stop = stops.indexOf(when.week) + 1;
-  const returns = !holder && stop > 1;
+  // "Stage 2" já diz a etapa no nome.
+  const returns = !holder && stop > 1 && !/\d$/.test(main.name);
   return {
     ...base, weight: main.kind === 'MAJOR' ? 3 : 1,
     tale: {
