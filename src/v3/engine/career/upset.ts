@@ -2,11 +2,14 @@
 // A mesma conta serve para a chance da tela, para a partida 3D e para o jogo do assistente.
 import { MAP_IDS } from '../../data/maps.ts';
 import type { RealClub, RealPlayer } from '../../data/realTeams.ts';
-import type { LivePlan, MapId, PlayerRole, PrepWhen, TeamStyle, UpsetPath, VetoState } from '../../types.ts';
+import type { LivePlan, MapId, PlayerRole, PlayerStats, PrepWhen, TeamStyle, UpsetPath, VetoState } from '../../types.ts';
 import { ATTR, clamp } from '../career.ts';
+import { TELLS_AFTER } from '../coach.ts';
 import { adviseVeto, answerVeto } from '../mapVeto.ts';
 import type { VetoSide } from '../mapVeto.ts';
-import { averagePp, cardLogit } from '../prep.ts';
+import { planFacts } from '../planRead.ts';
+import type { PlanFacts } from '../planRead.ts';
+import { averagePp, cardLogit, STALE } from '../prep.ts';
 import { getActiveCounter } from './depthMechanics.ts';
 import { hasStudied } from './depth/playbook.ts';
 import { canRunSchedule, getWeeklySchedule, restDuty, setTrainingBlock } from './depth/staff.ts';
@@ -17,7 +20,7 @@ import { careerPrep, cardShare, PP_STRENGTH, rivalAnswers, rivalAsk, rivalStyle,
 import type { RivalAnswer, WeekCard } from './prepCards.ts';
 import { TOPIC_BLOCK } from './review.ts';
 import { absWeek, getUserClub, lineupStrength, mean, raceChance, rngFor, startersOf, teamRatingParts, winProbability } from './shared.ts';
-import type { FmCareerState, FmUpsetPlan, HiddenMoment } from './types.ts';
+import type { FmCareerState, FmMapResult, FmUpsetPlan, HiddenMoment } from './types.ts';
 
 export const UPSET_PATHS: readonly UpsetPath[] = ['CHAOS', 'STAR', 'HOME', 'VICE', 'HIDDEN'];
 /** Abaixo desta chance no confronto, o jogo é de zebra: a tela muda de assunto. */
@@ -107,7 +110,11 @@ const CHAOS_HIT: Record<TeamStyle, number> = { LENTO: 0.56, PADRAO: 0.52, AGRESS
 const CHAOS_BLIND = 0.42;
 const CHAOS_ERASES = 0.85;
 const CHAOS_EDGE = 1.5;
+/** A que não pega dói inteira até o time perceber. Largada ali, custa a metade no resto do mapa: a média dos dois é esta. */
 const CHAOS_MISS = -5;
+/** Rounds de um mapa, em média. */
+const MAP_ROUNDS = 22;
+const MISS_PART = (TELLS_AFTER + STALE * (MAP_ROUNDS - TELLS_AFTER)) / MAP_ROUNDS;
 
 /** Chance de a aposta pegar num mapa. `known`: a tela já sabe como eles jogam. */
 export const chaosHit = (state: FmCareerState, opponent: RealClub, plan: FmUpsetPlan, known: boolean): number =>
@@ -288,14 +295,15 @@ export function planCard(state: FmCareerState, opponent: RealClub, mapId: MapId,
   const plan = upsetPlanFor(state, opponent.id);
   if (!plan) return null;
   const answer = plan.path === 'VICE' ? viceAnswer(state, opponent, mapId)?.card : undefined;
-  const when: PrepWhen = plan.path === 'STAR' ? 'STAR' : plan.path === 'HIDDEN' ? plan.moment ?? 'PISTOL' : answer?.when ?? 'ALWAYS';
+  const when: PrepWhen = plan.path === 'STAR' ? 'STAR' : plan.path === 'HIDDEN' ? plan.moment ?? 'PISTOL' : answer?.when ?? 'MOVE';
   const side = answer?.side;
-  const average = plan.path !== 'CHAOS' ? steadyStrength(state, opponent, mapId, plan) / PP_STRENGTH
-    : (hit === undefined ? meanChaos(state, opponent, mapId, plan) : chaosStrength(state, opponent, mapId, plan, hit)) / PP_STRENGTH;
-  const pp = plan.path === 'HIDDEN' ? hiddenPp(paperGap(state, opponent, mapId), readiness(state, opponent, plan)) : average / cardShare({ when, side });
-  const card: WeekCard = { id: 'plan', source: 'PLAN', when, ...(side && { side }), pp: Math.round(pp * 10) / 10 + 0, label: PLAN_NAME[plan.path], day: plan.day };
+  const share = cardShare({ when, side }) * (hit === false ? MISS_PART : 1);
+  const pp = plan.path === 'HIDDEN' ? hiddenPp(paperGap(state, opponent, mapId), readiness(state, opponent, plan))
+    : (plan.path !== 'CHAOS' ? steadyStrength(state, opponent, mapId, plan) : hit === undefined ? meanChaos(state, opponent, mapId, plan) : chaosStrength(state, opponent, mapId, plan, hit)) / PP_STRENGTH / share;
+  const card: WeekCard = { id: 'plan', source: 'PLAN', when, ...(side && { side }), pp: round1(pp), label: answer?.label ?? PLAN_NAME[plan.path], day: plan.day };
   return card.pp ? { ...card, logit: Math.round(cardLogit(card) * 1e4) / 1e4 } : null;
 }
+const round1 = (n: number): number => Math.round(n * 10) / 10 + 0;
 const meanChaos = (state: FmCareerState, opponent: RealClub, mapId: MapId, plan: FmUpsetPlan): number => {
   const hit = chaosHit(state, opponent, plan, hasStudied(state, opponent.id));
   return hit * chaosStrength(state, opponent, mapId, plan, true) + (1 - hit) * CHAOS_MISS;
@@ -308,13 +316,34 @@ export function matchPrep(state: FmCareerState, opponent: RealClub, mapId: MapId
 }
 
 /** O plano como a partida 3D o joga. */
-export function livePlan(state: FmCareerState, opponent: RealClub, hit?: boolean): LivePlan | undefined {
+export function livePlan(state: FmCareerState, opponent: RealClub, mapId: MapId, hit?: boolean): LivePlan | undefined {
   const plan = upsetPlanFor(state, opponent.id);
   if (!plan) return undefined;
+  const star = starOf(opponent);
   return {
-    path: plan.path,
-    ...(plan.path === 'STAR' && { starId: starOf(opponent).id, markerId: markerOf(state).id }), ...(hit !== undefined && { hit }),
+    path: plan.path, rehearsed: { done: rehearsedDays(state, opponent, plan).length, of: PROGRAM[plan.path].length },
+    ...(plan.path === 'STAR' && { starId: star.id, markerId: markerOf(state).id, usual: star.stats.rating }),
+    ...(hit !== undefined && { hit, gain: round1(chaosStrength(state, opponent, mapId, plan, true) / PP_STRENGTH / cardShare({ when: 'MOVE' })) }),
   };
+}
+
+/** No que o plano deu no confronto, pelos mapas já jogados. null sem plano, ou se ele não valia em nenhum deles. */
+export function seriesPlan(state: FmCareerState, opponent: RealClub, maps: readonly FmMapResult[]): PlanFacts | null {
+  const plan = livePlan(state, opponent, maps[0].mapId);
+  return plan ? planFacts(plan, maps.flatMap(({ prep, rounds, lines, hit }) => {
+    const card = prep?.find((r) => r.source === 'PLAN');
+    const line = lines?.find((l) => l.playerId === plan.starId);
+    return card ? [{ card, rounds: { won: [...rounds].filter((r) => r === 'U').length, total: rounds.length }, hit, ...(line && { star: { id: line.playerId, nick: starOf(opponent).nick, rating: line.rating } }) }] : [];
+  })) : null;
+}
+
+/** Quanto o rating do craque cai por ponto da marcação. Medido na partida 3D. */
+const MARKED_RATING = 0.03;
+/** Os números de uma noite do craque marcado, para o jogo que ninguém assiste. */
+export function markedStats(stats: PlayerStats, pp: number): PlayerStats {
+  const rating = Math.max(0.5, stats.rating - pp * MARKED_RATING);
+  const part = rating / stats.rating;
+  return { ...stats, rating, adr: stats.adr * part, impact: stats.impact * part };
 }
 
 // ─── A escolha ───────────────────────────────────────────────────────────────

@@ -1,15 +1,18 @@
 // O plano para ganhar de quem é favorito: quanto vale por distância, o que pede da semana e se a partida joga a mesma conta.
 import { describe, expect, it } from 'vitest';
+import { makeRng } from '../../../engine/rng.ts';
 import { REAL_CLUBS } from '../../data/realTeams.ts';
 import { createVetoState } from '../../data/initialState.ts';
-import type { UpsetPath } from '../../types.ts';
+import type { PrepCard, UpsetPath } from '../../types.ts';
 import { isLive } from '../prep.ts';
 import { drawnChance, matchChance } from './chance.ts';
-import { career, noDiary, quiet } from './depth/testKit.ts';
+import { career, noDiary, playSeries, quiet } from './depth/testKit.ts';
 import * as F from './fmCareer.ts';
-import type { FmCareerState, UpsetOffer } from './fmCareer.ts';
+import type { FmCareerState, FmMapResult, FmMatchRecord, UpsetOffer } from './fmCareer.ts';
+import { drawRounds } from './quickMatch.ts';
+import { fileReceipts } from './receipts.ts';
 import { lineupStrength, mean } from './shared.ts';
-import { chaosHit, drawPlan, homeMaps, matchPrep, planCard, starStands, takeUpsetPath } from './upset.ts';
+import { chaosHit, drawPlan, homeMaps, matchPrep, planCard, starOf, starStands, takeUpsetPath } from './upset.ts';
 
 const rivalOf = (s: FmCareerState) => F.getNextFmOpponent(s)!;
 const agenda = (s: FmCareerState) => F.getWeeklySchedule(s).blocks.map((b) => b.kind);
@@ -25,6 +28,8 @@ function duels(gap: number, most = 16): FmCareerState[] {
     return F.studyRival({ ...s, selectedMapId: F.completeFmVeto(s).veto.pickedMaps[0] });
   });
 }
+/** Jogo de um mapa na tabela também: só assim ele pode ser jogado até o fim com o veto de `duels`. */
+const oneMap = (s: FmCareerState): boolean => (F.openSeries(s)?.bestOf ?? 1) === 1;
 /** A primeira semana de verdade em que o clube entra como azarão. */
 function underdog(bestOf?: number): FmCareerState {
   for (const { id } of [...REAL_CLUBS].sort((a, b) => b.vrsRank - a.vrsRank)) {
@@ -170,7 +175,8 @@ describe('na partida', () => {
     const s = F.completeFmVeto(F.chooseUpset(F.studyRival(underdog()), 'CHAOS'));
     const rival = rivalOf(s);
     const m = F.startFmCareerMatch(s).liveMatch!;
-    expect(m.plan).toEqual({ path: 'CHAOS', hit: drawPlan(s, rival, m.id) });
+    expect(m.plan).toMatchObject({ path: 'CHAOS', rehearsed: { done: 0, of: 3 }, hit: drawPlan(s, rival, m.id), gain: planCard(s, rival, m.mapId, true)!.pp });
+    expect([m.odds!.chance, !!m.nerves]).toEqual([Math.round(matchChance(s, rival, m.mapId).chance * 100), true]);
     expect(m.prep).toEqual(matchPrep(s, rival, m.mapId, m.plan!.hit));
     expect([m.coach!.plans.TR, m.coach!.plans.CT]).toEqual([{ style: 'AGRESSIVO', economy: 'AGRESSIVA' }, { style: 'AGRESSIVO', economy: 'AGRESSIVA' }]);
     const hit = chaosHit(s, rival, s.upsetPlan!, true);
@@ -212,6 +218,69 @@ describe('na partida', () => {
     delete old.upsetPlan;
     expect(F.migrateFmCareer(old).upsetPlan ?? null).toBeNull();
     expect(F.estimateFmSeriesProbability(old)).toBeGreaterThan(0);
+  });
+});
+
+describe('depois do jogo', () => {
+  const saturday = (s: FmCareerState, path?: UpsetPath) => days(path ? F.chooseUpset(s, path) : s, 5);
+  /** O jogo da semana com o assistente. */
+  const played = (s: FmCareerState): FmMatchRecord => F.delegateCurrentFixture(s, F.getDayContext(s).fixture!.key).matchHistory[0];
+
+  it('o resultado guarda a chance com o plano e sem ele, e o que ele fez em campo', () => {
+    const start = F.studyRival(underdog(1));
+    for (const path of F.UPSET_PATHS) {
+      const s = saturday(start, path);
+      const record = played(s);
+      const { plan, ...odds } = record.upset!;
+      expect(odds).toEqual({ chance: Math.round(F.estimateFmSeriesProbability(s)! * 100), without: Math.round(F.estimateFmSeriesProbability({ ...s, upsetPlan: null })! * 100) });
+      expect(plan).toMatchObject({ path, rehearsed: { done: F.upsetView(s)!.chosen!.need, of: F.upsetView(s)!.chosen!.need } });
+      expect([plan!.on.won + plan!.off.won, plan!.on.total + plan!.off.total]).toEqual([record.scoreUser, record.scoreUser + record.scoreOpponent]);
+      expect(F.listedReceipts(record)!.filter((r) => r.source === 'PLAN')).toEqual([]);
+      if (path === 'CHAOS') expect(plan!.bets!.total).toBe(1);
+      if (path === 'STAR') expect(plan!.star).toMatchObject({ id: starOf(rivalOf(s)).id, usual: starOf(rivalOf(s)).stats.rating });
+      // Em 3D o registro sai igual, com o que a partida contou.
+      expect(playSeries(s, true).matchHistory[0].upset).toMatchObject({ ...odds, plan: { path } });
+    }
+  });
+
+  it('em série o plano conta os mapas em que valeu, e a chance é a de antes do primeiro', () => {
+    const s = saturday(F.studyRival(underdog(3)), 'STAR');
+    const before = Math.round(F.estimateFmSeriesProbability(s)! * 100);
+    const record = played(s);
+    const rounds = record.maps!.reduce((n, m) => n + m.scoreUser + m.scoreOpponent, 0);
+    expect(record.upset!.chance).toBe(before);
+    expect(record.upset!.plan!.on.total + record.upset!.plan!.off.total).toBe(rounds);
+  });
+
+  it('sem plano o azarão guarda só a chance, e o favorito nem isso', () => {
+    const { upset } = played(saturday(underdog(1)));
+    expect(upset).toEqual({ chance: upset!.without, without: upset!.without });
+    const favourite = [...REAL_CLUBS].sort((a, b) => a.vrsRank - b.vrsRank).map(({ id }) => quiet(career(id))).find((s) => F.estimateFmSeriesProbability(s)! > 0.6)!;
+    expect(played(saturday(favourite)).upset).toBeUndefined();
+  });
+
+  it('o jogo antigo guarda a chance e esquece os detalhes', () => {
+    const s = saturday(F.studyRival(underdog(1)), 'STAR');
+    const record = played(s);
+    const { matchHistory } = fileReceipts({ ...s, matchHistory: Array.from({ length: 40 }, (_, i) => ({ ...record, id: `r${i}` })) }, [{ prep: record.prep } as FmMapResult]);
+    expect(matchHistory[1].upset).toEqual(record.upset);
+    expect(matchHistory[39].upset).toEqual({ chance: record.upset!.chance, without: record.upset!.without });
+  });
+
+  it('com o assistente o craque marcado joga abaixo do que costuma', () => {
+    const list = duels(8, 60).filter(oneMap).filter((s) => starStands(rivalOf(s)) > 5).slice(0, 10);
+    const drop = list.map((s) => played(saturday(s, 'STAR')).upset!.plan!.star!).map(({ rating, usual }) => usual - rating);
+    expect(list.length).toBeGreaterThan(3);
+    expect(mean(drop)).toBeGreaterThan(0.05);
+  });
+
+  it('com o assistente a jogada escondida pesa no pistol, sem mexer no placar', () => {
+    const pistols = (play?: Pick<PrepCard, 'when' | 'pp'>) => mean(Array.from({ length: 2000 }, (_, seed) => {
+      const rounds = drawRounds(makeRng(seed), 9, 13, play);
+      expect([rounds.length, rounds.replaceAll('O', '').length]).toEqual([22, 9]);
+      return Number(rounds[0] === 'U') + Number(rounds[12] === 'U');
+    }));
+    expect(pistols({ when: 'PISTOL', pp: 25 }) - pistols()).toBeGreaterThan(0.35);
   });
 });
 

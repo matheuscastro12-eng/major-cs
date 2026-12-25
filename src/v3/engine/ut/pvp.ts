@@ -206,7 +206,7 @@ const READERS = {
   replayFrame: 'NEVER', replayBuffer: 'NEVER', highlights: 'NEVER', feats: 'NEVER', minigameRounds: 'NEVER', solo: 'NEVER', coach: 'NEVER',
   playbook: 'NEVER', board: 'NEVER', prepSeen: 'NEVER', rivalHabits: 'NEVER', rivalLean: 'NEVER', pauseRound: 'NEVER', pauses: 'NEVER',
   antiStratBonus: 'NEVER', antiStratLabel: 'NEVER', psychologistLevel: 'NEVER', coachSpeechBonus: 'NEVER', coachSpeechRounds: 'NEVER',
-  roundBonus: 'NEVER', lastSpeechRound: 'NEVER', lastSpeech: 'NEVER', plan: 'NEVER',
+  roundBonus: 'NEVER', lastSpeechRound: 'NEVER', lastSpeech: 'NEVER', plan: 'NEVER', nerves: 'NEVER', odds: 'NEVER',
 } as const satisfies { [K in keyof Required<LiveMatchState>]: Reader };
 
 type Field = keyof typeof READERS;

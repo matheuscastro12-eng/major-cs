@@ -2,15 +2,16 @@
 // pronta; no do assistente ela sai da mesma sequência de rounds que explica as causas da partida.
 import type { RealClub } from '../../data/realTeams.ts';
 import type { LiveMatchState, MapId, PrepWhen, RoundFacts, Side } from '../../types.ts';
-import { TOPIC_PAR } from '../matchCauses.ts';
+import { roundPar } from '../matchCauses.ts';
 import { opensHalf } from '../overtime.ts';
-import { averagePp } from '../prep.ts';
+import { TELLS_AFTER } from '../coach.ts';
+import { averagePp, ppNow } from '../prep.ts';
 import { matchPace, styleCards } from './prepCards.ts';
 import type { WeekCard } from './prepCards.ts';
 import { quickRounds } from './quickMatch.ts';
 import { imaginedRounds } from './review.ts';
 import { rngFor } from './shared.ts';
-import type { FmCareerState, FmMapResult, FmPrepReceipt } from './types.ts';
+import type { FmCareerState, FmMapResult, FmMatchRecord, FmPrepReceipt } from './types.ts';
 import { matchPrep } from './upset.ts';
 
 /** Menos casos que isto não provam nada. */
@@ -19,14 +20,11 @@ export const FEW_CASES = 5;
 const KEPT = 6;
 const RECENT = 24;
 
-/** Parte dos rounds que dois times iguais ganham naquele momento. O resto é meio a meio. */
-const PAR: Partial<Record<PrepWhen, number>> = { RETAKE: TOPIC_PAR.RETAKE, POSTPLANT: TOPIC_PAR.POSTPLANT, ANTI_ECO: TOPIC_PAR.ANTI_ECO };
-
 export type ReceiptVerdict = 'NEVER' | 'FEW' | 'WORKED' | 'FAILED' | 'HELD' | 'HURT';
 /** O que dá para dizer da ficha, sem prometer mais do que os casos mostram. Ficha que tira chance não rende: ou pesou, ou o time segurou. */
 export const receiptVerdict = ({ when, total, won, pp }: Pick<FmPrepReceipt, 'when' | 'total' | 'won' | 'pp'>): ReceiptVerdict => {
   if (total < FEW_CASES) return total ? 'FEW' : 'NEVER';
-  const good = won / total >= (PAR[when] ?? 0.5);
+  const good = won / total >= roundPar(when);
   return pp < 0 ? (good ? 'HELD' : 'HURT') : good ? 'WORKED' : 'FAILED';
 };
 
@@ -58,7 +56,7 @@ const paceReceipts = (cards: WeekCard[], rounds: Played[]): FmPrepReceipt[] => c
 /** A conta que a partida 3D devolveu. O ritmo trocado no meio do jogo não é mais o da semana, e fica de fora. */
 export function liveReceipts(state: FmCareerState, opponent: RealClub, match: LiveMatchState, rounds: string): FmPrepReceipt[] {
   const kept = styleCards(state, opponent, match.mapId).filter(({ when }) => match.coach?.plans[when as Side].style === matchPace(state, opponent.id, match.mapId, when as Side));
-  return [...(match.prep ?? []).map((c: WeekCard) => receiptOf(c, c.rounds?.length ?? 0, c.won ?? 0)), ...paceReceipts(kept, quickRounds({ rounds }))].sort(byWeight);
+  return [...(match.prep ?? []).map((c: WeekCard) => receiptOf({ ...c, pp: ppNow(match, c) }, c.rounds?.length ?? 0, c.won ?? 0)), ...paceReceipts(kept, quickRounds({ rounds }))].sort(byWeight);
 }
 
 /** O momento da ficha aconteceu neste round? null quando o registro do round não conta isso. */
@@ -98,6 +96,8 @@ export function delegatedReceipts(state: FmCareerState, opponent: RealClub, mapI
     const share = averagePp({ pp: 1, when }) * (only ? 2 : 1);
     const on = played.filter((r, i) => {
       if (side && side !== r.userSide) return false;
+      // A aposta que não pegou é largada assim que o time percebe.
+      if (when === 'MOVE' && hit === false && r.round > TELLS_AFTER) return false;
       const known = happened(when, log[i].facts!, r);
       if (known !== null) return known;
       if (only && only !== r.userSide) return false;
@@ -114,11 +114,12 @@ export function fileReceipts(state: FmCareerState, maps: readonly FmMapResult[])
   const [record, ...past] = state.matchHistory;
   const prep = mergeReceipts(maps.map((m) => m.prep ?? [])).slice(0, KEPT);
   if (!record || !prep.length) return state;
-  return {
-    ...state,
-    matchHistory: [{ ...record, prep }, ...past.map((m, i) => (m.prep && i >= RECENT ? { ...m, prep: undefined } : m))],
-  };
+  const old = ({ upset, ...m }: FmMatchRecord): FmMatchRecord => ({ ...m, prep: undefined, ...(upset && { upset: { chance: upset.chance, without: upset.without } }) });
+  return { ...state, matchHistory: [{ ...record, prep }, ...past.map((m, i) => (m.prep && i >= RECENT ? old(m) : m))] };
 }
+
+/** As fichas que o resultado lista. A do plano tem um bloco só dela. */
+export const listedReceipts = ({ prep, upset }: FmMatchRecord): FmPrepReceipt[] | undefined => (upset?.plan ? prep?.filter((r) => r.source !== 'PLAN') : prep);
 
 /** O recibo da semana inteira: é o que o domingo presta contas. */
 export const weekReceipts = (state: FmCareerState): FmPrepReceipt[] =>

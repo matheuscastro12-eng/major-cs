@@ -1,9 +1,10 @@
 // Contrato da carreira FM. Sem cartas, packs ou raridades: isso é do Ultimate Team.
 import type { AcademyProspect, RealClub, RealPlayer, RegionId } from '../../data/realTeams.ts';
 import type { BrazilMilestone, CalendarState, FormatId, MajorStage, Tournament, VenueThemeId } from '../../data/tournaments.ts';
-import type { FormResult, LiveMatchState, MapId, MatchTopic, NewsItem, PlayerRole, PrepCard, RoundEndReason, Side, TeamStyle, TopicTallies, TopicTally, UpsetPath, VetoState, WeaponId } from '../../types.ts';
+import type { FormResult, LiveMatchState, MapId, MatchOdds, MatchTopic, NewsItem, PlayerRole, PrepCard, RoundEndReason, Side, TeamStyle, TopicTallies, TopicTally, UpsetPath, VetoState, WeaponId } from '../../types.ts';
 import type { HltvInterviewTopic, HltvPortal, HltvStatLine } from '../hltv/hltvEngine.ts';
 import type { ImmersionState } from '../immersion/immersion.ts';
+import type { PlanFacts } from '../planRead.ts';
 import type { BlockGain } from './depth/blockGains.ts';
 import type { DeskLetter, FmDepthState, PlayerPromiseKind, StaffAttributes, TrainingBlock, TrainingBlockKind, WeekBlocks } from './depth/types.ts';
 import type { StoryLetter } from './story/types.ts';
@@ -471,18 +472,9 @@ export interface FmUpsetPlan {
   moment?: HiddenMoment;
 }
 
-/** DECIDED: ganhou, e o plano funcionou. DESPITE: ganhou sem ele. SHORT: funcionou e não bastou. FAILED: não pegou. */
-export type UpsetVerdict = 'DECIDED' | 'DESPITE' | 'SHORT' | 'FAILED';
-export interface FmUpsetRecord {
-  /** Chance no confronto quando ele começou, em %. */
-  odds: number;
-  path?: UpsetPath;
-  /** A mesma chance sem o plano, em %. */
-  without?: number;
-  verdict?: UpsetVerdict;
-  /** CHAOS: mapas em que a aposta pegou. STAR: o craque marcado e o rating dele no jogo. */
-  hits?: number;
-  star?: { id: string; nick: string; rating: number; usual: number };
+/** O jogo em que o rival entrou favorito, ou em que o time levou um plano: a chance no confronto e no que o plano deu. */
+export interface FmUpsetRecord extends MatchOdds {
+  plan?: PlanFacts;
 }
 
 // ─── Trabalho da semana ──────────────────────────────────────────────────────
@@ -666,8 +658,8 @@ export interface FmSeries {
   fixtureKey: string;
   bestOf: FmBestOf;
   maps: FmMapResult[];
-  /** Chance no confronto antes do primeiro mapa, com e sem o plano, em %. */
-  odds?: { chance: number; without: number };
+  /** No confronto, antes do primeiro mapa. */
+  odds?: MatchOdds;
 }
 
 export interface FmCareerState extends CalendarState {

@@ -9,10 +9,12 @@ import { HIGHLIGHT_WEIGHT } from "../engine/liveMatch";
 import type { KillLine } from "../engine/hltv/hltvEngine";
 import { mapDisplayName } from "../engine/simulation";
 import { formatNumber, td, useI18n } from "../i18n";
-import type { HighlightClip, MapId, RoundEndReason, TopicTallies } from "../types";
+import type { PlanFacts } from "../engine/planRead";
+import type { HighlightClip, MapId, MatchOdds, RoundEndReason, TopicTallies } from "../types";
 import { Icon } from "./CsIcons";
 import Portrait, { Logo } from "./PlayerJerseyPortrait";
 import MatchCauses from "./MatchCauses";
+import PlanVerdict from "./PlanVerdict";
 import ScoreTable from "./ScoreTable";
 import { useHeadline } from "./matchHeadline";
 import { drawMatchCard, saveBlob } from "./shareCard";
@@ -40,6 +42,9 @@ export interface FinaleMatch {
   mvpId: string;
   /** O que aconteceu em cada situação. Ausente em partida de save antigo. */
   tallies?: TopicTallies | null;
+  /** No que o plano contra o favorito deu, e a chance que havia. */
+  plan?: PlanFacts | null;
+  odds?: MatchOdds;
 }
 
 const REASON = { ELIMINACAO: "finale.whyKills", BOMBA: "finale.whyBomb", DEFUSE: "finale.whyDefuse", TEMPO: "finale.whyTime" } as const satisfies Record<RoundEndReason, string>;
@@ -243,6 +248,7 @@ export default function MatchFinale({ m, clips = [], onReplay, onDone, doneLabel
       </figure>
       <div className="finale-body">
         <h2 id="finale-title">{headline}</h2>
+        {m.plan && <PlanVerdict plan={m.plan} won={story.won} odds={m.odds} />}
         <div className="finale-tabs" role="group">
           {([["STORY", "finale.story"], ["NUMBERS", "finale.numbers"], ["TAB", "tab.board"]] as const)
             .filter(([id]) => id !== "TAB" || m.lines.every((l) => l.board))

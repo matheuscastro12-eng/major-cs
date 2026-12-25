@@ -5,6 +5,7 @@ import FmQuickMatch, { MatchEffects, MatchLinks } from "./FmQuickMatch";
 import FmDuel, { MapScene } from "./FmDuel";
 import MatchCauses from "../MatchCauses";
 import { WorkVerdict } from "./FmWorkPlan";
+import PlanVerdict from "../PlanVerdict";
 import PrepReceipts from "./PrepReceipts";
 import EventPath from "./EventPath";
 import SeriesMaps from "./SeriesMaps";
@@ -59,7 +60,8 @@ export default function FmResultScreen({ s, id }: { s: F.FmCareerState; id: stri
         </FmDuel>
         </div>
         <SeriesMaps bestOf={m.bestOf ?? 1} maps={mapsOf(m)} />
-        <PrepReceipts s={s} list={m.prep} />
+        {m.upset?.plan && <PlanVerdict plan={m.upset.plan} won={m.result === "V"} odds={m.upset} />}
+        <PrepReceipts s={s} list={F.listedReceipts(m)} />
         <MatchCauses tallies={m.tallies ?? null} won={m.result === "V"} />
         {m.work && <WorkVerdict work={m.work} />}
         <MatchEffects s={s} m={m} />

@@ -11,7 +11,7 @@ const WHEN: Record<PrepWhen, TranslationKey> = {
   PAUSE: "prep.when.PAUSE", FAKE: "prep.when.FAKE", SPLIT: "prep.when.SPLIT", DEFEND: "prep.when.DEFEND", HIT_A: "prep.when.HIT_A", HIT_B: "prep.when.HIT_B",
   RETAKE: "prep.when.RETAKE", POSTPLANT: "prep.when.POSTPLANT", EXECUTE: "prep.when.EXECUTE", SITE_A: "prep.when.SITE_A", SITE_B: "prep.when.SITE_B",
   OPENING: "prep.when.OPENING", TRADES: "prep.when.TRADES", TRADED: "prep.when.TRADED", ANTI_ECO: "prep.when.ANTI_ECO",
-  STAR: "prep.when.STAR", LAST: "prep.when.LAST", POINT: "prep.when.POINT",
+  STAR: "prep.when.STAR", LAST: "prep.when.LAST", POINT: "prep.when.POINT", MOVE: "prep.when.MOVE",
 };
 /** O mesmo momento, de um lado só. */
 const SIDED: Partial<Record<string, TranslationKey>> = {

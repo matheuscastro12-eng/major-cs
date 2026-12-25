@@ -1,14 +1,14 @@
 // Por que a chance é essa: cada parcela da conta, no mesmo lugar em que a conta é feita. O assistente joga com ela e as
 // telas abrem a mesma lista.
 import type { RealClub } from '../../data/realTeams.ts';
-import type { MapId } from '../../types.ts';
+import type { MapId, MatchOdds } from '../../types.ts';
 import { averagePp } from '../prep.ts';
 import { conditionStrengthGap, hasStudied } from './depth/index.ts';
 import { livingMoraleShift, livingSkillBonus } from './living.ts';
 import { PP_STRENGTH, prepStrength, STYLE_HOLD, styleCards } from './prepCards.ts';
 import { teamRatingParts, winProbability } from './shared.ts';
 import type { FmCareerState } from './types.ts';
-import { drawnStrength, paperParts, planStrength } from './upset.ts';
+import { drawnStrength, paperParts, planStrength, UNDERDOG } from './upset.ts';
 
 /**
  * SQUAD: os cinco de cada lado e o patch. MAP: domínio do mapa. MOOD: moral, entrosamento e pressão de fora.
@@ -59,6 +59,13 @@ export function drawnChance(state: FmCareerState, opponent: RealClub, map: MapId
   const parts = strengthParts(state, opponent, map, true);
   return winProbability(sumParts(parts) - parts.PLAN + drawnStrength(state, opponent, map, hit));
 }
+
+/** Uma chance em %, com o plano e sem ele. O favorito é quem era antes do plano: ele muda o resultado, e não quem entra na frente. */
+export function oddsOf(state: FmCareerState, chance: (state: FmCareerState) => number): MatchOdds {
+  const now = Math.round(chance(state) * 100);
+  return { chance: now, without: state.upsetPlan ? Math.round(chance({ ...state, upsetPlan: null }) * 100) : now };
+}
+export const isUnderdog = ({ without }: MatchOdds): boolean => without < UNDERDOG * 100;
 
 /** As parcelas em pontos inteiros, da maior à menor, sem as que não pesam. A soma fecha com a chance que a tela escreve. */
 export function chancePoints({ chance, parts }: MatchChance): [part: ChancePart, points: number][] {

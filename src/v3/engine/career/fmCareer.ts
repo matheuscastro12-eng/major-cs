@@ -21,7 +21,7 @@ import { readSave, writeSave } from '../storage.ts';
 import type { SaveStorage } from '../storage.ts';
 import { clubPrizeK, reviewSeason } from './balance.ts';
 import { DEBT_MONTH, fanRevenueK, openBoardYear } from './board.ts';
-import { drawnChance, matchChance } from './chance.ts';
+import { drawnChance, isUnderdog, matchChance, oddsOf } from './chance.ts';
 import type { MatchChance } from './chance.ts';
 import { openDemoReview, rivalLean } from './demo.ts';
 import { createLegacyStaff, playerMetaDelta, retireVeterans } from './depthMechanics.ts';
@@ -65,9 +65,9 @@ import {
   raceChance, startersOf, syncFinances, toClubInfo, toFreeAgent, updateClub, updateUserPlayers, vrsExpectation, winProbability,
 } from './shared.ts';
 import type {
-  CreateFmCareerOptions, FmBestOf, FmCareerState, FmGrowth, FmMapResult, FmMatchRecord, FmSeries, HiddenMoment, MajorStickerReport,
+  CreateFmCareerOptions, FmBestOf, FmCareerState, FmGrowth, FmMapResult, FmMatchRecord, FmSeries, FmUpsetRecord, HiddenMoment, MajorStickerReport,
 } from './types.ts';
-import { closeUpsetPlan, drawPlan, dropUpsetPath, expectedVeto, homeRoute, livePlan, matchPrep, takeUpsetPath, upsetPlanFor } from './upset.ts';
+import { closeUpsetPlan, drawPlan, dropUpsetPath, expectedVeto, homeRoute, livePlan, markedStats, matchPrep, planCard, seriesPlan, takeUpsetPath, upsetPlanFor } from './upset.ts';
 
 export type * from './types.ts';
 export { HALF_ROUNDS, OVERTIME_HALF, REGULATION_ROUNDS, quickRounds, quickSides } from './quickMatch.ts';
@@ -108,7 +108,7 @@ export { chancePoints } from './chance.ts';
 export type { ChancePart, MatchChance } from './chance.ts';
 export { BLOCK_SHARPENS, cardShare, analystEdge, careerPrep, chooseAnswer, chosenAnswer, duoAverage, rivalAnswers, rivalAsk, rivalDrill, rivalHabits, rivalStyle, seenPrep, SHARP_FROM, sharpnessOf, styleCards, STYLE_HOLD, weekBlocks, weekDrills, workPp } from './prepCards.ts';
 export type { RivalAnswer, WeekCard, WeekDrill } from './prepCards.ts';
-export { FEW_CASES, mergeReceipts, receiptVerdict, weekReceipts } from './receipts.ts';
+export { FEW_CASES, listedReceipts, mergeReceipts, receiptVerdict, weekReceipts } from './receipts.ts';
 export type { ReceiptVerdict } from './receipts.ts';
 export { prepMoves, TIRED, trainAsked } from './moves.ts';
 export type { PrepMove } from './moves.ts';
@@ -415,6 +415,8 @@ interface SeriesOutcome {
   last: boolean;
   /** Colocação final, quando a campanha acabou aqui. */
   place: [number, number] | null;
+  /** Só quando o rival entrou favorito ou o time levou um plano. */
+  upset?: FmUpsetRecord;
 }
 
 /** Abaixo desta chance pelo ranking, a vitória é zebra: o vestiário sente em dobro. */
@@ -422,7 +424,7 @@ const UPSET = 0.4;
 
 /** Efeitos de uma série do usuário, jogada ao vivo ou comandada pelo assistente. */
 function applyUserResult(state: FmCareerState, tournament: Tournament, opponent: RealClub, outcome: SeriesOutcome): FmCareerState {
-  const { maps, bestOf, scoreUser, scoreOpponent, fixture, last, place } = outcome;
+  const { maps, bestOf, scoreUser, scoreOpponent, fixture, last, place, upset } = outcome;
   const user = getUserClub(state);
   const won = scoreUser > scoreOpponent;
   const title = place?.[1] === 1;
@@ -464,7 +466,7 @@ function applyUserResult(state: FmCareerState, tournament: Tournament, opponent:
     scoreUser, scoreOpponent, result: form, prizeK, vrsDelta, playedLive: maps.some((m) => m.playedLive),
     day: getDiary(state).day === CLOSING_DAY ? CLOSING_DAY : MATCH_DAY,
     ...(bestOf > 1 && { bestOf, maps: maps.map(({ mapId, scoreUser: us, scoreOpponent: them, playedLive, rounds }) => ({ mapId, scoreUser: us, scoreOpponent: them, playedLive, rounds })) }),
-    ...(fixture && { competitionId: fixture.edition.id, nodeId: fixture.node.id }), ...(place && { place }),
+    ...(fixture && { competitionId: fixture.edition.id, nodeId: fixture.node.id }), ...(place && { place }), ...(upset && { upset }),
   };
   next = { ...next, matchHistory: [record, ...next.matchHistory].slice(0, 300) };
   // Ganhar de quem estava acima vale mais para a diretoria. O título vale à parte.
@@ -526,8 +528,12 @@ function nextMap(state: FmCareerState): { state: FmCareerState; mapId: MapId; se
   const bestOf = fixture?.bestOf ?? 1;
   const ready = bestOf > 1 ? completeFmVeto(state) : state;
   const id = seriesIdOf(state, state.nextOpponentId!, fixture);
-  const series = seriesOf(ready, id, bestOf);
-  return { state: ready, mapId: (ready.veto.completed && ready.veto.pickedMaps[series.maps.length]) || ready.selectedMapId, series, fixture, id };
+  const open = seriesOf(ready, id, bestOf);
+  const mapId = (ready.veto.completed && ready.veto.pickedMaps[open.maps.length]) || ready.selectedMapId;
+  const maps = bestOf > 1 ? ready.veto.pickedMaps : [mapId];
+  const opponent = getNextFmOpponent(state)!;
+  const series = open.maps.length ? open : { ...open, odds: oddsOf(ready, (s) => raceChance(maps.map((map) => matchChance(s, opponent, map).chance), winsNeeded(bestOf))) };
+  return { state: ready, mapId, series, fixture, id };
 }
 
 /** Mapas já jogados do confronto aberto. */
@@ -560,6 +566,7 @@ export function startFmCareerMatch(input: FmCareerState, mapId?: MapId): FmCaree
   const mapEdge = (user.mapWinrates[map] - opponent.mapWinrates[map]) / 10;
   const id = `${seriesId}-${map}`;
   const hit = drawPlan(state, opponent, id);
+  const odds = oddsOf(state, (s) => matchChance(s, opponent, map).chance);
   const won = series.maps.filter((m) => m.scoreUser > m.scoreOpponent).length;
   const shine = storyShine(state);
   const liveMatch = createLiveMatchFromLineups({
@@ -581,7 +588,9 @@ export function startFmCareerMatch(input: FmCareerState, mapId?: MapId): FmCaree
     psychologistLevel: staffLevel(state, 'PSICOLOGO'),
     teamwork: getTeamworkBonus(state),
     prep: matchPrep(state, opponent, map, hit),
-    plan: livePlan(state, opponent, hit),
+    plan: livePlan(state, opponent, map, hit),
+    odds,
+    underdog: isUnderdog(odds),
     rivalHabits: rivalHabits(state, opponent, map),
     rivalLean: rivalLean(state, opponent, map),
     board: resolveTeamBoard(state, map),
@@ -619,8 +628,10 @@ function recordMap(input: FmCareerState, tournament: Tournament, opponent: RealC
   const charted = fixture ? recordCompetitionMatch(state, fixture, { matchId: id, won: user >= need, scoreUser, scoreOpponent }) : state;
   const following = fixture && currentFixtureNode(charted);
   const edition = fixture && charted.competitions!.find((c) => c.id === fixture.edition.id)!;
+  const plan = seriesPlan(state, opponent, maps);
   let next = applyUserResult(charted, tournament, opponent, {
     id, bestOf, maps, scoreUser, scoreOpponent, fixture, last: !following, place: edition ? placeOf(edition, state.userClubId) : null,
+    ...(series.odds && (plan || isUnderdog(series.odds)) && { upset: { ...series.odds, ...(plan && { plan }) } }),
   });
   next = trackArrivals(fileReceipts(reviewMatch(state, spreadFmMatch(state, next, tournament, opponent, maps, { ...(bestOf === 1 && match && { match }), last: !following }), maps), maps));
   next = syncDecisions(addNote(next, { code: next.matchHistory[0].result === 'V' ? 'MATCH_WON' : 'MATCH_LOST', refId: id }));
@@ -657,7 +668,7 @@ export function finishFmCareerMatch(state: FmCareerState, match: LiveMatchState)
   return recordMap(charged, tournament, opponent, fixture, series, {
     mapId: match.mapId, scoreUser: getUserScore(match), scoreOpponent: getOpponentScore(match), playedLive: true, rounds, reasons,
     tallies: tallyMap(state, match.mapId, { rounds, reasons }, match.id, match.roundLog),
-    prep: liveReceipts(state, opponent, match, rounds),
+    prep: liveReceipts(state, opponent, match, rounds), ...(match.plan?.hit !== undefined && { hit: match.plan.hit }),
     lines: summary.map((p) => ({
       playerId: p.id, rating: p.rating, adr: p.adr, kast: p.kast, impact: p.impact, clutches: p.clutchesWon,
       kills: p.kills, assists: p.assists, deaths: p.deaths, hs: p.hsPercent,
@@ -705,14 +716,17 @@ function simulateMap(input: FmCareerState, tournament: Tournament, opponent: Rea
   const loser = clamp(Math.round(11 - Math.abs(p - 0.5) * (won === p > 0.5 ? 10 : 2) - rng() * 4), 2, 11);
   const [high, low] = mapScore(rng, loser);
   const [scoreUser, scoreOpponent] = won ? [high, low] : [low, high];
-  const rounds = drawRounds(rngFor(state, `rounds-${id}`), scoreUser, scoreOpponent);
+  const card = planCard(state, opponent, mapId, hit);
+  const rounds = drawRounds(rngFor(state, `rounds-${id}`), scoreUser, scoreOpponent, card);
   const numbers = rngFor(state, `numeros-${id}`);
   const shine = storyShine(state);
   const five = startersOf(getUserClub(state));
+  const star = card && livePlan(state, opponent, mapId)?.starId;
+  const foes = startersOf(opponent).map((p) => (p.id === star ? { ...p, stats: markedStats(p.stats, card!.pp) } : p));
   return recordMap(state, tournament, opponent, fixture, series, {
     mapId, scoreUser, scoreOpponent, playedLive: false, rounds, tallies: tallyMap(state, mapId, { rounds }, id),
     prep: delegatedReceipts(state, opponent, mapId, rounds, id, hit), ...(hit !== undefined && { hit }),
-    lines: withKills([...simulateStatLines(five.map((p) => ({ ...p, overall: p.overall + shine[p.id] })), won, numbers), ...simulateStatLines(startersOf(opponent), !won, numbers)],
+    lines: withKills([...simulateStatLines(five.map((p) => ({ ...p, overall: p.overall + shine[p.id] })), won, numbers), ...simulateStatLines(foes, !won, numbers)],
       (l) => five.some((p) => p.id === l.playerId), rounds.length, numbers),
   });
 }

@@ -19,6 +19,7 @@ import SeriesMaps from "./SeriesMaps";
 import { mapsOf } from "./bracket";
 import type { VenueContext } from "../../types";
 import { WorkVerdict } from "./FmWorkPlan";
+import PlanVerdict from "../PlanVerdict";
 import PrepReceipts from "./PrepReceipts";
 import ScoreTable from "../ScoreTable";
 import { readTab, saveTab } from "../viewPrefs";
@@ -271,6 +272,7 @@ export default function FmQuickMatch({ s, m, report, close }: Report & { close?:
       </div>
       <div className="fm-sim-body">
         <SeriesMaps bestOf={bestOf} maps={closed} order={done ? [] : maps.slice(0, at + 1).map((x) => x.mapId)} at={at} pick={done ? pick : undefined} />
+        {done && m.upset?.plan && <PlanVerdict plan={m.upset.plan} won={m.result === "V"} odds={m.upset} />}
         {story && (
           <Story m={{
             mapId: map.mapId, event: td(m.tournamentName), clubs: s.clubs, story, mvpId: report.mvpId,
@@ -278,7 +280,7 @@ export default function FmQuickMatch({ s, m, report, close }: Report & { close?:
             lines: report.lines.map((l) => ({ ...l, id: l.playerId })),
           }} />
         )}
-        {done && <PrepReceipts s={s} list={m.prep} />}
+        {done && <PrepReceipts s={s} list={F.listedReceipts(m)} />}
         {done && <MatchCauses tallies={m.tallies ?? null} won={m.result === "V"} />}
         {done && m.work && <WorkVerdict work={m.work} />}
         <small>{t(map.reasons ? "finale.rounds" : "fm.sim.timeline")}</small>
