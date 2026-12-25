@@ -229,6 +229,17 @@ function FmShell({
     });
     return () => cancelAnimationFrame(frame);
   }, [s]);
+  // O Mercado lê o circuito inteiro. A conta sai numa folga do navegador, e quem abre a tela já encontra a lista pronta.
+  useEffect(() => {
+    if (adv.view.running) return;
+    const read = () => void F.marketTargets(s);
+    if (!window.requestIdleCallback) {
+      const timer = window.setTimeout(read, 400);
+      return () => window.clearTimeout(timer);
+    }
+    const idler = window.requestIdleCallback(read);
+    return () => window.cancelIdleCallback(idler);
+  }, [s, adv.view.running]);
   const nav = (
     <SideNav
       s={s}

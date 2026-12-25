@@ -75,13 +75,28 @@ export default function Market({ s, set, focusId = "" }: Props & { focusId?: str
         <Feed s={s} set={set} />
         <Arrivals s={s} />
       </div>
-      <details className="mkt-more" open={F.getDepth(s).trials.some((x) => x.status === "CONCLUIDO" || x.id === focusId) || F.getDepth(s).biddingWars.some((x) => x.status === "ABERTA") || undefined}>
-        <summary>{t("mkt.more")}</summary>
-        {lock && <p className="fm-note">{deskLine(s)}</p>}
-        <Deals s={s} set={set} focusId={focusId} />
-        <Academy s={s} set={set} />
-      </details>
+      <More s={s} set={set} focusId={focusId} />
     </div>
+  );
+}
+
+/** Testes, brigas de preço e a base. Fica fechado até haver o que responder, e só é montado para quem abre: são dezenas de retratos. */
+function More({ s, set, focusId }: Props & { focusId: string }) {
+  const { t } = useI18n(),
+    { trials, biddingWars } = F.getDepth(s),
+    due = trials.some((x) => x.status === "CONCLUIDO" || x.id === focusId) || biddingWars.some((x) => x.status === "ABERTA"),
+    [opened, open] = useState(false);
+  return (
+    <details className="mkt-more" open={due || undefined} onToggle={(e) => { if (e.currentTarget.open) open(true); }}>
+      <summary>{t("mkt.more")}</summary>
+      {(due || opened) && (
+        <>
+          {F.deskLock(s) && <p className="fm-note">{deskLine(s)}</p>}
+          <Deals s={s} set={set} focusId={focusId} />
+          <Academy s={s} set={set} />
+        </>
+      )}
+    </details>
   );
 }
 

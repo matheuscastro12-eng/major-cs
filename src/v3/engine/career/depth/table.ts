@@ -3,7 +3,7 @@ import { FREE_AGENT_CLUB_ID, marketSalaryK } from '../../../data/realTeams.ts';
 import type { RealClub, RealPlayer } from '../../../data/realTeams.ts';
 import { clamp, formatMoneyK } from '../../career.ts';
 import { transferBlocker } from '../market.ts';
-import { absWeek, getUserClub, MAX_ROSTER, mean, pushInbox, rngFor } from '../shared.ts';
+import { absWeek, clubById, getUserClub, MAX_ROSTER, mean, pushInbox, rngFor } from '../shared.ts';
 import { absDay, findDecision, firstDayOf, getDiary, isPending, onCooldown, openDecision, setCooldown } from '../diary.ts';
 import type { FmCareerState } from '../types.ts';
 import { clauseValueK, closeSaleOffer, interestedClubs, isValuedPlayer, NO_CLAUSES } from './deals.ts';
@@ -184,7 +184,7 @@ function clubSideK(state: FmCareerState, club: RealClub, player: RealPlayer, loa
 
 /** Entre quanto e quanto o clube dele deve fechar, antes de sentar. É a faixa com que a mesa abre. null: chega livre ou já é nosso. */
 export function priceRange(state: FmCareerState, player: RealPlayer, loan = false, knowledge = getPlayerKnowledge(state, player)): [low: number, high: number] | null {
-  const club = state.clubs.find((c) => c.id === player.clubId);
+  const club = clubById(state, player.clubId);
   return club && club.id !== state.userClubId ? limitRange(clubSideK(state, club, player, loan), knowledge, topicOf(state, player.id, 'clube')) : null;
 }
 

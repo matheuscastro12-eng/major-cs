@@ -36,6 +36,14 @@ export function getUserClub(state: FmCareerState): RealClub {
   return club;
 }
 
+const rolls = new WeakMap<readonly RealClub[], Map<string, RealClub>>();
+/** O clube pelo id. A lista também nunca muda no lugar: quem pergunta por mil jogadores não a percorre mil vezes. */
+export function clubById({ clubs }: Pick<FmCareerState, 'clubs'>, id: string): RealClub | undefined {
+  let roll = rolls.get(clubs);
+  if (!roll) rolls.set(clubs, (roll = new Map(clubs.map((c) => [c.id, c]))));
+  return roll.get(id);
+}
+
 export const startersOf = (club: RealClub) => club.players.filter((p) => p.isStarter);
 export const benchOf = (club: RealClub) => club.players.filter((p) => !p.isStarter);
 

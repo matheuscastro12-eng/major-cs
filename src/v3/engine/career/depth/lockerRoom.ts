@@ -1,5 +1,5 @@
 // Vestiário: hierarquia, panelinhas, duplas, idioma e promessas.
-import type { RealPlayer } from '../../../data/realTeams.ts';
+import type { RealClub, RealPlayer } from '../../../data/realTeams.ts';
 import type { PlayerRole } from '../../../types.ts';
 import { ATTR, clamp, formatMoneyK } from '../../career.ts';
 import { absWeek, brokenPromises, getUserClub, mean, pushInbox, pushNews, shiftChemistry, startersOf, updateUserPlayers } from '../shared.ts';
@@ -28,10 +28,17 @@ export const LANGUAGE_LABEL: Record<LanguageCode, string> = {
 };
 export const nativeLanguageOf = (nationality: string): LanguageCode => LANGUAGE_OF[nationality] ?? 'outra';
 
+const calls = new WeakMap<RealClub, LanguageCode>();
 /** Idioma das calls: o de três titulares ou mais; sem maioria, inglês. */
 export function getTeamLanguage(state: FmCareerState): LanguageCode {
+  const user = getUserClub(state);
+  let language = calls.get(user);
+  if (!language) calls.set(user, (language = languageOf(user)));
+  return language;
+}
+function languageOf(club: RealClub): LanguageCode {
   const count = new Map<LanguageCode, number>();
-  for (const p of startersOf(getUserClub(state))) {
+  for (const p of startersOf(club)) {
     const lang = nativeLanguageOf(p.nationality);
     count.set(lang, (count.get(lang) ?? 0) + 1);
   }

@@ -1,9 +1,10 @@
 // O que cada lado da mesa quer e o que o clube consegue saber: limite em faixa, vontade do jogador, jeito de negociar e memória.
 import { marketSalaryK, REAL_CLUBS } from '../../../data/realTeams.ts';
 import type { RealClub, RealPlayer } from '../../../data/realTeams.ts';
+import type { PlayerRole } from '../../../types.ts';
 import { clamp } from '../../career.ts';
 import { loanFeeK, renewalAskK, transferAskK } from '../market.ts';
-import { absWeek, benchOf, brokenPromises, computeFmTeamRating, getUserClub, mean, rungOf, startersOf } from '../shared.ts';
+import { absWeek, benchOf, brokenPromises, clubById, computeFmTeamRating, getUserClub, mean, rungOf, startersOf } from '../shared.ts';
 import type { FmCareerState } from '../types.ts';
 import { duoAverage, PP_STRENGTH } from '../prepCards.ts';
 import { askShift } from '../story/effects.ts';
@@ -19,8 +20,13 @@ import { getMarketWindow } from './window.ts';
 
 export const payrollOf = (club: RealClub) => club.players.reduce((s, p) => s + p.salaryK, 0);
 export const onLosingRun = (club: RealClub) => club.form.slice(-5).filter((r) => r === 'D').length >= 4;
+const crises = new WeakMap<RealClub, boolean>();
 /** Clube que precisa vender: menos de três folhas em caixa ou quatro derrotas em cinco. */
-export const isInCrisis = (club: RealClub) => club.balanceK < payrollOf(club) * 3 || onLosingRun(club);
+export function isInCrisis(club: RealClub): boolean {
+  let crisis = crises.get(club);
+  if (crisis === undefined) crises.set(club, (crisis = club.balanceK < payrollOf(club) * 3 || onLosingRun(club)));
+  return crisis;
+}
 
 // ─── Memória ─────────────────────────────────────────────────────────────────
 
@@ -88,17 +94,33 @@ const rankFor = (overall: number) => LEVELS.filter((level) => level > overall).l
 export const brokenLastYear = (state: FmCareerState) =>
   getDepth(state).promises.filter((p) => p.status === 'QUEBRADA' && (p.closedAbsWeek ?? 0) > absWeek(state) - 52).length;
 
+/** O que pesa igual para qualquer nome: a nossa fase, o Major, a palavra do clube e quem defende cada função. */
+interface WillGround { wins: number; major: boolean; broken: number; rung: number; holders: Map<PlayerRole, RealPlayer> }
+const grounds = new WeakMap<FmCareerState, WillGround>();
+function groundOf(state: FmCareerState): WillGround {
+  const known = grounds.get(state);
+  if (known) return known;
+  const user = getUserClub(state);
+  // Dois na mesma função: a vaga que se disputa é a do mais fraco.
+  const holders = new Map<PlayerRole, RealPlayer>();
+  for (const p of startersOf(user).sort((a, b) => a.overall - b.overall)) if (!holders.has(p.role)) holders.set(p.role, p);
+  const ground = { wins: user.form.slice(-5).filter((r) => r === 'V').length, major: isAtMajor(state), broken: brokenLastYear(state), rung: rungOf(user.vrsRank), holders };
+  grounds.set(state, ground);
+  return ground;
+}
+
 /** Quanto o jogador quer vir, ou ficar, e por quê. */
 export function getPlayerWill(state: FmCareerState, player: RealPlayer): PlayerWill {
   const user = getUserClub(state);
-  const club = state.clubs.find((c) => c.id === player.clubId) ?? null;
+  const ground = groundOf(state);
+  const club = clubById(state, player.clubId) ?? null;
   const reasons: WillReason[] = [];
   const add = (code: WillCode, delta: number, data?: WillReason['data']) => {
     if (Math.round(delta)) reasons.push({ code, delta: Math.round(delta), ...(data ? { data } : {}) });
   };
-  const wins = user.form.slice(-5).filter((r) => r === 'V').length;
+  const { wins } = ground;
   if (user.form.length >= 5 && (wins >= 4 || wins <= 1)) add(wins >= 4 ? 'FASE_BOA' : 'FASE_RUIM', wins >= 4 ? 6 : -6, { wins });
-  if (isAtMajor(state)) add('MAJOR', 9);
+  if (ground.major) add('MAJOR', 9);
   if (club?.id === user.id) {
     add(player.morale >= 70 ? 'MORAL_ALTA' : 'MORAL_BAIXA', clamp((player.morale - 70) * 0.8, -34, 18), { value: player.morale });
     add(player.isStarter ? 'TITULAR' : 'BANCO', player.isStarter ? 8 : -12);
@@ -109,15 +131,14 @@ export function getPlayerWill(state: FmCareerState, player: RealPlayer): PlayerW
     add('PALAVRA', -12 * Math.min(3, brokenPromises(state, player.id)), { count: brokenPromises(state, player.id) });
   } else {
     const rank = club?.vrsRank ?? rankFor(player.overall);
-    const gap = rungOf(rank) - rungOf(user.vrsRank);
+    const gap = rungOf(rank) - ground.rung;
     add(gap > 0 ? 'RANKING_ACIMA' : 'RANKING_ABAIXO', gap > 0 ? Math.min(26, gap * 1.1) : Math.max(-46, gap * (player.overall >= 80 ? 1.6 : 1.1)), { gap: Math.abs(rank - user.vrsRank) });
-    const holder = startersOf(user).filter((p) => p.role === player.role).sort((a, b) => a.overall - b.overall)[0];
+    const holder = ground.holders.get(player.role);
     if (!holder || holder.overall < player.overall) add('VAGA_ABERTA', 10, { nick: holder?.nick ?? '' });
     else add('DISPUTA_VAGA', -10, { nick: holder.nick });
     const language = getLanguageAdaptation(state, player);
     add(language >= 100 ? 'MESMO_IDIOMA' : 'OUTRO_IDIOMA', language >= 100 ? 8 : language < 45 ? -13 : -4);
-    const broken = brokenLastYear(state);
-    add('PALAVRA', BROKEN_WILL * Math.min(3, broken), { count: broken });
+    add('PALAVRA', BROKEN_WILL * Math.min(3, ground.broken), { count: ground.broken });
     if (!club) add('SEM_CLUBE', 14);
     else {
       if (!player.isStarter) add('RESERVA', 15, { club: club.name });

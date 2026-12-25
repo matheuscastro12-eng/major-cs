@@ -35,6 +35,8 @@ export interface ScoutedPlayerView {
   /** Frase curta de cada traço de personalidade já observado. */
   traitLabels: Partial<Record<Exclude<TraitKey, 'hiddenPotential'>, string>>;
 }
+/** O que uma lista de nomes mostra; o resto só sai para quem abre a ficha. */
+export type ScoutedLevels = Pick<ScoutedPlayerView, 'knowledge' | 'level' | 'overall' | 'potential'>;
 
 export type ScoutCircuit =
   | 'FPL' | 'FACEIT' | 'REGIONAL_SA' | 'REGIONAL_EU' | 'REGIONAL_NA' | 'REGIONAL_CIS' | 'REGIONAL_ASIA';
