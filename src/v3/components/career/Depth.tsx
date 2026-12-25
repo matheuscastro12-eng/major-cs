@@ -6,6 +6,7 @@ import * as F from "../../engine/career/fmCareer";
 import { ageText } from "../../data/realTeams";
 import type { RealPlayer } from "../../data/realTeams";
 import Portrait from "../PlayerJerseyPortrait";
+import { ROLE } from "./roles";
 import { Ledger, People } from "./story/People";
 import "./depth.css";
 export type Props = {
@@ -164,9 +165,13 @@ export function ScoutingPanel({ s, set }: Props) {
       <div className="dgrid">
         {list.slice(0, limit).map((p) => (
           <section key={p.id}>
-            <div className="dline">
+            <div className="dline scouted">
               <Portrait nick={p.nick} displayClubId={p.clubId} size="sm" />
-              <b>{p.nick}</b>{t("depth.anos", { role: p.role, age: ageText(p), tag: s.clubs.find((x) => x.id === p.clubId)?.tag ?? t("depth.livre") })}</div>
+              <span>
+                <b>{p.nick}</b>
+                {t("depth.anos", { role: td(ROLE[p.role]), age: ageText(p), tag: s.clubs.find((x) => x.id === p.clubId)?.tag ?? t("depth.livre") })}
+              </span>
+            </div>
             <Report s={s} set={set} p={p} />
           </section>
         ))}

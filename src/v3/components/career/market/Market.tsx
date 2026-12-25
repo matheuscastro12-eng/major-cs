@@ -342,7 +342,7 @@ export function Academy({ s, set }: Props) {
             <Portrait nick={a.nick} displayClubId={s.userClubId} />
             <div>
               <strong>{a.nick}</strong>
-              <small>{t("market.anosOvrPotencial", { role: a.role, age: a.age, overall: a.overall, potential: a.potential })}</small>
+              <small>{t("market.anosOvrPotencial", { role: td(ROLE[a.role]), age: a.age, overall: a.overall, potential: a.potential })}</small>
               {focus?.prospectId === a.id ? <small>{focusText(focus)}</small> : canFocus(a.id) && <small>{orderText(s, { do: "FOCUS", prospectId: a.id }, true)}</small>}
               <div className="flex">
                 {canFocus(a.id) && (
