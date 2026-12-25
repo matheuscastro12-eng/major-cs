@@ -71,15 +71,16 @@ const days = Array.from({ length: 60 }, (_, i) => ({
   vitPix: 2 + ((i * 7) % 5),
   vitStripe: (i * 5) % 3,
   vitOther: 0,
-  vitAdmin: 0,
+  vitAdmin: i % 9 === 4 ? 1 : 0,
   vitCents: (2 + ((i * 7) % 5) + ((i * 5) % 3)) * 2990,
+  vitStripeCents: ((i * 5) % 3) * 2990,
   vitEstCents: 0,
   orders: 3,
   ordPixCents: 1500,
   ordStripeCents: 2000,
   coinsCents: 500 * (i % 6),
   passeCents: 3500 - 500 * (i % 6),
-  visitors: 140,
+  visitors: 120 + i + ((i * 37) % 50),
 }));
 const kpis: AccountsKpis = {
   totalContas: 598,
@@ -329,6 +330,18 @@ export const demoApi: typeof live = {
             { type: 'checkout_open', n: Number(opens) },
           ].map((e) => ({ day: ago(1), src: String(src), ...e })),
         ),
+        ab: (
+          [
+            ['landing-pricing', 'A', 604, 3, 21],
+            ['landing-pricing', 'B', 588, 14, 26],
+            ['home-rtp', 'A', 551, 0, 4],
+            ['home-rtp', 'B', 562, 6, 7],
+          ] as const
+        ).flatMap(([src, variant, views, opens, signups]) => [
+          { type: 'paywall_view', src, variant, n: views },
+          { type: 'checkout_open', src, variant, n: opens },
+          { type: 'signup_done', src, variant, n: signups },
+        ]),
       },
     };
   },

@@ -6,6 +6,9 @@ export const count = (n: number, one: string, many: string) =>
 export const sum = (ns: number[]) => ns.reduce((a, b) => a + b, 0);
 export const share = (n: number, of: number) =>
   of > 0 ? num(Math.round((1000 * n) / of) / 10) + '%' : '—';
+/** Com duas casas, para conversão: ali quase tudo fica abaixo de 1%. */
+export const percent = (n: number) =>
+  n.toLocaleString('pt-BR', { style: 'percent', maximumFractionDigits: 2 });
 const METHODS: Record<string, string> = {
   pix: 'Pix',
   stripe: 'Cartão (Stripe)',

@@ -332,7 +332,7 @@ test('rota list: página, KPIs e campos antigos saem da mesma conta', async () =
 test('rota: a mesma venda vale o mesmo em list, finance e revenue', async () => {
   const at = new Date().toISOString(), day = spDay(at); // texto: o banco de mentira não devolve Date
   const { uninstall } = setup((q) => {
-    if (q.text.startsWith('SELECT email, nick, paid')) return [acc('real@x.com', { created_at: at }), acc('antiga@x.com', { created_at: at }), acc('amigo@x.com', { created_at: at, payment_method: 'admin' })];
+    if (q.text.startsWith('SELECT email, nick, paid')) return [acc('real@x.com', { created_at: at }), acc('antiga@x.com', { created_at: at, payment_method: 'stripe' }), acc('amigo@x.com', { created_at: at, payment_method: 'admin' })];
     if (q.text.startsWith('SELECT email, created_at FROM rtm_paid_emails')) return ['real', 'antiga', 'amigo'].map((n) => ({ email: `${n}@x.com`, created_at: at }));
     if (q.text.startsWith('SELECT correlation_id, created_at FROM rtm_webhook_events')) return [{ correlation_id: pixOf('real@x.com'), created_at: at }];
     if (q.text.startsWith('SELECT DISTINCT ON')) return [{ ck: checkoutKey(pixOf('real@x.com')), method: 'pix', cents: 1490, created_at: at }];
@@ -347,8 +347,9 @@ test('rota: a mesma venda vale o mesmo em list, finance e revenue', async () => 
     assert.deepEqual([receita.contasCents, receita.passeCents, receita.totalCents, revenue.allTime.totalCents], [total, 3000, total + 3000, total + 3000]);
     assert.equal(finance.lifetime.revenueCents, total, 'finance.lifetime é só a vitalícia');
     const days = revenue.days as unknown as Row[], methods = revenue.allTime.vitByMethod as Row[];
-    assert.deepEqual([days[0].vitCents, days[0].vitEstCents, days[0].vitPix, days[0].vitAdmin], [total, 2000, 2, 1]);
-    assert.deepEqual(methods, [{ method: 'pix', n: 2, cents: total }, { method: 'admin', n: 1, cents: 0 }]);
+    assert.deepEqual([days[0].vitCents, days[0].vitStripeCents, days[0].vitEstCents], [total, 2000, 2000]);
+    assert.deepEqual([days[0].vitPix, days[0].vitStripe, days[0].vitAdmin], [1, 1, 1]);
+    assert.deepEqual(methods, [{ method: 'stripe', n: 1, cents: 2000 }, { method: 'pix', n: 1, cents: 1490 }, { method: 'admin', n: 1, cents: 0 }]);
   } finally { uninstall(); }
 });
 

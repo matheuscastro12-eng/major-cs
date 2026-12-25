@@ -596,9 +596,37 @@
     text-align: right;
     overflow-wrap: normal;
   }
+  & tbody th {
+    font: inherit;
+  }
   & tfoot :is(td, th) {
     font: inherit;
     font-weight: 620;
+  }
+  /* Tabela com mais colunas do que cabem no celular: rola de lado, e a primeira coluna fica. */
+  & .crm-wide {
+    overflow-x: auto;
+    & :is(td, th) {
+      white-space: nowrap;
+      &:not(:first-child) {
+        padding-left: 16px;
+      }
+      &:first-child {
+        position: sticky;
+        left: 0;
+        background: var(--t-card);
+      }
+    }
+    /* duas versões lado a lado: um traço separa as colunas de cada uma */
+    & colgroup + colgroup {
+      border-left: 1px solid var(--t-line-subtle);
+    }
+    & colgroup ~ * :is(td, th):not(:last-child) {
+      padding-right: 16px;
+    }
+    & + small {
+      margin-top: 12px;
+    }
   }
   & dialog {
     position: fixed;

@@ -127,8 +127,8 @@ export async function listOrders(password: string, q: { query?: string; filter?:
 export interface RevenueDay {
   day: string;
   vitPix: number; vitStripe: number; vitOther: number; vitAdmin: number;
-  /** o que as vitalícias do dia valeram · quanto disso é estimado pelo preço de hoje */
-  vitCents: number; vitEstCents: number;
+  /** o que as vitalícias do dia valeram · quanto disso foi no cartão · quanto é estimado pelo preço de hoje */
+  vitCents: number; vitStripeCents: number; vitEstCents: number;
   orders: number; ordPixCents: number; ordStripeCents: number;
   coinsCents: number; passeCents: number;
   visitors: number;
@@ -136,13 +136,15 @@ export interface RevenueDay {
 export interface RevenueAllTimeOrder { method: string; product: string; orders: number; cents: number; }
 // funil de conversão (iter39): sids distintos por dia × tipo × origem, 28d
 export interface FunnelEventDay { day: string; type: string; src: string; n: number; }
+/** teste A/B dos cartões de oferta (state/offerAb.ts): visitas distintas por passo × origem × versão, 28d */
+export interface OfferEvent { type: string; src: string; variant: string; n: number; }
 export interface RevenueData {
   vitPriceCents: number;
   visitorsAvailable: boolean;
   days: RevenueDay[];
   allTime: { totalCents: number; vitByMethod: (MethodCount & { cents: number })[]; orders: RevenueAllTimeOrder[] };
   /** opcional: servidor antigo (sem o funil deployado) não devolve o campo */
-  funnel?: { available: boolean; days: FunnelEventDay[]; ab?: { type: string; src: string; variant: string; n: number }[] };
+  funnel?: { available: boolean; days: FunnelEventDay[]; ab?: OfferEvent[] };
 }
 export async function getRevenue(password: string): Promise<RevenueData | null> {
   try { return (await post({ action: 'revenue', password })) as unknown as RevenueData; } catch { return null; }

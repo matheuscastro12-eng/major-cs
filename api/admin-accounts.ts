@@ -315,7 +315,7 @@ async function route(req: Req, res: Res) {
   if (action === 'revenue') {
     // vitalícias: as mesmas pessoas, o mesmo método e o mesmo valor da lista e dos KPIs
     const { people, sales, orders, kpis } = await loadSales();
-    const NO_SALES = { vitPix: 0, vitStripe: 0, vitOther: 0, vitAdmin: 0, vitCents: 0, vitEstCents: 0 };
+    const NO_SALES = { vitPix: 0, vitStripe: 0, vitOther: 0, vitAdmin: 0, vitCents: 0, vitStripeCents: 0, vitEstCents: 0 };
     const vit = new Map<string, typeof NO_SALES>();
     const on = (day: string) => {
       const v = vit.get(day) ?? { ...NO_SALES };
@@ -325,8 +325,10 @@ async function route(req: Req, res: Res) {
     for (const p of people) if (p.paidAt) on(spDay(p.paidAt))[p.method === 'pix' ? 'vitPix' : p.method === 'stripe' ? 'vitStripe' : p.method === 'admin' ? 'vitAdmin' : 'vitOther'] += 1;
     for (const s of sales) {
       if (!s.day) continue;
-      on(s.day).vitCents += s.cents;
-      if (!s.confirmed) on(s.day).vitEstCents += s.cents;
+      const v = on(s.day);
+      v.vitCents += s.cents;
+      if (s.method === 'stripe') v.vitStripeCents += s.cents;
+      if (!s.confirmed) v.vitEstCents += s.cents;
     }
     // pedidos (coins/passe) por dia, método e produto
     const days = await sql`
