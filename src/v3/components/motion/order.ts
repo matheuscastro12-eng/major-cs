@@ -15,6 +15,8 @@ export const ORDER: Order = {
   "solo/hltv": PORTAL,
   ut: ["elenco", "evolucoes", "totw", "online", "competitivo", "suico", "arena", "passe", "packs", "capsulas", "dmes", "mercado"],
   hltv: PORTAL,
+  // Recuperar a senha é tela de dentro das duas.
+  entrar: ["", "criar"],
 };
 
 /**

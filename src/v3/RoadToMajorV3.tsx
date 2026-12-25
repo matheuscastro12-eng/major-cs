@@ -33,6 +33,18 @@ import { fmWorld, previewWorld, soloWorld } from "./components/portal/worlds";
 import { cardSticker, utHome } from "./components/ut/adapters";
 import type { UtDone } from "./components/ut/UtReceipt";
 import type { LiveLife } from "./components/LiveMatchScreen";
+import { makeRoom } from "../state/saveSpace";
+import AccountDialog from "./components/account/AccountDialog";
+import AccountDoor from "./components/account/AccountDoor";
+import { settleCard } from "./components/account/card";
+import EnterPage from "./components/account/EnterPage";
+import { played, useFunnel } from "./components/account/funnel";
+import { useGate } from "./components/account/gate";
+import GateStop from "./components/account/GateStop";
+import SaveChoice from "./components/account/SaveChoice";
+import SaveNotice from "./components/account/SaveNotice";
+import { cardsOf } from "./components/account/slots";
+import { useSaves } from "./components/account/useSaves";
 import "./styles/cabine.css";
 import "./styles/motion.css";
 const Live = lazy(loadLive);
@@ -70,7 +82,7 @@ function Game() {
   const { t } = useI18n();
   const hash = useScreen(ORDER, OVER),
     [p, profile] = useState(() => P.loadProfile()),
-    [save] = useState(() => new ManagerSave()),
+    [save] = useState(() => new ManagerSave({ load: () => F.loadFmCareer(), save: (next) => makeRoom(() => F.saveFmCareer(next)) })),
     { state: f, status: saveStatus } = useManagerSave(save),
     [s, solo] = useState(() => S.loadSoloCareer()),
     [u, ut] = useState(() => U.loadUtState()),
@@ -78,10 +90,7 @@ function Game() {
     // Com as duas carreiras salvas, o portal do Hub mostra uma de cada vez.
     [lens, see] = useState<"carreira" | "solo">("carreira");
   const [mode, tab = "hub", sub = "", item = ""] = hash.slice(1).split("/");
-  useEffect(() => {
-    P.saveProfile(p);
-    setMuted(p.audioMuted);
-  }, [p]);
+  useEffect(() => setMuted(p.audioMuted), [p.audioMuted]);
   // Todo comando do Manager passa por aqui: concilia as decisões e grava uma vez.
   const fm = (update: SaveUpdate) =>
     void save.commit((old) => {
@@ -96,19 +105,15 @@ function Game() {
     window.addEventListener("storage", on);
     return () => window.removeEventListener("storage", on);
   }, [save]);
-  useEffect(() => {
-    if (s) S.saveSoloCareer(s);
-  }, [s]);
-  useEffect(() => {
-    if (u) U.saveUtState(u);
-  }, [u]);
   // Conquista vem do save, não de um evento: entra no perfil no mesmo render em que aparece.
   const due = earnedBy(s, u).filter((id) => !p.achievements[id]);
   if (due.length) profile(due.reduce((v, id) => P.unlockAchievement(v, id), p));
   const edit = (v: P.ProfilePatch) => profile(P.updateProfile(p, v));
   const toggleMute = () => edit({ audioMuted: !p.audioMuted });
-  const record = (v: P.ProfileMatch) =>
+  const record = (v: P.ProfileMatch) => {
+    played(v);
     profile((prev) => P.recordMatchToProfile(prev, v));
+  };
   const match = (
     mode === "carreira" ? f : mode === "solo" ? s : mode === "ut" ? u : null
   )?.liveMatch;
@@ -192,6 +197,16 @@ function Game() {
     !(tab === "partida" && !!match);
   // Na partida a cena ocupa a tela inteira, com o próprio botão de sair.
   const broadcasting = tab === "partida" && !!match;
+  useSaves({ save, p, s, u, profile, solo, ut, playing: broadcasting });
+  useFunnel({ mode, solo: s, ut: u, match: broadcasting ? match : null });
+  useEffect(() => void settleCard(), []);
+  const gate = useGate({ mode, tab, manager: f, solo: s }),
+    cards = cardsOf(f, s, u),
+    entering = mode === "entrar",
+    // De onde a pessoa foi entrar na conta: é para lá que ela volta.
+    [stop, stopAt] = useState("#hub");
+  if (!entering && stop !== (hash || "#hub")) stopAt(hash || "#hub");
+  const door = <AccountDoor here={entering} />;
   function finish(m: LiveMatchState) {
     const lines = computeHltvPostMatchSummary(m).players.filter(
       (l) => l.team === "USER",
@@ -311,7 +326,7 @@ function Game() {
         } as CSSProperties
       }
     >
-      {!managerShell && !(mode === "ut" && u) && !broadcasting && (
+      {(gate || (!managerShell && !(mode === "ut" && u) && !broadcasting)) && (
         <header>
           <a
             className="brand"
@@ -343,6 +358,7 @@ function Game() {
             )}
           </div>
           {controls}
+          {door}
           {pill}
         </header>
       )}
@@ -392,6 +408,10 @@ function Game() {
             onToggleMute={toggleMute}
           />
         </MatchLoading>
+      ) : entering ? (
+        <EnterPage tab={tab} back={stop} cards={cards} nick={p.nick === P.createProfile().nick ? "" : p.nick} />
+      ) : gate ? (
+        <GateStop at={gate} cards={cards} />
       ) : mode === "hub" ? (
         <Hub p={p} fm={f} solo={s} ut={u} />
       ) : mode === "perfil" ? (
@@ -408,6 +428,7 @@ function Game() {
           saveStatus={saveStatus}
           controls={controls}
           profile={pill}
+          account={door}
         />
       ) : mode === "solo" ? (
         <Solo s={s} set={solo} nick={p.nick} tab={tab} sub={sub} item={item} />
@@ -416,6 +437,7 @@ function Game() {
           tools={
             <>
               {controls}
+              {door}
               {pill}
             </>
           }
@@ -455,6 +477,9 @@ function Game() {
         <Landing />
       )}
       <ReportDialog />
+      <AccountDialog cards={cards} renamed={(nick) => edit({ nick })} />
+      <SaveChoice cards={cards} playing={broadcasting} />
+      <SaveNotice quiet={broadcasting || entering} />
     </div>
   );
 }
