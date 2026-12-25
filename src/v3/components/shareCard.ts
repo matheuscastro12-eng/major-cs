@@ -1,10 +1,13 @@
 // Card da partida para postar: 1600×900, desenhado no navegador com os arquivos que o jogo já tem.
+import { paintCrest } from "../data/crest";
+import type { CrestClub } from "../data/crest";
+import { framing, isEventPhoto } from "../data/playerPhotos";
 import type { MatchStoryline } from "../engine/matchStory";
 
 export interface CardData {
   tags: [string, string];
-  /** Só entra arquivo do próprio site: de fora, o navegador proíbe salvar a imagem. */
-  crests: [string | undefined, string | undefined];
+  /** Quem não tem arquivo entra com o escudo desenhado. Só vale arquivo do próprio site: de fora, o navegador proíbe salvar a imagem. */
+  crests: readonly ((CrestClub & { logoUrl?: string }) | undefined)[];
   photo?: string;
   mapImage: string;
   mapColor: string;
@@ -31,7 +34,7 @@ const load = (src?: string) =>
 export async function drawMatchCard(d: CardData): Promise<Blob> {
   const face = getComputedStyle(document.querySelector(".rtm") ?? document.body).getPropertyValue("--font-display").trim() || "sans-serif",
     font = (px: number, weight = 800) => `${weight} ${px}px ${face}`;
-  const [photo, map, ...crests] = await Promise.all([d.photo, d.mapImage, ...d.crests].map(load));
+  const [photo, map, ...crests] = await Promise.all([d.photo, d.mapImage, ...d.crests.map((club) => club?.logoUrl)].map(load));
   await Promise.all([600, 800].map((weight) => document.fonts.load(font(80, weight), d.word + d.headline).catch(() => [])));
   const canvas = document.createElement("canvas");
   canvas.width = W;
@@ -61,26 +64,43 @@ export async function drawMatchCard(d: CardData): Promise<Blob> {
   c.globalAlpha = 0.5;
   if (map) c.drawImage(map, 900, 130, 760, (760 * map.height) / map.width);
   c.globalAlpha = 1;
-  if (photo) {
+  if (photo && d.photo) {
     const layer = document.createElement("canvas");
     layer.width = 760;
     layer.height = 760;
     const l = layer.getContext("2d")!,
-      k = Math.max(720 / photo.height, 640 / photo.width);
-    l.drawImage(photo, 380 - (photo.width * k) / 2, 760 - photo.height * k, photo.width * k, photo.height * k);
-    l.globalCompositeOperation = "destination-in";
-    const fade = l.createLinearGradient(0, 380, 0, 740);
-    fade.addColorStop(0, "#000");
-    fade.addColorStop(1, "#0000");
-    l.fillStyle = fade;
-    l.fillRect(0, 0, 760, 760);
+      keep = (fade: CanvasGradient, from = 0) => {
+        fade.addColorStop(from, "#000");
+        fade.addColorStop(1, "#0000");
+        l.globalCompositeOperation = "destination-in";
+        l.fillStyle = fade;
+        l.fillRect(0, 0, 760, 760);
+      };
+    if (isEventPhoto(d.photo)) {
+      // Foto de evento tem fundo: entra num círculo que esmaece, com o rosto no meio, como na tela.
+      const [x, y, r] = [350, 330, 320],
+        ratio = photo.width / photo.height,
+        at = framing(d.photo, ratio),
+        tall = Math.max(230 / at["--face"], 2 * r, (2 * r) / ratio),
+        wide = tall * ratio,
+        inside = (want: number, middle: number, size: number) => Math.min(middle - r, Math.max(middle + r - size, want));
+      l.drawImage(photo, inside(x - at["--x"] * wide, x, wide), inside(y - 30 - at["--y"] * tall, y, tall), wide, tall);
+      keep(l.createRadialGradient(x, y, 0, x, y, r), 0.62);
+    } else {
+      const k = Math.max(720 / photo.height, 640 / photo.width);
+      l.drawImage(photo, 380 - (photo.width * k) / 2, 760 - photo.height * k, photo.width * k, photo.height * k);
+      keep(l.createLinearGradient(0, 380, 0, 740));
+      // Ombro largo não passa por baixo da sigla.
+      keep(l.createLinearGradient(590, 0, 700, 0));
+    }
     c.drawImage(layer, -20, 110);
   }
   const left = 680;
   const last = d.story.rounds[d.story.rounds.length - 1];
   crests.forEach((img, i) => {
-    const x = i ? W - 60 - 110 : left;
-    if (!img) return;
+    const x = i ? W - 60 - 110 : left,
+      club = d.crests[i];
+    if (!img) return club && paintCrest(c, club, x + 55, 296, 118);
     c.fillStyle = "#fff";
     c.fillRect(x, 300, 110, 110);
     const k = Math.min(92 / img.width, 92 / img.height);

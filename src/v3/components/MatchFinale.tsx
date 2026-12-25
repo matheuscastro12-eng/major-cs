@@ -125,7 +125,7 @@ export function ShareMatch({ m }: { m: FinaleMatch }) {
   const card = () =>
     drawMatchCard({
       tags, headline, mapColor: mapColor(m.mapId), mapImage: `/maps/table/${m.mapId}.webp`,
-      crests: m.sides.map((s) => (getClubById(s.id, m.clubs) ?? getClubById(s.id))?.logoUrl) as [string | undefined, string | undefined],
+      crests: m.sides.map((s) => getClubById(s.id, m.clubs) ?? getClubById(s.id)),
       photo: playerPhoto(mvp.nick, false), word: t(m.story.won ? "ut.vitoria" : "ut.derrota"), where: `${map} · ${m.event}`,
       mvp: mvp.nick, mvpStats: [kdOf(mvp), `${num(mvp.adr, 0)} ADR`, `${num(mvp.rating, 2)} rating`].filter(Boolean).join(" · "), story: m.story,
     });

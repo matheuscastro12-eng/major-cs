@@ -1,12 +1,12 @@
 // O clube no uniforme: a cor das faixas e o escudo costurado no braço e nas costas. É detalhe de perto: quem diz o lado é a roupa.
 import * as THREE from 'three';
-import { CREST, crestInitials } from '../../data/crest.ts';
+import { paintCrest } from '../../data/crest.ts';
 import type { ClubInfo, Side } from '../../types.ts';
 import { tryCanvas } from './textures.ts';
 import type { CanvasSurface } from './textures.ts';
 
 /** O que o uniforme precisa saber do clube. Sem `logoUrl`, vai o escudo desenhado, o mesmo do placar. */
-export type ClubBadge = Pick<ClubInfo, 'tag' | 'primaryColor' | 'secondaryColor' | 'accentColor'> & { logoUrl?: string };
+export type ClubBadge = Pick<ClubInfo, 'tag' | 'primaryColor' | 'secondaryColor' | 'accentColor'> & { id?: string; logoUrl?: string };
 /** Os dois clubes da partida: o do usuário e o rival. Sem o clube, a faixa fica cinza e o remendo, liso. */
 export interface MatchClubs { home: ClubBadge | null; rival: ClubBadge | null }
 
@@ -54,34 +54,6 @@ export function bandColor(club: ClubBadge, cloths: readonly number[]): THREE.Col
   return reads(best, cloths) > READS ? best : dyed('#ffffff');
 }
 
-/** O escudo desenhado, com `h` pixels de altura e o meio em `x`. */
-function drawCrest({ ctx }: CanvasSurface, club: ClubBadge, x: number, y: number, h: number): void {
-  const fill = (path: string, color: string, alpha = 1) => {
-    ctx.globalAlpha = alpha;
-    ctx.fillStyle = color;
-    ctx.fill(new Path2D(path));
-  };
-  ctx.save();
-  ctx.translate(x - (h * 50) / 108, y);
-  ctx.scale(h / 108, h / 108);
-  fill(CREST.frame, CREST.ink);
-  ctx.strokeStyle = '#b9bdc6';
-  ctx.lineWidth = 5;
-  ctx.stroke(new Path2D(CREST.frame));
-  fill(CREST.field, club.primaryColor);
-  fill(CREST.half, club.secondaryColor);
-  fill(CREST.shine, '#fff', 0.24);
-  fill(CREST.plate, CREST.board);
-  const { text } = CREST;
-  ctx.globalAlpha = 1;
-  ctx.fillStyle = '#fff';
-  ctx.font = `${text.weight} ${text.size}px Inter, Arial, sans-serif`;
-  ctx.textAlign = 'center';
-  ctx.fillText(crestInitials(club.tag), text.x, text.y);
-  fill(CREST.top, club.accentColor);
-  ctx.restore();
-}
-
 /** Desenha o remendo. Escudo escuro ganha pano claro, e o claro, pano escuro: qualquer arquivo se lê. */
 function sew(surface: CanvasSurface, club: ClubBadge, band: THREE.Color, logo: HTMLImageElement | null): void {
   const { ctx } = surface;
@@ -97,7 +69,7 @@ function sew(surface: CanvasSurface, club: ClubBadge, band: THREE.Color, logo: H
     let [sum, n] = [0, 0];
     for (let i = 0; i < data.length; i += 4) if (data[i + 3] > 128) { sum += 0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2]; n++; }
     light = n > 0 && sum / n < 78;
-  } else drawCrest(surface, club, PATCH / 2, HEM + 5, room - 2);
+  } else paintCrest(ctx, club, PATCH / 2, HEM + 5, room - 2);
   ctx.globalCompositeOperation = 'destination-over';
   ctx.fillStyle = light ? '#cfcabd' : '#16191e';
   ctx.fillRect(0, 0, PATCH, PATCH);
@@ -167,7 +139,7 @@ export class ClubWear {
     if (clubs !== this.clubs) {
       this.clubs = clubs;
       [clubs?.home ?? null, clubs?.rival ?? null].forEach((club, i) => {
-        const name = club ? [club.tag, club.primaryColor, club.secondaryColor, club.accentColor, club.logoUrl].join() : '';
+        const name = club ? [club.id, club.tag, club.primaryColor, club.secondaryColor, club.accentColor, club.logoUrl].join() : '';
         if (name === this.names[i]) return;
         this.names[i] = name;
         this.kits[i].dispose();
