@@ -96,6 +96,8 @@ export function coverLoad(covered: boolean): void {
 /** A cena está pronta: falta só o round andar. */
 export const isStaged = ({ parts }: MatchLoad): boolean => parts.map === 1 && parts.teams === 1 && parts.light === 1;
 export const isReady = (state: MatchLoad): boolean => isStaged(state) && state.parts.round === 1;
+/** A tela de carregamento está parada na frente: ninguém vê a partida nem a entrada dos times. */
+export const isWaiting = (): boolean => !!load.id && !load.covered && !isReady(load);
 export const loadedPart = ({ parts }: MatchLoad): number => LOAD_STEPS.reduce((sum, step) => sum + parts[step] * LOAD_SHARE[step], 0);
 /** A primeira etapa que ainda não acabou. */
 export const currentStep = ({ parts }: MatchLoad): LoadStep => LOAD_STEPS.find((step) => parts[step] < 1) ?? 'round';

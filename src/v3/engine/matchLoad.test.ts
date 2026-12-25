@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  beginLoad, coverLoad, currentStep, endLoad, isReady, isStaged, loadBytes, loadedPart, loadFailed, loadStep, onMatchLoad, readMatchLoad, retryLoad,
+  beginLoad, coverLoad, currentStep, endLoad, isReady, isStaged, isWaiting, loadBytes, loadedPart, loadFailed, loadStep, onMatchLoad, readMatchLoad, retryLoad,
 } from './matchLoad.ts';
 
 afterEach(endLoad);
@@ -56,6 +56,19 @@ describe('carga da partida', () => {
     expect(readMatchLoad().failed).toBe(true);
     retryLoad();
     expect(readMatchLoad()).toMatchObject({ id: 'm1', failed: false, attempt: 1, bytes: 0, parts: { map: 0 } });
+  });
+
+  it('a tela está parada na frente até a partida abrir, menos durante a entrada dos times', () => {
+    expect(isWaiting()).toBe(false);
+    beginLoad('m1');
+    expect(isWaiting()).toBe(true);
+    coverLoad(true);
+    expect(isWaiting()).toBe(false);
+    coverLoad(false);
+    for (const step of ['map', 'teams', 'light'] as const) loadStep(step);
+    expect(isWaiting()).toBe(true);
+    loadStep('round');
+    expect(isWaiting()).toBe(false);
   });
 
   it('fora de uma carga, aviso atrasado não mexe em nada nem acorda ninguém', () => {
