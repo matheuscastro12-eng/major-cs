@@ -3754,7 +3754,7 @@ const catalog: Catalog = {
   "data.enum.icone": "ICON",
   "data.enum.mvpEvento": "Оқиға MVP",
   "data.enum.destaque": "Үздік",
-  "data.enum.base": "BASE",
+  "data.enum.base": "Базалық",
   "data.enum.trofeu": "Трофей",
   "data.enum.circuito": "Circuit",
   "data.enum.pausa": "Үзіліс",
