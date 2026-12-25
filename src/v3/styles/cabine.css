@@ -6325,13 +6325,10 @@ header .venuePicker span {
 .fm-decide-focus :is(h2, p) {
   margin: 0 0 8px;
 }
+/* O título recebe o foco a cada tela para o leitor de tela começar dali. Ele não é um controle: não ganha moldura. */
 .fm-decide-focus h2:focus,
-.fm-shell :is(h1, h2, p)[tabindex="-1"]:focus {
+.rtm :is(h1, h2, p)[tabindex="-1"]:is(:focus, :focus-visible) {
   outline: none;
-}
-.fm-shell :is(h1, h2, p)[tabindex="-1"]:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 4px;
 }
 .fm-decide-focus:not([data-done]) {
   display: flex;

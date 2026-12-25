@@ -1,0 +1,136 @@
+// O resto do circuito: todo clube do ranking oficial da Valve de 07/12/2026 que estava jogando naquele outono e tem os cinco
+// titulares conhecidos. Aqui fica só a identidade, escrita à mão. Posição, técnico e elenco vêm de circuit.json, gerado por
+// scripts/v3-circuit.mts. Os 50 clubes principais continuam em realTeams.ts.
+import type { RegionId } from './realTeams.ts';
+
+export interface CircuitClub {
+  id: string;
+  /** Nome na lista da Valve: é por ele que o script acha posição e elenco. */
+  valve: string;
+  name: string;
+  tag: string;
+  region: RegionId;
+  country: string;
+  color: string;
+  accent: string;
+  /** Arquivo em public/logos. Sem ele, o clube usa o escudo desenhado com a sigla e a cor. */
+  logo?: string;
+}
+
+type Row = [id: string, valve: string, tag: string, region: RegionId, country: string, color: string, extra?: { name?: string; accent?: string; logo?: true }];
+
+const ROWS: Row[] = [
+  ['bbl', 'BBL', 'BBL', 'EU', 'DK', '#D4A63A'],
+  ['innercircle', 'Inner Circle', 'ICE', 'CIS', 'UA', '#FF3355', { logo: true }],
+  ['nemesis', 'Nemesis', 'NMS', 'CIS', 'RU', '#D9DBE0', { logo: true }],
+  ['betclic', 'Betclic', 'BAE', 'EU', 'PL', '#E0122A', { logo: true }],
+  ['alliance', 'Alliance', 'ALL', 'EU', 'SE', '#3DDC2E', { logo: true }],
+  ['saw', 'SAW', 'SAW', 'EU', 'PT', '#F05A28'],
+  ['private', 'PRIVATE', 'PRVT', 'CIS', 'RU', '#7C8794'],
+  ['nucleartigeres', 'Nuclear TigeRES', 'NTR', 'CIS', 'RU', '#F26A2E', { logo: true }],
+  ['bcgame', 'BC.Game', 'BCG', 'ASIA', 'MN', '#24E07E', { logo: true }],
+  ['iberiansoul', 'Iberian Soul', 'IS', 'EU', 'ES', '#C8102E', { accent: '#F6B511' }],
+  ['metizport', 'Metizport', 'MZP', 'EU', 'SE', '#E6E1D3', { logo: true }],
+  ['chinggiswarriors', 'Chinggis Warriors', 'CW', 'ASIA', 'MN', '#3A7BD5'],
+  ['nexus', 'Nexus', 'NXS', 'EU', 'RO', '#2F7DE1'],
+  ['fokus', 'FOKUS', 'FOKUS', 'EU', 'SE', '#F04E23'],
+  ['phantom', 'Phantom', 'PHT', 'EU', 'PL', '#C9CDD6', { logo: true }],
+  ['unity', 'UNiTY', 'UNITY', 'EU', 'CZ', '#E5252A'],
+  ['voca', 'Voca', 'VOCA', 'NA', 'US', '#F2F2F2', { accent: '#FF5A36', logo: true }],
+  ['blackphoenix', 'Black Phoenix', 'BPX', 'CIS', 'RU', '#E2571E'],
+  ['wbt', 'WBT', 'WBT', 'CIS', 'UA', '#F2C230'],
+  ['nexvoid', 'NEXVOID', 'NXV', 'ASIA', 'MN', '#1FB6A6'],
+  ['rbls', 'RBLS', 'RBLS', 'EU', 'ES', '#F5A623'],
+  ['hypetech', 'Hype Tech', 'HYPE', 'EU', 'RS', '#00C2FF'],
+  ['forzereload', 'FORZE Reload', 'FZR', 'CIS', 'RU', '#E33B2E', { logo: true }],
+  ['pure', 'PURE', 'PURE', 'EU', 'PL', '#9AD8E8'],
+  ['5star', '5star', '5ST', 'ASIA', 'MN', '#F4C430'],
+  ['luntiki', 'LUNTIKI', 'LNTK', 'CIS', 'RU', '#FF8A3D'],
+  ['state', 'STATE', 'STA', 'EU', 'DK', '#D7D9DE', { logo: true }],
+  ['sportsbetexpert', 'SportsBetExpert', 'SBE', 'NA', 'US', '#1FB35A'],
+  ['betm33', '33', 'BM33', 'CIS', 'RU', '#E21D24', { name: 'BET-M 33', accent: '#4F6BFF', logo: true }],
+  ['barca', 'BARCA', 'BARCA', 'BR/SA', 'BR', '#A50044', { accent: '#EDBB00' }],
+  ['eyeballers', 'EYEBALLERS', 'EYE', 'EU', 'SE', '#E9EAEC', { logo: true }],
+  ['infinite', 'INFINITE', 'INF', 'EU', 'RO', '#3E8BFF'],
+  ['omega', 'Omega', 'OMEGA', 'CIS', 'KZ', '#D8B04A'],
+  ['brute', 'BRUTE', 'BRUTE', 'EU', 'CZ', '#B5312C'],
+  ['basementboys', 'BASEMENT BOYS', 'BMB', 'CIS', 'UA', '#6FBF44'],
+  ['quazar', 'QUAZAR', 'QZR', 'CIS', 'RU', '#4CC9F0'],
+  ['lazercats', 'Lazer Cats', 'LZC', 'CIS', 'UA', '#FF6FB5'],
+  ['alterego', 'Alter Ego', 'AE', 'ASIA', 'ID', '#E8232B'],
+  ['lag', 'LAG', 'LAG', 'NA', 'US', '#F7C948'],
+  ['nt', 'NT', 'NT', 'CIS', 'UA', '#9AA7B8'],
+  ['butterfly', 'Butterfly', 'BTF', 'CIS', 'RU', '#F06CA8'],
+  ['acend', 'Acend', 'ACE', 'EU', 'BG', '#2BD9C0'],
+  ['pcific', 'PCIFIC', 'PCF', 'EU', 'TR', '#1B6FD0'],
+  ['withoutaroof', 'Without a Roof', 'WAR', 'NA', 'US', '#D98F3A'],
+  ['9ine', '9INE', '9INE', 'EU', 'PL', '#F2F2F2', { logo: true }],
+  ['baks', 'BAKS', 'BAKS', 'CIS', 'RU', '#3FAE5A'],
+  ['xmeta', 'XMETA', 'XMT', 'CIS', 'RU', '#E0457B'],
+  ['thehuns', 'The Huns', 'HUNS', 'ASIA', 'MN', '#D00F12', { logo: true }],
+  ['leo', 'Leo', 'LEO', 'EU', 'UA', '#E9A31E'],
+  ['astral', 'ASTRAL', 'ASTRL', 'EU', 'LV', '#BFC8D8', { logo: true }],
+  ['johnnyspeeds', 'Johnny Speeds', 'JS', 'EU', 'SE', '#3E7BE0', { accent: '#F3D27A', logo: true }],
+  ['aimclub', 'aimclub', 'AIM', 'EU', 'RO', '#FF4D4D'],
+  ['lunacy', 'Lunacy', 'LUN', 'CIS', 'RU', '#B9C4FF'],
+  ['maybe', 'MAYBE', 'MAYBE', 'CIS', 'UA', '#8FD14F'],
+  ['turmadopagode', 'Turma do Pagode', 'TDP', 'BR/SA', 'BR', '#F0B429', { accent: '#1E9E5A' }],
+  ['spectre', 'Spectre', 'SPC', 'EU', 'DK', '#7F8FA6'],
+  ['illyrians', 'Illyrians', 'ILRS', 'EU', 'XK', '#D2001C', { accent: '#F2C230' }],
+  ['thelastresort', 'The Last Resort', 'TLR', 'EU', 'GB', '#C9A46A'],
+  ['famalicao', 'Famalicão', 'FCF', 'EU', 'PT', '#1C4FA0'],
+  ['marsborne', 'Marsborne', 'MARS', 'NA', 'US', '#B3242A', { logo: true }],
+  ['enjoy', 'Enjoy', 'ENJOY', 'CIS', 'RU', '#FFB238'],
+  ['lowcortisol', 'Low Cortisol', 'LC', 'BR/SA', 'BR', '#57C7A3'],
+  ['havu', 'HAVU', 'HAVU', 'EU', 'FI', '#2F8F57', { logo: true }],
+  ['ww', 'WW', 'WW', 'CIS', 'RU', '#D64545'],
+  ['noirverse', 'Noir Verse', 'NVR', 'CIS', 'UA', '#A0A4AE'],
+  ['genone', 'GenOne', 'G1', 'EU', 'FR', '#FF5A2D', { accent: '#FF0F7B', logo: true }],
+  ['balkanoutlaws', 'Balkan Outlaws', 'BLKN', 'EU', 'RO', '#9C6B3F'],
+  ['bushidowildcats', 'Bushido Wildcats', 'BW', 'EU', 'TR', '#E63946'],
+  ['fireflux', 'Fire Flux', 'FF', 'EU', 'TR', '#19C3E6', { logo: true }],
+  ['offchops', 'Off Chops', 'OC', 'ASIA', 'AU', '#F2994A'],
+  ['mellren', 'mellren', 'MLR', 'CIS', 'BY', '#5DADE2'],
+  ['prestige', 'Prestige', 'PRST', 'EU', 'FI', '#CDB67A'],
+  ['runeeaters', 'Rune Eaters', 'RUNE', 'CIS', 'KZ', '#7AC74F'],
+  ['procyon', 'Procyon', 'PCY', 'BR/SA', 'AR', '#E5B567'],
+  ['axorfy', 'AXORFY', 'AXF', 'BR/SA', 'BR', '#2E86DE'],
+  ['groundzero', 'Ground Zero', 'GZ', 'ASIA', 'AU', '#F25C54'],
+  ['donstu', 'DONSTU', 'DSTU', 'CIS', 'RU', '#0072BC'],
+  ['kappabar', 'Kappa Bar', 'KB', 'EU', 'SE', '#F2A65A'],
+  ['naocopulas', 'NAOCOPULAS', 'NCP', 'BR/SA', 'BR', '#2ECC71'],
+  ['rooster', 'Rooster', 'RSTR', 'ASIA', 'AU', '#E94F37'],
+  ['nordicpartners', 'Nordic Partners', 'NPG', 'EU', 'PL', '#7FB2D9'],
+  ['overtakesector', 'Overtake Sector', 'OS', 'NA', 'US', '#FF7A00'],
+  ['6yubojlbl', '6yuBoJlbl', '6YU', 'CIS', 'KZ', '#8D6E63'],
+  ['misa', 'Misa', 'MISA', 'EU', 'TR', '#F7D154'],
+  ['kaleido', 'Kaleido', 'KLD', 'ASIA', 'CN', '#EF476F'],
+  ['iowastormboar', 'Iowa Stormboar', 'IOWA', 'NA', 'US', '#5B8C5A'],
+  ['isurus', 'Isurus', 'ISG', 'BR/SA', 'AR', '#1E6FD9'],
+  ['borracheiros', 'BORRACHEIROS', 'CHAMA', 'BR/SA', 'BR', '#FF6B35'],
+  ['vexar', 'Vexar', 'VXR', 'CIS', 'RU', '#48BFE3'],
+  ['regain', 'regain', 'RGN', 'NA', 'US', '#3DDC97'],
+  ['lilmix', 'Lilmix', 'LMX', 'EU', 'SE', '#F5E663'],
+  ['honved', 'Honvéd', 'HON', 'EU', 'HU', '#8B1A2B'],
+  ['masonic', 'MASONIC', 'MSC', 'EU', 'DK', '#D4AF37'],
+  ['alka', 'ALKA', 'ALKA', 'BR/SA', 'BR', '#2D9CDB'],
+  ['nutorious', 'NuTorious', 'NUT', 'NA', 'US', '#C17F3E'],
+  ['quintessencia', 'QUINTESSÊNCIA', 'QUIN', 'BR/SA', 'BR', '#D65DB1'],
+  ['mindfreak', 'Mindfreak', 'MF', 'ASIA', 'AU', '#F39C12'],
+  ['meianoite', 'MEIA NOITE', 'MEIA', 'BR/SA', 'BR', '#3D5A98'],
+  ['sinqu', 'SINQU', 'SINQU', 'EU', 'FI', '#3BA7A0'],
+  ['theunit', 'THE UNIT', 'UNIT', 'CIS', 'KG', '#95A5A6'],
+  ['walczaki', 'Walczaki', 'WAL', 'EU', 'PL', '#DC143C'],
+  ['berg', 'BERG', 'EBG', 'EU', 'DK', '#6E9075'],
+  ['gremio', 'Grêmio', 'GRE', 'BR/SA', 'BR', '#0D80BF'],
+  ['yourend', 'your end', 'YEND', 'BR/SA', 'BR', '#C44536'],
+  ['jogadeterno', 'JOGA DE TERNO', 'JDT', 'BR/SA', 'BR', '#BFA37A'],
+  ['losninos', 'LOS NINOS', 'LN', 'BR/SA', 'BR', '#FFC857'],
+  ['fortress', 'Fortress', 'FOR', 'EU', 'DK', '#6B7A8F'],
+  ['villainous', 'Villainous', 'VLN', 'NA', 'US', '#7B2CBF'],
+  ['sementesdomal', 'Sementes do Mal', 'SDM', 'BR/SA', 'BR', '#7A9E3B'],
+  ['exodia', 'EXODIA', 'EXO', 'BR/SA', 'MX', '#F4A300'],
+];
+
+export const CIRCUIT_CLUBS: CircuitClub[] = ROWS.map(([id, valve, tag, region, country, color, { name = valve, accent = '#FFFFFF', logo } = {}]) =>
+  ({ id, valve, name, tag, region, country, color, accent, ...(logo ? { logo: `${id}.webp` } : {}) }));

@@ -2,7 +2,7 @@
 import { makeRng, pick, weightedIndex } from '../../../engine/rng.ts';
 import type { Rng } from '../../../engine/rng.ts';
 import { clamp, hashSeed } from '../career.ts';
-import { createUtCard, getUtTemplate, PRINT_RUN, UT_CARD_CATALOG, UT_RARITIES, utMarketValue } from './cards.ts';
+import { createUtCard, drawWeights, getUtTemplate, PRINT_RUN, UT_CARD_CATALOG, UT_RARITIES, utMarketValue } from './cards.ts';
 import { lineupRegionOf } from './chemistry.ts';
 import type { LineupRegion } from './chemistry.ts';
 import type { PlayerRole } from '../../types.ts';
@@ -33,7 +33,8 @@ export function auctionPriceRange(card: Pick<UtCardTemplate, 'overall' | 'rarity
 
 function spawnListing(clockSec: number, serial: number, rng: Rng, seasoned = false): UtListing {
   const rarity = UT_RARITIES[weightedIndex(rng, STOCK_WEIGHTS)];
-  const template = pick(rng, UT_CARD_CATALOG.filter((t) => t.rarity === rarity));
+  const pool = UT_CARD_CATALOG.filter((t) => t.rarity === rarity);
+  const template = pool[weightedIndex(rng, drawWeights(pool, () => 1))];
   const value = utMarketValue(template);
   const buyNowPrice = roundCoins(value * (0.95 + rng() * 0.55));
   return {

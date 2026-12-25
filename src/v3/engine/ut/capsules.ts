@@ -2,7 +2,7 @@
 import { makeRng, pick, weightedIndex } from '../../../engine/rng.ts';
 import type { Rng } from '../../../engine/rng.ts';
 import { hashSeed } from '../career.ts';
-import { getUtTemplate, rarityRank, UT_CARD_CATALOG, UT_RARITIES } from './cards.ts';
+import { drawWeights, getUtTemplate, rarityRank, UT_CARD_CATALOG, UT_RARITIES } from './cards.ts';
 import { addCards, isEvolving } from './store.ts';
 import type { UtCard, UtCardTemplate, UtRarity, UtResult, UtState } from './types.ts';
 
@@ -68,9 +68,8 @@ export const REEL_LENGTH = 60;
 const WINNER_RANGE = [48, 53] as const;
 
 const byRarity = new Map(UT_RARITIES.map((r) => [r, UT_CARD_CATALOG.filter((t) => t.rarity === r)]));
-/** Dentro da raridade, quanto maior o overall, mais difícil. */
-const pullWeight = (t: UtCardTemplate) => 1.09 ** (80 - t.overall);
 const iconWeight = (t: UtCardTemplate) => (HISTORIC_ICONS.includes(t.templateId) ? 2 : 1);
+const poolWeights = (tier: CapsuleTier) => drawWeights(byRarity.get(cardRarityOf(tier))!, tier === 'ICONE' ? iconWeight : undefined);
 
 function toDrop(t: UtCardTemplate): CapsuleDrop {
   const tier = capsuleTierOf(t.rarity);
@@ -83,7 +82,7 @@ function toDrop(t: UtCardTemplate): CapsuleDrop {
 function rollDrop(capsule: UtCapsule, rng: Rng): CapsuleDrop {
   const tier = TIERS[weightedIndex(rng, TIERS.map((t) => capsule.odds[t]))];
   const pool = byRarity.get(cardRarityOf(tier))!;
-  return toDrop(pool[weightedIndex(rng, pool.map(tier === 'ICONE' ? iconWeight : pullWeight))]);
+  return toDrop(pool[weightedIndex(rng, poolWeights(tier))]);
 }
 
 export const getUtCapsule = (id: UtCapsuleId) => UT_CAPSULE_CATALOG.find((c) => c.id === id);
@@ -107,9 +106,8 @@ export function capsuleHighlights(capsuleId: UtCapsuleId, count = 6): (CapsuleDr
   if (!capsule) return [];
   return TIERS.filter((t) => capsule.odds[t] > 0).flatMap((tier) => {
     const pool = byRarity.get(cardRarityOf(tier))!;
-    const weight = tier === 'ICONE' ? iconWeight : pullWeight;
-    const total = pool.reduce((sum, t) => sum + weight(t), 0);
-    return pool.map((t) => ({ ...toDrop(t), chance: (capsule.odds[tier] * weight(t)) / total }));
+    const weights = poolWeights(tier), total = weights.reduce((sum, w) => sum + w, 0);
+    return pool.map((t, i) => ({ ...toDrop(t), chance: (capsule.odds[tier] * weights[i]) / total }));
   }).sort((a, b) => rarityRank(b.rarity) - rarityRank(a.rarity) || b.overall - a.overall)
     .filter((d, i, all) => all.findIndex((x) => x.nick === d.nick) === i).slice(0, count);
 }
@@ -159,7 +157,7 @@ export function tradeUp(state: UtState, cardIds: string[], seed?: number): UtRes
   if (!target) return refuse('Ícone Histórico já é o topo.');
   const rng = makeRng(seed ?? hashSeed(`${state.seed}-contrato-${state.nextSerial}-${cards.map((c) => c.id).join()}`));
   const pool = [...byRarity.get(target)!].sort((a, b) => b.overall - a.overall);
-  const template = cards.length === 10 ? pick(rng, pool.slice(0, Math.ceil(pool.length / 2))) : pool[weightedIndex(rng, pool.map(pullWeight))];
+  const template = cards.length === 10 ? pick(rng, pool.slice(0, Math.ceil(pool.length / 2))) : pool[weightedIndex(rng, drawWeights(pool))];
   const added = addCards({ ...state, clubCards: state.clubCards.filter((c) => !ids.has(c.id)) }, [template], rng, true);
   return { state: added.state, card: added.cards[0], ok: true, message: `Contrato fechado: ${template.nick} ${template.rarity} de overall ${template.overall}.` };
 }
