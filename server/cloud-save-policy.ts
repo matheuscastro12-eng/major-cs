@@ -10,12 +10,23 @@
 
 export const CLOUD_MAX_FUTURE_MS = 5 * 60_000;
 
-// career (slot 1, legado) e career-2..5 (CAREER_SLOTS=5), career-1 por
+// Site anterior: career (slot 1, legado) e career-2..5 (CAREER_SLOTS=5), career-1 por
 // tolerância; rtp e rtp-1..9 (RtP multi-save futuro); online; ultimate.
-const SLOT_RE = /^(career(-[1-5])?|rtp(-[1-9])?|online|ultimate)$/;
+// v3-*: os saves do jogo novo. Um não lê o do outro, e nenhum ocupa o lugar do outro.
+const SLOT_RE = /^(career(-[1-5])?|rtp(-[1-9])?|online|ultimate|v3-(profile|manager|solo|ut))$/;
 
 export function cloudSlotAllowed(slot: string): boolean {
   return SLOT_RE.test(slot);
+}
+
+/**
+ * Versão da conta de que o save enviado descende (0: a conta ainda não tinha este save).
+ * null: cliente que não manda, e vale a regra antiga, a do relógio. 'bad': pedido errado.
+ * O jogo novo sempre manda: sem ela, o save dele seria trocado às cegas.
+ */
+export function pushBase(slot: string, raw: unknown): number | null | 'bad' {
+  if (raw === undefined || raw === null) return slot.startsWith('v3-') ? 'bad' : null;
+  return typeof raw === 'number' && Number.isSafeInteger(raw) && raw >= 0 ? raw : 'bad';
 }
 
 export function clampUpdatedAt(raw: unknown, nowMs: number): number {
