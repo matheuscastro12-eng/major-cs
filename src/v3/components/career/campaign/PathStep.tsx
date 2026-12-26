@@ -4,6 +4,7 @@ import { stageArt, VENUE_THEMES } from "../../../data/tournaments";
 import { td, useI18n } from "../../../i18n";
 import * as F from "../../../engine/career/fmCareer";
 import type { FmCompetitionView } from "../../../engine/career/fmCareer";
+import ClubLink from "../../ClubLink";
 import { Logo } from "../../PlayerJerseyPortrait";
 import { mapsOf } from "../bracket";
 import { campaignResultText } from "../entry/entryText";
@@ -79,7 +80,7 @@ export default function PathStep({ s, v }: { s: F.FmCareerState; v: FmCompetitio
         <Fact label={t("balanco.series")} note={t("balanco.emMapas", { record: `${won}–${lost}` })}>{run ? `${run.wins}–${run.series - run.wins}` : "—"}</Fact>
         <Fact label={t("fm.record.prize")} note={!!run?.stickersK && t("balanco.adesivos", { money: moneyK(run.stickersK) })}>{moneyK(run?.prizeK ?? 0)}</Fact>
         <Fact label="VRS" note={t("balanco.agora", { rank: club.vrsRank })}>{signed(run?.vrs ?? 0)}</Fact>
-        {top && <Fact label={t("balanco.maiorVitoria")} note={t("balanco.seed", { seed: top.seed })}><Logo id={top.clubId} clubs={s.clubs} /> {clubOf(s, top.clubId)?.name} {top.score?.join("–")}</Fact>}
+        {top && <Fact label={t("balanco.maiorVitoria")} note={t("balanco.seed", { seed: top.seed })}><Logo id={top.clubId} clubs={s.clubs} /> <ClubLink id={top.clubId} clubs={s.clubs}>{clubOf(s, top.clubId)?.name}</ClubLink> {top.score?.join("–")}</Fact>}
       </dl>
     </div>
   );

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import * as F from "../../engine/career/fmCareer";
+import ClubLink from "../ClubLink";
 import { Logo } from "../PlayerJerseyPortrait";
 import { clubOf } from "./fmText";
 
@@ -34,13 +35,13 @@ export default function FmDuel({
         <b title={me.name}>{me.tag}</b>
         {ranks && <small>VRS #{me.vrsRank}</small>}
         <span className="fm-crest" data-travel={`escudo-${me.id}`}>
-          <Logo id={me.id} clubs={s.clubs} />
+          <ClubLink id={me.id} clubs={s.clubs} crest><Logo id={me.id} clubs={s.clubs} /></ClubLink>
         </span>
       </span>
       <span className="fm-duel-mid">{children ?? <span className="fm-cross" aria-hidden="true">×</span>}</span>
       <span className="fm-duel-side">
         <span className="fm-crest" data-travel={`escudo-${opponentId}`}>
-          {rival ? <Logo id={rival.id} clubs={s.clubs} /> : <b>{(opponentName ?? "—").slice(0, 3)}</b>}
+          {rival ? <ClubLink id={rival.id} clubs={s.clubs} crest><Logo id={rival.id} clubs={s.clubs} /></ClubLink> : <b>{(opponentName ?? "—").slice(0, 3)}</b>}
         </span>
         <b title={rival?.name ?? opponentName}>{rival?.tag ?? opponentName}</b>
         {ranks && rival && <small>VRS #{rival.vrsRank}</small>}

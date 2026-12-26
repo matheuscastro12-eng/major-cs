@@ -1,0 +1,170 @@
+.club-shirt {
+  position: relative;
+  display: block;
+  width: 240px;
+  aspect-ratio: 240 / 250;
+}
+.club-shirt > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.club-shirt text {
+  font: 800 34px/1 var(--display);
+}
+.club-shirt > span {
+  position: absolute;
+  inset: 48% 0 auto;
+  display: grid;
+  place-items: center;
+}
+.club-shirt .crest {
+  width: 28%;
+  height: auto;
+  aspect-ratio: 1;
+  object-fit: contain;
+  padding: 3%;
+  border-radius: 8%;
+}
+
+/* Na partida: a camisa do clube de agora ao lado da foto de quem trocou de time. */
+.gotv-card:has(> .club-shirt) {
+  grid-template: "face shirt who streak ammo" 52px "hp hp hp hp hp" 26px / 92px 74px minmax(0, 1fr) auto auto;
+  column-gap: 8px;
+}
+.gotv-card > .club-shirt {
+  grid-area: shirt;
+  align-self: end;
+  width: 74px;
+  margin-top: -25px;
+}
+.gotv-feat:has(> .club-shirt) {
+  grid-template-columns: 148px 118px auto auto;
+}
+.gotv-feat > .club-shirt {
+  align-self: end;
+  width: 118px;
+  margin: -30px 0 5px -14px;
+}
+.gotv .walkout .club-shirt .crest {
+  width: 28%;
+  height: auto;
+  padding: 3%;
+  border-radius: 8%;
+}
+.walkout .club-shirt,
+.m-load-star .club-shirt,
+.finale-star .club-shirt {
+  position: absolute;
+  filter: drop-shadow(0 6px 18px #05070ccc);
+}
+.walkout-five .club-shirt {
+  z-index: 1;
+  right: 2%;
+  bottom: 25%;
+  width: min(7.5vw, 15dvh);
+}
+.walkout-duel .club-shirt {
+  z-index: 1;
+  right: 5%;
+  bottom: 30%;
+  width: min(13vw, 25dvh);
+}
+.walkout-duel [data-side="them"] .club-shirt {
+  right: auto;
+  left: 5%;
+}
+.m-load-star .club-shirt {
+  z-index: -1;
+  bottom: 110px;
+  left: min(20vw, 38dvh);
+  width: min(10vw, 19dvh);
+}
+.m-load-star[data-side="them"] .club-shirt {
+  right: min(20vw, 38dvh);
+  left: auto;
+}
+.finale-star .club-shirt {
+  right: 0;
+  bottom: 45%;
+  width: min(12vw, 22dvh);
+}
+/* A foto dele ainda é com a camisa antiga: o quadro fecha no rosto (medida em data/photoFocus.json), na cor do clube de agora. */
+.gotv .gotv-face[data-close] {
+  container-type: size;
+  overflow: hidden;
+  background: linear-gradient(color-mix(in srgb, var(--club) 70%, #5b6675), var(--club));
+}
+.gotv .gotv-face[data-close] > img:not(.crest) {
+  --tall: calc(64cqh / var(--face));
+  inset: 53cqh auto auto 50%;
+  width: auto;
+  max-width: none;
+  height: var(--tall);
+  transform: translate(calc(var(--x) * -100%), calc(var(--y) * -100%));
+  transform-origin: 0 0;
+  animation: none;
+}
+.gotv .gotv-card > .gotv-face[data-close] {
+  z-index: 3;
+  height: 84px;
+  margin-top: -32px;
+  border-radius: 6px 6px 0 0;
+}
+.gotv .gotv-feat > .gotv-face[data-close] {
+  height: 156px;
+  margin-top: -52px;
+  border-radius: 8px 8px 0 0;
+}
+@media (max-width: 1000px), (max-height: 700px) {
+  .gotv-card:has(> .club-shirt) {
+    grid-template: "face shirt who streak ammo" 42px "hp hp hp hp hp" 22px / 66px 56px minmax(0, 1fr) auto auto;
+  }
+  .gotv .gotv-card > .gotv-face[data-close] {
+    height: 66px;
+    margin-top: -24px;
+  }
+  .gotv .gotv-feat > .gotv-face[data-close] {
+    height: 104px;
+    margin-top: -32px;
+  }
+  .gotv-card > .club-shirt {
+    width: 56px;
+    margin-top: -16px;
+  }
+  .gotv-feat:has(> .club-shirt) {
+    grid-template-columns: 96px 80px auto auto;
+  }
+  .gotv-feat > .club-shirt {
+    width: 80px;
+    margin: -18px 0 5px -8px;
+  }
+}
+@media (max-width: 700px) {
+  .gotv-feat:has(> .club-shirt) {
+    grid-template-columns: 84px minmax(0, 1fr) auto;
+  }
+  .gotv-feat > .club-shirt {
+    display: none;
+  }
+}
+@media (max-width: 760px), (orientation: portrait) {
+  .walkout-five .club-shirt {
+    display: none;
+  }
+  .walkout-duel .club-shirt {
+    bottom: 42%;
+    width: 22vw;
+  }
+  .m-load-star .club-shirt {
+    bottom: 76px;
+    left: 32vw;
+    width: 17vw;
+  }
+  .m-load-star[data-side="them"] .club-shirt {
+    right: 32vw;
+  }
+  .finale-star .club-shirt {
+    width: 92px;
+  }
+}

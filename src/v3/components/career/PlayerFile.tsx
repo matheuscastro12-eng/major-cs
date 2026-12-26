@@ -8,6 +8,8 @@ import { formatNumber, td, useI18n } from "../../i18n";
 import type { TranslationKey } from "../../i18n";
 import { Icon, RoleBadgeIcon } from "../CsIcons";
 import NumberShift from "../motion/NumberShift";
+import ClubShirt from "../ClubShirt";
+import { shirtClub } from "../jersey";
 import Portrait from "../PlayerJerseyPortrait";
 import { StayWord } from "./arrival/Remembered";
 import { blockText } from "./deal/dealText";
@@ -64,6 +66,8 @@ export default function PlayerFile({ s, set, id }: Props & { id: string }) {
           </span>
           <small>{t("roster.funcaoFixa")}</small>
         </div>
+        {/* A foto é a do clube de antes: a camisa de agora aparece ao lado. */}
+        {mine && (shirtClub(p.nick) ?? club.id) !== club.id && <ClubShirt nick={p.nick} club={club} label={t("mesa.shirt", { club: club.name, nick: p.nick })} />}
         <p className="fm-file-ovr"><b>{p.overall}</b> {t("roster.ovrPotencial", { potential: p.potential })}</p>
       </div>
       <dl className="fm-file-numbers">

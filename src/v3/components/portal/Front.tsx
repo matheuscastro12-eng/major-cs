@@ -197,7 +197,7 @@ function Rank({ world, base }: Page) {
   const { t } = useI18n(),
     { top, near, next, mine } = rankingBoard(world.ranking);
   return (
-    <Block title={t("hltv.rankingMundial")} href={base + "ranking"} more={t("hltv.fullRanking", { total: world.ranking.length })}>
+    <Block title={t("hltv.rankingMundial")} href={base + "ranking"} more={t("team.all", { n: world.ranking.length })}>
       <ol className="hl-rank">{top.map((r) => <RankRow key={r.clubId} r={r} world={world} base={base} />)}</ol>
       {near.length > 0 && <ol className="hl-rank" data-near>{near.map((r) => <RankRow key={r.clubId} r={r} world={world} base={base} />)}</ol>}
       {mine && next && <p className="hl-gap">{gapText(next.gap, next.row.name)}</p>}

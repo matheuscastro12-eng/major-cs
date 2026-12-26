@@ -7,6 +7,7 @@ import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import type { Side } from '../../types.ts';
 import { SPECS } from './arsenal/specs.ts';
 import { ClubWear } from './clubKit.ts';
+import type { ClubUniforms } from './clubKit.ts';
 import { patchMaterial } from './environment.ts';
 import type { LightUniforms } from './environment.ts';
 import { bakedGeometry, loadOpenModel } from './openModels.ts';
@@ -248,7 +249,7 @@ const createXrayMaterials = (): XrayMaterials => ({
 const CLOTH_GREY = 0.32;
 
 /** Roupa da foto tingida para um jogador, com a cor e o escudo do clube, a luz do mapa e um contorno discreto que solta o corpo do fundo. */
-export function uniformMaterial(source: THREE.MeshStandardMaterial, look: Look, side: Side, light: LightUniforms, club: ClubWear['sides'][Side]): THREE.MeshStandardMaterial {
+export function uniformMaterial(source: THREE.MeshStandardMaterial, look: Look, side: Side, light: LightUniforms, club: ClubUniforms): THREE.MeshStandardMaterial {
   const material = patchMaterial(new THREE.MeshStandardMaterial({
     map: source.map, normalMap: source.normalMap, roughnessMap: source.roughnessMap, roughness: 1, metalness: 0,
   }), light);
@@ -593,7 +594,7 @@ export class SoldierBody {
 
 export class PlayerModels {
   readonly material: THREE.MeshStandardMaterial;
-  /** A cor e o escudo do clube em cada lado. */
+  /** A cor do clube em cada lado e o remendo de cada jogador. */
   readonly clubs = new ClubWear(BANDED);
   private readonly library: WeaponLibrary;
   private readonly sides: Record<Side, SideGeometry> = { TR: buildSide('TR'), CT: buildSide('CT') };
@@ -632,7 +633,7 @@ export class PlayerModels {
 
   /** A manga do jogador `i`, para a câmera na cabeça dele: a camisa do boneco e a faixa do clube. */
   sleeveOf(side: Side, i: number): [shirt: number, club: THREE.Color] {
-    return [LOOKS[side][i % LOOKS[side].length].top, this.clubs.sides[side].uClub.value];
+    return [LOOKS[side][i % LOOKS[side].length].top, this.clubs.sides[side][0].uClub.value];
   }
 
   /** O corpo do jogador `i`: cada um se veste, respira, anda e cai do seu jeito. */
@@ -650,7 +651,7 @@ export class PlayerModels {
     let assets: SoldierAssets;
     try {
       wardrobeOf(gltf);
-      const tailor = (side: Side) => LOOKS[side].map((look) => uniformMaterial(cloth.get(look.body)!, look, side, light, this.clubs.sides[side]));
+      const tailor = (side: Side) => LOOKS[side].map((look, i) => uniformMaterial(cloth.get(look.body)!, look, side, light, this.clubs.sides[side][i]));
       materials = { TR: tailor('TR'), CT: tailor('CT') };
       assets = { gltf, materials, xray: this.xray };
       bodies = this.rigs.map((_, i) => this.dress(assets, i));

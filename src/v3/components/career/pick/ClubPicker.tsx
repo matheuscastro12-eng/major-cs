@@ -1,6 +1,6 @@
 // Escolher o clube: a lista inteira de um lado, a ficha do clube marcado do outro. Marcar não começa nada; quem começa é o
 // comando do rodapé, no mesmo lugar em que a análise do elenco continua.
-import { useDeferredValue, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useI18n } from "../../../i18n";
 import * as F from "../../../engine/career/fmCareer";
 import { randomSeed } from "../../../../engine/rng";
@@ -17,17 +17,10 @@ import ClubSheet from "./ClubSheet";
 import OwnOrg from "./OwnOrg";
 import { blankOrg, DIFFICULTY, findClubs, homeRegion, orgInput, REGION, REGIONS, SORT, startsOf } from "./pickText";
 import type { Hit, Org, SortKey } from "./pickText";
+import { twoSides, useTwoSides } from "./sides";
 import "../arrival/arrival.css";
 import "./pick.css";
 
-/** Cabem a lista e a ficha: marcar outro clube troca a ficha no lugar. Não cabem: a ficha é um passo adiante, e o Voltar traz a lista. */
-const WIDE = "(width >= 1024px)";
-const twoSides = () => matchMedia(WIDE).matches;
-function watchSides(tell: () => void) {
-  const query = matchMedia(WIDE);
-  query.addEventListener("change", tell);
-  return () => query.removeEventListener("change", tell);
-}
 const COLUMNS = [["rank", "fm.nav.club"], ["room", "ut.dificuldade"], ["cash", "career.caixa"]] as const satisfies [SortKey, string][];
 
 type RowProps = { hit: Hit; on: boolean; region: boolean; pick: (id: string) => void };
@@ -74,7 +67,7 @@ export default function ClubPicker({ s, set, brazil, hash }: Props) {
     asked = pickedClub(hash),
     opened = asked === OWN_CLUB || offers.some((x) => x.club.id === asked) ? asked : "",
     chosen = opened || initial,
-    wide = useSyncExternalStore(watchSides, twoSides, () => true),
+    wide = useTwoSides(),
     // Sem a ficha ao lado, a lista não marca ninguém: o toque num clube já marcado não abriria a ficha dele.
     marked = opened || (wide ? initial : ""),
     own = chosen === OWN_CLUB,

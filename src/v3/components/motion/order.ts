@@ -19,6 +19,9 @@ export const ORDER: Order = {
   "carreira/novo": [],
   "carreira/brasil": [],
   "carreira/chegada": ["clube", "elenco", "decisao"] satisfies ArrivalStep[],
+  // Na lista de propostas, marcar outro clube troca a ficha no lugar.
+  "carreira/demissao": ["", "propostas"],
+  "carreira/demissao/propostas": [],
   "carreira/balanco": ["campanha", "jogadores", "numeros"] satisfies CupStep[],
   solo: ["hub", "atleta", "evolucao", "dinheiro", "radar", "jornada", "hltv"],
   "solo/hltv": PORTAL,

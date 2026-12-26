@@ -212,7 +212,7 @@ describe('roupa dos dez', () => {
   it('a faixa, o escudo, o contorno e o piso de luz entram no shader', () => {
     const { vertexShader, fragmentShader } = THREE.ShaderLib.physical;
     const shader = { uniforms: {}, vertexShader, fragmentShader };
-    uniformMaterial(new THREE.MeshStandardMaterial(), LOOKS.CT[0], 'CT', createLightUniforms(null, MAP_THEMES.de_dust2), new ClubWear().sides.CT)
+    uniformMaterial(new THREE.MeshStandardMaterial(), LOOKS.CT[0], 'CT', createLightUniforms(null, MAP_THEMES.de_dust2), new ClubWear().sides.CT[0])
       .onBeforeCompile(shader as never, null as never);
     for (const line of ['*= uDye[0]', 'uClub / CLOTH_GREY', 'texture2D(uCrest, sewn)', 'totalEmissiveRadiance += uRim', 'reflectedLight.indirectDiffuse += diffuseColor.rgb']) expect(shader.fragmentShader).toContain(line);
     expect(shader.uniforms).toMatchObject({ uClub: {}, uCrest: {}, uDye: {} });

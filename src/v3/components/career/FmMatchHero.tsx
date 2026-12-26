@@ -7,6 +7,7 @@ import * as F from "../../engine/career/fmCareer";
 import { MAP_THEMES } from "../../engine/render3d/mapThemes";
 import { td, useI18n } from "../../i18n";
 import type { MapId } from "../../types";
+import ClubLink from "../ClubLink";
 import Portrait, { Logo } from "../PlayerJerseyPortrait";
 import { stakes } from "./fmText";
 import { mapName, saturdayPct } from "./fmWeek";
@@ -85,7 +86,7 @@ export default function FmMatchHero({ s, w, rival, covered }: {
       <header>
         {sides.map(({ club, side }) => (
           <span key={side} className="fm-hero-club" data-side={side}>
-            <span data-travel={`escudo-${club.id}`}><Logo id={club.id} clubs={s.clubs} /></span>
+            <span data-travel={`escudo-${club.id}`}><ClubLink id={club.id} clubs={s.clubs} crest><Logo id={club.id} clubs={s.clubs} /></ClubLink></span>
             <small>VRS #{club.vrsRank}</small>
           </span>
         ))}

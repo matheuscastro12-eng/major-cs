@@ -6,7 +6,7 @@ import { MARKET_NOW } from '../../data/marketNow.ts';
 import {
   ACADEMY_PROSPECTS_POOL, createCustomClub, FREE_AGENTS, marketSalaryK, REAL_CLUBS,
 } from '../../data/realTeams.ts';
-import type { RealClub, RealPlayer } from '../../data/realTeams.ts';
+import type { RealClub, RealPlayer, RegionId } from '../../data/realTeams.ts';
 import { RATINGS_REV } from '../../data/ratingsRebase.ts';
 import {
   BRAZIL_JOURNEY_MILESTONES, getActiveTournamentForWeek, getCalendarWeek, homeRegion, isSundayCup, SEASON_WEEKS, VENUE_THEMES,
@@ -23,7 +23,7 @@ import type { SaveStorage } from '../storage.ts';
 import { clubPrizeK, reviewSeason } from './balance.ts';
 import { advanceBase, hintBase, tellFirsts } from './base/move.ts';
 import { cityOffer, moveCostK, rentK } from './base/rules.ts';
-import { closeDueGoals, DEBT_MONTH, fanRevenueK, noteBoard, openBoardYear } from './board.ts';
+import { closeDueGoals, DEBT_MONTH, fanRevenueK, noteBoard, openBoardJob, openBoardYear } from './board.ts';
 import { rivalMood } from './rivalForm.ts';
 import { drawnChance, isUnderdog, mapOfWeek, matchChance, oddsOf, seriesChance } from './chance.ts';
 import type { MatchChance } from './chance.ts';
@@ -39,11 +39,15 @@ import {
   advanceFmWorld, keepMapMoments, livingMoraleShift, livingSkillBonus, migrateFmCareer, spreadCircuitRound, spreadFmMatch,
 } from './living.ts';
 import type { CoreFmCareer, RivalPairing } from './living.ts';
-import { closeCompetitions, currentFixtureNode, majorInvites, prepareCompetition, recordCompetitionMatch, weekResults } from './competition.ts';
+import { closeCompetitions, competitionIdOf, currentFixtureNode, majorInvites, prepareCompetition, recordCompetitionMatch, weekResults } from './competition.ts';
 import type { FixtureNode } from './competition.ts';
 import { fileCupMap, fileCupWeek } from './cupRun.ts';
 import { placeOf, winsNeeded } from './formats.ts';
-import { tellShelf } from './news.ts';
+import { tellNewJob, tellShelf } from './news.ts';
+import { currentStint, jobOffers } from './job.ts';
+import { openFirstDay } from './firstDay.ts';
+import { wearJersey } from '../immersion/fragmovie.ts';
+import { shiftRivalry } from './depth/press.ts';
 import { arriveBySpot, awardSpots, takeSpot, tellSpots } from './spots.ts';
 import { closeEntry } from './entryChoice.ts';
 import { endSundayCup, enterSundayCup } from './sundayCup.ts';
@@ -73,7 +77,7 @@ import { absDay, addNote, CLOSING_DAY, createDiary, firstDayOf, getDiary, isNewe
 import { advanceScouting, settleLoans, tellLeft } from './market.ts';
 import { resolveTeamBoard } from './tactics.ts';
 import {
-  absWeek, ageGrowthFactor, book, changeOverall, completeMilestone, computeFmTeamRating, ensureFiveStarters,
+  absWeek, ageGrowthFactor, book, changeOverall, clubById, completeMilestone, computeFmTeamRating, ensureFiveStarters,
   getUserClub, lineupStrength, lowerFirst, mean, pushInbox, pushNews, rankClubs, rngFor, shiftBoard, shiftChemistry, staffLevel,
   raceChance, seriesFatigue, seriesPoints, startersOf, syncFinances, toClubInfo, toFreeAgent, updateClub, updateUserPlayers, vrsExpectation, winProbability,
 } from './shared.ts';
@@ -106,6 +110,8 @@ export {
   ULTIMATUM_COST, YEAR_TRUST, yearTerms,
 } from './board.ts';
 export type { BoardAdvance, BoardReport, FinanceReport } from './board.ts';
+export { careerTitles, currentStint, jobOffers } from './job.ts';
+export type { JobOffer, JobReason } from './job.ts';
 export { yearAsk, yearSides } from './yearAsk.ts';
 export type { MajorAsk, YearAsk, YearSide } from './yearAsk.ts';
 export { campaignOf, CLUB_PRIZE_SHARE, clubPrizeK, cutLine, entryBar, isTitle, likelyEvent, nextDoor, seasonMajors, seasonTitles, weekCampaigns, weekMoney } from './balance.ts';
@@ -155,7 +161,7 @@ export { fixtureKeyOf, getAdvanceStops, getDayContext, getDecisionChoices, getDe
 export type { DecisionChoice, DecisionResult, FmDayContext, FmFixture, FmPhase, FmStop, FmStopKind } from './decisions.ts';
 export { absDay, CLOSING_DAY, DAYS_PER_WEEK, findDecision, getDiary, isPending, MATCH_DAY, trainedDays } from './diary.ts';
 export type { DayStep } from './day.ts';
-export { competitionIdOf, currentCompetitionId, currentFixtureNode, fixturePoints, fixtureStakes, getCompetitionView, majorIdOf, majorInvites } from './competition.ts';
+export { competitionIdOf, currentCompetitionId, currentFixtureNode, fixturePoints, fixtureStakes, getCompetitionView, isMajorId, majorIdOf, majorInvites } from './competition.ts';
 export type { FixtureNode, FmCampaignStatus, FmCompetitionView, FmStageView } from './competition.ts';
 export { cupLine, cupRunOf, cupWaits, leadersOf, seeCup } from './cupRun.ts';
 export type { CupLine, CupStat } from './cupRun.ts';
@@ -188,6 +194,29 @@ function enterCustomClub(clubs: RealClub[], custom: RealClub): { clubs: RealClub
   };
 }
 
+/** A mesa de quem acabou de chegar a um clube: tudo que é do trabalho, e não do circuito. */
+const emptyDesk = (club: RealClub, region: RegionId) => ({
+  staff: [],
+  academy: structuredClone(ACADEMY_PROSPECTS_POOL.filter((p) => p.region === region).slice(-2)),
+  scoutingMissions: [], negotiations: [],
+  finances: {
+    balanceK: 0, monthlyPayrollK: 0, monthlyStaffK: 0, monthlySponsorK: 0, prizeMoneyK: 0, stickerMoneyK: 0, ledger: [],
+  },
+  majorStickers: { totalK: 0, history: [] },
+  board: { confidence: 60, mood: 'SATISFEITA' as const, expectation: club.boardExpectation },
+  weeklyPlan: {
+    focus: 'UTILITARIO' as const, targetMapId: null, lastTrainedAbsWeek: null, proficiency: { utility: 50, retake: 50, antiEco: 50 },
+  },
+  demoReview: null, activeVenuePreview: null,
+  europeBootcamp: { activeWeeks: 0, totalCompleted: 0, cooldownWeeks: 0, costK: BOOTCAMP_COST_K },
+  majorSpot: null, majorRun: null,
+  nextOpponentId: null, lastMatchAbsWeek: null,
+  veto: createVetoState('BO1'), selectedMapId: MAP_IDS.reduce((a, b) => (club.mapWinrates[b] > club.mapWinrates[a] ? b : a)), liveMatch: null,
+  news: [], inbox: [], matchHistory: [],
+  // Caixa e demo já perguntam pela comissão; o resto do mundo vivo precisa do adversário definido.
+  legacy: createLegacyStaff(),
+});
+
 /**
  * Save novo com um clube real (id de REAL_CLUBS) ou com options.customClub; neste caso o primeiro
  * argumento é ignorado. BRASIL_MAJOR só existe para clube BR/SA: em outra região, a carreira vira GLOBAL.
@@ -213,34 +242,16 @@ export function createFmCareer(clubIdOrCustom: string, options: CreateFmCareerOp
   const club = clubs.find((c) => c.id === userClubId);
   if (!club) throw new Error(`Clube desconhecido: ${clubIdOrCustom}`);
   const careerMode = requested === 'BRASIL_MAJOR' && club.region === 'BR/SA' ? 'BRASIL_MAJOR' : 'GLOBAL';
-  const best = MAP_IDS.reduce((a, b) => (club.mapWinrates[b] > club.mapWinrates[a] ? b : a));
 
   const city = customClub?.base ? cityOffer(customClub.base) : null;
   const base: CoreFmCareer = {
     ...(city && city.region !== club.region && { base: { city: city.id, region: city.region, since: 1, born: true as const } }),
     ...(matchSalt && { matchSalt }), ratingsRev: RATINGS_REV,
     careerMode, season: 1, week: 1, userClubId, clubs, freeAgents,
-    staff: [],
-    academy: structuredClone(ACADEMY_PROSPECTS_POOL.filter((p) => p.region === (city?.region ?? club.region)).slice(-2)),
-    scoutingMissions: [], negotiations: [],
-    finances: {
-      balanceK: 0, monthlyPayrollK: 0, monthlyStaffK: 0, monthlySponsorK: 0, prizeMoneyK: 0, stickerMoneyK: 0, ledger: [],
-    },
-    majorStickers: { totalK: 0, history: [] },
-    board: { confidence: 60, mood: 'SATISFEITA', expectation: club.boardExpectation },
+    ...emptyDesk(club, city?.region ?? club.region),
     chemistry: customClub ? 48 : 62,
-    weeklyPlan: {
-      focus: 'UTILITARIO', targetMapId: null, lastTrainedAbsWeek: null, proficiency: { utility: 50, retake: 50, antiEco: 50 },
-    },
-    demoReview: null, activeVenuePreview: null,
-    europeBootcamp: { activeWeeks: 0, totalCompleted: 0, cooldownWeeks: 0, costK: BOOTCAMP_COST_K },
     brazilMilestones: careerMode === 'BRASIL_MAJOR' ? BRAZIL_JOURNEY_MILESTONES.map((m) => ({ ...m, completed: false })) : [],
-    majorSpot: null, majorRun: null,
-    nextOpponentId: null, lastMatchAbsWeek: null,
-    veto: createVetoState('BO1'), selectedMapId: best, liveMatch: null,
-    news: [], inbox: [], matchHistory: [], nextSerial: 1,
-    // Caixa e demo já perguntam pela comissão; o resto do mundo vivo precisa do adversário definido.
-    legacy: createLegacyStaff(),
+    nextSerial: 1,
   };
   const opened = pushNews(migrateFmCareer(prepareWeek(syncFinances(base as FmCareerState))), {
     category: 'Circuito', title: `${club.name} abre a temporada em #${club.vrsRank} no VRS`,
@@ -252,6 +263,55 @@ export function createFmCareer(clubIdOrCustom: string, options: CreateFmCareerOp
   const told = tellShelf(started, shelved.shelf, (p) => priceRange(started, p)?.[0] ?? 0);
   const settled = told.base ? book(told, `Instalação da sede: ${VENUE_THEMES[city!.venue].city}`, -moveCostK(told, city!.id), 'SEDE') : told;
   return { ...settled, diary: createDiary(settled) };
+}
+
+/** O clube que ficou para trás segue como os outros: quem estava emprestado volta para casa, e ninguém fica sem contrato. */
+function handOver(state: FmCareerState): FmCareerState {
+  const old = getUserClub(state);
+  const back = old.players.filter((p) => p.loan);
+  const kept = old.players.filter((p) => !p.loan).map((p) => (p.contractMonths > 0 ? p : { ...p, contractMonths: 12 }));
+  return {
+    ...state, clubs: state.clubs.map((c) => {
+      if (c.id === old.id) return ensureFiveStarters({ ...c, balanceK: Math.max(0, c.balanceK), players: kept }, `troca-${absWeek(state)}`);
+      const home = back.filter((p) => p.loan!.ownerClubId === c.id).map((p) => ({ ...p, loan: undefined, clubId: c.id, isStarter: false }));
+      return home.length ? { ...c, players: [...c.players, ...home] } : c;
+    }),
+  };
+}
+
+/** Calor da rivalidade com quem demitiu. */
+const GRUDGE = 35;
+
+/**
+ * O técnico demitido assina com um dos clubes que o procuraram. O circuito continua de onde estava: semana, elencos,
+ * ranking e taças são os mesmos. A mesa é nova, e o que é da pessoa vai junto: as passagens, as camisas e os adesivos.
+ */
+export function takeJob(state: FmCareerState, clubId: string): FmCareerState {
+  if (!state.fired || !jobOffers(state).some((x) => x.club.id === clubId)) return state;
+  const world = handOver(state), old = getUserClub(world), club = clubById(world, clubId)!;
+  const { graffiti, stickers, pickem, hall } = state.immersion;
+  const taken = new Set([...world.clubs.flatMap((c) => c.players), ...world.freeAgents].map((p) => p.id));
+  const desk = emptyDesk(club, club.region);
+  const opening = new Set(getCalendarWeek(state.week).tournaments.filter((t) => !t.opensAt && t.majorStage !== 'LEGENDS').map((t) => competitionIdOf(state.season, t)));
+  const base: CoreFmCareer = {
+    ...(state.matchSalt && { matchSalt: state.matchSalt }), ratingsRev: state.ratingsRev,
+    careerMode: state.careerMode, season: state.season, week: state.week, userClubId: clubId, clubs: world.clubs, freeAgents: world.freeAgents,
+    ...desk, academy: desk.academy.filter((p) => !taken.has(p.id)),
+    chemistry: 62, brazilMilestones: state.brazilMilestones, nextSerial: state.nextSerial,
+    majorInvites: state.majorInvites, spots: state.spots,
+    // O que abriu nesta segunda abre de novo, com o clube certo dentro. Nenhum jogo dele foi visto.
+    competitions: state.competitions?.filter((c) => !opening.has(c.id)),
+    honours: state.honours?.map((h) => ({ ...h, place: undefined })),
+    meta: state.meta, hltv: { ...state.hltv, interviews: [], fanSupport: 50, lastResults: state.hltv.lastResults.map((r) => ({ ...r, mine: undefined })) },
+    job: { since: absWeek(state), fromRank: club.vrsRank },
+    past: [currentStint(state), ...(state.past ?? [])],
+  };
+  const { shelf, moves, knowledge } = getDepth(state);
+  let next = openBoardJob(migrateFmCareer(prepareWeek(syncFinances(base as FmCareerState))));
+  next = withDepth(next, { shelf, moves, knowledge });
+  next = { ...next, immersion: { ...next.immersion, graffiti, stickers, pickem, hall: wearJersey(hall, club, state.season) } };
+  next = shiftRivalry(tellNewJob(sendWelcomeInbox(next), old), old.id, GRUDGE, `${old.name} demitiu o técnico que hoje está em ${club.name}.`);
+  return openFirstDay({ ...next, diary: createDiary(next) });
 }
 
 // ─── Adversário e veto ───────────────────────────────────────────────────────

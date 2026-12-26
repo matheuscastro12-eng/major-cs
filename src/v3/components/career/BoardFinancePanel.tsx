@@ -6,6 +6,7 @@ import BoardAdvance from "./BoardAdvance";
 import { TrustNotes } from "./TrustNotes";
 import { YearTerms } from "./YearTerms";
 import { Pressure } from "./Pressure";
+import PastClubs from "./job/PastClubs";
 import * as F from "../../engine/career/fmCareer";
 import type { FmLedgerCategory } from "../../engine/career/types";
 import { Bar } from "../ui";
@@ -62,7 +63,7 @@ export default function BoardFinancePanel({ s, set }: { s: F.FmCareerState; set:
             tone="bad"
           />
           <p>{t("board.ateLaCompraTrocaEmprestimoE")}</p>
-          <p>{t("board.seVencer", F.ULTIMATUM_COST)}</p>
+          <p>{s.boardroom.ultimatum?.job ? t("board.seDemite") : t("board.seVencer", F.ULTIMATUM_COST)}</p>
         </section>
       )}
       <div className="split trust">
@@ -218,6 +219,7 @@ export default function BoardFinancePanel({ s, set }: { s: F.FmCareerState; set:
         </section>
       </div>
       <Pressure s={s} />
+      <PastClubs s={s} />
     </>
   );
 }

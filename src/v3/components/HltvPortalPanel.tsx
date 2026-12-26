@@ -168,12 +168,12 @@ export default function HltvPortalPanel({
       {tab === "partidas" && <MatchesPage world={world} base={base} week={itemId} />}
       {tab === "ranking" && <RankingPage world={world} base={base} />}
       {tab === "jogadores" && <PlayersPage world={world} base={base} metric={itemId} />}
-      {tab === "eventos" && <EventsPage world={world} />}
+      {tab === "eventos" && <EventsPage world={world} base={base} />}
       {tab === "transferencias" && <TransfersPage world={world} base={base} />}
       {tab === "entrevistas" && <Interviews world={world} focusId={itemId} />}
       {tab === "pickem" &&
         (life ? (
-          <PickemPanel life={life} world={world} />
+          <PickemPanel life={life} world={world} base={base} />
         ) : (
           <NeedsCareer title={t("hltv.pickEm2")} what={t("hltv.montarOSeuPickEm")} />
         ))}
@@ -185,7 +185,7 @@ export default function HltvPortalPanel({
         ))}
       {tab === "hall" &&
         (life ? (
-          <HallOfFame life={life} world={world} />
+          <HallOfFame life={life} world={world} base={base} />
         ) : (
           <NeedsCareer title={t("app.hallDaFama")} what={t("hltv.escreverASuaHistoria")} />
         ))}

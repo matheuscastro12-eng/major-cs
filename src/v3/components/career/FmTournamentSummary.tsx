@@ -4,6 +4,7 @@ import { useI18n, td } from "../../i18n";
 import * as F from "../../engine/career/fmCareer";
 import type { FmCompetitionView } from "../../engine/career/fmCareer";
 import { getCalendarWeek, MAJOR_FIELD, VENUE_THEMES } from "../../data/tournaments";
+import ClubLink from "../ClubLink";
 import { Logo } from "../PlayerJerseyPortrait";
 import { CampaignLine } from "./Balance";
 import { stageName, stageSize, stakeText } from "./bracket";
@@ -201,7 +202,7 @@ function Ahead({ s }: { s: F.FmCareerState }) {
             {next.field.map((id) => (
               <li key={id} title={clubOf(s, id)?.name} data-me={id === s.userClubId || undefined}>
                 <span aria-hidden="true"><Logo id={id} clubs={s.clubs} /></span>
-                <b>{tagOf(s, id)}</b>
+                <b><ClubLink id={id} clubs={s.clubs} row>{tagOf(s, id)}</ClubLink></b>
               </li>
             ))}
           </ol>

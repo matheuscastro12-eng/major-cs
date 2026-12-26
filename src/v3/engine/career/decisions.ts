@@ -154,6 +154,8 @@ export function isLineupValid(state: FmCareerState): boolean {
 /** Tudo que impede o próximo dia, do mais urgente ao menos. A primeira alimenta botão, faixa e interrupção. */
 export function getAdvanceStops(state: FmCareerState): FmStop[] {
   const today = absDay(state);
+  // Sem clube, o tempo só volta a andar com a assinatura.
+  if (state.fired) return [{ id: 'fired', kind: 'BOARD', priority: 0, mandatory: true, openedDay: today }];
   const context = getDayContext(state);
   const stops: FmStop[] = getDiary(state).events
     .filter((d) => (d.status === 'OPEN' || (d.status === 'DEFERRED' && (d.wakeDay ?? 0) <= today)) && (d.dueDay ?? today) >= today && sourceIsOpen(state, d.ref))

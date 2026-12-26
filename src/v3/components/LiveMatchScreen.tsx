@@ -706,10 +706,8 @@ export default function Live({
       list[(list.indexOf(now) + 1) % list.length],
     viewLabel = B.CAMERA_VIEWS.find((v) => v.id === view)?.label,
     // Quem trocou de clube leva o escudo novo. Carta do Ultimate fica só com a foto.
-    movedTo = (u: LiveMatchState["units"][number]) => {
-      const club = m.units.indexOf(u) < 5 ? home : m.opponent.id;
-      return life && club && hasMoved(u.nick, club) ? club : undefined;
-    },
+    teamOf = (nick: string) => (m.units.findIndex((x) => x.nick === nick) < 5 ? home : m.opponent.id),
+    movedTo = ({ nick }: LiveMatchState["units"][number]) => (life && teamOf(nick) && hasMoved(nick, teamOf(nick)) ? teamOf(nick) : undefined),
     clubOf = (own: boolean) =>
       own ? (getClubById(home)?.name ?? tag) : m.opponent.name;
   const timeouts = E.pausesLeft(live),
@@ -1166,7 +1164,7 @@ export default function Live({
             {replay ? /round \d/i.test(replay.label) ? replay.label.replace(/^replay /i, "") : t("live.round2", { label: td(replay.label), round: replay.round }) : (td(cue?.text) ?? td(comm?.text))}
           </p>
         )}
-        {feat && <RoundFeat key={feat.nick + feat.big} feat={feat} hold={bracing} photo={playerPhoto(feat.nick, broken)} kit={feat.side === m.userSide ? clubs.home : clubs.rival} onBad={badPhoto} onGone={climax.clearTitle} />}
+        {feat && <RoundFeat key={feat.nick + feat.big} feat={feat} hold={bracing} photo={playerPhoto(feat.nick, broken)} kit={feat.side === m.userSide ? clubs.home : clubs.rival} clubId={life ? teamOf(feat.nick) : undefined} onBad={badPhoto} onGone={climax.clearTitle} />}
         {!feat && !flat && (view === "GOTV_FPS" || (view === "BROADCAST" && !!director && (director.mode === "POV" || director.shot === "CHASE"))) && star.alive && !m.finished && !replay && (
           <Frozen
             deps={[t, star.id, star.side, star.nick, star.hp, star.armor, star.weapon, sticker.nick, sticker.tier, clubOf(ownTeam), view === "BROADCAST" && director?.reason, ammo.fired, ammo.spent, streaks[star.id], broken]}
@@ -1175,7 +1173,7 @@ export default function Live({
                 u={star}
                 photo={playerPhoto(star.nick, broken)}
                 kit={ownTeam ? clubs.home : clubs.rival}
-                movedTo={movedTo(star)}
+                clubId={life ? teamOf(star.nick) : undefined}
                 onBad={badPhoto}
                 rival={!ownTeam}
                 line={(view === "BROADCAST" && !!director?.reason && bareLine(td(director.reason), star.nick, m.units.map((u) => u.nick))) || clubOf(ownTeam)}
@@ -1482,10 +1480,10 @@ export default function Live({
       )}
       {climax.wipe > 0 && <ClubWipe key={climax.wipe} id={home} />}
       {entering && hasStage(live.venueContext) && (
-        <MatchEntrance m={live} venue={live.venueContext} sides={[{ id: home, tag }, { id: live.opponent.id, tag: live.opponent.tag }]} onDone={() => enter(false)} />
+        <MatchEntrance m={live} venue={live.venueContext} sides={[{ id: home, tag, club }, { id: live.opponent.id, tag: live.opponent.tag }]} onDone={() => enter(false)} />
       )}
       {climax.over && result && story && cup && (
-        <TrophyScene five={live.units.slice(0, 5)} venue={cup} side={{ id: home, tag }} mvp={result.mvp.nick} onDone={() => celebrate(true)} />
+        <TrophyScene five={live.units.slice(0, 5)} venue={cup} side={{ id: home, tag, club }} mvp={result.mvp.nick} onDone={() => celebrate(true)} />
       )}
       {climax.over && result && story && !cup && (
         <MatchFinale
@@ -1493,7 +1491,7 @@ export default function Live({
             mapId: m.mapId,
             // Sem fase, o rótulo é só o campeonato em maiúsculas: entra o nome dele.
             event: [td(phase ? m.stageLabel : m.venueContext?.event ?? m.stageLabel), series && t("cup.map", { map: series.map, bestOf: series.bestOf })].filter(Boolean).join(" · "),
-            sides: [{ id: home, tag }, { id: m.opponent.id, tag: m.opponent.tag }],
+            sides: [{ id: home, tag, club }, { id: m.opponent.id, tag: m.opponent.tag }],
             story,
             lines: result.players.map((l) => ({ id: l.id, nick: l.nick, mine: l.team === "USER", rating: l.rating, adr: l.adr, kast: l.kast, impact: l.impact, board: { kills: l.kills, assists: l.assists, deaths: l.deaths, hs: l.hsPercent } })),
             mvpId: m.solo?.playerId ?? result.mvp.id,

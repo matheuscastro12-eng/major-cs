@@ -83,7 +83,7 @@ export interface SaveCard {
 
 export const managerCard = (s: F.FmCareerState): SaveCard => {
   const club = F.getUserClub(s);
-  return { name: club.name, crest: { id: club.id, clubs: s.clubs }, season: s.season, week: s.week, day: s.diary?.day, titles: s.honours?.filter((h) => h.place?.[1] === 1).length ?? 0 };
+  return { name: club.name, crest: { id: club.id, clubs: s.clubs }, season: s.season, week: s.week, day: s.diary?.day, titles: F.careerTitles(s) };
 };
 export const soloCard = (s: S.SoloCareerState): SaveCard => {
   const club = S.getSoloClub(s);

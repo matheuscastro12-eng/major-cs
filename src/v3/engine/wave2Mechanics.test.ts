@@ -183,15 +183,18 @@ describe('diretoria', () => {
     expect(F.getDismissalRisk(won)).not.toBe('ULTIMATO');
   });
 
-  it('ultimato vencido custa patrocínio e moral, sem demitir', () => {
-    const s = advanceBoardWeek(at(10));
+  /** Prazo aberto antes de ele valer o cargo, como o save antigo guarda. */
+  const before = (s: F.FmCareerState): F.FmCareerState => ({ ...s, boardroom: { ...s.boardroom, ultimatum: { ...s.boardroom.ultimatum!, job: undefined } } });
+
+  it('ultimato de save antigo, vencido, custa patrocínio e moral, sem demitir', () => {
+    const s = before(advanceBoardWeek(at(10)));
     const late = advanceBoardWeek({ ...s, week: s.week + 6 });
     expect(late.finances.monthlySponsorK).toBeLessThan(s.finances.monthlySponsorK);
     expect(late.boardroom.ultimatum!.startedAbsWeek).toBeGreaterThan(s.boardroom.ultimatum!.startedAbsWeek);
   });
 
   it('a carta do ultimato e a do prazo novo contam as mesmas semanas da página, e todas dão para jogar', () => {
-    const s = advanceBoardWeek(at(10));
+    const s = before(advanceBoardWeek(at(10)));
     const { weeksLeft } = F.getBoardReport(s).ultimatum!;
     const later = (weeks: number) => ({ ...s, week: s.week + weeks });
     const late = advanceBoardWeek(later(weeksLeft));
@@ -201,11 +204,11 @@ describe('diretoria', () => {
   });
 
   it('o que a carta do ultimato diz que o prazo vencido tira é o que ele tira', () => {
-    const s = advanceBoardWeek(at(10));
+    const s = before(advanceBoardWeek(at(10)));
     const late = advanceBoardWeek({ ...s, week: s.week + F.getBoardReport(s).ultimatum!.weeksLeft });
     const { sponsorPct, morale } = F.ULTIMATUM_COST;
     const morales = (x: FmCareerState) => F.getUserClub(x).players.map((p) => p.morale);
-    expect(s.inbox[0].body).toContain(`o patrocínio cai ${sponsorPct}%, a moral do elenco cai ${morale} pontos e começa outro prazo`);
+    expect(late.inbox[0].body).toContain(`O patrocínio caiu ${sponsorPct}% e a moral do elenco, ${morale} pontos.`);
     expect(late.finances.monthlySponsorK).toBe(Math.round((s.finances.monthlySponsorK * (100 - sponsorPct)) / 100));
     expect(morales(late)).toEqual(morales(s).map((m) => Math.max(0, m - morale)));
     expect(F.getBoardReport(late)).toMatchObject({ marketFrozen: true, ultimatum: { wins: 0 } });

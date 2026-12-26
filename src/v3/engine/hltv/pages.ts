@@ -36,8 +36,18 @@ const plays = (m: PortalMatch, clubId: string) => m.sides.some((s) => s.clubId =
 /** Notícias de um clube, com as curtas em que ele aparece. Rodada antiga e nota sem ele no centro ficam para o arquivo. */
 export const newsOf = (articles: HltvArticle[], clubId: string) => newestFirst(articles.filter((a) => a.clubIds.includes(clubId) || !!shortOn(a, clubId)));
 
+/** A posição entre os clubes de um recorte, contada pelo ranking. */
+export const placeAmong = (clubs: RealClub[], club: RealClub, same: 'region' | 'country'): number =>
+  1 + clubs.filter((c) => c.id !== club.id && c[same] === club[same] && c.vrsRank < club.vrsRank).length;
+
+/** Uma taça do clube nesta carreira. */
+export interface ClubTitle { id: string; name: string; season: number; week: number; major: boolean; runnerUpId: string }
+
 export interface TeamSheet {
   club: RealClub;
+  places: { world: number; region: number; country: number };
+  /** Média dos titulares. guess: alguém deles tem a idade estimada. null sem titular. */
+  age: { mean: number; guess: boolean } | null;
   starters: { player: RealPlayer; numbers: PlayerNumbers }[];
   bench: RealPlayer[];
   next: PortalMatch | null;
@@ -58,7 +68,10 @@ export function teamSheet(clubId: string, { clubs, desk, portal }: { clubs: Real
   if (!club) return null;
   const results = desk.results.filter((m) => plays(m, clubId)).slice(0, limit).map((m) => facing(m, clubId));
   const next = desk.agenda.find((m) => plays(m, clubId));
+  const ages = club.players.filter((p) => p.isStarter);
   return {
+    places: { world: club.vrsRank, region: placeAmong(clubs, club, 'region'), country: placeAmong(clubs, club, 'country') },
+    age: ages.length ? { mean: ages.reduce((sum, p) => sum + p.age, 0) / ages.length, guess: ages.some((p) => p.ageGuess) } : null,
     club, results, next: next ? facing(next, clubId) : null,
     starters: fiveOf(clubs, clubId, portal),
     bench: club.players.filter((p) => !p.isStarter && !p.academy),
