@@ -622,7 +622,7 @@ header::before {
 }
 .pill small {
   display: block;
-  font-size: 10px;
+  font-size: 11px;
 }
 @media (max-width: 1200px) {
   .mastLinks {
@@ -701,7 +701,7 @@ header::before {
     gap: 14px;
   }
   h2 small {
-    font-size: 10px;
+    font-size: 11px;
   }
   main {
     padding-block: 16px 42px;
@@ -1701,7 +1701,7 @@ th {
     font-size: 11.8vw;
   }
   .heroCopy small {
-    font-size: 10px;
+    font-size: 11px;
     letter-spacing: 0.07em;
     gap: 6px;
   }
@@ -1783,7 +1783,7 @@ th {
   }
   .lowerThird small,
   .lowerThird span {
-    font-size: 10px;
+    font-size: 11px;
   }
   .ticker {
     padding: 14px var(--gutter);
@@ -1804,8 +1804,14 @@ th {
     margin: 12px 0;
     font-size: 26px;
   }
+  /* A legenda desce para uma linha só dela: espremida ao lado, quebrava em quatro. */
+  .division {
+    flex-wrap: wrap;
+  }
   .division small {
-    max-width: 110px;
+    order: 1;
+    width: 100%;
+    margin: 0;
   }
   .identity {
     grid-template-columns: 1fr 1fr;
@@ -1826,7 +1832,7 @@ th {
     padding: 24px 16px;
   }
   .banner > small {
-    font-size: 10px;
+    font-size: 11px;
     letter-spacing: 0.06em;
   }
   .banner .flex button {
@@ -2164,7 +2170,7 @@ svg.crest {
   font-size: 22px;
 }
 .squadGrid .playerHead small {
-  font-size: 10px;
+  font-size: 11px;
 }
 .squadGrid p {
   color: var(--gray);
@@ -2305,7 +2311,7 @@ svg.crest {
     flex: 1;
   }
   .clubName small {
-    font-size: 10px;
+    font-size: 11px;
   }
   .shellHead dl {
     order: 3;
@@ -2326,7 +2332,7 @@ svg.crest {
     font-size: 21px;
   }
   .shellHead dt {
-    font-size: 10px;
+    font-size: 11px;
   }
   .shellHead > button {
     padding: 8px;
@@ -2354,10 +2360,10 @@ svg.crest {
     width: 100%;
   }
   .columns b {
-    font-size: 10px;
+    font-size: 11px;
   }
   .columns small {
-    font-size: 9px;
+    font-size: 11px;
     letter-spacing: 0;
   }
   .lineup {
@@ -2374,7 +2380,7 @@ svg.crest {
     height: 20px;
   }
   .lineup small {
-    font-size: 9px;
+    font-size: 11px;
   }
   .lineup b {
     font-size: 19px;
@@ -3168,7 +3174,7 @@ dialog[open]:where(:not(.peek)) {
     font-size: 14px;
   }
   .ranked .who small {
-    font-size: 9px;
+    font-size: 11px;
   }
   .ranked li .crest {
     width: 29px;
@@ -4775,7 +4781,7 @@ small.fm-note {
   font: 700 18px var(--display);
 }
 .fm-weeks small {
-  font-size: 10px;
+  font-size: 11px;
   color: inherit;
 }
 .fm-weeks [aria-current="date"] {
@@ -4921,7 +4927,7 @@ dialog.sheet.fm-drawer[open] {
     height: 16px;
     width: auto;
     padding: 0 4px;
-    font-size: 10px;
+    font-size: 11px;
   }
 }
 @media (width < 1100px) {
@@ -5091,7 +5097,7 @@ dialog.sheet.fm-drawer[open] {
     padding-inline: 6px;
   }
 }
-@container fm-work (width < 340px) {
+@container fm-work (width < 380px) {
   .fm-roster-table .fm-role {
     font-size: 0;
   }
@@ -6135,7 +6141,7 @@ header .venuePicker span {
     flex: 1 1 140px;
   }
 }
-@container fm-work (width < 340px) {
+@container fm-work (width < 380px) {
   .fm-ranks {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -7860,7 +7866,7 @@ header .venuePicker span {
   .finale .finale-go { width: 100%; }
   .finale footer:has(.finale-aside) { flex-wrap: wrap; }
   .finale footer:has(.finale-aside) .finale-share { display: none; }
-  .finale .finale-aside { flex: 1 1 0; padding: 0 10px; }
+  .finale .finale-aside { flex: 1 1 0; padding: 0 10px; line-height: 18px; white-space: normal; text-wrap: balance; }
   .finale .finale-aside + .finale-go { flex: 1.3 1 0; width: auto; gap: 8px; padding: 0 14px; }
 }
 @media (prefers-reduced-motion: reduce) {
