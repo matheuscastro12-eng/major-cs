@@ -630,6 +630,29 @@ export interface FmHonour {
   place?: [number, number];
 }
 
+/** Soma do jogador no campeonato: nick, clube, mapas, rating, ADR, KAST, clutches, abates, assistências, mortes e abates na cabeça. */
+export type FmCupRow = [string, string, number, number, number, number, number, number, number, number, number];
+/** O melhor mapa de um jogador do clube no campeonato. */
+export interface FmCupBest { mapId: MapId; opponentId: string; rating: number; kills?: number; deaths?: number }
+/** Os números de um campeonato que o clube jogou. */
+export interface FmCupRun {
+  /** Edição do evento (FmCompetition.id). */
+  id: string;
+  season: number;
+  rows: Record<string, FmCupRow>;
+  /** Só jogadores do clube. */
+  best: Record<string, FmCupBest>;
+  /** O campeão saiu e a conta fechou. */
+  done?: true;
+  /** A pessoa já abriu ou pulou o balanço. */
+  seen?: true;
+  mvpId?: string;
+  /** Save que atualizou no meio do evento: faltam os primeiros jogos. */
+  partial?: true;
+  /** Evento antigo: só o clube e os primeiros do ranking. */
+  slim?: true;
+}
+
 /** Um mapa da série da carreira. */
 export interface FmMapResult {
   mapId: MapId;
@@ -740,6 +763,8 @@ export interface FmCareerState extends CalendarState {
   competitions?: FmCompetition[];
   /** Mais recente primeiro. */
   honours?: FmHonour[];
+  /** Números por campeonato, do mais recente ao mais antigo. Ler com cupRun.ts. */
+  cupRuns?: FmCupRun[];
   /** O último ano fechado. Save antigo ganha na próxima virada. */
   seasonReview?: FmSeasonReview;
   /** null entre séries. */

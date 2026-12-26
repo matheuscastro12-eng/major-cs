@@ -44,6 +44,7 @@ import { withKills } from './scoreboard.ts';
 import { hydrateDepth } from './depth/state.ts';
 import { currentFixtureNode, fixtureStakes, hasOwnBracket, pickemField, pickemStarted, standingsForBoard, weekResults } from './competition.ts';
 import type { FixtureNode } from './competition.ts';
+import { fileCupWeek, nodeLines } from './cupRun.ts';
 import { specOf } from './formats.ts';
 import { CLOSING_DAY, getDiary, hydrateDiary, MATCH_DAY } from './diary.ts';
 import { debutOf, reigningOf, tellChampions, tellRun } from './news.ts';
@@ -369,14 +370,7 @@ export function spreadCircuitRound(state: FmCareerState, pairings: RivalPairing[
   const mine = state.matchHistory.filter((m) => m.season === state.season && m.week === state.week);
   const brackets = weekResults(state).filter(({ node }) => node.origin === 'SUMMARY');
   // Mapa de chave também entra nos números: sem ele, quem joga os maiores eventos sumia dos líderes da temporada.
-  const night = rngFor(state, 'numeros-chaves');
-  for (const { node } of brackets) {
-    const maps = (node.bestOf ?? 1) > 1 && node.score ? node.score : node.winnerId === node.slots[0] ? [1, 0] : [0, 1];
-    for (const i of [0, 1]) {
-      const five = startersOf(state.clubs.find((c) => c.id === node.slots[i])!);
-      for (let map = 0; map < maps[0] + maps[1]; map++) lines.push(...simulateStatLines(five, map < maps[i], night));
-    }
-  }
+  for (const game of brackets) lines.push(...nodeLines(state, game));
   // Dos eventos, o mata-mata: a fase de grupos inteira não cabe na lista.
   const finals = brackets.filter(({ node, edition }) => specOf(edition)!.stages[node.stage ?? 0].key.match(/PLAYOFFS|BRACKET/));
   const results: HltvResult[] = [
@@ -384,7 +378,7 @@ export function spreadCircuitRound(state: FmCareerState, pairings: RivalPairing[
     ...finals.reverse().map(({ node, tournament }) => ({ aId: node.slots[0]!, bId: node.slots[1]!, scoreA: node.score![0], scoreB: node.score![1], eventName: tournament.name })),
     ...toResults(state, pairings),
   ];
-  return tellChampions({ ...state, hltv: publishCircuitRound(tallyStatLines(state.hltv, lines), { season: state.season, week: state.week, day: CLOSING_DAY }, results, state.clubs) });
+  return tellChampions({ ...fileCupWeek(state), hltv: publishCircuitRound(tallyStatLines(state.hltv, lines), { season: state.season, week: state.week, day: CLOSING_DAY }, results, state.clubs) });
 }
 
 /** O que o Pick'Em do Major lê da carreira. */

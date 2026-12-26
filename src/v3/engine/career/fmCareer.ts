@@ -38,6 +38,7 @@ import {
 import type { CoreFmCareer, RivalPairing } from './living.ts';
 import { closeCompetitions, currentFixtureNode, majorInvites, prepareCompetition, recordCompetitionMatch, weekResults } from './competition.ts';
 import type { FixtureNode } from './competition.ts';
+import { fileCupMap, fileCupWeek } from './cupRun.ts';
 import { placeOf, winsNeeded } from './formats.ts';
 import { tellShelf } from './news.ts';
 import { arriveBySpot, awardSpots, takeSpot, tellSpots } from './spots.ts';
@@ -134,6 +135,8 @@ export { absDay, CLOSING_DAY, DAYS_PER_WEEK, findDecision, getDiary, isPending, 
 export type { DayStep } from './day.ts';
 export { competitionIdOf, currentCompetitionId, currentFixtureNode, fixtureStakes, getCompetitionView, majorIdOf, majorInvites } from './competition.ts';
 export type { FixtureNode, FmCampaignStatus, FmCompetitionView, FmStageView } from './competition.ts';
+export { cupLine, cupRunOf, cupWaits, leadersOf, seeCup } from './cupRun.ts';
+export type { CupLine, CupStat } from './cupRun.ts';
 export { FORMATS, isSwissNode, loserOf, placeOf, prizeShare, SWISS_ROUNDS, swissTable, winsNeeded } from './formats.ts';
 export type { FixtureOutcome, StageKey, StageKind, StageSpec, StageStanding } from './formats.ts';
 
@@ -622,7 +625,8 @@ function reachMatchDay(state: FmCareerState): FmCareerState {
 
 /** Depois de um mapa: a série continua, ou o resultado vai para a chave, o caixa, o ranking e o resto do mundo. */
 function recordMap(input: FmCareerState, tournament: Tournament, opponent: RealClub, fixture: FixtureNode | null, series: FmSeries, map: FmMapResult, match?: LiveMatchState): FmCareerState {
-  const state = creditRatings(creditStoryRounds(input, map.scoreUser, map.scoreOpponent), map.lines ?? []);
+  const credited = creditRatings(creditStoryRounds(input, map.scoreUser, map.scoreOpponent), map.lines ?? []);
+  const state = fixture ? fileCupMap(credited, fixture.edition.id, opponent.id, map) : credited;
   const maps = [...series.maps, map];
   const { bestOf } = series;
   const user = maps.filter((m) => m.scoreUser > m.scoreOpponent).length;
@@ -644,6 +648,8 @@ function recordMap(input: FmCareerState, tournament: Tournament, opponent: RealC
     ...(series.odds && (plan || isUnderdog(series.odds)) && { upset: { ...series.odds, ...(plan && { plan }) } }),
   });
   next = trackArrivals(creditCalls(fileReceipts(reviewMatch(state, spreadFmMatch(state, next, tournament, opponent, maps, { ...(bestOf === 1 && match && { match }), last: !following }), maps), maps), maps));
+  // A final do clube encerra o evento: os números dos outros jogos entram já, e o balanço abre com a taça.
+  if (edition && edition.phase === 'CLOSED') next = fileCupWeek(next, edition.id);
   next = syncDecisions(addNote(next, { code: next.matchHistory[0].result === 'V' ? 'MATCH_WON' : 'MATCH_LOST', refId: id }));
   return following ? openFixture({ ...next, nextOpponentId: following.opponentId }) : openPostMatchStory(next);
 }

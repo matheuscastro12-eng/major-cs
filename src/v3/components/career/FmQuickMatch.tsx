@@ -12,7 +12,7 @@ import { useHeadline } from "../matchHeadline";
 import type { FinaleMatch } from "../MatchFinale";
 import FmDuel, { MapScene } from "./FmDuel";
 import { clubOf, placeText, signed, tagOf } from "./fmText";
-import { fmHref } from "./fmRoutes";
+import { cupStepHref, fmHref } from "./fmRoutes";
 import { decimal, mapName, moneyK } from "./fmWeek";
 import { openPressMail } from "./overview";
 import MatchCauses from "../MatchCauses";
@@ -168,13 +168,17 @@ export function MatchLinks({ s, m, close }: Match & { close?: () => void }) {
     // O evento continua: o próximo jogo desta semana já tem adversário.
     { fixture, phase } = F.getDayContext(s),
     next = phase !== "PLAYED" && m.id === s.matchHistory[0]?.id && m.season === s.season && m.week === s.week ? fixture : null,
-    press = m.season === s.season && m.week === s.week ? openPressMail(s) : undefined;
+    press = m.season === s.season && m.week === s.week ? openPressMail(s) : undefined,
+    // O último jogo do clube num evento que já tem campeão leva ao balanço dele.
+    ended = m.place && m.competitionId && F.cupRunOf(s, m.competitionId)?.done ? m.competitionId : null;
   return (
     <div className="fm-actions">
       {press && <a className="fm-outline" href={fmHref("inbox", press.id)} onClick={close}>{t("fm.overview.press")}</a>}
       {event && <a className="fm-outline" href={fmHref("torneio", F.competitionIdOf(m.season, event))} onClick={close}>{t("fm.overview.seeTournament")}</a>}
       {next ? (
         <a className="fm-cta" href={fmHref("pre-jogo", next.key)} onClick={close}>{t("cup.playNext", { tag: tagOf(s, next.opponentId) })} <Icon name="Avançar" size={18} /></a>
+      ) : ended ? (
+        <a className="fm-cta" href={cupStepHref(ended)} onClick={close}>{t("balanco.titulo")} <Icon name="Avançar" size={18} /></a>
       ) : close ? (
         <a className="fm-cta" href="#carreira/hub" onClick={close}>{t("fm.advance.home")} <Icon name="Avançar" size={18} /></a>
       ) : (

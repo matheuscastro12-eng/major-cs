@@ -49,6 +49,7 @@ export const VERDICT = { BETTER: "work.better", SAME: "work.same", WORSE: "work.
 
 export const signed = (n: number) =>
   (n > 0 ? "+" : n < 0 ? "−" : "") + formatNumber(Math.abs(n));
+export const signedDecimal = (n: number, digits = 2) => (n > 0 ? "+" : n < 0 ? "−" : "") + decimal(Math.abs(n), digits);
 
 /** O atleta pode já ter mudado de clube: procura no mundo inteiro. */
 export function findPlayer(s: F.FmCareerState, id: string) {
