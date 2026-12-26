@@ -5,7 +5,7 @@ import { pack, isPacked, unpack } from '../pack.ts';
 import { asideKey, isUnread } from '../storage.ts';
 import type { SaveStorage } from '../storage.ts';
 import { getDiary } from './diary.ts';
-import { FM_SAVE_KEY, getUserClub, hasUnreadCareer, loadFmCareer, openFmCareer, saveFmCareer } from './fmCareer.ts';
+import { careerTitles, FM_SAVE_KEY, getUserClub, hasUnreadCareer, loadFmCareer, openFmCareer, saveFmCareer } from './fmCareer.ts';
 import type { FmCareerState } from './fmCareer.ts';
 
 export const SLOTS = [1, 2, 3, 4, 5] as const;
@@ -97,7 +97,7 @@ export function cardOfCareer(s: FmCareerState, at: number | null): SlotCard {
   return {
     ...(s.saveName && { label: s.saveName }), club: { id, name, tag, primaryColor, secondaryColor, ...(logoUrl && { logoUrl }) },
     season: s.season, week: s.week, day: getDiary(s).day, rank: vrsRank, balanceK,
-    titles: s.honours?.filter((h) => h.place?.[1] === 1).length ?? 0, brazil: s.careerMode === 'BRASIL_MAJOR', live: !!s.liveMatch, at,
+    titles: careerTitles(s), brazil: s.careerMode === 'BRASIL_MAJOR', live: !!s.liveMatch, at,
   };
 }
 /** size é o tamanho do texto gravado: se outro jogo (uma versão anterior, a nuvem) trocou o save, a ficha não vale mais. */

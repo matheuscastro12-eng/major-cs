@@ -13,6 +13,7 @@ import {
   STICKER_SLOTS,
 } from "../../engine/immersion/stickers";
 import type { StickerTier } from "../../engine/render3d/stickers";
+import ClubLink from "../ClubLink";
 import Portrait, { Logo } from "../PlayerJerseyPortrait";
 import { calm } from "../motion/tokens";
 import { headlineOf } from "./tale";
@@ -40,9 +41,11 @@ const games = (n: number) => say(n === 1 ? "hall.games.one" : "hall.games.other"
 export default function HallOfFame({
   life,
   world,
+  base,
 }: {
   life: PortalLife;
   world: PortalWorld;
+  base: string;
 }) {
   const { t } = useI18n();
   const { hall, graffiti, stickers } = life.immersion,
@@ -201,7 +204,7 @@ export default function HallOfFame({
                   }
                   displayClubId={j.clubId}
                 />{" "}
-                <Logo id={j.clubId} clubs={world.clubs} /> {j.clubName}
+                <Logo id={j.clubId} clubs={world.clubs} /> <ClubLink id={j.clubId} clubs={world.clubs} base={base}>{j.clubName}</ClubLink>
               </span>
               <small>{t("hall.sMapasVitorias", { fromSeason: j.fromSeason, toSeason: j.toSeason > j.fromSeason && "–" + j.toSeason, maps: games(j.maps), wins: t(j.wins === 1 ? "ut.wins.one" : "ut.wins.other", { n: j.wins }), count: j.trophies.length > 0 && " / " + j.trophies.join(", ") })}</small>
             </div>

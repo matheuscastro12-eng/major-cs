@@ -5,6 +5,7 @@ import type { FmCompetitionView, FmStageView } from "../../engine/career/fmCaree
 import type { FmNode } from "../../engine/career/types";
 import { SEASON_CALENDAR, VENUE_THEMES } from "../../data/tournaments";
 import { Icon } from "../CsIcons";
+import ClubLink from "../ClubLink";
 import { Logo } from "../PlayerJerseyPortrait";
 import { bracketLayout, CARD, recordOf, roundName, stageName, stageSize, swissPools } from "./bracket";
 import type { SwissPool } from "./bracket";
@@ -79,7 +80,7 @@ export default function FmTournamentScreen({ s, id }: { s: F.FmCareerState; id: 
             {champion && <Logo id={champion.id} clubs={s.clubs} />}
             <span>
               <small>{t("fm.status.champion")}</small>
-              <b>{champion?.name ?? t("fm.bracket.tbd")}</b>
+              <b>{champion ? <ClubLink id={champion.id} clubs={s.clubs} row>{champion.name}</ClubLink> : t("fm.bracket.tbd")}</b>
             </span>
           </section>
           <Placings s={s} v={v} />
@@ -108,8 +109,7 @@ function Placings({ s, v }: View) {
             <span className="cup-crests">
               {clubIds.map((id) => (
                 <span key={id} title={clubOf(s, id)?.name}>
-                  <Logo id={id} clubs={s.clubs} />
-                  <span className="fm-sr">{tagOf(s, id)}</span>
+                  <ClubLink id={id} clubs={s.clubs} crest><Logo id={id} clubs={s.clubs} /></ClubLink>
                 </span>
               ))}
             </span>
@@ -134,7 +134,7 @@ function PastWinners({ s, v }: View) {
           <li key={h.id} data-mine={h.championId === s.userClubId || undefined}>
             <a href={fmHref("torneio", h.id)}>{t("fm.stamp.season", { season: h.season })}</a>
             <Logo id={h.championId} clubs={s.clubs} />
-            <b>{tagOf(s, h.championId)}</b>
+            <b><ClubLink id={h.championId} clubs={s.clubs}>{tagOf(s, h.championId)}</ClubLink></b>
             <small>{h.place ? t("cup.yourPlace", { place: placeText(h.place) }) : t("fm.status.absent")}</small>
           </li>
         ))}
@@ -170,7 +170,7 @@ function Closed({ s, v, ahead }: View & { ahead: boolean }) {
             {rank.filter((c) => invited.includes(c.id)).map((c) => (
               <li key={c.id} data-mine={c.id === me.id || undefined}>
                 <small>{c.vrsRank}</small>
-                <Logo id={c.id} clubs={s.clubs} /> <b>{c.tag}</b>
+                <Logo id={c.id} clubs={s.clubs} /> <b><ClubLink id={c.id} clubs={s.clubs} row>{c.tag}</ClubLink></b>
               </li>
             ))}
           </ol>
@@ -239,7 +239,7 @@ function NotDrawn({ s, v, at }: View & { at: number }) {
           <ul className="fm-field">
             {waiting.map((f) => (
               <li key={f.clubId} data-mine={f.clubId === s.userClubId || undefined}>
-                <Logo id={f.clubId} clubs={s.clubs} /> <b>{tagOf(s, f.clubId)}</b>
+                <Logo id={f.clubId} clubs={s.clubs} /> <b><ClubLink id={f.clubId} clubs={s.clubs} row>{tagOf(s, f.clubId)}</ClubLink></b>
               </li>
             ))}
           </ul>
@@ -260,7 +260,7 @@ function Pair({ s, n, className, style }: { s: F.FmCareerState; n: FmNode; class
       return (
         <span key={i} data-won={(!!n.winnerId && id === n.winnerId) || undefined} data-lost={(!!n.winnerId && id !== n.winnerId) || undefined}>
           {id ? <Logo id={id} clubs={s.clubs} /> : <i />}
-          <b data-tbd={!id || undefined}>{id ? tagOf(s, id) : t("fm.bracket.tbd")}</b>
+          <b data-tbd={!id || undefined}>{!id ? t("fm.bracket.tbd") : match ? tagOf(s, id) : <ClubLink id={id} clubs={s.clubs}>{tagOf(s, id)}</ClubLink>}</b>
           <em>{n.score?.[i] ?? (id && id === n.winnerId ? "✓" : "")}</em>
         </span>
       );
@@ -303,7 +303,7 @@ function Settled({ s, st, through }: { s: F.FmCareerState; st: FmStageView; thro
       <h4>{t(through ? "fm.bracket.qualified" : "fm.bracket.eliminated")}</h4>
       {rows.map((r) => (
         <p key={r.clubId} data-mine={r.clubId === s.userClubId || undefined}>
-          <Logo id={r.clubId} clubs={s.clubs} /> <b>{tagOf(s, r.clubId)}</b> <em>{recordOf(r)}</em>
+          <Logo id={r.clubId} clubs={s.clubs} /> <b><ClubLink id={r.clubId} clubs={s.clubs} row>{tagOf(s, r.clubId)}</ClubLink></b> <em>{recordOf(r)}</em>
         </p>
       ))}
       {open > 0 && <p className="cup-open">{t("cup.openSpots", { count: open })}</p>}

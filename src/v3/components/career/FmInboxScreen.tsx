@@ -7,6 +7,7 @@ import type { InboxLink, InboxMessage } from "../../engine/career/types";
 import { weekArticles } from "../../engine/hltv/hltvEngine";
 import { Icon } from "../CsIcons";
 import { useArrivals } from "../motion/useArrivals";
+import ClubLink from "../ClubLink";
 import Portrait, { Logo } from "../PlayerJerseyPortrait";
 import { headlineOf } from "../portal/tale";
 import { newsWhen } from "../portal/text";
@@ -398,7 +399,7 @@ function Reader({
             />
           ) : (
             <span className="fm-crest">
-              <Logo id={sale ? sale.ref.buyerId : club.id} clubs={s.clubs} />
+              {sale ? <ClubLink id={sale.ref.buyerId} clubs={s.clubs} crest><Logo id={sale.ref.buyerId} clubs={s.clubs} /></ClubLink> : <Logo id={club.id} clubs={s.clubs} />}
             </span>
           )}
           <div>

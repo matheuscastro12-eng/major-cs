@@ -1,6 +1,7 @@
 // De quem é a camisa: clube de origem de cada foto e o corpo que veste os reforços.
 import { isWholePhoto, playerPhoto } from "../data/playerPhotos";
 import { CIRCUIT, REAL_CLUBS, getClubById } from "../data/realTeams";
+import type { RealClub } from "../data/realTeams";
 
 const key = (s: string) => s.trim().toLowerCase();
 // Prefer portraits with a confirmed shirt when a starter's photo predates a move.
@@ -40,4 +41,16 @@ export const keepsOwnPhoto = (nick: string, clubId: string): boolean => wearsOwn
 export function hasMoved(nick: string, clubId: string): boolean {
   const from = shirtClub(nick);
   return !!from && from !== clubId && !!getClubById(clubId)?.logoUrl;
+}
+
+/** Luz de uma cor, de 0 a 1, como a WCAG mede. */
+function lightOf(hex: string): number {
+  const long = hex.length === 4 ? hex.replace(/[^#]/g, "$&$&") : hex;
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(long.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+/** O corpo da camisa e o detalhe. Clube de cor quase branca com a outra escura joga de escuro: a FURIA é preta, com o branco no detalhe. */
+export function shirtColors({ primaryColor, secondaryColor, accentColor }: Pick<RealClub, "primaryColor" | "secondaryColor" | "accentColor">): [main: string, second: string] {
+  const second = secondaryColor === primaryColor ? accentColor : secondaryColor;
+  return lightOf(primaryColor) > 0.7 && lightOf(second) < 0.2 ? [second, primaryColor] : [primaryColor, second];
 }

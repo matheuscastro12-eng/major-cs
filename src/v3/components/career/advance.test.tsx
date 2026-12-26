@@ -41,6 +41,8 @@ describe("o adiantamento na diretoria", () => {
     expect(due(F.absWeek(s) + 1)).toContain("Vença 2 em 2 semanas");
     expect(due(F.absWeek(s))).toContain("Vença 2 ainda nesta semana");
     expect(due(F.absWeek(s))).toContain(`o patrocínio cai ${F.ULTIMATUM_COST.sponsorPct}%, a moral do elenco cai ${F.ULTIMATUM_COST.morale} pontos e começa outro prazo`);
+    // Prazo novo vale o cargo, e a página diz isso.
+    expect(page({ ...s, boardroom: { ...s.boardroom, ultimatum: { startedAbsWeek: 4, deadlineAbsWeek: F.absWeek(s), winsNeeded: 2, wins: 0, job: true } } })).toContain("o conselho troca de técnico");
   });
 
   it("a carta que cobra sai no idioma de quem lê", () => {

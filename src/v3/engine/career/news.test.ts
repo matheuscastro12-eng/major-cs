@@ -105,7 +105,7 @@ describe('vestiário e cargo', () => {
     expect(only(low, told)).toMatchObject({
       weight: 3, day: 0, headline: `Diretoria de ${name} dá ${weeks} semanas ao técnico`, lead: `O conselho quer ${ultimatum!.winsNeeded} vitórias até a semana ${ultimatum!.deadlineAbsWeek}.`, fact: { kind: 'SEQUENCIA' },
     });
-    const late = { ...told, week: ultimatum!.deadlineAbsWeek + 1 };
+    const late = { ...told, week: ultimatum!.deadlineAbsWeek + 1, boardroom: { ...told.boardroom, ultimatum: { ...ultimatum!, job: undefined } } };
     expect(only(late, advanceBoardWeek(late)).headline).toBe(`Prazo vence em ${name}, e o patrocínio cai 10%`);
     const played = playSeries(quiet(career()), true);
     const tournament = getActiveTournamentForWeek(played)!;

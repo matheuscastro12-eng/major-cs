@@ -6,6 +6,7 @@ import type { MapId } from "../../types";
 import { topicInText } from "../causeText";
 import { STYLE_LABEL, styleWhy } from "../coachText";
 import NumberShift from "../motion/NumberShift";
+import ClubLink from "../ClubLink";
 import Portrait, { Logo } from "../PlayerJerseyPortrait";
 import { mapName } from "./fmWeek";
 import { oftenText, points, pp, whenText } from "./prepText";
@@ -60,7 +61,7 @@ export default function RivalStudy({ s, set }: Props) {
       <div className="study-head">
         <Logo id={rival.id} clubs={s.clubs} />
         <div>
-          <h2 id="study-title">{rival.name}</h2>
+          <h2 id="study-title"><ClubLink id={rival.id} clubs={s.clubs}>{rival.name}</ClubLink></h2>
           <p>
             {met.length ? t("study.met", { wins, losses: met.length - wins }) : t("fm.pre.first")}
             {heat >= F.CLASSIC_HEAT && <b> {t("study.classic")}</b>}

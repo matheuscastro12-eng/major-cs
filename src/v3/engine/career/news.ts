@@ -215,16 +215,25 @@ export function tellBrokenWord(state: FmCareerState, promise: { playerNick: stri
 }
 
 /** O prazo da diretoria: quando sai, quando vence e quando é cumprido. Os dois primeiros saem na segunda. */
-export function tellDeadline(state: FmCareerState, news: 'NOVO' | 'VENCIDO' | 'CUMPRIDO', deadline: { winsNeeded: number; startedAbsWeek: number; deadlineAbsWeek: number }): FmCareerState {
+export function tellDeadline(state: FmCareerState, news: 'NOVO' | 'VENCIDO' | 'CUMPRIDO' | 'DEMITIDO', deadline: { winsNeeded: number; wins: number; startedAbsWeek: number; deadlineAbsWeek: number }): FmCareerState {
   const us = getUserClub(state);
-  const met = news === 'CUMPRIDO';
+  const met = news === 'CUMPRIDO', out = news === 'DEMITIDO';
   return tell(state, {
     kind: 'EDITORIAL', weight: met ? 2 : 3, clubIds: [us.id], fact: streakFact(us.id, us.form),
-    headline: met ? `Técnico de ${us.name} cumpre o prazo do conselho` : news === 'VENCIDO' ? `Prazo vence em ${us.name}, e o patrocínio cai 10%`
+    headline: met ? `Técnico de ${us.name} cumpre o prazo do conselho` : out ? `${us.name} demite o técnico` : news === 'VENCIDO' ? `Prazo vence em ${us.name}, e o patrocínio cai 10%`
       : `Diretoria de ${us.name} dá ${deadline.deadlineAbsWeek - deadline.startedAbsWeek + 1} semanas ao técnico`,
-    lead: met ? `As ${deadline.winsNeeded} vitórias vieram antes do prazo.` : `O conselho quer ${deadline.winsNeeded} vitórias até a semana ${weekOfYear(deadline.deadlineAbsWeek)}.`,
+    lead: met ? `As ${deadline.winsNeeded} vitórias vieram antes do prazo.` : out ? `O conselho pediu ${deadline.winsNeeded} vitórias, e vieram ${deadline.wins}.`
+      : `O conselho quer ${deadline.winsNeeded} vitórias até a semana ${weekOfYear(deadline.deadlineAbsWeek)}.`,
     paragraphs: [standing(us)],
   }, met ? 'BOM' : 'RUIM', met ? undefined : 0);
+}
+
+/** O técnico demitido assina com outro clube. */
+export function tellNewJob(state: FmCareerState, old: Side): FmCareerState {
+  const us = getUserClub(state);
+  return tell(state, {
+    kind: 'EDITORIAL', weight: 3, clubIds: [us.id, old.id], trust: 'OFICIAL', headline: `${us.name} anuncia novo técnico`, lead: `O último trabalho foi em ${old.name}.`, paragraphs: [standing(us)],
+  }, 'NEUTRO', 0);
 }
 
 // ─── Sede ────────────────────────────────────────────────────────────────────

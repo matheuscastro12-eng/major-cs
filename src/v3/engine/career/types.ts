@@ -158,11 +158,44 @@ export interface SponsorGoal {
   advance?: { k: number; abs: number };
 }
 
+export interface Ultimatum {
+  startedAbsWeek: number;
+  deadlineAbsWeek: number;
+  winsNeeded: number;
+  wins: number;
+  /** Vale o cargo. Prazo de save antigo não prometia isso, e só o seguinte vale. */
+  job?: true;
+  /** Já foi esticado uma vez por falta de jogos. */
+  extended?: true;
+}
+
+/** A demissão, enquanto o técnico não assina com outro clube. O save fica na segunda-feira em que ela saiu. */
+export interface FmFiring {
+  /** Séries do prazo que venceu. */
+  wins: number;
+  needed: number;
+  series: number;
+}
+/** Uma passagem por um clube, do primeiro ao último dia. */
+export interface FmStint {
+  clubId: string;
+  name: string;
+  /** Semanas absolutas. */
+  from: number;
+  to: number;
+  fromRank: number;
+  toRank: number;
+  wins: number;
+  series: number;
+  /** Nomes dos campeonatos vencidos. */
+  titles: string[];
+}
+
 export interface BoardroomState {
   /** Mais recente primeiro. */
   goals: SponsorGoal[];
   /** Vitórias exigidas até o prazo. Enquanto existe, o mercado fica fechado. */
-  ultimatum: { startedAbsWeek: number; deadlineAbsWeek: number; winsNeeded: number; wins: number } | null;
+  ultimatum: Ultimatum | null;
   startRank: number;
   startAbsWeek: number;
   /** Onde a diretoria quer estar depois de uma temporada. */
@@ -836,6 +869,12 @@ export interface FmCareerState extends CalendarState {
   series?: FmSeries | null;
   /** O plano para ganhar do favorito desta semana. */
   upsetPlan?: FmUpsetPlan | null;
+  /** Quando o técnico chegou a este clube, e em que posição o encontrou. Sem ele, está aqui desde o começo. */
+  job?: { since: number; fromRank: number };
+  /** Passagens encerradas, da mais recente à mais antiga. */
+  past?: FmStint[];
+  /** Presente do dia da demissão até a assinatura com outro clube. */
+  fired?: FmFiring;
 }
 
 export interface CustomClubInput {

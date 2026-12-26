@@ -78,6 +78,15 @@ export function arrivalStep(hash: string): ArrivalStep | null {
   return tab === "chegada" ? (ARRIVAL_STEPS.find((x) => x === step) ?? "clube") : null;
 }
 
+/** Depois da demissão: o que acabou, e os clubes que ligaram. Toma a tela inteira até ele assinar com um. */
+export const JOB_STEPS = ["fim", "propostas"] as const;
+export type JobStep = (typeof JOB_STEPS)[number];
+export const jobHref = (step: JobStep, clubId = "") => (step === "fim" ? "#carreira/demissao" : fmHref("demissao", ...[step, clubId].filter(Boolean)));
+export function jobStepOf(hash: string): { step: JobStep; clubId: string } {
+  const [, tab, step, raw = ""] = hash.split("/");
+  return { step: (tab === "demissao" && JOB_STEPS.find((x) => x === step)) || "fim", clubId: decode(raw) ?? "" };
+}
+
 /** As etapas do balanço de um campeonato. Também toma a tela inteira. */
 export const CUP_STEPS = ["campanha", "jogadores", "numeros"] as const;
 export type CupStep = (typeof CUP_STEPS)[number];
@@ -105,6 +114,7 @@ export const fmHref = (...parts: string[]) =>
 /** Tela e item onde a parada se resolve. */
 export function stopHref(s: F.FmCareerState, stop: Pick<FmStop, "kind" | "ref">): string {
   const { ref } = stop;
+  if (s.fired) return jobHref("fim");
   if (!ref)
     return stop.kind === "LIVE"
       ? fmHref("partida")

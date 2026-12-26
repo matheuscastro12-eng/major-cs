@@ -8,7 +8,7 @@ import { clamp, decimalText, formatMoneyK } from '../career.ts';
 import { tellDeadline } from './news.ts';
 import { absWeek, book, getUserClub, mean, pushInbox, pushNews, rungOf, shiftBoard, updateClub, updateUserPlayers, syncFinances, weekOfYear } from './shared.ts';
 import type {
-  BoardNote, BoardroomState, BoardWeight, DismissalRisk, FmCareerState, FmLedgerCategory, FmMatchRecord, SponsorGoal, SponsorGoalKind, YearVerdict,
+  BoardNote, BoardroomState, BoardWeight, DismissalRisk, FmCareerState, FmLedgerCategory, FmMatchRecord, SponsorGoal, SponsorGoalKind, Ultimatum, YearVerdict,
 } from './types.ts';
 import { judgeYear, yearAsk } from './yearAsk.ts';
 
@@ -24,12 +24,14 @@ export const isSplitStart = (week: number) => week === 1 || SPLIT_ENDS.includes(
 export const ULTIMATUM_BELOW = 18;
 const ULTIMATUM_WEEKS = 4;
 const ULTIMATUM_WINS = 2;
-/** O que o prazo vencido tira: por cento do patrocínio e pontos de moral de cada jogador. A carta e a página dizem estes números. */
+/** Séries que o prazo precisa ter tido para julgar alguém. Com menos, ele estica uma vez. */
+const ULTIMATUM_SERIES = 3;
+/** O que o prazo de save antigo tira, no lugar do cargo: por cento do patrocínio e pontos de moral de cada jogador. A carta e a página dizem estes números. */
 export const ULTIMATUM_COST = { sponsorPct: 10, morale: 6 } as const;
 /** Semanas que ainda dão para jogar, contando a de hoje: o prazo só vence na segunda depois da última. */
 const weeksToPlay = (state: FmCareerState, deadlineAbsWeek: number) => Math.max(0, deadlineAbsWeek - absWeek(state) + 1);
 
-/** Ninguém perde o cargo no jogo: o pior degrau é o ultimato, e o nome de cada um diz só isso. */
+/** O pior degrau é o ultimato: prazo vencido custa o cargo. */
 export const RISK_LABEL: Record<DismissalRisk, string> = {
   SEGURO: 'Diretoria tranquila', ATENCAO: 'Diretoria atenta', PRESSAO: 'Diretoria cobrando', ULTIMATO: 'Ultimato em vigor',
 };
@@ -358,26 +360,50 @@ export function advanceBoardWeek(state: FmCareerState): FmCareerState {
     const ids = new Set(fresh.map((g) => g.id));
     next = { ...next, boardroom: { ...next.boardroom, goals: [...fresh, ...next.boardroom.goals.filter((g) => !ids.has(g.id))].slice(0, GOAL_LIMIT) } };
   }
-  const { ultimatum } = next.boardroom;
-  const deadline = { startedAbsWeek: now, deadlineAbsWeek: now + ULTIMATUM_WEEKS, winsNeeded: ULTIMATUM_WINS, wins: 0 };
-  const weeks = weeksToPlay(next, deadline.deadlineAbsWeek);
-  const issue = (s: FmCareerState): FmCareerState => tellDeadline({ ...s, boardroom: { ...s.boardroom, ultimatum: deadline } }, ultimatum ? 'VENCIDO' : 'NOVO', deadline);
-  if (ultimatum && ultimatum.deadlineAbsWeek < now) {
-    // Sem demissão automática: o preço é verba, vestiário e outro prazo.
-    next = updateClub(next, next.userClubId, (c) => ({ ...c, monthlySponsorK: Math.max(1, Math.round((c.monthlySponsorK * (100 - ULTIMATUM_COST.sponsorPct)) / 100)) }));
+  return next.fired ? next : checkUltimatum(next, now);
+}
+
+const COUNCIL_MAIL = { from: 'DIRETORIA' as const, senderName: COUNCIL };
+
+/** O prazo do conselho na segunda-feira. Sai com a confiança no chão; vencido, custa o cargo. */
+function checkUltimatum(state: FmCareerState, now: number): FmCareerState {
+  const { ultimatum } = state.boardroom;
+  const deadline: Ultimatum = { startedAbsWeek: now, deadlineAbsWeek: now + ULTIMATUM_WEEKS, winsNeeded: ULTIMATUM_WINS, wins: 0, job: true };
+  const weeks = weeksToPlay(state, deadline.deadlineAbsWeek);
+  const put = (s: FmCareerState, open: Ultimatum | null): FmCareerState => ({ ...s, boardroom: { ...s.boardroom, ultimatum: open } });
+  const lose = 'Se o prazo vencer sem elas, o conselho troca de técnico.';
+  if (!ultimatum) {
+    if (state.board.confidence >= ULTIMATUM_BELOW) return state;
+    return pushInbox(tellDeadline(put(state, deadline), 'NOVO', deadline), {
+      ...COUNCIL_MAIL, choices: [], subject: 'Ultimato', body: `São ${ULTIMATUM_WINS} vitórias em ${weeks} semanas, e o mercado fica fechado até elas virem. ${lose}`,
+    });
+  }
+  if (ultimatum.deadlineAbsWeek >= now) return state;
+  if (!ultimatum.job) {
+    // Prazo de save antigo: cobra o que a carta dele dizia, e o próximo vale o cargo.
+    let next = updateClub(state, state.userClubId, (c) => ({ ...c, monthlySponsorK: Math.max(1, Math.round((c.monthlySponsorK * (100 - ULTIMATUM_COST.sponsorPct)) / 100)) }));
     next = updateUserPlayers(next, (p) => ({ ...p, morale: clamp(p.morale - ULTIMATUM_COST.morale, 0, 100) }));
-    return pushInbox(issue(syncFinances(next)), {
-      from: 'DIRETORIA', senderName: 'Conselho do clube', subject: 'Prazo vencido', choices: [],
-      body: `O prazo venceu sem as vitórias. O patrocínio caiu ${ULTIMATUM_COST.sponsorPct}% e a moral do elenco, ${ULTIMATUM_COST.morale} pontos. São ${ULTIMATUM_WINS} vitórias em mais ${weeks} semanas, com o mercado fechado até elas virem.`,
+    return pushInbox(tellDeadline(put(syncFinances(next), deadline), 'VENCIDO', deadline), {
+      ...COUNCIL_MAIL, choices: [], subject: 'Prazo vencido',
+      body: `O prazo venceu sem as vitórias. O patrocínio caiu ${ULTIMATUM_COST.sponsorPct}% e a moral do elenco, ${ULTIMATUM_COST.morale} pontos. São ${ULTIMATUM_WINS} vitórias em mais ${weeks} semanas, com o mercado fechado até elas virem. ${lose}`,
     });
   }
-  if (!ultimatum && next.board.confidence < ULTIMATUM_BELOW) {
-    return pushInbox(issue(next), {
-      from: 'DIRETORIA', senderName: 'Conselho do clube', subject: 'Ultimato', choices: [],
-      body: `São ${ULTIMATUM_WINS} vitórias em ${weeks} semanas, e o mercado fica fechado até elas virem. Se o prazo vencer antes, o patrocínio cai ${ULTIMATUM_COST.sponsorPct}%, a moral do elenco cai ${ULTIMATUM_COST.morale} pontos e começa outro prazo.`,
+  const series = state.matchHistory.filter((m) => absWeek(m) >= ultimatum.startedAbsWeek).length;
+  if (series < ULTIMATUM_SERIES && !ultimatum.extended) {
+    const longer: Ultimatum = { ...ultimatum, deadlineAbsWeek: deadline.deadlineAbsWeek, extended: true };
+    return pushInbox(put(state, longer), {
+      ...COUNCIL_MAIL, choices: [], subject: 'O prazo foi esticado', body: `Houve poucos jogos para julgar o trabalho. O prazo vai até a semana ${weekOfYear(longer.deadlineAbsWeek)}, e é o último. ${lose}`,
     });
   }
-  return next;
+  return { ...tellDeadline(put(state, null), 'DEMITIDO', ultimatum), fired: { wins: ultimatum.wins, needed: ultimatum.winsNeeded, series } };
+}
+
+/** O conselho de um clube que contrata no meio do caminho. Com menos da metade do ano pela frente, o pedido vale até o fim do seguinte. */
+export function openBoardJob(state: FmCareerState): FmCareerState {
+  const { expectedRank } = state.boardroom;
+  const late = state.week > SEASON_WEEKS / 2;
+  const expectation = !late ? askText(expectedRank) : expectedRank === 1 ? 'Chegar ao topo do VRS em duas temporadas' : `Atingir o top ${expectedRank} do VRS em duas temporadas`;
+  return { ...state, board: { ...state.board, expectation } };
 }
 
 /** Onde o clube deveria estar hoje: do ponto de partida até a meta, no prazo do pedido. O pedido maior não aperta esta conta. */

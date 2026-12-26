@@ -18,6 +18,8 @@ type Props = {
   label: string;
   steps: ShellStep[];
   step: string;
+  /** O Voltar vai para cá, e não para a etapa anterior. */
+  back?: string;
   leaveLabel: string;
   onLeave: () => void;
   /** Entre o Voltar e o comando. */
@@ -30,10 +32,10 @@ type Props = {
   command?: ReactNode;
   children: ReactNode;
 };
-export default function StepShell({ s, set, label, steps, step, leaveLabel, onLeave, note, hint, compact, command, children }: Props) {
+export default function StepShell({ s, set, label, steps, step, back, leaveLabel, onLeave, note, hint, compact, command, children }: Props) {
   const { t } = useI18n(),
     at = steps.findIndex((x) => x.id === step),
-    before = steps[at - 1],
+    before = back ?? steps[at - 1]?.href,
     body = useRef<HTMLElement>(null),
     seen = useRef(step);
   // O comando do rodapé é o mesmo botão em todas as etapas: sem isto, o foco ficaria nele e quem ouve a tela perderia a troca.
@@ -66,7 +68,7 @@ export default function StepShell({ s, set, label, steps, step, leaveLabel, onLe
       </main>
       <div className="arr-foot">
         {before && (
-          <a className="fm-choice" href={before.href}>
+          <a className="fm-choice" href={before}>
             <Icon name="Voltar" size={18} /> <span>{t("data.icon.voltar")}</span>
           </a>
         )}

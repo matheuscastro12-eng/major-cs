@@ -1,0 +1,175 @@
+/* A demissão e as propostas. A casca, a cena e os números são os da análise do elenco; a ficha do clube é a da escolha. */
+.rtm .job {
+  display: contents;
+}
+.job-end > .arr-club-head > p + p {
+  margin-top: 6px;
+}
+.job-end .job-past {
+  margin-top: 26px;
+}
+.job-past ol {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.job-past li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 18px;
+  min-height: 48px;
+  border-top: 1px solid var(--line);
+  font: 500 15px/22px var(--sans);
+}
+.job-past li > a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  color: inherit;
+}
+.job-past li > a:hover > b {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.job-past .crest {
+  width: 28px;
+  height: 28px;
+}
+.job-past li > a > b {
+  font: 700 19px/24px var(--display);
+}
+/* Na cena escura, as cores são as dela. */
+.fm-shell .job-end .job-past h2 {
+  margin: 0 0 6px;
+  padding: 0;
+  border: 0;
+  color: var(--soft);
+  font: 500 15px/20px var(--sans);
+}
+.job-end .job-past li {
+  border-color: #ffffff2e;
+  color: var(--soft);
+}
+.job-end .job-past li > a {
+  color: var(--ink);
+}
+
+.job-offers {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(460px, 6fr);
+}
+.job-list {
+  align-self: start;
+  position: sticky;
+  top: 0;
+  padding: clamp(20px, 4vh, 44px) 28px 24px var(--arr-gutter);
+}
+.fm-shell .job-list h1 {
+  margin: 0;
+  font: var(--title);
+}
+.job-list > p {
+  max-width: 60ch;
+  margin: 6px 0 20px;
+  color: var(--gray);
+  font: 400 16px/24px var(--sans);
+}
+.job-list > [role="radiogroup"] {
+  display: grid;
+  gap: 10px;
+}
+.job-offer {
+  position: relative;
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  align-items: center;
+  gap: 0 18px;
+  padding: 14px 18px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  cursor: pointer;
+}
+.fm-shell .job-offer > input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+.job-offer > .crest {
+  grid-row: 1 / 4;
+  width: 56px;
+  height: 56px;
+  border-radius: 6px;
+}
+.job-offer > b {
+  color: var(--text);
+  font: 700 24px/28px var(--display);
+}
+.job-offer > span {
+  color: var(--gray);
+  font: 500 14px/20px var(--sans);
+}
+.job-offer > span:last-child {
+  margin-top: 4px;
+  color: var(--text);
+  font: 500 16px/23px var(--sans);
+}
+.job-offer:hover {
+  border-color: var(--accent);
+}
+.job-offer:has(:checked) {
+  border-color: var(--accent);
+  background: var(--selected);
+}
+.job-offer:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.job-sheet {
+  border-left: 1px solid var(--line);
+  background: var(--panel);
+}
+.job-why {
+  margin: 0;
+  padding: 16px 28px 0;
+  font: 500 17px/25px var(--sans);
+}
+
+@media (width < 1024px) {
+  .job-offers {
+    display: block;
+  }
+  .job-list {
+    position: static;
+    padding: 20px var(--arr-gutter) 24px;
+  }
+  .job-sheet {
+    border-left: 0;
+  }
+  .job-offers:not([data-open]) > .job-sheet,
+  .job-offers[data-open] > .job-list {
+    display: none;
+  }
+}
+@media (width < 768px) {
+  .job-offer {
+    grid-template-columns: 44px minmax(0, 1fr);
+    gap: 0 14px;
+    padding: 12px 14px;
+  }
+  .job-offer > .crest {
+    width: 44px;
+    height: 44px;
+  }
+  .job-why {
+    padding: 16px 16px 0;
+  }
+}

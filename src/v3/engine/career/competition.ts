@@ -16,6 +16,7 @@ type Cycle = NonNullable<Tournament['majorCycle']>;
 const EDITION_LIMIT = 12;
 const HONOUR_LIMIT = 240;
 
+export const isMajorId = (id: string) => /^t\d+-major-/.test(id);
 export const majorIdOf = (season: number, cycle: Cycle) => `t${season}-major-${cycle}`;
 /** As duas semanas do mesmo evento têm um id só. */
 export const competitionIdOf = (season: number, t: Pick<Tournament, 'id' | 'kind' | 'majorCycle' | 'opensAt'>) =>
@@ -40,7 +41,9 @@ const honourOf = (state: FmCareerState, edition: FmCompetition): FmHonour => {
 function saveEdition(state: FmCareerState, edition: FmCompetition): FmCareerState {
   const next = { ...state, competitions: [edition, ...(state.competitions ?? []).filter((c) => c.id !== edition.id)].slice(0, EDITION_LIMIT) };
   if (edition.phase !== 'CLOSED' || state.honours?.some((h) => h.id === edition.id)) return next;
-  return { ...next, honours: [honourOf(state, edition), ...(state.honours ?? [])].slice(0, HONOUR_LIMIT) };
+  // Passando do limite, ficam os Majors e as taças do clube: é a história que não pode sumir.
+  const kept = [honourOf(state, edition), ...(state.honours ?? [])].filter((h, i) => i < HONOUR_LIMIT || isMajorId(h.id) || h.place?.[1] === 1);
+  return { ...next, honours: kept };
 }
 
 export interface WeekEvent {

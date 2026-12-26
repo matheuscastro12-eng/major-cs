@@ -1009,7 +1009,7 @@ export async function createMatchScene(
     // Em 2x ou 4x a passada acelera junto: o tempo do corpo é o do registro.
     const lived = onTape ? THREE.MathUtils.clamp(playback.clock - posedAt, 0, 0.3) : dt;
     posedAt = playback.clock;
-    models.clubs.dress(getProps().clubs ?? null, m.units[0].side);
+    models.clubs.dress(getProps().clubs ?? null, m.units[0].side, m.units);
     // O braço começa o arremesso antes de a granada sair.
     if (onTape) for (const e of playback.upcoming(THROW_WINDUP)) if (e.k === 'throw') actors[e.by].rig.throwIn(e.t - playback.clock);
     m.units.forEach((unit, i) => {

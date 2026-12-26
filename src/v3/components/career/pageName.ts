@@ -30,6 +30,7 @@ export function pageName(s: F.FmCareerState, hash: string): string {
   const portal = { hltv: s.hltv, clubs: s.clubs, desk: () => getFmDesk(s), player: (id: string) => F.findPlayer(s, id) };
   // O HLTV aberto da Central conta esta mesma carreira.
   if (hash.startsWith("#hltv")) return portalNameAt(portal, hash);
+  if (/^#carreira\/demissao(\/|$)/.test(hash)) return t("job.fired");
   if (arrivalStep(hash)) return t("chegada.titulo");
   if (cupStepOf(hash)) return t("balanco.titulo");
   const { page, view, sub, item } = parseFmHash(hash);

@@ -59,6 +59,7 @@ export default function FmHltvLeaders({ world }: { world: PortalWorld }) {
                 </li>
               ))}
             </ol>
+            <a className="fm-textlink" href="#carreira/hltv/ranking">{t("team.all", { n: world.ranking.length })}</a>
           </div>
           <div>
             <h3>

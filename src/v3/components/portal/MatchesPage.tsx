@@ -5,6 +5,7 @@ import { SEASON_WEEKS } from "../../data/tournaments";
 import { absOf, byEvent, byRound, lastRound, seasonWeekOf } from "../../engine/hltv/desk";
 import type { MatchGroup, PortalEvent, PortalMatch } from "../../engine/hltv/desk";
 import { recordOf, roundName, stageName } from "../career/bracket";
+import ClubLink from "../ClubLink";
 import { Logo } from "../PlayerJerseyPortrait";
 import { MatchRow } from "./bits";
 import { Block } from "./Front";
@@ -36,10 +37,10 @@ function Rounds({ stages, world, base }: { stages: PortalMatch[][][]; world: Por
 }
 
 /** Quem está inscrito, enquanto os pares não saem. */
-export const Field = ({ event, world }: { event: PortalEvent; world: PortalWorld }) => (
+export const Field = ({ event, world, base }: { event: PortalEvent; world: PortalWorld; base: string }) => (
   <div className="hl-field-crests">
     {event.field.map((c) => (
-      <span key={c.clubId} title={`${c.name}, #${c.rank}`} data-mine={c.clubId === world.clubId || undefined}><Logo id={c.clubId} clubs={world.clubs} /></span>
+      <span key={c.clubId} title={`${c.name}, #${c.rank}`} data-mine={c.clubId === world.clubId || undefined}><ClubLink id={c.clubId} clubs={world.clubs} base={base} crest><Logo id={c.clubId} clubs={world.clubs} /></ClubLink></span>
     ))}
   </div>
 );
@@ -109,7 +110,7 @@ export default function MatchesPage({ world, base, week }: { world: PortalWorld;
         {groups.map((g) => event(g))}
         {waiting.map((e) => (
           <Block key={e.id} title={td(e.name)} note={eventLine(e)} href={world.eventHref?.(e.id)} more={t("fm.overview.seeTournament")}>
-            <Field event={e} world={world} />
+            <Field event={e} world={world} base={base} />
           </Block>
         ))}
       </div>

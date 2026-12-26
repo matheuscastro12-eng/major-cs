@@ -636,6 +636,8 @@ export type SquadCall = 'FICA' | 'VENDA' | 'OUTRO';
 
 /** A análise que abre a carreira e que o Elenco deixa refazer. */
 export interface FirstDay {
+  /** Dia absoluto em que o técnico chegou. Sem ele, o primeiro da carreira. */
+  from?: number;
   /** Dia absoluto da última decisão. null enquanto ninguém decidiu. */
   day: number | null;
   /** Pulou a análise ao assumir o clube. */
