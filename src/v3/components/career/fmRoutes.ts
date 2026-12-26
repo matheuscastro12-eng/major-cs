@@ -75,6 +75,17 @@ export function arrivalStep(hash: string): ArrivalStep | null {
   return tab === "chegada" ? (ARRIVAL_STEPS.find((x) => x === step) ?? "clube") : null;
 }
 
+/** As etapas do balanço de um campeonato. Também toma a tela inteira. */
+export const CUP_STEPS = ["campanha", "jogadores", "numeros"] as const;
+export type CupStep = (typeof CUP_STEPS)[number];
+export const cupStepHref = (id: string, step: CupStep = "campanha") => fmHref("balanco", step, id);
+/** null quando o endereço é de outra tela. */
+export function cupStepOf(hash: string): { id: string; step: CupStep } | null {
+  const [, tab, step, raw = ""] = hash.replace(/^#/, "").split("/"),
+    id = tab === "balanco" ? decode(raw) : null;
+  return id ? { id, step: CUP_STEPS.find((x) => x === step) ?? "campanha" } : null;
+}
+
 /** Estudo do próximo adversário: a sala de demo só com ele. */
 export const RIVAL = "rival";
 /** A agenda, no dia em que a folga prometida ainda não coube. */
