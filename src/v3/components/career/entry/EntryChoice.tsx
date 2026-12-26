@@ -6,7 +6,7 @@ import { VENUE_THEMES } from "../../../data/tournaments";
 import Portrait from "../../PlayerJerseyPortrait";
 import { fmHref } from "../fmRoutes";
 import { placeText, signed } from "../fmText";
-import { cash, when } from "../spotText";
+import { aheadSpot, cash } from "../spotText";
 import { adviceText, homeText, signedCash } from "./entryText";
 import Field from "./Field";
 import "./entry.css";
@@ -21,7 +21,7 @@ export default function EntryChoice({ s, set, entry }: Props) {
     reads = useMemo((): Reads => {
       const events = options.map((o) => (o.event ? F.forecastEvent(s, o.event, { season, week }) : null)),
         usual = events[0]!;
-      return { events, usual, home: F.forecastHome(s, usual), best: F.bestUse(events) };
+      return { events, usual, home: F.forecastHome(s, usual), best: F.bestUse(events.map((read, i) => (options[i].shut ? undefined : read))) };
     }, [s, options, season, week]);
   function choose(event: F.EntryOption["event"]) {
     const next = F.chooseEntry(s, week, event?.id ?? null);
@@ -64,13 +64,15 @@ function Option({ s, option, read, reads: { usual, home }, best, week, fresh, on
     advice = !voice && swapped ? F.entryAdvice(s, option, read) : null,
     said = voice ?? (advice && { ...advice, text: adviceText(advice, week) }),
     venue = event && VENUE_THEMES[event.venue],
-    opens = event && F.qualifierPrize(s, event),
+    // De onde veio o lugar nele, quem levou, ou o que o título abre.
+    door = option.shut ? t("entry.shut", { week: option.shut, count: F.DIP_WEEKS }) : event && aheadSpot(s, event, true),
     toll = event ? null : F.homeToll(s, week),
-    seat = swapped ? F.heldSpots(s).find((x) => x.spot.season === s.season && x.spot.week === week && x.event.id !== event?.id) : undefined;
+    held = F.heldSpots(s).find((x) => x.spot.season === s.season && x.spot.week === week),
+    seat = swapped && held?.event.id !== event?.id ? held : undefined;
   return (
-    <li className="en-option" data-chosen={chosen || undefined} data-home={!event || undefined}>
+    <li className="en-option" data-chosen={chosen || undefined} data-home={!event || undefined} data-shut={option.shut ? true : undefined}>
       {!event && <span className="en-or">{t("entry.or")}</span>}
-      <button aria-pressed={chosen} aria-describedby={`${id}-faz`} onClick={onPick}>{event ? td(event.name) : t("entry.home")}</button>
+      <button aria-pressed={chosen} aria-describedby={option.shut ? `${id}-porta` : `${id}-faz`} disabled={!!option.shut} onClick={onPick}>{event ? td(event.name) : t("entry.home")}</button>
       {event && venue && (
         <small>
           {event.lan ? `${td(venue.arena)}, ${td(venue.city)}` : t("landing.online")} · Tier {event.tier}
@@ -106,7 +108,7 @@ function Option({ s, option, read, reads: { usual, home }, best, week, fresh, on
               <dd>{signed(Math.round(read.mean.fatigue))}</dd>
             </div>
           </dl>
-          {opens && <p className="en-door">{t("spot.opens", { event: td(opens.event.name), when: when(s, opens) })}</p>}
+          {door && <p className="en-door" id={`${id}-porta`}>{door}</p>}
         </>
       ) : (
         <p className="en-door" id={`${id}-faz`}>

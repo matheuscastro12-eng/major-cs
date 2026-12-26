@@ -83,11 +83,11 @@ describe('trocar de evento', () => {
     }
   });
 
-  it('a previsão diz a diferença: mais chance de título e de não cair cedo, por uma taça menor', () => {
+  it('a previsão diz a diferença: mais chance de título e rivais mais fracos, por uma taça menor', () => {
     const read = (t: Tournament) => F.forecastEvent(middle, t, { season: middle.season, week: next });
     const [big, small] = [read(usual), read(lower)];
     expect(small.title).toBeGreaterThan(big.title + 0.05);
-    expect(small.early).toBeLessThan(big.early);
+    expect(mean(small.rivals.map((r) => r.chance))).toBeGreaterThan(mean(big.rivals.map((r) => r.chance)) + 0.05);
     expect(small.titlePrizeK).toBeLessThan(big.titlePrizeK);
     for (const x of [big, small]) {
       expect(x.title + x.early).toBeLessThanOrEqual(1 + 1e-9);
@@ -135,8 +135,8 @@ describe('a escolha que não vale mais', () => {
   });
 
   it('convite do Major e playoffs garantidos passam na frente, e a semana nem abre para escolha', () => {
-    // Segunda do Katowice, de quem tem outro evento aberto na semana dos playoffs.
-    const start = [20, 19, 21, 18, 22].map((place) => quiet(advance(quiet(career(ranked(place)))))).find((s) => active(s)?.name === 'IEM Katowice')!;
+    // Segunda do Krakow, de quem tem outro evento aberto na semana dos playoffs.
+    const start = [20, 19, 21, 18, 22].map((place) => quiet(advance(quiet(career(ranked(place)))))).find((s) => active(s)?.name === 'IEM Kraków')!;
     expect(F.weekEntry(start, start.week + 1)!.pending?.id).toBe(active(start)!.id);
     const planned = choose(start, start.week + 1, null), alive = playWeek(planned, true), second = advance(alive);
     expect(F.weekEntry(alive, alive.week + 1)).toBeNull();
@@ -231,6 +231,36 @@ describe('para que serve a semana', () => {
     expect(worth.loss).toBeLessThan(0);
     const now = F.fixturePoints(middle)!, played = playWeek(middle, false).matchHistory.filter((m) => m.season === middle.season && m.week === middle.week).at(-1)!;
     expect(played.vrsDelta).toBe(now.loss);
+  });
+});
+
+describe('jogar abaixo do nível', () => {
+  const at = (s: FmCareerState, week: number) => F.weekEntry(s, week)!.options.filter((o) => o.event?.tier === 3);
+  /** A primeira semana, depois da próxima e ainda no prazo, com evento da base à escolha. */
+  const later = [next + 1, next + 2, next + 3].find((week) => F.weekEntry(middle, week)?.options.some((o) => o.event?.tier === 3))!;
+
+  it('marcar um fecha os outros da base por perto, dos dois lados, e desmarcar abre de novo', () => {
+    const first = choose(middle, next, lower);
+    expect(at(middle, later).some((o) => o.shut)).toBe(false);
+    expect(at(first, later).every((o) => o.shut === next)).toBe(true);
+    expect(choose(first, later, at(first, later)[0].event)).toBe(first);
+    const after = choose(middle, later, at(middle, later)[0].event);
+    expect(choose(after, next, lower)).toBe(after);
+    expect(at(choose(first, next, usual), later).some((o) => o.shut)).toBe(false);
+  });
+
+  it('o padrão, o evento de cima e a semana em casa nunca fecham', () => {
+    const first = choose(middle, next, lower);
+    for (const o of F.weekEntry(first, later)!.options.filter((x) => x.usual || x.event?.tier !== 3)) expect(o.shut).toBeUndefined();
+  });
+
+  it('jogado, ele conta pelas semanas seguintes e depois a porta abre', () => {
+    const played = advance(choose(middle, next, lower));
+    expect(played.dips).toEqual([F.absWeek(played)]);
+    const shut = Array.from({ length: F.DIP_WEEKS }, (_, i) => played.week + 1 + i)
+      .flatMap((week) => (F.weekEntry(played, week)?.options ?? []).filter((o) => o.event?.tier === 3 && !o.usual).map((o) => [week, o.shut]));
+    expect(shut.length).toBeGreaterThan(0);
+    for (const [week, by] of shut) expect(by).toBe(week! - played.week < F.DIP_WEEKS ? played.week : undefined);
   });
 });
 

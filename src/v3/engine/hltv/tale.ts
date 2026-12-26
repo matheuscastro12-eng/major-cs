@@ -27,9 +27,14 @@ export type TaleCode =
   // A sequência do clube, e quem foi o melhor em campo.
   | 'SEQ_V' | 'SEQ_D' | 'SEM_PERDER' | 'SEM_VENCER' | 'MVP'
   // A sede do clube: a mudança assinada, a chegada, a volta e o primeiro resultado na casa nova.
-  | 'SEDE_ANUNCIA' | 'SEDE_CHEGA' | 'SEDE_RETORNO' | 'SEDE_CASA' | 'SEDE_VITORIA' | 'SEDE_TITULO';
+  | 'SEDE_ANUNCIA' | 'SEDE_CHEGA' | 'SEDE_RETORNO' | 'SEDE_CASA' | 'SEDE_VITORIA' | 'SEDE_TITULO'
+  // As histórias do nosso clube que chegam à imprensa (career/story/papers.ts): a sala cheia depois da taça ou da queda...
+  | 'H_CHORA' | 'H_ELENCO' | 'H_CUTUCA' | 'H_PROXIMA' | 'H_CULPA' | 'H_COBRA' | 'H_PACTO' | 'H_SAI' | 'H_VOLTA' | 'H_NAO_VOLTOU'
+  // ... a provocação e o reencontro, e o dia a dia do time.
+  | 'H_PROVOCA' | 'H_RESPONDE' | 'H_MEME' | 'H_VIROU_MEME' | 'H_CALOU' | 'H_PAGOU' | 'H_POST' | 'H_VIRAL' | 'H_PEGOU_MAL' | 'H_PORTAS' | 'H_FOTO' | 'H_FECHADO'
+  | 'H_VAZOU' | 'H_LIVE' | 'H_EVENTO' | 'H_EVENTO_TODOS' | 'H_CLIMA' | 'H_MANIA' | 'H_CAPA' | 'H_DESPEDIDA' | 'H_APOSENTA';
 
-/** Nomes e números que as frases citam. Terminou em K, é dinheiro em milhares; nth é a vez: 2ª, 3ª. */
+/** Nomes e números que as frases citam. Terminou em K, é dinheiro em milhares; nth é a vez: 2ª, 3ª; quote é a chave da frase dita na história. */
 export type TaleWords = Record<string, string | number>;
 
 /** A vez de um fato que se repete na temporada, como número e como ordinal. */

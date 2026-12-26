@@ -40,8 +40,8 @@ describe('quem pode entrar', () => {
     const inCup = quiet(F.advanceCareerWeek(F.chooseEntry(start, start.week + 1, cup.id)));
     expect(active(inCup)!.id).toBe(cup.id);
     expect(F.sundayCup(onSunday(inCup))).toBeNull();
-    const katowice = atEvent('IEM Katowice', 2);
-    expect(F.sundayCup(onSunday(katowice, true))).toBeNull();
+    const krakow = atEvent('IEM Kraków', 2);
+    expect(F.sundayCup(onSunday(krakow, true))).toBeNull();
     const leader = quiet(career(ranked(1)));
     expect(F.sundayCup(onSunday(leader))).toBeNull();
   });
@@ -148,7 +148,7 @@ describe('com o banco em campo', () => {
 });
 
 it('a vaga do qualificatório de sábado segue com quem a ganhou, ainda que o clube jogue no domingo', () => {
-  // Na semana 2 o qualificatório fechado é de quem ficou fora do Katowice, e há copa online.
+  // Na semana 2 o qualificatório fechado é de quem ficou fora do Kraków, e há copa online.
   const at = [30, 28, 32, 27, 34].map((place) => quiet(advance(quiet(career(ranked(place)))))).find((s) => active(s)?.name.startsWith('Closed Qualifier'))!;
   const lost = onSunday(at), cup = F.sundayCup(lost);
   expect(cup).not.toBeNull();

@@ -37,6 +37,7 @@ import NumberShift from "./motion/NumberShift";
 import { front, useOver, watchSpot } from "./motion/over";
 import Peek from "./motion/Peek";
 import { go, raise } from "./motion/screen";
+import { readOwnVeto } from "./viewPrefs";
 import WayBack from "./motion/WayBack";
 import { Logo } from "./PlayerJerseyPortrait";
 import { fmWorld } from "./portal/worlds";
@@ -127,9 +128,14 @@ function FmShell({
     [announce, say] = useState("");
   const onAsk = (kind: MatchAsk) => {
     if (kind === "REST") return askMatch(kind);
-    if (!s.veto.completed && !s.liveMatch) return raise(".fm-vetoshow", () => openVeto({ next: kind }));
-    if (kind === "DELEGATE") return askMatch(kind);
-    const next = F.playCurrentFixture(s, w.context.fixture?.key ?? "");
+    if (!s.veto.completed && !s.liveMatch && readOwnVeto()) return raise(".fm-vetoshow", () => openVeto({ next: kind }));
+    // Sem veto à mão, o assistente fecha os mapas, seguindo o plano da semana, e ninguém espera.
+    const ready = s.liveMatch ? s : F.completeFmVeto(s);
+    if (kind === "DELEGATE") {
+      if (ready !== s) set(ready);
+      return askMatch(kind);
+    }
+    const next = F.playCurrentFixture(ready, w.context.fixture?.key ?? "");
     if (next.liveMatch) go("#carreira/partida", () => set(next));
   };
   const adv = useAdvanceController(save, s, hash, saveStatus, () => onAsk("PLAY")),

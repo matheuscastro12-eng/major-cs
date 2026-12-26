@@ -25,8 +25,8 @@ const until = (s: F.FmCareerState, done: (x: F.FmCareerState) => boolean) => {
   for (let i = 0; i < 30 && !done(next); i++) next = pass(next);
   return next;
 };
-/** Segunda do Katowice, a quarta dos playoffs com o clube vivo e o domingo em que ele cai. */
-const before = atEvent("IEM Katowice", 2),
+/** Segunda do Kraków, a quarta dos playoffs com o clube vivo e o domingo em que ele cai. */
+const before = atEvent("IEM Kraków", 2),
   friday = until(before, (s) => day(s) === 4),
   talk = F.marketTargets(friday).filter((x) => x.club && !x.blocker).map((x) => F.openTable(friday, x.player.id))[0],
   table = F.openTables(talk)[0],
@@ -47,7 +47,7 @@ const count = (page: string, what: string) => page.split(what).length - 1;
 describe("o mercado fechado", () => {
   it("a página diz o campeonato e o dia em que reabre, e cada nome da lista vira conversa marcada", () => {
     const page = read(market(shut));
-    expect(deskLine(shut)).toBe("Mercado fechado: IEM Katowice em andamento. Reabre domingo.");
+    expect(deskLine(shut)).toBe("Mercado fechado: IEM Kraków em andamento. Reabre domingo.");
     expect(page).toContain(deskLine(shut));
     // Das doze linhas da lista, onze vão para a fila e uma é a conversa que parou no meio.
     const list = page.slice(page.indexOf("Por que agora"), page.indexOf("Mostrar mais"));
@@ -64,7 +64,7 @@ describe("o mercado fechado", () => {
   });
 
   it("antes do jogo a página diz quando fecha; na pausa, que está aberto a semana inteira", () => {
-    expect(deskLine(before)).toBe("Mercado aberto. Fecha sábado, no primeiro jogo: IEM Katowice.");
+    expect(deskLine(before)).toBe("Mercado aberto. Fecha sábado, no primeiro jogo: IEM Kraków.");
     const rest = quiet(advance(before, 8));
     expect([deskLine(rest), html(<DeskStrip s={rest} />)]).toEqual(["Mercado aberto a semana inteira.", ""]);
   });

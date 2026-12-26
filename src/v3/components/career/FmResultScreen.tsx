@@ -1,7 +1,9 @@
 import { useI18n, td } from "../../i18n";
 import * as F from "../../engine/career/fmCareer";
+import type { HltvReportLine } from "../../engine/hltv/hltvEngine";
 import { VENUE_THEMES } from "../../data/tournaments";
-import FmQuickMatch, { MatchEffects, MatchLinks } from "./FmQuickMatch";
+import { useState } from "react";
+import FmQuickMatch, { MatchBoard, MatchEffects, MatchLinks } from "./FmQuickMatch";
 import FmDuel, { MapScene } from "./FmDuel";
 import MatchCauses from "../MatchCauses";
 import { WorkVerdict } from "./FmWorkPlan";
@@ -13,10 +15,14 @@ import { mapsOf } from "./bracket";
 import { dayFull } from "./fmText";
 import { mapName } from "./fmWeek";
 
+const boardLine = ([playerId, nick, mine, kills, assists, deaths, adr, kast, rating, hs]: HltvReportLine) =>
+  ({ playerId, nick, mine: mine === 1, kills, assists, deaths, adr, kast, rating, ...(hs !== undefined && { hs }) });
+
 /** Registro imutável de uma partida da carreira. */
 export default function FmResultScreen({ s, id }: { s: F.FmCareerState; id: string }) {
   const { t } = useI18n();
-  const m = s.matchHistory.find((x) => x.id === id);
+  const m = s.matchHistory.find((x) => x.id === id),
+    [picked, pick] = useState<number | null>(null);
   if (!m)
     return (
       <div className="fm-record">
@@ -27,6 +33,8 @@ export default function FmResultScreen({ s, id }: { s: F.FmCareerState; id: stri
       </div>
     );
   const venue = VENUE_THEMES[m.venue],
+    report = s.hltv.reports?.find((r) => r.matchId === m.id),
+    boards = report?.maps?.map((lines, i) => ({ mapId: m.maps?.[i]?.mapId ?? m.mapId, score: m.maps?.[i] && ([m.maps[i].scoreUser, m.maps[i].scoreOpponent] as [number, number]), lines: lines.map(boardLine) })),
     cup = m.competitionId ? F.getCompetitionView(s, m.competitionId) : null;
   return (
     <div className="fm-record">
@@ -59,7 +67,8 @@ export default function FmResultScreen({ s, id }: { s: F.FmCareerState; id: stri
           </b>
         </FmDuel>
         </div>
-        <SeriesMaps bestOf={m.bestOf ?? 1} maps={mapsOf(m)} />
+        <SeriesMaps bestOf={m.bestOf ?? 1} maps={mapsOf(m)} at={picked ?? undefined} pick={boards ? pick : undefined} />
+        {report && <MatchBoard s={s} m={m} lines={report.lines.map(boardLine)} maps={boards} at={picked} pick={pick} />}
         {m.upset?.plan && <PlanVerdict plan={m.upset.plan} won={m.result === "V"} odds={m.upset} />}
         <PrepReceipts s={s} list={F.listedReceipts(m)} />
         <MatchCauses tallies={m.tallies ?? null} won={m.result === "V"} />

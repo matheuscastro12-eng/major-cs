@@ -72,6 +72,11 @@ export function expectHealthy(s: FmCareerState) {
   expect(JSON.parse(JSON.stringify(s))).toEqual(s);
 }
 
+/** Já deu a entrevista de campeão há pouco: a próxima taça volta à coletiva comum. */
+export const interviewed = (s: FmCareerState): FmCareerState => patch(s, {
+  arcs: [{ id: 'taca', kind: 'TITULO', playerId: '', openedAbsWeek: absWeek(s) - 1, scene: null, dueAbsWeek: 0, path: [], status: 'FIM', facts: {} }, ...getDepth(s).arcs],
+});
+
 /** Sem sorteios opcionais nem conversa esperando: sobra só o calendário. */
 export const quiet = (s: FmCareerState): FmCareerState =>
   ({ ...patch(s, { arcs: [] }), inbox: s.inbox.filter((m) => !m.story), diary: { ...getDiary(s), cooldownUntil: { sale: 1e9, story: 1e9 } } });

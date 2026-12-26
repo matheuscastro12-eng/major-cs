@@ -13,7 +13,7 @@ import { absWeek, benchOf, getUserClub, staffLevel, startersOf } from '../shared
 import type { FmCareerState } from '../types.ts';
 import { ratingOf } from './effects.ts';
 import { bondOf, frictionOf, personOf } from './people.ts';
-import type { ArcKind, Deed, Ending, SceneChoice, StoryArc, StoryParams } from './types.ts';
+import type { ArcKind, ArcVoice, Deed, Ending, SceneChoice, StoryArc, StoryParams } from './types.ts';
 
 /** Quem está em cena agora. Quem saiu do clube não aparece. */
 export interface Cast { state: FmCareerState; arc: StoryArc; self?: RealPlayer; other?: RealPlayer }
@@ -30,7 +30,7 @@ export interface SceneSpec {
   lapse?: string;
 }
 export interface ArcSpec {
-  from: 'JOGADOR' | 'DIRETORIA';
+  from: ArcVoice;
   first: string;
   /** Semanas até o assunto poder voltar com outra pessoa. */
   gap: number;
@@ -550,4 +550,233 @@ const MUDANCA: ArcSpec = {
   },
 };
 
-export const ARCS: Record<ArcKind, ArcSpec> = { CHAMADA, VAGA, CONTRATO, META, SAIDA, CRISE, BRIGA, CORPO, DESPEDIDA, MOMENTO, MUDANCA };
+// ─── Campeão ─────────────────────────────────────────────────────────────────
+
+/** Semanas em que a frase ainda espera o reencontro. */
+const DUEL_WEEKS = 20;
+const fans = (by: number): Deed => ({ do: 'FANS', by });
+const board = (by: number): Deed => ({ do: 'BOARD', by });
+const heat = (by: number): Deed => ({ do: 'RIVAL', by });
+const risk = (pct: number): Deed => ({ do: 'RISK', pct });
+const body = (who: 'SELF' | 'SQUAD', burnout: number, fatigue: number): Deed => ({ do: 'BODY', who, burnout, fatigue });
+
+const TITULO: ArcSpec = {
+  from: 'IMPRENSA', first: 'ABRE', gap: 0, again: 0,
+  scenes: {
+    ABRE: {
+      silence: 'PROXIMA', facts: ({ arc }) => arc.facts,
+      choices: () => ({
+        CHORA: { likes: ['CASA', 'CASCUDO'], deeds: [fans(6)], next: { end: 'CHOROU' } },
+        ELENCO: { likes: ['PROTAGONISTA', 'CALADO', 'COBRANCA'], deeds: [field('UNIDO', 1, 2), board(-2)], next: { end: 'DEDICOU' } },
+        CUTUCA: { likes: ['GOZADOR', 'ESQUENTADO'], hates: ['METODICO'], deeds: [fans(8), heat(16)], next: { rematch: ['CALOU', 'PAGOU'], weeks: DUEL_WEEKS } },
+        PROXIMA: { likes: ['METODICO', 'TITULO'], hates: ['CANSACO', 'GOZADOR'], deeds: [board(3), { do: 'BOOK', by: 4 }], next: { end: 'SEGUIU' } },
+      }),
+    },
+  },
+  endings: {
+    CALOU: () => ({ good: true, deeds: [fans(5), board(2)] }),
+    PAGOU: () => ({ good: false, deeds: [fans(-6), board(-2)] }),
+  },
+};
+
+// ─── A queda e a volta ───────────────────────────────────────────────────────
+
+const QUEDA: ArcSpec = {
+  from: 'IMPRENSA', first: 'ABRE', gap: 4, again: 4,
+  scenes: {
+    ABRE: {
+      silence: 'SAI', facts: ({ arc }) => arc.facts,
+      choices: ({ state }) => ({
+        CULPA: { likes: ['COBRANCA', 'PROTAGONISTA', 'CALADO'], deeds: [board(-4)], next: { end: 'ASSUMIU' } },
+        COBRA: { likes: ['METODICO', 'DERROTA'], hates: ['COBRANCA', 'ESTRELA', 'PRODIGIO'], deeds: [board(3), { do: 'BOOK', by: 4 }], next: { end: 'COBROU' } },
+        PACTO: {
+          likes: ['TITULO', 'LIDER'], hates: ['CANSACO'],
+          deeds: [fans(3), { do: 'GOAL', kind: 'VITORIAS', target: 5, weeks: 6, reward: 8, penalty: 7, moneyK: Math.round(goalBaseK(state) * 0.6) }],
+          next: { wait: 'GOAL', kept: 'VOLTA', broken: 'NAO_VOLTOU' },
+        },
+        SAI: { likes: ['ESQUENTADO'], hates: ['LIDER'], deeds: [fans(-4), board(-1), body('SQUAD', -3, -4)], next: { end: 'SAIU' } },
+      }),
+    },
+    // A volta por cima: a mesma sala de imprensa, semanas depois.
+    VOLTA: {
+      silence: 'TRABALHO', facts: ({ arc }) => arc.facts,
+      choices: () => ({
+        CHORA: { likes: ['CASA', 'CASCUDO'], deeds: [fans(8)], next: { end: 'CHOROU' } },
+        ELES: { likes: ['PROTAGONISTA', 'COBRANCA', 'LIDER'], deeds: [field('UNIDO', 1.5, 3)], next: { end: 'DEDICOU' } },
+        TRABALHO: { likes: ['METODICO'], hates: ['GOZADOR'], deeds: [board(4), { do: 'BOOK', by: 4 }], next: { end: 'SEGUIU' } },
+      }),
+    },
+  },
+  endings: { NAO_VOLTOU: () => ({ good: false, deeds: [fans(-4)] }) },
+};
+
+// ─── O outro lado fala ───────────────────────────────────────────────────────
+
+const PROVOCA: ArcSpec = {
+  from: 'RIVAL', first: 'ABRE', gap: 5, again: 5,
+  scenes: {
+    ABRE: {
+      silence: 'IGNORA', facts: ({ arc }) => arc.facts,
+      choices: () => ({
+        RESPONDE: { likes: ['ESQUENTADO', 'GOZADOR'], hates: ['METODICO'], deeds: [fans(5), heat(14), board(-2)], next: { rematch: ['CALOU', 'PAGOU'], weeks: DUEL_WEEKS } },
+        MURAL: {
+          likes: ['TITULO', 'DERROTA'], hates: ['CANSACO', 'CALADO'],
+          deeds: [{ do: 'FIELD', code: 'REVANCHE', pp: 2, weeks: DUEL_WEEKS, vs: true }, heat(6), body('SQUAD', 3, 3)], next: { rematch: ['VINGOU', 'DE_NOVO'], weeks: DUEL_WEEKS },
+        },
+        BRINCA: { likes: ['GOZADOR'], hates: ['DERROTA'], deeds: [fans(4), risk(35)], next: { roll: ['MEME', 'VIROU_MEME'], weeks: 1 } },
+        IGNORA: { likes: ['METODICO', 'CALADO', 'CASCUDO'], hates: ['ESQUENTADO'], deeds: [board(2), heat(-8)], next: { end: 'IGNOROU' } },
+      }),
+    },
+  },
+  endings: {
+    CALOU: () => ({ good: true, deeds: [fans(6), board(2)] }),
+    PAGOU: () => ({ good: false, deeds: [fans(-6), board(-2)] }),
+    VINGOU: () => ({ good: true, deeds: [fans(5), field('UNIDO', 1.5, 3)] }),
+    DE_NOVO: () => ({ good: false, deeds: [fans(-2), field('RACHADO', -0.5, 2)] }),
+    MEME: () => ({ good: true, deeds: [fans(4)] }),
+    VIROU_MEME: () => ({ good: false, deeds: [fans(-9), heat(8)] }),
+  },
+};
+
+// ─── O dia a dia ─────────────────────────────────────────────────────────────
+
+/** Grito no meio do treino. Não depende de fase ruim: basta gente junta o dia inteiro. */
+const TRETA: ArcSpec = {
+  from: 'JOGADOR', first: 'ABRE', gap: 8, again: 18,
+  scenes: {
+    ABRE: {
+      pair: true, silence: 'DEIXA', facts: ({ arc }) => arc.facts,
+      choices: ({ state, self, other }) => ({
+        DEIXA: { deeds: [risk(Math.round(clamp(30 + (self && other ? frictionOf(self, other) * 30 : 10), 30, 60)))], next: { roll: ['LAVARAM', 'RACHOU'], weeks: 1 } },
+        PARA: { self: -5, other: -5, likes: ['METODICO', 'LIDER'], deeds: [rest(state, 1), { do: 'PAIR', by: 4 }], next: { end: 'PAROU' } },
+        PIADA: { self: 4, other: 3, likes: ['GOZADOR'], hates: ['DERROTA', 'METODICO'], deeds: [{ do: 'BOOK', by: -4 }], next: { end: 'RIRAM' } },
+      }),
+    },
+  },
+  endings: {
+    LAVARAM: () => ({ good: true, self: 3, other: 3, deeds: [{ do: 'PAIR', by: 8 }, field('EMBALO', 1, 2)] }),
+    RACHOU: () => ({ good: false, self: -3, other: -3, deeds: [{ do: 'PAIR', by: -6 }, field('RACHADO', -1, 2)] }),
+  },
+};
+
+const VAZOU: ArcSpec = {
+  from: 'JOGADOR', first: 'ABRE', gap: 20, again: 30,
+  scenes: {
+    ABRE: {
+      silence: 'SEGUE', facts: ({ arc }) => arc.facts,
+      choices: () => ({
+        TROCA: { self: 6, likes: ['METODICO'], hates: ['CANSACO'], deeds: [{ do: 'BOOK', by: -8 }], next: { end: 'TROCOU' } },
+        ISCA: { self: 3, likes: ['GOZADOR', 'CHAMADA'], deeds: [risk(45)], next: { roll: ['CAIRAM', 'LERAM'], weeks: 1 } },
+        SEGUE: { self: -5, likes: ['CASCUDO'], deeds: [field('LIDO', -0.5, 3)], next: { end: 'SEGUIU' } },
+      }),
+    },
+  },
+  endings: {
+    CAIRAM: () => ({ good: true, self: 4, deeds: [field('EMBALO', 1.5, 3)] }),
+    LERAM: () => ({ good: false, deeds: [field('LIDO', -1.5, 2)] }),
+  },
+};
+
+const POST: ArcSpec = {
+  from: 'JOGADOR', first: 'ABRE', gap: 11, again: 24,
+  scenes: {
+    ABRE: {
+      silence: 'APAGA', facts: ({ arc }) => arc.facts,
+      choices: () => ({
+        APAGA: { self: -6, likes: ['METODICO'], hates: ['INTERFERENCIA'], deeds: [board(3)], next: { end: 'APAGOU' } },
+        BANCA: { self: 10, likes: ['PALAVRA'], deeds: [board(-4), fans(3)], next: { end: 'BANCOU' } },
+        ENTRA: { self: 5, likes: ['GOZADOR'], hates: ['CASCUDO'], deeds: [risk(40)], next: { roll: ['VIRALIZOU', 'PEGOU_MAL'], weeks: 1 } },
+      }),
+    },
+  },
+  endings: {
+    VIRALIZOU: () => ({ good: true, self: 3, deeds: [fans(7)] }),
+    PEGOU_MAL: () => ({ good: false, deeds: [fans(-5), board(-3)] }),
+  },
+};
+
+const TORCIDA: ArcSpec = {
+  from: 'JOGADOR', first: 'ABRE', gap: 14, again: 26,
+  scenes: {
+    ABRE: {
+      silence: 'FECHA', facts: ({ arc }) => arc.facts,
+      choices: () => ({
+        ABRE: { self: 5, likes: ['CASA', 'PROTAGONISTA'], hates: ['CANSACO'], deeds: [fans(7), body('SQUAD', 2, 6)], next: { end: 'ABRIU' } },
+        FOTO: { self: 2, deeds: [fans(3)], next: { end: 'FOTO' } },
+        FECHA: { self: -3, likes: ['METODICO', 'CALADO'], deeds: [fans(-3), { do: 'BOOK', by: 6 }], next: { end: 'FECHOU' } },
+      }),
+    },
+  },
+  endings: {},
+};
+
+const MANIA: ArcSpec = {
+  from: 'JOGADOR', first: 'ABRE', gap: 12, again: 26,
+  scenes: {
+    ABRE: {
+      silence: 'DEIXA', facts: ({ arc }) => arc.facts,
+      choices: () => ({
+        DEIXA: { self: 6, hates: ['METODICO'], deeds: [field('EMBALO', 0.5, 3)], next: { end: 'DEIXOU' } },
+        TODOS: { self: 9, likes: ['GOZADOR', 'CASA'], hates: ['METODICO', 'CASCUDO'], deeds: [risk(45)], next: { roll: ['PEGOU', 'ZICOU'], weeks: 1 } },
+        CORTA: { self: -6, likes: ['METODICO'], deeds: [{ do: 'BOOK', by: 5 }], next: { end: 'CORTOU' } },
+      }),
+    },
+  },
+  endings: {
+    PEGOU: () => ({ good: true, self: 3, deeds: [field('EMBALO', 1.5, 3)] }),
+    ZICOU: () => ({ good: false, deeds: [fans(-3), field('RACHADO', -0.5, 2)] }),
+  },
+};
+
+const MADRUGADA: ArcSpec = {
+  from: 'JOGADOR', first: 'ABRE', gap: 12, again: 24,
+  scenes: {
+    ABRE: {
+      silence: 'LIBERA', facts: ({ arc }) => arc.facts,
+      choices: () => ({
+        CORTA: { self: -8, likes: ['METODICO', 'CASCUDO'], hates: ['INTERFERENCIA'], deeds: [body('SELF', -8, -10), board(2)], next: { end: 'CORTOU' } },
+        LIMITE: { self: 2, deeds: [body('SELF', -2, -3)], next: { end: 'COMBINOU' } },
+        LIBERA: { self: 8, likes: ['GOZADOR'], hates: ['METODICO'], deeds: [fans(4), body('SELF', 6, 10)], next: { end: 'LIBEROU' } },
+      }),
+    },
+  },
+  endings: {},
+};
+
+const MESTRE: ArcSpec = {
+  from: 'JOGADOR', first: 'ABRE', gap: 16, again: 30,
+  scenes: {
+    ABRE: {
+      pair: true, silence: 'POUPA', facts: ({ arc }) => arc.facts,
+      choices: () => ({
+        JUNTA: { self: 6, other: 8, likes: ['EVOLUIR'], deeds: [{ do: 'GROWTH', who: 'OTHER', factor: 1.7, weeks: 6 }, { do: 'PAIR', by: 8 }, body('SELF', 3, 8)], next: { end: 'JUNTOU' } },
+        LIVRO: { self: 2, other: 1, likes: ['METODICO'], deeds: [{ do: 'BOOK', by: 7 }, body('SELF', 1, 3)], next: { end: 'LIVRO' } },
+        POUPA: { self: -4, other: -4, likes: ['CANSACO'], deeds: [body('SELF', -5, -8)], next: { end: 'POUPOU' } },
+      }),
+    },
+  },
+  endings: {},
+};
+
+const CONVITE: ArcSpec = {
+  from: 'JOGADOR', first: 'ABRE', gap: 13, again: 24,
+  scenes: {
+    ABRE: {
+      silence: 'FICA', facts: ({ arc }) => arc.facts,
+      choices: ({ state }) => ({
+        VAI: { self: 6, hates: ['METODICO'], deeds: [{ do: 'MONEY', k: Math.round(goalBaseK(state) * 0.4) }, fans(4), body('SELF', 3, 8)], next: { end: 'FOI_SOZINHO' } },
+        TODOS: { self: 3, likes: ['GOZADOR', 'CASA'], hates: ['CANSACO', 'METODICO'], deeds: [{ do: 'MONEY', k: Math.round(goalBaseK(state) * 0.9) }, fans(5), rest(state, 1), body('SQUAD', 2, 6)], next: { end: 'FORAM_TODOS' } },
+        FICA: { self: -5, likes: ['METODICO', 'DERROTA'], deeds: [{ do: 'BOOK', by: 5 }], next: { end: 'FICOU_TREINO' } },
+      }),
+    },
+  },
+  endings: {},
+};
+
+export const ARCS: Record<ArcKind, ArcSpec> = {
+  CHAMADA, VAGA, CONTRATO, META, SAIDA, CRISE, BRIGA, CORPO, DESPEDIDA, MOMENTO, TITULO, QUEDA, PROVOCA, TRETA, VAZOU, POST, TORCIDA, MANIA, MADRUGADA, MESTRE, CONVITE, MUDANCA,
+};
+/** Quem puxa esta conversa. */
+export const voiceOfArc = (kind: ArcKind): ArcVoice => ARCS[kind].from;
+/** Conversa que chega de fora do clube: não é do elenco nem do conselho. */
+export const fromOutside = (kind: ArcKind): boolean => ARCS[kind].from === 'IMPRENSA' || ARCS[kind].from === 'RIVAL';

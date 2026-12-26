@@ -1,11 +1,12 @@
 // A inscrição da semana. O calendário já põe o clube no evento mais forte aberto a ele; aqui o técnico troca de evento ou fica em casa.
 // Só nas semanas que ainda vêm: na segunda-feira a lista fecha e o evento abre.
-import { getActiveTournamentForWeek, getCalendarWeek, getEntryEventsForWeek, opensTwoWeeks, planFor, SEASON_WEEKS } from '../../data/tournaments.ts';
+import { getActiveTournamentForWeek, getCalendarWeek, getEntryEventsForWeek, isDip, opensTwoWeeks, planFor, SEASON_WEEKS } from '../../data/tournaments.ts';
 import type { EventPlan, Tournament } from '../../data/tournaments.ts';
 import { campaignOf, invitedMajor, likelyEvent } from './balance.ts';
 import { competitionIdOf, weekEvents } from './competition.ts';
 import { WORN } from './depth/staff.ts';
 import { getDiary, MATCH_DAY } from './diary.ts';
+import { dipNear, noteDip } from './dips.ts';
 import { carryForecasts, forecastEvent } from './forecast.ts';
 import type { EventForecast } from './forecast.ts';
 import { isAlive } from './formats.ts';
@@ -18,6 +19,8 @@ export interface EntryOption {
   /** O que o calendário daria sem escolha nenhuma. */
   usual: boolean;
   chosen: boolean;
+  /** Evento abaixo do nosso nível que não nos aceita nesta semana: a semana do outro, que ocupa o lugar dele. */
+  shut?: number;
 }
 export interface WeekEntry {
   season: number;
@@ -45,9 +48,12 @@ export function weekEntry(state: FmCareerState, week: number): WeekEntry | null 
   const held = heldOver(state, week);
   if (!events.length || held?.sure) return null;
   const chosen = likelyEvent(state, week);
+  const near = dipNear(state, week);
   return {
     season: state.season, week, pending: held?.event ?? null,
-    options: [...events, null].map((event, i) => ({ event, usual: i === 0, chosen: event === chosen })),
+    options: [...events, null].map((event, i) => ({
+      event, usual: i === 0, chosen: event === chosen, ...(near && event && event !== chosen && isDip(state, event, week) && { shut: near }),
+    })),
   };
 }
 
@@ -57,7 +63,7 @@ const CHOICES_AHEAD = 3;
 export function nextChoice(state: FmCareerState, from = state.week): { week: number; event: Tournament | null; count: number } | null {
   for (let week = from + 1; week <= state.week + CHOICES_AHEAD; week++) {
     const options = weekEntry(state, week)?.options ?? [];
-    const count = options.filter((o) => o.event).length;
+    const count = options.filter((o) => o.event && !o.shut).length;
     if (count > 1) return { week, count, event: options.find((o) => o.chosen)?.event ?? null };
   }
   return null;
@@ -66,7 +72,7 @@ export function nextChoice(state: FmCareerState, from = state.week): { week: num
 /** Grava a escolha. Voltar ao padrão apaga a anotação: o save fica como o de quem nunca mexeu. */
 export function chooseEntry(state: FmCareerState, week: number, tournamentId: string | null): FmCareerState {
   const option = weekEntry(state, week)?.options.find((o) => (o.event?.id ?? null) === tournamentId);
-  if (!option || option.chosen) return state;
+  if (!option || option.chosen || option.shut) return state;
   const rest = (state.plans ?? []).filter((x) => x.season !== state.season || x.week !== week);
   return carryForecasts(state, withPlans(state, option.usual ? rest : [...rest, { season: state.season, week, tournamentId }]));
 }
@@ -111,7 +117,7 @@ export function closeEntry(state: FmCareerState): FmCareerState {
   }
   const { mean: average } = forecastEvent(kept, usual, { season: kept.season, week: kept.week });
   const next = withPlans(kept, [...others, { ...plan, usual: { tournamentId: usual.id, prizeK: tenth(average.prizeK), points: tenth(average.points) } }]);
-  return active ? next : tellHome(next);
+  return active ? (isDip(kept, active) ? noteDip(next) : next) : tellHome(next);
 }
 const tenth = (n: number): number => Math.round(n * 10) / 10;
 
@@ -163,8 +169,8 @@ export function entryResult(state: FmCareerState, week: number = state.week): En
 
 /** Sem chance real de taça em evento nenhum, a pergunta é para que jogar. */
 const LONG_SHOT = 0.2;
-/** Onde a semana rende mais para quem não vai levantar taça: o evento que mais soma pontos na média, ou ficar em casa quando todos tiram. null com taça ao alcance. */
-export function bestUse(reads: readonly (EventForecast | null)[]): number | null {
+/** Onde a semana rende mais para quem não vai levantar taça: o evento que mais soma pontos na média, ou ficar em casa quando todos tiram. null com taça ao alcance. undefined na lista = evento fechado para nós. */
+export function bestUse(reads: readonly (EventForecast | null | undefined)[]): number | null {
   const events = reads.flatMap((read, i) => (read ? [{ i, read }] : []));
   if (events.some(({ read }) => read.title >= LONG_SHOT)) return null;
   const best = events.reduce((a, b) => (b.read.mean.points > a.read.mean.points ? b : a));

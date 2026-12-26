@@ -200,7 +200,7 @@ const READERS = {
   ctSetupLabel: 'CT', ctRotated: 'CT', retakeAtC4Sec: 'CT', ctHunting: 'CT',
   // Permitem prever o round, ou contam o que os dois lados ainda não descobriram.
   rngState: 'NEVER', sim: 'NEVER', lagSec: 'NEVER', tape: 'NEVER', braveAtSec: 'NEVER', firstZone: 'NEVER', firstFightSought: 'NEVER', openerId: 'NEVER',
-  shuffleInSec: 'NEVER', queue: 'NEVER', utilityPending: 'NEVER', retakeGo: 'NEVER', noticedClockSec: 'NEVER',
+  shuffleInSec: 'NEVER', queue: 'NEVER', utilityPending: 'NEVER', retakeGo: 'NEVER', guides: 'NEVER', noticedClockSec: 'NEVER',
   defuseHoldSec: 'NEVER', defuseTaps: 'NEVER', smokeTimerSec: 'NEVER', molotovTimerSec: 'NEVER', tracerTimerSec: 'NEVER', commSeq: 'NEVER',
   // Grandes demais, ou da carreira.
   replayFrame: 'NEVER', replayBuffer: 'NEVER', highlights: 'NEVER', feats: 'NEVER', minigameRounds: 'NEVER', solo: 'NEVER', coach: 'NEVER',
