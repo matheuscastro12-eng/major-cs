@@ -206,7 +206,8 @@ export interface SoloReceiptRow {
 /** O que aconteceu junto e não é medidor. */
 export interface SoloReceiptNote {
   code: 'PROPOSTA' | 'RENOVACAO' | 'VENCEU' | 'PROMOVIDO' | 'FIM_CONTRATO' | 'PATROCINIO' | 'DEGRAU' | 'PREMIO' | 'VAGA_MAJOR' | 'SALARIO' | 'PATROCINIOS' | 'FUNCAO' | 'JOGA' | 'BANCO'
-    | 'SEM_MAJOR' | 'FORA_MAJOR' | 'MAJOR_JUNTO' | 'LEU_AGRESSIVO' | 'LEU_LENTO' | 'LEU_ANTI_STRAT' | 'LEU_PADRAO' | 'POR_QUE' | 'EQUIPAMENTO_VENCEU' | 'PALAVRA';
+    | 'SEM_MAJOR' | 'FORA_MAJOR' | 'MAJOR_JUNTO' | 'LEU_AGRESSIVO' | 'LEU_LENTO' | 'LEU_ANTI_STRAT' | 'LEU_PADRAO' | 'POR_QUE' | 'EQUIPAMENTO_VENCEU' | 'PALAVRA'
+    | 'JOGO_OFICIAL' | 'JOGO_BASE' | 'JOGO_NENHUM';
   name?: string;
   value?: number;
   /** De onde saiu a leitura do adversário. */

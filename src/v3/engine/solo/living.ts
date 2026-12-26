@@ -164,7 +164,8 @@ export function spreadSoloMatch(before: SoloCareerState, next: SoloCareerState, 
       ...(match ? { roundLog: match.roundLog } : {}),
       ...(record.mvp ? { mvp: { nick: player.nick, rating: record.rating, mine: true, kills: record.kills, deaths: record.deaths, adr: record.adr } }
         : summary ? { mvp: { nick: summary.mvp.nick, rating: summary.mvp.rating, mine: false, kills: summary.mvp.kills, deaths: summary.mvp.deaths, adr: summary.mvp.adr } } : {}),
-      athlete: { nick: player.nick, rating: record.rating }, ...(before.word && { said: { by: player.nick, quote: before.word.replace(/[“”]/g, '') } }),
+      // A carreira é dele: a foto do jogo também.
+      star: { nick: player.nick, clubId: club.id }, athlete: { nick: player.nick, rating: record.rating }, ...(before.word && { said: { by: player.nick, quote: before.word.replace(/[“”]/g, '') } }),
       table: {
         ...(fixture.phase === 'FINAL' && { round: 'F' as const }), vrsDelta: (after?.vrsPoints ?? club.vrsPoints) - club.vrsPoints, rankTo: after?.vrsRank ?? club.vrsRank, rerun: rerunOf(next),
       },

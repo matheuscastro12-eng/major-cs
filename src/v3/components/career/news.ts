@@ -29,7 +29,8 @@ export function careerNews(all: HltvArticle[], today: Today, clubId: string | nu
   return lead ? [lead, ...rest.sort((a, b) => daysAgo(a, today) - daysAgo(b, today))] : [];
 }
 
-/** Na carreira solo as notícias são do atleta: a história, a entrevista e os jogos dele, por qualquer clube. Do circuito, uma; sem nenhuma dele, duas. */
-export const aboutAthlete = (nick: string) => (a: HltvArticle): boolean => a.star?.nick === nick || !!a.matchId || a.kind === "ENTREVISTA";
+/** Na carreira solo as notícias são do atleta: a história, a entrevista e os jogos dele, por qualquer clube. O lance de outro no jogo dele, não. */
+export const aboutAthlete = (nick: string) => (a: HltvArticle): boolean => (a.star ? a.star.nick === nick : !!a.matchId || a.kind === "ENTREVISTA");
+/** Do circuito, uma; sem nenhuma dele, duas. */
 export const soloNews = (all: HltvArticle[], today: Today, clubId: string | null, nick: string): HltvArticle[] =>
-  careerNews(all, today, clubId, { isOurs: aboutAthlete(nick), shown: (ours) => Math.max(2, ours + 1) });
+  careerNews(all.filter((a) => !a.matchId || aboutAthlete(nick)(a)), today, clubId, { isOurs: aboutAthlete(nick), shown: (ours) => Math.max(2, ours + 1) });

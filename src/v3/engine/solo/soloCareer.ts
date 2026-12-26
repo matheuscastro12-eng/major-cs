@@ -994,8 +994,17 @@ export function getSoloChance(state: SoloCareerState, mapId: MapId | null = getS
 export const soloPressurePoints = (state: SoloCareerState): number =>
   getSoloChance(state)?.parts.find((p) => p.key === 'CELULAR')!.points ?? (getSoloForm(state).parts.find((p) => p.key === 'CELULAR')!.value / 5) * EVEN_POINTS;
 
-/** Pontos que passar de um estado ao outro põe na chance do jogo da semana, com uma casa. 0 sem jogo à frente. */
+/** A confiança do coach passou da linha, e a vaga mudou no meio da semana: o jogo já é outro. null quando é o mesmo. */
+export function soloGameSwap(before: SoloCareerState, after: SoloCareerState): SoloReceiptNote | null {
+  if (hasPlayedSoloWeek(before)) return null;
+  const [from, to] = [getSoloFixture(before), getSoloFixture(after)];
+  if (from?.kind === to?.kind && from?.opponentId === to?.opponentId) return null;
+  return to ? { code: to.kind === 'OFICIAL' ? 'JOGO_OFICIAL' : 'JOGO_BASE', name: to.opponentName } : { code: 'JOGO_NENHUM' };
+}
+
+/** Pontos que passar de um estado ao outro põe na chance do jogo da semana, com uma casa. 0 sem jogo à frente, e 0 quando o jogo passa a ser outro: a diferença seria dos adversários. */
 export function soloPoints(before: SoloCareerState, after: SoloCareerState): number {
+  if (soloGameSwap(before, after)) return 0;
   const mapId = getSoloSimMap(before);
   const from = getSoloChance(before, mapId);
   const to = getSoloChance(after, mapId);
@@ -1008,7 +1017,8 @@ export const soloActionPoints = (state: SoloCareerState, action: SoloAction): nu
 /** O recibo da decisão, com o que ela mexeu na chance do próximo jogo. */
 function withPoints(before: SoloCareerState, after: SoloCareerState, receipt: Pick<SoloReceipt, 'kind'> & Partial<SoloReceipt>): SoloCareerState {
   const points = soloPoints(before, after);
-  return withReceipt(before, after, points ? { ...receipt, points } : receipt);
+  const swap = soloGameSwap(before, after);
+  return withReceipt(before, after, { ...receipt, ...(points && { points }), ...(swap && { notes: [swap, ...(receipt.notes ?? [])] }) });
 }
 
 /** Como o adversário da semana joga e quem puxa, pela escalação. null sem jogo. */

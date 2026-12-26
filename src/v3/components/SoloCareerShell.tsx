@@ -108,10 +108,9 @@ export default function Solo({
         ) : tab === "hltv" ? (
           <HltvPortalPanel world={world} base="#solo/hltv/" section={sub} itemId={item} />
         ) : (
-          <>
-            <SoloWeek s={s} set={set} />
+          <SoloWeek s={s} set={set}>
             <FmNews world={world} />
-          </>
+          </SoloWeek>
         )}
       </div>
     </main>

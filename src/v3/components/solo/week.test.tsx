@@ -5,6 +5,7 @@ import { getClubById } from "../../data/realTeams";
 import * as S from "../../engine/solo/soloCareer";
 import { formatNumber, getLocale, LOCALES, setLocale } from "../../i18n";
 import Solo from "../SoloCareerShell";
+import { SoloRoutine } from "./SoloPick";
 import { arenaText, nextPoint, signedPoints } from "./soloText";
 import { weekBeat, weekSteps } from "./weekBeat";
 
@@ -163,5 +164,29 @@ describe("semana do Solo na tela", () => {
     for (const s of states) expect(text(s)).not.toMatch(/\{\w+\}|undefined|NaN|solo\.\w/);
     for (const tab of TABS) for (const s of [offered, training, off]) expect(text(s, tab), tab).not.toMatch(/\{\w+\}|undefined|NaN|solo\.\w/);
     await setLocale("pt-BR");
+  });
+});
+
+describe("a confiança passa da linha no meio da semana", () => {
+  const academy = S.createSoloCareer({ nick: "faísca", age: 17, role: "ENTRY", archetype: "AGRO_ENTRY", seed: 7, startPath: "ACADEMIA" }),
+    bench: S.SoloCareerState = { ...academy, week: 2, contract: { ...academy.contract!, rolePromise: "RESERVA" } },
+    /** A um treino tático de virar titular. */
+    edge = Array.from({ length: 101 }, (_, coachTrust) => ({ ...bench, coachTrust })).findLast((s) => S.getSoloSquadStatus(s) === "RESERVA")!;
+
+  it("o jogo muda, e a tela diz isso no lugar de uma queda de chance", () => {
+    const after = S.chooseSoloAction(edge, "TREINO_TATICO"),
+      swap = S.soloGameSwap(edge, after)!;
+    expect(S.getSoloSquadStatus(after)).toBe("TITULAR");
+    expect(["JOGO_OFICIAL", "JOGO_NENHUM"]).toContain(swap.code);
+    expect(swap.name).toBe(S.getSoloFixture(after)?.opponentName);
+    expect(S.soloActionPoints(edge, "TREINO_TATICO")).toBe(0);
+    expect(after.receipts![0].notes).toContainEqual(swap);
+    expect(renderToStaticMarkup(<SoloRoutine s={edge} set={() => {}} />)).toContain("Você vira titular");
+  });
+
+  it("com o mesmo jogo, a conta segue igual e ninguém fala em troca", () => {
+    const after = S.chooseSoloAction(bench, "TREINO_TATICO");
+    expect(S.soloGameSwap(bench, after)).toBeNull();
+    expect(S.soloActionPoints(bench, "TREINO_TATICO")).toBeGreaterThan(0);
   });
 });

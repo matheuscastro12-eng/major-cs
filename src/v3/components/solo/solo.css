@@ -189,6 +189,13 @@
 .soloShell .solo-lines [data-ask] :is(a, button) { grid-template: "label note" auto "text note" auto / minmax(0, 1fr) auto; align-content: center; align-items: center; }
 .solo-lines [data-ask] span { color: var(--orange); }
 
+/* As notícias dele fecham a semana. */
+.soloShell .fm-ov-news { --accent: var(--orange); margin: 0; padding: 8px 20px; }
+.soloShell .fm-news-text > span { -webkit-line-clamp: 3; }
+.soloShell .fm-ov-news .fm-ov-head { justify-content: space-between; align-items: center; }
+.soloShell .fm-ov-news .fm-ov-head h2 { min-height: 0; padding: 0; border: 0; font: 700 24px/28px var(--display); }
+.soloShell .fm-ov-news small { text-transform: none; letter-spacing: 0; }
+
 /* As compras: o nome e, na ponta, o que cada uma põe na chance. */
 .solo-choice { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px 12px; width: 100%; }
 /* Palavra comprida não se parte: o número é que desce. */

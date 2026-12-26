@@ -83,9 +83,15 @@ describe("notícias sobre o atleta", () => {
     expect(codesOf(listOf(no))).not.toContain("S_QUER");
   });
 
+  it("na matéria do jogo do time, a foto e a linha são dele", () => {
+    const s = run.find((x) => aboutAthlete(x.player.nick)(listOf(x)[0]) && listOf(x)[0].matchId && x.history.some((r) => r.id === listOf(x)[0].matchId && r.fixture.kind === "OFICIAL"))!,
+      r = s.history.find((x) => x.id === listOf(s)[0].matchId)!;
+    expect(html(s)).toContain(`com ${r.kills} abates e rating ${r.rating.toFixed(2).replace(".", ",")} para ${s.player.nick}`);
+  });
+
   it("save antigo, sem nenhuma dessas notícias, abre com os jogos dele e segue", () => {
     const s = run.at(-1)!,
-      old = { ...s, hltv: { ...s.hltv, articles: s.hltv.articles.filter((a) => !a.tale?.code.startsWith("S_")).map(({ star: _, ...a }) => a) } };
+      old = { ...s, hltv: { ...s.hltv, articles: s.hltv.articles.filter((a) => !a.tale?.code.startsWith("S_")).map((a) => ({ ...a, star: undefined })) } };
     expect(html(old)).toContain("#solo/hltv/noticia/");
     expect(() => html(S.advanceSoloWeek(old))).not.toThrow();
   });
