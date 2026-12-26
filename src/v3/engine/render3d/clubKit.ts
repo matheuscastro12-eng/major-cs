@@ -87,7 +87,7 @@ export class ClubKit {
 
   constructor(club: ClubBadge | null, cloths: readonly number[] = []) {
     this.band = club ? bandColor(club, cloths) : new THREE.Color(PLAIN);
-    const surface = club && tryCanvas(PATCH, PATCH);
+    const surface = club && tryCanvas(PATCH, PATCH, true);
     if (!club || !surface) {
       const [r, g, b] = this.band.clone().convertLinearToSRGB().toArray().map((x) => Math.round(x * 255));
       this.crest = new THREE.DataTexture(new Uint8Array([r, g, b, 255]), 1, 1);
