@@ -287,7 +287,8 @@
 }
 .gotv .gotv-exit { right: max(var(--in), env(safe-area-inset-right)); anchor-name: --exit; }
 /* Encosta no "Sair", que muda de largura em cada idioma. */
-.gotv .gotv-next { right: calc(max(var(--in), env(safe-area-inset-right)) + 80px); right: calc(anchor(--exit left) + 8px); padding-inline: 9px 12px; overflow: hidden; }
+.gotv .gotv-next { right: calc(max(var(--in), env(safe-area-inset-right)) + 80px); right: calc(anchor(--exit left) + 8px); padding-inline: 9px 12px; overflow: hidden; anchor-name: --next; }
+.gotv .gotv-rest { right: calc(max(var(--in), env(safe-area-inset-right)) + 230px); right: calc(anchor(--next left) + 8px); padding-inline: 12px; anchor-name: none; }
 .gotv :is(.gotv-exit, .gotv-next):hover:enabled { background: var(--raised); }
 .gotv .gotv-next > :not(i) { position: relative; z-index: 1; }
 .gotv .gotv-next > i { position: absolute; inset: 0; background: #f8faff; transform-origin: 0 50%; transition: transform 120ms linear; }
@@ -620,10 +621,8 @@
 .gotv-bar .gotv-xray[aria-pressed="true"] { background: #e8b23a; color: #14110a; }
 .gotv-bar .gotv-play { background: #f8faff; color: #0b1017; }
 .gotv-bar .gotv-play:hover { background: #d5deea; color: #0b1017; }
-.gotv-bar .gotv-skip { display: flex; align-items: center; gap: 6px; }
 .gotv-bar :is(.gotv-slim, .gotv-speeds, .gotv-screen-menu, .gotv-reel-menu),
-.gotv-menu summary svg,
-.gotv-bar .gotv-skip span { display: none; }
+.gotv-menu summary svg { display: none; }
 
 /* Monitor grande: o HUD cresce junto, para ler da mesma distância */
 @media (min-width: 1700px) and (min-height: 900px) {
@@ -632,7 +631,6 @@
   .gotv-prep li { min-height: 31px; font-size: 14px; }
   .gotv-bar .gotv-speeds { display: flex; }
   .gotv-bar .gotv-speed { display: none; }
-  .gotv-bar .gotv-skip span { display: inline; }
 }
 /* Notebook: "Melhores momentos" vai para o menu, e a janela baixa encolhe os cartões */
 @media (max-width: 1399px) {
@@ -651,7 +649,7 @@
   .gotv-prep li:nth-child(n + 4):not([data-live]) { display: none; }
 }
 @media (max-width: 1240px) {
-  .gotv-bar :is(.gotv-wide, .gotv-screen, hr, .gotv-skip),
+  .gotv-bar :is(.gotv-wide, .gotv-screen, hr),
   .gotv-menu summary span { display: none; }
   .gotv-bar :is(.gotv-slim, .gotv-screen-menu),
   .gotv-menu summary svg { display: grid; }
@@ -661,7 +659,7 @@
   .gotv-bar { height: 50px; }
 }
 @media (max-width: 1140px) {
-  .gotv .gotv-next span { display: none; }
+  .gotv .gotv-next:not(.gotv-rest) span { display: none; }
 }
 /* Janela pequena: cartão de duas linhas, sem bolso nem granadas */
 @media (max-width: 1000px), (max-height: 700px) {
@@ -770,6 +768,8 @@
   .gotv-alive b { font: 700 20px/22px var(--font-display); }
   .gotv-alive span { color: var(--side); }
   .gotv .gotv-next { top: calc(116px + var(--read)); right: 8px; width: 44px; height: 44px; padding: 0; justify-content: center; }
+  /* Encerra a partida: no celular também vai com o nome. */
+  .gotv .gotv-rest { right: 60px; right: calc(anchor(--next left) + 6px); width: auto; padding-inline: 12px; font-size: 13px; }
   .gotv .gotv-next kbd { display: none; }
   .gotv .gotv-next[data-ended] { width: auto; padding-inline: 14px; }
   .gotv .gotv-next[data-ended] span { display: inline; }
@@ -798,6 +798,7 @@
   .gotv-bottom { max-width: calc(100% - 12px); }
   .gotv[data-idle] .gotv-bottom:not(:has(.gotv-bar [open], .gotv-bar :focus-visible)) { translate: -50%; }
   .gotv-bottom .gotv-bar { margin-top: 84px; }
+  .gotv:has(.gotv-guide) .gotv-bottom .gotv-bar { margin-top: 172px; }
   .gotv-card { max-width: calc(100vw - 16px); }
   .gotv-feat { width: calc(100vw - 16px); grid-template-columns: 84px minmax(0, 1fr) auto; }
   .gotv-shout { top: calc(196px + var(--read)); }

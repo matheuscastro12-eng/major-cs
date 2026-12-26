@@ -10,6 +10,7 @@ const REEL_KEY = "rtm-v3-live-view";
 const SCREEN_KEY = "rtm-v3-live-screen";
 const GRAPHICS_KEY = "rtm-v3-live-graphics";
 const TAB_KEY = "rtm-v3-match-tab";
+const VETO_KEY = "rtm-v3-own-veto";
 const ENCORE_KEY = "rtm-v3-live-replay";
 const FELL_KEY = "rtm-v3-live-fell";
 const HEAVY_KEY = "rtm-v3-live-heavy";
@@ -54,6 +55,10 @@ export const saveEncore = (on: boolean) => write(ENCORE_KEY, on ? "on" : "off");
 /** true = a tabela da partida abre como o placar do TAB. */
 export const readTab = () => read(TAB_KEY) === "on";
 export const saveTab = (on: boolean) => write(TAB_KEY, on ? "on" : "off");
+
+/** true = a pessoa faz o veto, mapa a mapa. Por padrão o assistente decide e a partida abre direto. */
+export const readOwnVeto = () => read(VETO_KEY) === "on";
+export const saveOwnVeto = (on: boolean) => write(VETO_KEY, on ? "on" : "off");
 
 export const readGraphics = (): Graphics => {
   const saved = read(GRAPHICS_KEY);

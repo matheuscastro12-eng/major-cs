@@ -416,7 +416,7 @@ export interface FmQuickMatch {
   /** Só na vitória de zebra: quanto a diretoria e a torcida subiram, e quanto cresceu a vontade de quem o mercado quer. */
   spoils?: { board: number; fans: number; will: number };
   /** Série: um por mapa, na ordem. `rounds` acima é o do último. */
-  maps?: Pick<FmMapResult, 'mapId' | 'rounds' | 'reasons'>[];
+  maps?: (Pick<FmMapResult, 'mapId' | 'rounds' | 'reasons'> & { /** Relatório de save antigo não tem. */ lines?: FmQuickMatch['lines'] })[];
 }
 
 export interface FmMatchRecord {

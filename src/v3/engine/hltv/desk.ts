@@ -8,7 +8,7 @@ import type { ColdCause, MoveReason } from '../career/depth/types.ts';
 import { CLOSING_DAY, firstDayOf } from '../career/diary.ts';
 import type { StageKey, StageKind } from '../career/formats.ts';
 import type { FmRound } from '../career/types.ts';
-import { editionOf, isInField, pickCover } from './hltvEngine.ts';
+import { editionOf, isInField, looseId, pickCover } from './hltvEngine.ts';
 import type { HltvArticle, HltvFact, HltvMetric, HltvPortal, HltvRankingRow } from './hltvEngine.ts';
 import type { HltvTrust } from './tale.ts';
 
@@ -249,8 +249,8 @@ export function looseResults(portal: HltvPortal, side: (id: string) => PortalSid
     if (seen.has([r.aId, r.bId].sort().join())) return [];
     const t = tournaments.find((x) => x.name === r.eventName);
     return [{
-      id: `rodada-${at}-${i}`, absWeek: at, status: 'FIM', stage: null, bestOf: 1, sides: [side(r.aId), side(r.bId)], score: [r.scoreA, r.scoreB],
-      won: r.scoreA > r.scoreB ? 0 : 1, mine: false, loose: true,
+      id: looseId(at, i), absWeek: at, status: 'FIM', stage: null, bestOf: 1, sides: [side(r.aId), side(r.bId)], score: [r.scoreA, r.scoreB],
+      won: r.scoreA > r.scoreB ? 0 : 1, mine: false, ...(!portal.boards?.some((b) => b.id === looseId(at, i)) && { loose: true as const }),
       event: { name: r.eventName, tier: t?.tier ?? 3, major: t?.kind === 'MAJOR', competitionId: null },
     }];
   });

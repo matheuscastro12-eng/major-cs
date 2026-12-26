@@ -132,3 +132,16 @@ export function NextRound({ m, busy, onNext }: { m: LiveMatchState; busy: boolea
     </button>
   );
 }
+
+/** Do lado do próximo round: o resto da partida de uma vez. */
+export function SimulateRest({ busy, onGo }: { busy: boolean; onGo: () => void }) {
+  const { t } = useI18n();
+  return (
+    <button className="gotv-next gotv-rest" title={t("live.simularNota")} disabled={busy} onClick={onGo}>
+      <span>{t("live.simularResto")}</span>
+      <svg viewBox="0 0 18 16" width="16" height="14" aria-hidden="true">
+        <path fill="currentColor" d="M1.500 2.500 8 8l-6.500 5.500zM8 2.500 14.500 8 8 13.500zM15 2.500h2v11h-2z" />
+      </svg>
+    </button>
+  );
+}
