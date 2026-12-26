@@ -1645,9 +1645,6 @@ th {
   background: #0c111bee;
   border-color: #ffffff48;
 }
-.soloArt {
-  --art: url(/art/mode-solo.webp);
-}
 .utArt {
   --art: url(/art/mode-ut.webp);
 }
@@ -1949,14 +1946,6 @@ svg.crest {
 }
 .enroll .banner {
   padding-block: clamp(70px, 10vw, 160px);
-}
-.enroll .grid {
-  padding: var(--space);
-  background: var(--panel);
-  grid-template-columns: repeat(3, 1fr);
-}
-.enroll .grid input {
-  width: 100%;
 }
 .matchDay {
   background-position: center 46%;
@@ -2350,9 +2339,6 @@ svg.crest {
   }
   .matchDay .versus span {
     margin: 0;
-  }
-  .enroll .grid {
-    grid-template-columns: 1fr;
   }
   .enroll form > * {
     width: 100%;

@@ -3,9 +3,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getClubById } from "../../data/realTeams";
 import * as S from "../../engine/solo/soloCareer";
-import { getLocale, LOCALES, setLocale } from "../../i18n";
+import { formatNumber, getLocale, LOCALES, setLocale } from "../../i18n";
 import Solo from "../SoloCareerShell";
-import { nextPoint, signedPoints } from "./soloText";
+import { SoloRoutine } from "./SoloPick";
+import { arenaText, nextPoint, signedPoints } from "./soloText";
 import { weekBeat, weekSteps } from "./weekBeat";
 
 const base = S.createSoloCareer({ nick: "kaue", age: 17, nationality: "BR", city: "Curitiba", archetype: "AGRO_ENTRY", role: "ENTRY", seed: 7 });
@@ -74,6 +75,16 @@ describe("semana do Solo na tela", () => {
     }
     // Sem nenhuma semana em que o sorteio muda, o teste não provaria nada.
     expect(moved).toBeGreaterThan(0);
+  });
+
+  it("arena cheia: o topo diz quanto a torcida soma para quem é do país e quanto tira de quem vem de fora", () => {
+    const full = S.STAGE_PRESSURE.MAXIMA,
+      at = (nationality: string, perks: S.SoloPerkId[] = [], pressure: S.SoloFixture["pressure"] = "MAXIMA") => arenaText({ nationality, perks }, { venue: "rio", pressure });
+    expect(at("BR")).toBe(`Em casa: a torcida soma ${formatNumber(full / 2)} no acerto de cada momento`);
+    expect(at("SE")).toBe(`Arena cheia: ela tira ${full} do acerto de cada momento`);
+    expect(at("SE", ["PULSO_PALCO"])).toBe(`Arena cheia: ela soma ${formatNumber(full / 2)} no acerto de cada momento`);
+    // Sem arena cheia, o topo continua com o palpite da torcida.
+    expect(at("BR", [], "MEDIA")).toBeNull();
   });
 
   it("a imprensa pergunta e a resposta sai ali mesmo, com o que cada uma mexe", () => {
@@ -153,5 +164,29 @@ describe("semana do Solo na tela", () => {
     for (const s of states) expect(text(s)).not.toMatch(/\{\w+\}|undefined|NaN|solo\.\w/);
     for (const tab of TABS) for (const s of [offered, training, off]) expect(text(s, tab), tab).not.toMatch(/\{\w+\}|undefined|NaN|solo\.\w/);
     await setLocale("pt-BR");
+  });
+});
+
+describe("a confiança passa da linha no meio da semana", () => {
+  const academy = S.createSoloCareer({ nick: "faísca", age: 17, role: "ENTRY", archetype: "AGRO_ENTRY", seed: 7, startPath: "ACADEMIA" }),
+    bench: S.SoloCareerState = { ...academy, week: 2, contract: { ...academy.contract!, rolePromise: "RESERVA" } },
+    /** A um treino tático de virar titular. */
+    edge = Array.from({ length: 101 }, (_, coachTrust) => ({ ...bench, coachTrust })).findLast((s) => S.getSoloSquadStatus(s) === "RESERVA")!;
+
+  it("o jogo muda, e a tela diz isso no lugar de uma queda de chance", () => {
+    const after = S.chooseSoloAction(edge, "TREINO_TATICO"),
+      swap = S.soloGameSwap(edge, after)!;
+    expect(S.getSoloSquadStatus(after)).toBe("TITULAR");
+    expect(["JOGO_OFICIAL", "JOGO_NENHUM"]).toContain(swap.code);
+    expect(swap.name).toBe(S.getSoloFixture(after)?.opponentName);
+    expect(S.soloActionPoints(edge, "TREINO_TATICO")).toBe(0);
+    expect(after.receipts![0].notes).toContainEqual(swap);
+    expect(renderToStaticMarkup(<SoloRoutine s={edge} set={() => {}} />)).toContain("Você vira titular");
+  });
+
+  it("com o mesmo jogo, a conta segue igual e ninguém fala em troca", () => {
+    const after = S.chooseSoloAction(bench, "TREINO_TATICO");
+    expect(S.soloGameSwap(bench, after)).toBeNull();
+    expect(S.soloActionPoints(bench, "TREINO_TATICO")).toBeGreaterThan(0);
   });
 });

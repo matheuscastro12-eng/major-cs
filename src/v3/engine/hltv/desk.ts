@@ -325,11 +325,11 @@ export const topicOf = (a: HltvArticle) => (a.matchId ? `p-${a.matchId}` : dealt
 
 /** Um mês sem notícia encerra a história: a próxima sobre ele é outra. */
 const STORY_GAP = 4;
-/** Os outros capítulos do mesmo negócio, do mais novo ao mais antigo. */
+/** Os outros capítulos do mesmo negócio, do mais novo ao mais antigo. As curtas de uma semana seguem as da outra. */
 export function chaptersOf(articles: HltvArticle[], a: HltvArticle): { after: HltvArticle[]; before: HltvArticle[] } {
   const who = dealtIn(a);
-  if (!who.length) return { after: [], before: [] };
-  const told = articles.filter((x) => dealtIn(x).some((id) => who.includes(id)));
+  const told = articles.filter((x) => (a.kind === 'CURTAS' ? x.kind === a.kind : dealtIn(x).some((id) => who.includes(id))));
+  if (!told.length) return { after: [], before: [] };
   const at = told.indexOf(a);
   const reach = (step: 1 | -1) => {
     let i = at;
@@ -362,7 +362,8 @@ export function frontPage(all: HltvArticle[], today: Today, clubId: string | nul
   const pull = (a: HltvArticle) => a.weight * 1.5 - (absWeek - editionOf(a)) - (kinds.get(a.kind) ?? 0) * 1.2 + (a.talk ?? 0) * TALK_PULL;
   const medium: HltvArticle[] = [];
   while (medium.length < mediumCount) {
-    const best = articles.filter(fresh).reduce<HltvArticle | null>((top, a) => (!top || pull(a) > pull(top) ? a : top), null);
+    // As curtas não têm foto: ficam na lista.
+    const best = articles.filter((a) => fresh(a) && a.kind !== 'CURTAS').reduce<HltvArticle | null>((top, a) => (!top || pull(a) > pull(top) ? a : top), null);
     if (!best) break;
     medium.push(take(best));
   }

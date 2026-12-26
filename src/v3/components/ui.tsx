@@ -104,7 +104,7 @@ export function ShellHead({
 }) {
   return (
     <div className="shellHead">
-      <div className="clubMark">{mark}</div>
+      <div className="clubMark" data-travel="solo-clube">{mark}</div>
       <div className="clubName">
         <small>{label}</small>
         <strong>{title}</strong>

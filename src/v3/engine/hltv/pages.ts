@@ -7,6 +7,7 @@ import { dealtIn, factOf, isNamed, newestFirst, nicksOf, turnOf } from './desk.t
 import type { PortalDeal, PortalDesk, PortalMatch } from './desk.ts';
 import { editionOf, sumReport } from './hltvEngine.ts';
 import type { HltvArticle, HltvPortal, HltvReportLine } from './hltvEngine.ts';
+import { shortOn } from './shorts.ts';
 
 export interface PlayerNumbers {
   /** TEMPORADA: média dos mapas jogados nela. Sem mapa, os números com que ele chegou. */
@@ -32,8 +33,8 @@ export const facing = (m: PortalMatch, clubId: string): PortalMatch =>
 
 const plays = (m: PortalMatch, clubId: string) => m.sides.some((s) => s.clubId === clubId);
 
-/** Notícias de um clube. Rodada antiga e nota sem ele no centro ficam para o arquivo. */
-export const newsOf = (articles: HltvArticle[], clubId: string) => newestFirst(articles.filter((a) => a.clubIds.includes(clubId)));
+/** Notícias de um clube, com as curtas em que ele aparece. Rodada antiga e nota sem ele no centro ficam para o arquivo. */
+export const newsOf = (articles: HltvArticle[], clubId: string) => newestFirst(articles.filter((a) => a.clubIds.includes(clubId) || !!shortOn(a, clubId)));
 
 export interface TeamSheet {
   club: RealClub;
@@ -98,7 +99,7 @@ export function playerSheet(found: FoundPlayer | null, { clubs, desk, portal }: 
   if (!found) return null;
   const { player, club } = found;
   const about = (a: HltvArticle) =>
-    a.star?.nick === player.nick || dealtIn({ fact: factOf(a, desk) ?? undefined }).includes(player.id) || (club ? isNamed(a, player.nick, club.id) : nicksOf(a).includes(player.nick));
+    a.star?.nick === player.nick || !!shortOn(a, player.id) || dealtIn({ fact: factOf(a, desk) ?? undefined }).includes(player.id) || (club ? isNamed(a, player.nick, club.id) : nicksOf(a).includes(player.nick));
   const games = found.games ?? [...(portal.reports ?? []), ...(portal.boards ?? []).map((b) => ({ matchId: b.id, lines: sumReport(b.maps.map((x) => x.lines)) }))].flatMap((r): PlayerGame[] => {
     const line = r.lines.find(([id]) => id === player.id);
     const match = desk.results.find((m) => m.id === r.matchId);

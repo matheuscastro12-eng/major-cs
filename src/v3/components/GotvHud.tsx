@@ -6,13 +6,16 @@ import { isEventPhoto } from "../data/playerPhotos";
 import type { ClubBadge } from "../engine/render3d/clubKit";
 import * as G from "./GearIcons";
 import NoPhoto from "./NoPhoto";
+import { useOwn } from "./ownFace";
 import { Logo } from "./PlayerJerseyPortrait";
 
 /** Foto de quem joga ou, sem ela, o mesmo retrato do elenco, com a camisa de `kit`. `movedTo`: o clube de quem chegou de outro, em escudo. */
-export function Face({ nick, url, kit, movedTo, onBad }: { nick: string; url?: string; kit?: ClubBadge; movedTo?: string; onBad: (url: string) => void }) {
+export function Face({ nick, url: photo, kit, movedTo, onBad }: { nick: string; url?: string; kit?: ClubBadge; movedTo?: string; onBad: (url: string) => void }) {
+  const mine = useOwn(nick),
+    url = mine ? undefined : photo;
   return (
     <span className="gotv-face" data-event={(url && isEventPhoto(url)) || undefined} aria-hidden="true">
-      {url ? <img src={url} alt="" draggable={false} onError={() => onBad(url)} /> : <NoPhoto nick={nick} club={kit} small />}
+      {url ? <img src={url} alt="" draggable={false} onError={() => onBad(url)} /> : <NoPhoto nick={nick} playerId={mine?.id} club={kit ?? mine?.club} look={mine?.look} faceless={mine ? false : undefined} small />}
       {movedTo && <Logo id={movedTo} />}
     </span>
   );

@@ -89,6 +89,13 @@ export function partName(key: S.SoloChanceKey): string {
   }
 }
 
+/** Arena cheia pesa em cada momento da partida: a do país dele soma, a dos outros tira. Sem arena cheia, nada a dizer. */
+export function arenaText(player: Pick<S.SoloPlayer, "nationality" | "perks">, { venue, pressure }: Pick<S.SoloFixture, "venue" | "pressure">): string | null {
+  if (S.STAGE_PRESSURE[pressure] < S.STAGE_PRESSURE.ALTA) return null;
+  const points = S.stagePoints(player, { venueId: venue, pressure });
+  return t(points < 0 ? "solo.wk.away" : S.isHomeVenue(player.nationality, venue) ? "solo.wk.home" : "solo.wk.stage", { n: formatNumber(Math.abs(points)) });
+}
+
 /** De quem é a pergunta. O dilema é da vida dele: não tem remetente. */
 export function askFrom(ask: SoloAsk): string {
   switch (ask.kind) {
