@@ -10,6 +10,11 @@
 //   3) padrão: OFF (o deploy deste PR não muda nada para ninguém).
 //
 // O banco vence o env: com a linha gravada, o env não importa.
+//
+// São duas chaves, e uma nunca mexe na outra:
+//   paywall_gate / PAYWALL_GATE                    → flags.paywallGate: as travas do site anterior (Road to Pro e Pick'em).
+//   carreira_paywall_gate / CARREIRA_PAYWALL_GATE  → flags.carreiraPaywallGate: a segunda temporada do Modo Carreira.
+// Passo a passo para ligar e desligar: docs/trava-carreira.md.
 
 export type GateValue = 'on' | 'off';
 
@@ -29,12 +34,19 @@ export function resolvePaywallGate(dbValue: unknown, envValue: unknown): boolean
 
 type Sql = (strings: TemplateStringsArray, ...values: unknown[]) => Promise<Record<string, unknown>[]>;
 
-/** Lê a flag. Nunca lança: tabela ausente/erro de banco = segue env/padrão (OFF). Só SELECT. */
-export async function readPaywallGate(sql: Sql, env: string | undefined): Promise<boolean> {
-  let dbValue: unknown = null;
+export interface Gates {
+  paywallGate: boolean;
+  carreiraPaywallGate: boolean;
+}
+
+/** Lê as duas chaves numa consulta só. Nunca lança: tabela ausente ou erro de banco = segue env/padrão (OFF). Só SELECT. */
+export async function readGates(sql: Sql, env: Partial<Record<'PAYWALL_GATE' | 'CARREIRA_PAYWALL_GATE', string>>): Promise<Gates> {
+  const db = new Map<string, unknown>();
   try {
-    const rows = await sql`SELECT value FROM rtm_settings WHERE key = 'paywall_gate' LIMIT 1`;
-    dbValue = rows[0]?.value ?? null;
+    for (const { key, value } of await sql`SELECT key, value FROM rtm_settings WHERE key IN ('paywall_gate', 'carreira_paywall_gate')`) db.set(String(key), value);
   } catch { /* migration não rodou: tolera */ }
-  return resolvePaywallGate(dbValue, env);
+  return {
+    paywallGate: resolvePaywallGate(db.get('paywall_gate'), env.PAYWALL_GATE),
+    carreiraPaywallGate: resolvePaywallGate(db.get('carreira_paywall_gate'), env.CARREIRA_PAYWALL_GATE),
+  };
 }

@@ -1,10 +1,12 @@
-// Chave da trava de pagamento. Quem liga é o servidor (GET /api/liveops, campo flags.paywallGate). Padrão desligada.
+// Chave da trava de pagamento do Modo Carreira. Quem liga é o servidor (GET /api/liveops, campo flags.carreiraPaywallGate).
+// Padrão desligada. flags.paywallGate é do site anterior (Road to Pro e Pick'em): aqui ela não vale nada, nem o que este
+// aparelho lembrava dela.
 // Sem resposta, sem rede ou com erro, vale a última que este aparelho recebeu. Para testar nesta aba, sem tocar no servidor:
 // ?pwgate=1 liga. ?pwgate=0 desliga, e só em desenvolvimento: no ar, um endereço não abre o que é pago.
 import { useSyncExternalStore } from "react";
 
 const OVERRIDE_KEY = "rtm-pwgate";
-const LAST_KEY = "rtm-pwgate-servidor";
+const LAST_KEY = "rtm-carreira-pwgate-servidor";
 function lastAnswer(): boolean {
   try {
     return localStorage.getItem(LAST_KEY) === "1";
@@ -33,7 +35,7 @@ export async function askGate(): Promise<void> {
   asked = true;
   try {
     const r = await fetch("/api/liveops", { signal: AbortSignal.timeout(8_000) }),
-      told = r.ok ? ((await r.json()) as { flags?: { paywallGate?: unknown } } | null)?.flags?.paywallGate : undefined;
+      told = r.ok ? ((await r.json()) as { flags?: { carreiraPaywallGate?: unknown } } | null)?.flags?.carreiraPaywallGate : undefined;
     // Resposta sem a chave é servidor com problema, não uma decisão.
     if (typeof told !== "boolean") return;
     const on = told;

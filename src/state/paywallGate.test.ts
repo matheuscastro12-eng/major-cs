@@ -16,7 +16,7 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 const answer = (reply: () => Promise<Response>) => vi.stubGlobal("fetch", vi.fn(reply));
-const flag = (on: unknown) => () => Promise.resolve(Response.json({ flags: { paywallGate: on } }));
+const flag = (on: unknown) => () => Promise.resolve(Response.json({ flags: { carreiraPaywallGate: on } }));
 
 describe("a chave da trava", () => {
   it("desligada até o servidor ligar, e a resposta fica para quando não houver rede", async () => {
@@ -34,11 +34,11 @@ describe("a chave da trava", () => {
     answer(flag(false));
     const off = await import("./paywallGate");
     await off.askGate();
-    expect([off.paywallGateOn(), local.get("rtm-pwgate-servidor")]).toEqual([false, "0"]);
+    expect([off.paywallGateOn(), local.get("rtm-carreira-pwgate-servidor")]).toEqual([false, "0"]);
   });
 
   it("servidor com erro ou sem a chave não muda nada", async () => {
-    local.set("rtm-pwgate-servidor", "1");
+    local.set("rtm-carreira-pwgate-servidor", "1");
     for (const reply of [() => Promise.resolve(new Response("", { status: 500 })), flag(undefined)]) {
       vi.resetModules();
       answer(reply);
@@ -48,9 +48,22 @@ describe("a chave da trava", () => {
     }
   });
 
+  it("a chave do site anterior não liga esta, nem a que este aparelho lembrava dela", async () => {
+    local.set("rtm-pwgate-servidor", "1");
+    answer(() => Promise.resolve(Response.json({ flags: { paywallGate: true } })));
+    const legacy = await import("./paywallGate");
+    await legacy.askGate();
+    expect(legacy.paywallGateOn()).toBe(false);
+    vi.resetModules();
+    answer(() => Promise.resolve(Response.json({ flags: { paywallGate: true, carreiraPaywallGate: false } })));
+    const both = await import("./paywallGate");
+    await both.askGate();
+    expect(both.paywallGateOn()).toBe(false);
+  });
+
   it("no ar, o endereço liga a trava para teste e nunca a desliga", async () => {
     vi.stubEnv("DEV", false);
-    local.set("rtm-pwgate-servidor", "1");
+    local.set("rtm-carreira-pwgate-servidor", "1");
     vi.stubGlobal("location", { search: "?pwgate=0" });
     expect((await import("./paywallGate")).paywallGateOn()).toBe(true);
     vi.resetModules();
