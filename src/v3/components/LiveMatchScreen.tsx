@@ -39,7 +39,7 @@ import NumberShift from "./motion/NumberShift";
 import { PrepStrip } from "./PrepStrip";
 import { prepRows } from "./prepRows";
 import { benchCalls, openCall } from "../engine/calls";
-import { nextPlays } from "../engine/nextPlay";
+import { heldPlay, nextPlays } from "../engine/nextPlay";
 import { playById } from "../data/plays";
 import { callTag } from "../engine/callStory";
 import CoachDecisionScene from "./CoachDecisionScene";
@@ -713,12 +713,14 @@ export default function Live({
   // Entre um round e outro, o lugar das chamadas é da próxima jogada. Ela fica na tela durante o replay do lance.
   const upNext = useMemo(
       () => (online ? null : nextPlays(live)),
-      // eslint-disable-next-line react-hooks/exhaustive-deps -- a partida muda 15x por segundo; no intervalo, só a escolha
-      [online, live.round, live.roundPhase, live.finished, live.coach?.play],
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- a partida muda 15x por segundo; no intervalo, só o que o banco mexe
+      [online, live.round, live.roundPhase, live.finished, live.coach?.play, live.activePlanId, live.board, live.plan, live.prep],
     ),
     choosing = fast || entering || (replay && !climax.encore) ? null : upNext,
     marked = choosing?.picked ? { play: playById(choosing.picked)!, spots: live.board?.plays?.find((p) => p.id === choosing.picked)?.spots } : null;
-  const called = benchCalls(live),
+  const held = online ? null : heldPlay(live),
+    own = held ?? (live.play?.picked ? live.play.id : null),
+    called = benchCalls(live),
     orders = callsView(live, !!replay || entering || (still && !live.paused)),
     tags = m.units.map((u) => {
       const tag = replay ? null : callTag(live, u);
@@ -1126,7 +1128,7 @@ export default function Live({
         />
       )}
       {!replay && !fast && !entering && <CallShout m={live} call={openCall(live, live.userSide)} />}
-      {!replay && !fast && live.play?.picked && live.roundPhase !== "ended" && live.roundElapsedSec < OWN_PLAY_SEC && !openCall(live, live.userSide) && <OwnPlay key={live.round} id={live.play.id} side={live.play.side} />}
+      {!replay && !fast && own && live.roundPhase !== "ended" && live.roundElapsedSec < OWN_PLAY_SEC && !openCall(live, live.userSide) && <OwnPlay key={live.round} id={own} side={live.userSide} held={own === held} />}
       {!online && !m.finished && !replay && <NextRound m={live} busy={!!fast || entering} onNext={() => startSkip("ROUND")} />}
       {climax.encore && (
         <button className="gotv-next" aria-label={t("live.skipReplay")} aria-keyshortcuts="N" onClick={() => act.current.next()}>

@@ -4,10 +4,12 @@ import { playById } from '../data/plays.ts';
 import type { LiveMatchState, Side } from '../types.ts';
 import { fact, habitFact } from './callFacts.ts';
 import type { CallFact } from './callFacts.ts';
+import type { CallText } from './callStory.ts';
 import { isStudied } from './coach.ts';
 import { isPistolRound } from './liveMatch.ts';
 import { swapsBy } from './overtime.ts';
-import { addressOf, awaitedAt, callOdds, timesCalled } from './playMemory.ts';
+import { addressOf, awaitedAt, awaitingAt, callOdds, timesCalled } from './playMemory.ts';
+import type { Rounds } from './playMemory.ts';
 import { sideBook } from './plays.ts';
 import { playPp } from './prep.ts';
 import { crowdOdds, heavyAt, rivalDefence } from './tactics/demoPlaybooks.ts';
@@ -24,13 +26,17 @@ export interface NextPlays {
   side: Side;
   /** Round de pistola: ninguém tem arma nem granada para executar nada. */
   shut: boolean;
-  /** Pontos de deixar com o IGL, na média do sorteio dele. */
+  /** O plano de uma pausa, que segue valendo de TR se ninguém escolher outra coisa. null: quem decide é o IGL. */
+  board: string | null;
+  /** Pontos de não escolher: os do plano ou a média do sorteio do IGL. */
   igl: number;
   /** A escolhida. null: o IGL decide. */
   picked: string | null;
   rows: NextPlay[];
   /** Rounds ganhos e perdidos com as que saíram do banco neste mapa. */
   record: [won: number, lost: number];
+  /** O costume que mudou com o round que acabou. */
+  news: CallText | null;
 }
 
 /** Quantas vezes ela já saiu neste mapa. */
@@ -50,13 +56,31 @@ function factOf(m: LiveMatchState, id: string): CallFact {
   return fact(now >= usual + TELLING ? 'bad' : now <= usual - TELLING ? 'good' : 'flat', 'live.nextPlay.men', { men, site, pct: now });
 }
 
+/** O costume que mudou com o round que acabou, deles ou nosso: um fato por vez, e o mesmo não volta no round seguinte. */
+function newsOf(m: LiveMatchState): CallText | null {
+  const before: Rounds = { roundLog: m.roundLog.slice(0, -1) };
+  const turned = (read: (log: Rounds) => 'A' | 'B' | null) => { const now = read(m); return now === read(before) ? null : now; };
+  if (m.userSide === 'TR') {
+    const [last, told] = [m, before].map(({ roundLog }) => roundLog[roundLog.length - 1]?.facts?.waited);
+    if (last && last.site !== told?.site) return { key: 'live.nextPlay.news.waited', params: last };
+    const next = turned((log) => awaitedAt(log, 'TR'));
+    if (next) return { key: 'live.nextPlay.news.next', params: { site: next } };
+    return last && !awaitedAt(m, 'TR') ? { key: 'live.nextPlay.news.gone', params: { site: last.site } } : null;
+  }
+  const full = turned((log) => awaitedAt(log, 'CT')), theirs = turned(awaitingAt);
+  if (full) return { key: 'live.nextPlay.news.avoid', params: { site: full === 'A' ? 'B' : 'A' } };
+  // O deles muda toda hora: vale a primeira vez de cada bomb nesta metade.
+  const known = before.roundLog.some((r, i) => r.facts?.side === 'CT' && awaitingAt({ roundLog: before.roundLog.slice(0, i + 1) }) === theirs);
+  return theirs && !known ? { key: 'live.nextPlay.news.ours', params: { site: theirs } } : null;
+}
+
 /** O que dá para escolher para o próximo round. null fora do intervalo, sem livro, e no round em que o plano já tem outra coisa. */
 export function nextPlays(m: LiveMatchState): NextPlays | null {
   if (!m.coach || m.finished || m.roundPhase !== 'ended') return null;
   const round = m.round + 1;
   const side: Side = swapsBy(round) === swapsBy(m.round) ? m.userSide : m.userSide === 'TR' ? 'CT' : 'TR';
   const book = sideBook(m, side);
-  const { plan } = m;
+  const { plan } = m, board = side === 'TR' && side === m.userSide && m.activePlanId ? m.activeCalloutLabel : null;
   // Na correria o time larga o livro, e no round da jogada escondida ela já está marcada.
   const ahead: LiveMatchState = { ...m, round, userSide: side, roundPhase: 'setup' };
   const busy = plan && plan.dropped === undefined && (plan.path === 'CHAOS' || isOffBook({ plan: { ...plan, move: planMove(ahead) } }));
@@ -66,9 +90,14 @@ export function nextPlays(m: LiveMatchState): NextPlays | null {
   const top = [...list].sort((a, b) => b.weight - a.weight).slice(0, SHOWN);
   const mine = m.roundLog.filter((r) => r.facts?.picked), won = mine.filter((r) => r.winner === 'USER').length;
   return {
-    side, shut: isPistolRound(round), igl: Math.round(list.reduce((n, p) => n + (p.chance / all) * p.pp, 0) * 10) / 10,
+    side, shut: isPistolRound(round), board, igl: board ? m.tacticalBonus : Math.round(list.reduce((n, p) => n + (p.chance / all) * p.pp, 0) * 10) / 10,
     picked: book.find((p) => p.id === m.coach!.play)?.id ?? null, record: [won, mine.length - won],
+    // Com a troca de lado o costume dos dois recomeça.
+    news: side === m.userSide ? newsOf(m) : null,
     // Na ordem do livro: a tecla de cada uma não troca de um round para o outro.
     rows: list.filter((p) => top.includes(p)).map(({ id, pp }) => ({ id, pp, fact: factOf(m, id) })),
   };
 }
+
+/** A escolhida que ficou para depois: na eco não há arma para ela. */
+export const heldPlay = (m: LiveMatchState): string | null => (!m.play && m.roundPhase !== 'ended' && m.roundBuy?.[m.userSide] === 'eco' && m.coach?.play) || null;

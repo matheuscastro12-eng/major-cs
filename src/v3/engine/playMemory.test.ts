@@ -1,17 +1,14 @@
 import { readFileSync } from 'node:fs';
-import { afterAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { MAP_IDS } from '../data/maps.ts';
 import { MAP_PLAYS, PLAY_ROLES, playById, playsOf } from '../data/plays.ts';
 import type { Play } from '../data/plays.ts';
-import { getLocale, setLocale, td } from '../i18n';
-import { LOCALES } from '../i18n/types.ts';
 import type { LiveMatchState, MapId, MapMeta, Side, TeamBoard } from '../types.ts';
+import { createCoach } from './coach.ts';
 import { createLiveMatchFromLineups, startNextRound, tickLiveMatch } from './liveMatch.ts';
+import { nextPlays } from './nextPlay.ts';
 import { addressOf, AGAIN, averageRepeat, AWAITED_PP, awaitedAt, awaitingAt, callOdds, playedPp, seenLately } from './playMemory.ts';
 import { averageSetup } from './tactics/demoPlaybooks.ts';
-
-const first = getLocale();
-afterAll(() => setLocale(first));
 
 type Log = Pick<LiveMatchState, 'roundLog'>;
 /** Rounds jogados, na ordem: o id da jogada, ou nada na eco. De CT vai também o bomb em que eles entraram. */
@@ -121,7 +118,8 @@ function finish(m: LiveMatchState): LiveMatchState {
   for (let n = 0; n < 2000 && m.roundPhase !== 'ended'; n++) m = tickLiveMatch(m, 0.5, MIRAGE);
   return m;
 }
-const saidIn = (m: LiveMatchState) => m.liveComms.filter((c) => c.round === m.round).map((c) => c.text);
+/** O que o bloco da próxima jogada conta no intervalo. */
+const newsAfter = (m: LiveMatchState) => nextPlays({ ...m, coach: createCoach('x') })!.news;
 
 describe('no round seguinte', () => {
   it.each(MAP_IDS)('%s: eles põem um a mais onde o time vem entrando, sem deixar o outro bomb vazio', (mapId) => {
@@ -156,42 +154,36 @@ describe('no round seguinte', () => {
     }
   });
 
-  it('o IGL conta o costume que mudou, uma vez, com o número certo', () => {
+  it('o intervalo conta o costume que mudou, uma vez, com o número certo', () => {
     const [a] = goes('de_mirage', 'A'), [b] = goes('de_mirage', 'B'), only = (play: Play): TeamBoard => ({ plays: [{ id: play.id, mastery: 'DRILLED' }] });
+    const next = (m: LiveMatchState, play: Play) => finish(startNextRound({ ...m, board: only(play), units: m.units.map((u) => ({ ...u, money: 16_000 })) }));
     let m = finish(after('de_mirage', 'TR', played('TR', a), only(a)));
-    expect(saidIn(m)).toContain('De novo no A. Na próxima eles esperam lá.');
+    expect(newsAfter(m)).toEqual({ key: 'live.nextPlay.news.next', params: { site: 'A' } });
     expect(m.roundLog.at(-1)!.facts!.waited).toBeUndefined();
-    m = finish(startNextRound({ ...m, units: m.units.map((u) => ({ ...u, money: 16_000 })) }));
+    m = next(m, a);
     const { waited } = m.roundLog.at(-1)!.facts!;
     expect(waited).toEqual({ site: 'A', men: menAt(m, 'A') });
-    expect(saidIn(m)).toContain(`Eles já puseram ${waited!.men} no A.`);
-    // Continuar indo não repete a frase; parar de ir faz eles largarem o bomb.
-    m = finish(startNextRound({ ...m, units: m.units.map((u) => ({ ...u, money: 16_000 })) }));
-    expect(saidIn(m).join()).not.toMatch(/puseram|De novo/);
-    for (let k = 0; k < 2; k++) m = finish(startNextRound({ ...m, board: only(b), units: m.units.map((u) => ({ ...u, money: 16_000 })) }));
-    expect(saidIn(m)).toContain('De novo no B. Na próxima eles esperam lá.');
+    expect(newsAfter(m)).toEqual({ key: 'live.nextPlay.news.waited', params: waited });
+    // Continuar indo não repete o fato; parar de ir faz eles largarem o bomb.
+    m = next(m, a);
+    expect(newsAfter(m)).toBeNull();
+    const [open] = playsOf('de_mirage', 'TR');
+    expect(newsAfter(next(next(m, open), open))).toEqual({ key: 'live.nextPlay.news.gone', params: { site: 'A' } });
+    expect(newsAfter(next(next(m, b), b))).toEqual({ key: 'live.nextPlay.news.next', params: { site: 'B' } });
   });
 
   it('de CT, quem enche o mesmo bomb duas vezes manda o ataque deles para o outro, e o costume deles também aparece', () => {
     const stack = playsOf('de_mirage', 'CT').find((p) => p.kind === 'STACK' && p.site === 'A')!, hold = playsOf('de_mirage', 'CT')[0];
     const board = (play: Play): TeamBoard => ({ plays: [{ id: play.id, mastery: 'DRILLED' }] });
     const full = finish(after('de_mirage', 'CT', played('CT', [stack, 'B']), board(stack)));
-    expect(saidIn(full)).toContain('Reforço no A de novo. Agora eles vão mais no B.');
+    expect(newsAfter(full)).toEqual({ key: 'live.nextPlay.news.avoid', params: { site: 'B' } });
     let told = 0;
     for (let seed = 1; seed <= 8; seed++) {
       const m = finish(after('de_mirage', 'CT', played('CT', [hold, 'A']), board(hold), seed));
       const again = m.roundLog.at(-1)!.facts!.site === 'A';
       told += Number(again);
-      expect(saidIn(m).includes('Eles foram de novo no A. A gente já espera lá.')).toBe(again);
+      expect(newsAfter(m)).toEqual(again ? { key: 'live.nextPlay.news.ours', params: { site: 'A' } } : null);
     }
     expect(told).toBeGreaterThan(0);
-  });
-
-  it('cada frase tem par nos outros idiomas', async () => {
-    const lines = ['Eles já puseram 3 no A.', 'De novo no B. Na próxima eles esperam lá.', 'Eles pararam de esperar no A.', 'Reforço no A de novo. Agora eles vão mais no B.', 'Eles foram de novo no B. A gente já espera lá.'];
-    for (const { code } of LOCALES) if (!code.startsWith('pt')) {
-      await setLocale(code);
-      for (const text of lines) expect(td(text), `${code}: ${text}`).not.toBe(text);
-    }
   });
 });

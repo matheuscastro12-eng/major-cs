@@ -5,8 +5,9 @@ import type { LiveMatchState, MapId, MapMeta, PrepCard } from '../types.ts';
 import { benchCalls } from './calls.ts';
 import { createCoach } from './coach.ts';
 import { advanceReel, climaxAhead } from './highlightReel.ts';
-import { applyCoachOrder, createLiveMatchFromLineups, startNextRound, tickLiveMatch } from './liveMatch.ts';
-import { nextPlays } from './nextPlay.ts';
+import { applyCoachOrder, applyTacticalTimeout, createLiveMatchFromLineups, startNextRound, tickLiveMatch } from './liveMatch.ts';
+import { heldPlay, nextPlays } from './nextPlay.ts';
+import { addressOf } from './playMemory.ts';
 import { prepViews } from './prep.ts';
 import { parseSetup } from './tactics/demoPlaybooks.ts';
 
@@ -53,9 +54,29 @@ describe('a próxima jogada, escolhida do banco', () => {
     const [{ id }] = nextPlays(paused(3))!.rows;
     const eco = startNextRound(pick(paused(3, {}, 900), id));
     expect([eco.roundBuy!.TR, eco.play, eco.coach!.play]).toEqual(['eco', null, id]);
+    expect([heldPlay(eco), heldPlay(startNextRound(pick(paused(3), id)))]).toEqual([id, null]);
     const half = pick(paused(3, { round: 12, scoreTR: 7, scoreCT: 5 }), id);
     expect(nextPlays(half)).toMatchObject({ side: 'CT', shut: true, picked: null });
     expect(startNextRound(half).coach!.play).toBeNull();
+  });
+
+  it('com o plano de uma pausa valendo, a escolhida entra no lugar dele num round só; plano pedido depois dela vence', () => {
+    const m = applyTacticalTimeout(paused(7), 'inferno-exec-b'), [{ id }] = nextPlays(m)!.rows;
+    expect(nextPlays(m)).toMatchObject({ board: m.activeCalloutLabel, igl: m.tacticalBonus });
+    const board = (x: LiveMatchState) => prepViews(x).some((v) => v.id === 'board');
+    const live = startNextRound(pick(m, id));
+    expect([live.play?.id, live.play?.picked, board(live)]).toEqual([id, true, false]);
+    const after = startNextRound({ ...live, roundPhase: 'ended', units: live.units.map((u) => ({ ...u, money: 16_000 })) });
+    expect([after.play, after.roundPlanId, board(after)]).toEqual([null, 'inferno-exec-b', true]);
+    expect(applyTacticalTimeout(pick(paused(7), id), 'inferno-exec-b').coach!.play).toBeNull();
+  });
+
+  it('o bloco conta o costume que mudou, e na troca de lado ele não vale mais', () => {
+    const { id } = playsOf('de_inferno', 'TR').find((p) => addressOf(p) === 'A')!;
+    const roundLog = [4, 5].map((round) => ({ round, winner: 'USER', winnerSide: 'TR', reason: 'ELIMINACAO', facts: { side: 'TR', site: 'A', planted: false, fallen: 0, avenged: 0, play: id } })) as LiveMatchState['roundLog'];
+    expect(nextPlays(paused(3))!.news).toBeNull();
+    expect(nextPlays(paused(3, { roundLog }))!.news).toEqual({ key: 'live.nextPlay.news.next', params: { site: 'A' } });
+    expect(nextPlays(paused(3, { round: 12, scoreTR: 7, scoreCT: 5, roundLog }))!.news).toBeNull();
   });
 
   it('os pontos do bloco são os que entram no round, com a ficha do bomb que a jogada acende', () => {

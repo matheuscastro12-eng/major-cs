@@ -1213,6 +1213,7 @@ export function applyTacticalTimeout(match: LiveMatchState, planId: string): Liv
   if (m.userSide === 'TR') {
     m.hushed = false;
     m.noticedClockSec = null;
+    if (m.coach?.play) m.coach.play = null;
   }
   m.activePlanId = plan.id;
   m.activeCalloutLabel = plan.name;
@@ -1766,8 +1767,6 @@ function startRound(m: LiveMatchState, rng: Rng, orders: RoundOrders = {}): void
   m.activeMolotov = null;
   m.activeTracers = [];
   m.smokeTimerSec = m.molotovTimerSec = m.tracerTimerSec = 0;
-  const userPlan = findPlan(m.mapId, orders.trPlanId ?? null)
-    ?? (m.userSide === 'TR' ? findPlan(m.mapId, m.activePlanId) : undefined);
   m.quickCall = null;
   m.hushed = false;
   m.noticedClockSec = null;
@@ -1803,9 +1802,12 @@ function startRound(m: LiveMatchState, rng: Rng, orders: RoundOrders = {}): void
   const buyOf = (side: Side) => { const buy = demoBuyOf(m, side); return buy === 'eco' && forced[side] ? 'force' : buy; };
   m.roundBuy = { TR: buyOf('TR'), CT: buyOf('CT') };
 
-  // Depois da compra: jogada, setup, ritmo e forma dependem dela. Plano escolhido na pausa passa na frente da jogada e do que
-  // se combinou contra o favorito.
-  const drawn = userPlan ? null : drawPlay(m);
+  // Depois da compra: jogada, setup, ritmo e forma dependem dela. Plano escolhido na pausa passa na frente da jogada do IGL e do
+  // que se combinou contra o favorito. A que o banco escolheu depois dele passa na frente do plano, só neste round.
+  const asked = drawPlay(m);
+  const userPlan = asked?.picked ? undefined
+    : findPlan(m.mapId, orders.trPlanId ?? null) ?? (m.userSide === 'TR' ? findPlan(m.mapId, m.activePlanId) : undefined);
+  const drawn = userPlan ? null : asked;
   const move = userPlan ? null : planMove(m, drawn);
   if (m.plan) m.plan = { ...m.plan, move };
   m.play = isOffBook(m) ? null : drawn;
@@ -1976,27 +1978,6 @@ function tellNerves(m: LiveMatchState): void {
   say(m, 'IGL', [NERVE_LINES[event.kind](pair.map((u) => u.nick))]);
 }
 
-/** O costume de um dos times mudou, e o IGL diz o que viu: uma frase por vez, e nada quando os lados vão trocar. */
-function tellHabit(m: LiveMatchState): void {
-  if (!m.board?.plays || m.finished || swapsBy(m.round + 1) > swapsBy(m.round)) return;
-  const before = { roundLog: m.roundLog.slice(0, -1) };
-  const turned = (read: (log: Pick<LiveMatchState, 'roundLog'>) => 'A' | 'B' | null): 'A' | 'B' | null => { const [was, now] = [read(before), read(m)]; return now !== was ? now : null; };
-  if (m.userSide === 'TR') {
-    const [last, told] = [m.roundLog, before.roundLog].map((log) => log[log.length - 1]?.facts?.waited);
-    if (last && last.site !== told?.site) return say(m, 'IGL', [`Eles já puseram ${last.men} no ${last.site}.`]);
-    const next = turned((log) => awaitedAt(log, 'TR'));
-    if (next) return say(m, 'IGL', [`De novo no ${next}. Na próxima eles esperam lá.`]);
-    if (last && !awaitedAt(m, 'TR')) say(m, 'IGL', [`Eles pararam de esperar no ${last.site}.`]);
-    return;
-  }
-  const full = turned((log) => awaitedAt(log, 'CT'));
-  if (full) return say(m, 'IGL', [`Reforço no ${full} de novo. Agora eles vão mais no ${otherSite(full)}.`]);
-  const theirs = turned(awaitingAt);
-  // O deles muda toda hora: vale a primeira vez de cada bomb nesta metade.
-  const known = theirs && before.roundLog.some((r, i) => r.facts?.side === 'CT' && awaitingAt({ roundLog: before.roundLog.slice(0, i + 1) }) === theirs);
-  if (theirs && !known) say(m, 'IGL', [`Eles foram de novo no ${theirs}. A gente já espera lá.`]);
-}
-
 /** Round 1 e o primeiro depois da troca de lado. */
 export const isPistolRound = (round: number) => round === 1 || round === HALFTIME_AFTER_ROUND + 1;
 
@@ -2093,7 +2074,6 @@ function endRound(m: LiveMatchState, winnerSide: Side, reason: RoundEndReason): 
   }
   tellPlan(m, userWon);
   tellNerves(m);
-  tellHabit(m);
   if (coachAfterRound(m)) say(m, 'IGL', ['Eles mudaram alguma coisa. Fica de olho no ritmo deles.', 'O banco deles mexeu. Não é o mesmo time de antes.']);
 }
 

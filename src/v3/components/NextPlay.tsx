@@ -3,7 +3,7 @@ import { PLAY_ROLES } from "../data/plays";
 import type { Play } from "../data/plays";
 import type { NextPlays } from "../engine/nextPlay";
 import { playName } from "../engine/plays";
-import { formatNumber, useI18n } from "../i18n";
+import { formatNumber, td, useI18n } from "../i18n";
 import type { BoardPlay } from "../types";
 import { PledgeLine } from "./CallsPanel";
 import type { Pledge } from "./CallsPanel";
@@ -18,17 +18,18 @@ import "./nextPlay.css";
 /** A jogada do próximo round, no lugar das chamadas: o que cada uma vale agora e o que pesa nela. Sem escolha, o IGL decide. */
 export function NextPlay({ view, pledge, onPick }: { view: NextPlays; pledge?: Pledge; onPick: (id: string | null) => void }) {
   const { t } = useI18n(),
-    { side, shut, picked, record: [won, lost] } = view,
+    { side, shut, picked, record: [won, lost], news } = view,
     options = [
-      { id: null, name: t("coach.buyAuto"), why: t("live.nextPlay.average"), tone: undefined, pp: view.igl },
+      { id: null, name: view.board ? td(view.board) : t("coach.buyAuto"), why: t(view.board ? "live.nextPlay.board" : "live.nextPlay.average"), tone: undefined, pp: view.igl },
       ...view.rows.map((r) => ({ id: r.id, name: t(playName(r.id)), why: t(r.fact.key, r.fact.params), tone: r.fact.tone, pp: r.pp })),
     ];
   return (
     <section className={`gotv-orders gotv-nextplay ${side}`} aria-label={t("live.nextPlay")}>
-      <h3>
-        {t("live.nextPlay")}
+      <div className="gotv-nextplay-head">
+        <h3>{t("live.nextPlay")}</h3>
         {won + lost > 0 && <small>{t("live.nextPlay.record", { won, lost })}</small>}
-      </h3>
+        {news && <p role="status">{glue(t(news.key, news.params))}</p>}
+      </div>
       {shut ? (
         <p className="gotv-nextplay-shut">
           <span>{t("coach.buyAuto")}</span>
@@ -104,8 +105,8 @@ export function PlayAhead({ play, spots, box, floor }: {
 
 /** Quanto o nome da jogada fica na tela, em ms: o mesmo de uma chamada. */
 const SHOUT_MS = 2800;
-/** Quem escolheu a jogada a vê sair: o nome dela, grande, no começo do round. */
-export function OwnPlay({ id, side }: { id: string; side: "TR" | "CT" }) {
+/** Quem escolheu a jogada a vê sair: o nome dela, grande, no começo do round. Na eco, a frase diz que ela espera. */
+export function OwnPlay({ id, side, held }: { id: string; side: "TR" | "CT"; held: boolean }) {
   const { t } = useI18n(),
     [gone, leave] = useState(false);
   useEffect(() => {
@@ -116,7 +117,7 @@ export function OwnPlay({ id, side }: { id: string; side: "TR" | "CT" }) {
   return (
     <p className={`gotv-shout ${side}`} role="status">
       <small>{t("live.nextPlay.yours")}</small>
-      <strong>{t(playName(id))}</strong>
+      <strong>{t(held ? "live.nextPlay.held" : playName(id))}</strong>
     </p>
   );
 }

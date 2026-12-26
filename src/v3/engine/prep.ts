@@ -133,13 +133,17 @@ export function playPp(m: LiveMatchState, id: string): number {
   return Math.round((cards.reduce((n, c) => n + worth(c), 0) - (awaited ? AWAITED_PP[play.side] : 0)) * 10) / 10;
 }
 
+/** O que o plano da pausa vale agora. De TR ele sai de cena no round em que o banco escolheu uma jogada do livro no lugar dele. */
+const boardPp = (m: LiveMatchState): number =>
+  (m.userSide === 'TR' && m.roundPhase !== 'ended' && m.play?.picked && m.lastTimeoutRound !== m.round ? 0 : m.tacticalBonus);
+
 /**
  * Vantagem do usuário em logit, por duelo: fichas, técnico, plano, fala e livro, com o teto do round. `foe` é o outro do
  * duelo: a resposta à AWP só pesa contra ela. Sem ele a conta é a da média do round.
  * A tela estima a chance direto do save, que pode ser anterior a estes campos.
  */
 export function benchLogit(m: LiveMatchState, foe?: LiveUnit | null): number {
-  const flat = m.tacticalBonus + (m.antiStratBonus ?? 0) + (m.coachSpeechBonus ?? 0) + (m.roundBonus ?? 0) + coachPp(m) + playbookPp(m);
+  const flat = boardPp(m) + (m.antiStratBonus ?? 0) + (m.coachSpeechBonus ?? 0) + (m.roundBonus ?? 0) + coachPp(m) + playbookPp(m);
   // O estado deles e o ensaio perdido não vêm do nosso banco: ficam fora do teto.
   let [pp, logit, trained] = [flat, flat, (nervesPp(m) + stalePp(m)) * PP_LOGIT];
   for (const card of m.prep ?? []) {
@@ -226,7 +230,7 @@ export function prepViews(m: LiveMatchState): PrepView[] {
   }
   for (const b of coach?.boosts ?? []) if (b.choice && b.until >= m.round) add(`boost-${b.choice}-${b.from}`, b.pp, { choice: b.choice }, { left: b.until, live: m.round >= b.from && m.roundPhase !== 'ended', counted: m.round >= b.from });
   if (m.lastSpeech && m.coachSpeechRounds > 0) add('speech', Math.round(m.coachSpeechBonus * 10) / 10, { speech: m.lastSpeech }, { left: m.round + m.coachSpeechRounds - 1 });
-  if (m.activeCalloutLabel) add('board', m.tacticalBonus, { label: m.activeCalloutLabel });
+  if (m.activeCalloutLabel) add('board', boardPp(m), { label: m.activeCalloutLabel });
   const mood = rivalMood(m);
   if (mood) add('mood', nervesPp(m), { mood }, { source: 'RIVAL' });
   return views.sort((a, b) => Number(b.source === 'PLAN') - Number(a.source === 'PLAN') || Math.abs(b.pp) - Math.abs(a.pp));
