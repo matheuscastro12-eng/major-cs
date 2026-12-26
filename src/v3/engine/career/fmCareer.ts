@@ -973,8 +973,8 @@ function closeMonth(state: FmCareerState): FmCareerState {
   next = syncFinances(next);
   if (next.finances.balanceK < 0) {
     next = pushInbox(noteBoard(next, -DEBT_MONTH, { kind: 'VERMELHO' }), {
-      from: 'DIRETORIA', senderName: 'Conselho do clube', subject: 'Caixa no vermelho', choices: [],
-      body: `Fechamos o mês devendo ${formatMoneyK(-next.finances.balanceK)}. ${shut ? 'Quando o mercado abrir, precisamos cortar folha.' : 'Precisamos cortar folha ou premiar mais.'}`,
+      from: 'DIRETORIA', senderName: 'Conselho do clube', subject: 'Caixa no vermelho', link: 'ELENCO', choices: [],
+      body: `Fechamos o mês devendo ${formatMoneyK(-next.finances.balanceK)}. ${shut ? 'Quando o mercado abrir, precisamos cortar folha.' : 'Precisamos cortar folha ou premiar mais.'} No Elenco, abra um jogador para vender ou rescindir.`,
     });
   }
   return next;

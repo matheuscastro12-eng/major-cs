@@ -446,6 +446,8 @@ export function noteText(s: F.FmCareerState, n: FmDiaryNote): string {
       return t("fm.note.sale", { amount: moneyK(n.delta ?? 0), nick });
     case "SOLD":
       return t("fm.note.sold", { amount: moneyK(n.delta ?? 0), nick });
+    case "RELEASED":
+      return t("fm.note.released", { amount: moneyK(-(n.delta ?? 0)), nick });
     case "MORALE_DROP":
       return t("fm.note.morale", { nick, delta: signed(Math.round(n.delta ?? 0)) });
     case "REST_OVER":

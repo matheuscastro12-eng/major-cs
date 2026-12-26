@@ -121,3 +121,40 @@ describe("e se eu não bater a meta do ano? e se eu bater cedo?", () => {
     }
   });
 });
+
+describe("e se eu quiser mandar ele embora agora?", () => {
+  const s0 = career("mibr"),
+    all = F.getUserClub(s0).players,
+    spare = all.find((p) => !p.isStarter && !p.loan)!,
+    idol = starters(s0).find((p) => F.saleImpact(s0, p.id, 0)!.friends.length > 0)!,
+    file = (s: F.FmCareerState, id: string) => text(<PlayerFile s={s} set={noop} id={id} />).replaceAll("\u00a0", " ");
+  it("a ficha mostra o custo, a folha nova e quem sente antes do clique", () => {
+    const said = file(s0, spare.id),
+      pay = s0.finances.monthlyPayrollK;
+    for (const line of [
+      `Rescindir contrato Custa ${moneyK(18)} agora: 6 salários dele. Até o fim do contrato, ele receberia ${moneyK(51)}.`.replaceAll("\u00a0", " "),
+      "O quinteto não muda.",
+      `Folha por mês ${moneyK(pay)} → ${moneyK(pay - spare.salaryK)}`.replaceAll("\u00a0", " "),
+      `Rescindir por ${moneyK(18)}`.replaceAll("\u00a0", " "),
+    ]) expect(said).toContain(line);
+    expect(said).not.toContain("Se a venda sair");
+    const loud = file(s0, idol.id);
+    for (const line of ["Química −6", "Torcida −8", "Sentem a saída", "ventu entra no quinteto."]) expect(loud).toContain(line);
+  });
+  it("avisa quando a rescisão leva o caixa ao vermelho", () => {
+    const poor = { ...s0, clubs: s0.clubs.map((c) => (c.id === s0.userClubId ? { ...c, balanceK: 10 } : c)) };
+    expect(file(poor, spare.id)).toContain(`O caixa vai a ${moneyK(-8)}.`.replaceAll("\u00a0", " "));
+    expect(file(s0, spare.id)).not.toContain("O caixa vai a");
+  });
+  it("fechada, a porta diz o motivo uma vez só, em dez idiomas", () => {
+    const frozen = { ...s0, boardroom: { ...s0.boardroom, ultimatum: { startedAbsWeek: 1, deadlineAbsWeek: 9, winsNeeded: 3, wins: 0 } } },
+      five = { ...s0, clubs: s0.clubs.map((c) => (c.id === s0.userClubId ? { ...c, players: c.players.filter((p) => p.isStarter) } : c)) };
+    for (const { code } of LOCALES) {
+      setLocale(code);
+      const few = t("fm.reason.noReplacement");
+      expect([code, file(five, idol.id).split(few).length - 1]).toEqual([code, 1]);
+      // No ultimato a venda fecha e a rescisão continua.
+      expect([code, file(frozen, spare.id).includes(t("roster.rescindirPor", { cost: moneyK(18) }).replaceAll("\u00a0", " "))]).toEqual([code, true]);
+    }
+  });
+});

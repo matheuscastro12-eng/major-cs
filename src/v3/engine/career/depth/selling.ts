@@ -1,13 +1,16 @@
-// O lado de quem vende: o que a saída custa fora do caixa, a vontade de quem recebeu proposta, a contraproposta ao comprador e a vitrine.
+// O lado de quem deixa sair: o que a saída custa fora do caixa, a vontade de quem recebeu proposta, a contraproposta ao comprador, a vitrine e a rescisão.
 import type { RealClub, RealPlayer } from '../../../data/realTeams.ts';
-import { clamp } from '../../career.ts';
+import { clamp, formatMoneyK } from '../../career.ts';
 import { shiftFans } from '../../hltv/hltvEngine.ts';
-import { absDay, findDecision, getDiary, isPending, updateDecision } from '../diary.ts';
-import { absWeek, ensureFiveStarters, getUserClub, pushNews, rngFor, rungOf, shiftChemistry, syncFinances, updateUserPlayers } from '../shared.ts';
+import { absDay, addNote, findDecision, getDiary, isPending, updateDecision } from '../diary.ts';
+import {
+  absWeek, book, ensureFiveStarters, getUserClub, pushNews, rngFor, rungOf, shiftChemistry, syncFinances, toFreeAgent, updateClub, updateUserPlayers,
+} from '../shared.ts';
 import type { FmCareerState, FmDecision } from '../types.ts';
 import { dropGoneStories } from '../story/story.ts';
-import { acceptSaleOffer, closeSaleOffer, interestedClubs, openSaleOffer, saleBlocker } from './deals.ts';
+import { acceptSaleOffer, closeSaleOffer, forgetPlayer, interestedClubs, openSaleOffer, saleBlocker } from './deals.ts';
 import type { SaleBlocker } from './deals.ts';
+import { isWaiting } from './desk.ts';
 import { getSocialGroups, getSquadHierarchy, tenureWeeks } from './lockerRoom.ts';
 import { breakStay, stayToll } from './squadCalls.ts';
 import type { StayToll } from './squadCalls.ts';
@@ -49,7 +52,7 @@ export interface SaleImpact {
   word: StayToll | null;
 }
 
-/** A conta da saída, antes de aceitar. É a mesma que a venda aplica. priceK é tudo que o comprador paga, com as parcelas. */
+/** A conta da saída, antes de aceitar. É a mesma que a venda e a rescisão aplicam. priceK é tudo que o comprador paga, com as parcelas; zero quando ninguém paga. */
 export function saleImpact(state: FmCareerState, playerId: string, priceK: number): SaleImpact | null {
   // Quem ouviu "fica" cobra antes de sair: a conta já parte do vestiário que ouviu a promessa cair.
   const told = breakStay(state, playerId, null);
@@ -79,11 +82,16 @@ export function sellPlayer(state: FmCareerState, decisionId: string, deal?: { la
   const player = getUserClub(state).players.find((p) => p.id === playerId)!;
   const impact = saleImpact(state, playerId, priceK)!;
   const sold = acceptSaleOffer(breakStay(state, playerId, null), decisionId, deal);
-  if (!impact.idol) return sold;
+  return missIdol(sold, impact, player.nick, `${player.nick} foi para ${state.clubs.find((c) => c.id === buyerId)!.name}. A torcida cobra explicação.`);
+}
+
+/** Ídolo que sai leva um pouco da moral dos amigos, do entrosamento e da torcida. Os outros, só o que toda saída de titular já cobrou. */
+function missIdol(left: FmCareerState, impact: SaleImpact, nick: string, body: string): FmCareerState {
+  if (!impact.idol) return left;
   const sad = new Map(impact.friends.map((f) => [f.id, f.morale]));
-  const next = updateUserPlayers({ ...shiftChemistry(sold, impact.chemistry - STARTER_CHEMISTRY), hltv: shiftFans(sold.hltv, impact.fans) },
+  const next = updateUserPlayers({ ...shiftChemistry(left, impact.chemistry - STARTER_CHEMISTRY), hltv: shiftFans(left.hltv, impact.fans) },
     (p) => (sad.has(p.id) ? { ...p, morale: clamp(p.morale + sad.get(p.id)!, 0, 100) } : p));
-  return pushNews(next, { category: 'Equipe', title: `O vestiário sente a saída de ${player.nick}`, body: `${player.nick} foi para ${state.clubs.find((c) => c.id === buyerId)!.name}. A torcida cobra explicação.` });
+  return pushNews(next, { category: 'Equipe', title: `O vestiário sente a saída de ${nick}`, body });
 }
 
 // ─── A vontade de quem recebeu proposta ──────────────────────────────────────
@@ -224,4 +232,43 @@ export function rollListedSale(state: FmCareerState): FmCareerState {
     if (next !== state) return next;
   }
   return state;
+}
+
+// ─── Rescisão ────────────────────────────────────────────────────────────────
+
+/** Rescindir paga metade dos salários que faltam, de dois a seis. */
+export const SEVERANCE = { share: 0.5, min: 2, max: 6 } as const;
+/** Quantos salários a rescisão paga. */
+export const severanceMonths = (player: RealPlayer): number => clamp(player.contractMonths * SEVERANCE.share, SEVERANCE.min, SEVERANCE.max);
+export const severanceK = (player: RealPlayer): number => Math.round(player.salaryK * severanceMonths(player));
+
+/**
+ * Por que ele não sai hoje. null = pode. Vale até com o mercado fechado pela diretoria: cortar folha é a saída de quem
+ * está no ultimato. Emprestado e quem já foi embora não têm contrato nosso para rescindir.
+ */
+export function releaseBlocker(state: FmCareerState, player: RealPlayer): SaleBlocker | null {
+  if (player.loan) return 'LOANED';
+  if (player.contractMonths <= 0) return 'NO_CONTRACT';
+  if (state.liveMatch) return 'LIVE';
+  if (heldByMajor(state, player)) return 'MAJOR';
+  if (deskLock(state)) return 'CLOSED';
+  return getUserClub(state).players.length - 1 < 5 ? 'NO_REPLACEMENT' : null;
+}
+
+/** Paga a rescisão e ele sai livre, com a conta que a tela mostrou. O caixa pode ir ao vermelho: a tela avisa antes. */
+export function releasePlayer(state: FmCareerState, playerId: string): FmCareerState {
+  const player = getUserClub(state).players.find((p) => p.id === playerId);
+  if (!player || releaseBlocker(state, player)) return state;
+  const impact = saleImpact(state, playerId, 0)!;
+  const costK = severanceK(player);
+  const offer = getDiary(state).events.find((e) => e.ref.kind === 'SALE' && e.ref.playerId === playerId && isPending(e));
+  const told = breakStay(offer ? closeSaleOffer(state, offer.id, 'PLAYER_GONE', 'VOID') : state, playerId, null);
+  let next = updateClub(told, told.userClubId, (c) => ensureFiveStarters({ ...c, players: c.players.filter((p) => p.id !== playerId) }, `r${absWeek(state)}-${playerId}`));
+  // A renovação que estava em conversa acaba junto.
+  next = withDepth(next, { tables: getDepth(next).tables.map((t) => (t.playerId === playerId && isWaiting(t) ? { ...t, status: 'PERDIDA', counter: null } : t)) });
+  next = book(forgetPlayer({ ...next, freeAgents: [...next.freeAgents, toFreeAgent(player)] }, playerId), `Rescisão: ${player.nick}`, -costK, 'FOLHA');
+  if (player.isStarter) next = shiftChemistry(next, STARTER_CHEMISTRY);
+  next = pushNews(next, { category: 'Mercado', title: `${player.nick} rescinde o contrato`, body: `O clube pagou ${formatMoneyK(costK)} e o jogador está livre no mercado.` });
+  next = missIdol(next, impact, player.nick, `${player.nick} saiu com o contrato rescindido. A torcida cobra explicação.`);
+  return dropGoneStories(addNote(next, { code: 'RELEASED', refId: playerId, delta: -costK }));
 }
