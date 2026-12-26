@@ -292,9 +292,10 @@ const SURFACE_BODY = /* glsl */ `
   float isCeiling = step(n.y, -0.6);
   vec3 t = normalize(vec3(n.z, 0.0, -n.x) + vec3(1e-5, 0.0, 0.0));
   bool flatFace = isFloor + isCeiling > 0.5;
-  // Em rampa e parede inclinada a foto acompanha a superfície, sem esticar.
-  vec3 upSlope = flatFace ? vec3(0.0, 0.0, 1.0) : cross(n, t);
-  vec3 side = flatFace ? vec3(1.0, 0.0, 0.0) : t;
+  // Em rampa, chanfro e parede inclinada a foto acompanha a superfície, sem esticar; só o quase deitado (30 graus) usa a planta.
+  bool level = abs(n.y) > 0.87;
+  vec3 upSlope = level ? vec3(0.0, 0.0, 1.0) : cross(n, t);
+  vec3 side = level ? vec3(1.0, 0.0, 0.0) : t;
   if (upSlope.y < 0.0) upSlope = -upSlope;
   vec2 at = vec2(dot(vWPos, side), dot(vWPos, upSlope));
   vec2 dx = dFdx(at), dy = dFdy(at);

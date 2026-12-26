@@ -220,7 +220,7 @@ export function closeVoids({ walk, metre: m, ray }: Pick<GroundInput, 'walk' | '
   const slabs: Slab[] = [];
   const panels: Panel[] = [];
   type Step = { i: number; k: number; y: number; step: number; /** O chão de onde a busca saiu tem teto perto. */ indoor: boolean };
-  const layers: { cells: Step[]; isVoid: (i: number, k: number, y: number) => boolean }[] = [];
+  const layers: { cells: Step[]; below: (i: number, k: number, y: number) => number | null | false }[] = [];
   const starts: Step[] = [];
   /** Altura do que há por cima deste ponto, ou null se dali se vê o céu. */
   const over = (i: number, k: number, y: number): number | null => {
@@ -338,12 +338,32 @@ export function closeVoids({ walk, metre: m, ray }: Pick<GroundInput, 'walk' | '
       const list = filled.get(at);
       if (list) list.push(y); else filled.set(at, [y]);
     }
-    layers.push({ cells: [...joined].map((at) => found.get(at)!), isVoid });
+    layers.push({ cells: [...joined].map((at) => found.get(at)!), below });
   }
-  for (const { cells, isVoid } of layers) {
+  /** Já há piso posto logo abaixo? O de cima, vindo de uma escada ao lado, pairava a meio metro do pátio na frente da casa do bomb A da Ancient. */
+  const doubled = (at: number, y: number, by = filled) => by.get(at)?.some((v) => v < y - 0.3 * m && v > y - m) ?? false;
+  // Margem de duas casas: por baixo do piso que existe, sem fio de luz na emenda, e por trás da parede, que corta caminho.
+  const spread = new Map<number, number[]>();
+  const floors = layers.map(({ cells: laidHere, below }) => {
+    const cells = laidHere.filter((c) => !doubled(key(c.i, c.k), c.y));
     const tiles = new Map<number, number>(cells.map((c) => [key(c.i, c.k), c.y]));
+    const margin = new Map<number, number>();
+    for (const c of cells) for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) {
+      const at = key(c.i + a, c.k + b);
+      if (!tiles.has(at) && !margin.has(at)) margin.set(at, c.y);
+    }
+    for (const [at, y] of [...tiles, ...margin]) {
+      const list = spread.get(at);
+      if (list) list.push(y); else spread.set(at, [y]);
+    }
+    return { cells, tiles, margin, below };
+  });
+  for (const { cells, tiles, margin, below } of floors) {
+    for (const [at, y] of margin) if (!doubled(at, y, spread)) tiles.set(at, y);
     const roofs = new Map<number, number>();
     const edges: Edge[] = [];
+    /** Espelho de degrau: onde este piso acaba e outro continua um pouco acima. Em fila própria, para a altura dele não se misturar com a das paredes. */
+    const rises: Edge[] = [];
     for (const { i, k, y, indoor } of cells) {
       const [x, z] = [i * side, k * side];
       const roof = over(i, k, y);
@@ -355,23 +375,29 @@ export function closeVoids({ walk, metre: m, ray }: Pick<GroundInput, 'walk' | '
         const [p, q] = [i + a, k + b];
         const near = key(p, q);
         // Rampa é uma fila de faixas: a casa ao lado pode ser de outra, um pouco mais alta.
-        if (filled.get(near)?.some((v) => Math.abs(v - y) < 0.9 * m) || walked(near, y) || !isVoid(p, q, y) || !pass(i, k, p, q, y)) continue;
+        const beside = Math.min(...(filled.get(near) ?? []).filter((v) => Math.abs(v - y) < 0.9 * m));
+        if (beside < y + 0.3 * m || walked(near, y)) continue;
+        const step = beside < Infinity;
+        const drawn = below(p, q, y);
+        // Parede só onde não há nada embaixo; o degrau também pede espelho quando o que há é a laje do mapa, lá no fundo.
+        if (step ? typeof drawn === 'number' && drawn > y - 0.5 * m : drawn !== null) continue;
+        if (!pass(i, k, p, q, y)) continue;
+        // Cantos da casa em meias casas; de um para o outro, a sala fica sempre do mesmo lado.
+        const [mx, mz] = [2 * i + a, 2 * k + b];
+        const [from, to]: [number, number][] = [[mx + b, mz - a], [mx - b, mz + a]];
+        if (step) {
+          rises.push({ from, to, low: y - 0.05 * m, high: beside - 0.03 * m, deck: beside - 0.03 * m });
+          continue;
+        }
         // Enterrada, a parede para no nível do pátio se ali fora não há telhado: a luz do dia entra por cima dela.
         const ceiling = roof ?? (buried ? lid : y + PARAPET * m);
         const high = buried && !cover(p * side, q * side) ? Math.min(ceiling, top + 0.1 * m) : ceiling;
-        // Cantos da casa em meias casas; de um para o outro, a sala fica sempre do mesmo lado.
-        const [mx, mz] = [2 * i + a, 2 * k + b];
-        edges.push({ from: [mx + b, mz - a], to: [mx - b, mz + a], low: y - 0.05 * m, high: high + 0.04 * m, deck: deck(i, k, y) });
+        edges.push({ from, to, low: y - 0.05 * m, high: high + 0.04 * m, deck: deck(i, k, y) });
       }
-    }
-    // Margem de duas casas: por baixo do piso que existe, sem fio de luz na emenda, e por trás da parede, que corta caminho.
-    for (const c of cells) for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) {
-      const at = key(c.i + a, c.k + b);
-      if (!tiles.has(at)) tiles.set(at, c.y);
     }
     const piece = Math.max(1, Math.round((PIECE * m) / side));
     slabs.push(...tile(tiles, side, piece, key, iOf, kOf, true, 0.02 * m), ...tile(roofs, side, piece, key, iOf, kOf, false, 0.1 * m));
-    for (const line of chain(edges)) panels.push(...wallsAlong(line, side / 2, m));
+    for (const line of [...chain(edges), ...chain(rises)]) panels.push(...wallsAlong(line, side / 2, m));
   }
   return { slabs, panels };
 }
