@@ -265,7 +265,7 @@ const catalog: Catalog = {
   "landing.manchetesRankingMundialELideresEm": "头条、世界排名和五项指标领跑者。",
   "landing.seusMaioresLancesEmReplay3d": "你的高光时刻3D回放、喷漆和贴纸。",
   "landing.credencialClubeFavoritoTemaETrofeus": "证件、主队、主题和奖杯。",
-  "landing.creditos": "照片与队徽：bo3.gg、Liquipedia Commons 和 CS Manager（授权本项目使用的素材）",
+  "landing.creditos": "照片与队徽：bo3.gg、Liquipedia Commons、Wikimedia Commons (BLAST Premier, Esports Kingdom, CC BY)、playliga/mods 和 CS Manager（授权本项目使用的素材）",
   "landing.informacoesLegais": "法律信息",
   "landing.termos": "条款",
   "landing.privacidade": "隐私",

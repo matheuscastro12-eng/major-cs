@@ -23,7 +23,7 @@ const pick = (seed: string, from: number) => [...seed].reduce((h, c) => (h * 31 
  * O jogador sem foto e quem ainda espera a sua: a camisa do clube, o headset e nenhum rosto. Desenhar um rosto que depois
  * vira outro confunde quem está vendo.
  */
-export default function Bust({ nick, clubId, club, late }: { nick: string; clubId: string; club?: ClubInfo; late?: boolean }) {
+export default function Bust({ nick, clubId, club, late }: { nick: string; clubId: string; club?: Pick<ClubInfo, "primaryColor" | "secondaryColor" | "accentColor">; late?: boolean }) {
   const id = useId(),
     main = club?.primaryColor ?? "#3a4757",
     second = club ? (club.secondaryColor === main ? club.accentColor : club.secondaryColor) : "#8a9bab",
