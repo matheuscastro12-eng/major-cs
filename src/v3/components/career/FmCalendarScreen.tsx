@@ -12,6 +12,7 @@ import { entryLines, spotLines } from "./spotText";
 import EntryChoice from "./entry/EntryChoice";
 import { resultText, winsText } from "./entry/entryText";
 import EventPath from "./EventPath";
+import ClubLink from "../ClubLink";
 import { Logo } from "../PlayerJerseyPortrait";
 
 /** Nomes que cabem na linha: os maiores primeiro, e quantos ficam de fora. */
@@ -164,7 +165,7 @@ export default function FmCalendarScreen({
             {campaigns.slice(0, 8).map((h) => (
               <li key={h.id} data-mine={h.place![1] === 1 || undefined}>
                 <strong>{placeText(h.place!)}</strong>
-                <Logo id={h.championId} clubs={s.clubs} />
+                <ClubLink id={h.championId} clubs={s.clubs} crest><Logo id={h.championId} clubs={s.clubs} /></ClubLink>
                 <a href={fmHref("torneio", h.id)}><b>{td(h.name)}</b></a>
                 <small>{t("calendar.semana2", { week: h.week })} · {t("fm.overview.seasonBasis")} {h.season}</small>
               </li>

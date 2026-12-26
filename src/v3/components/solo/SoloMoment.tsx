@@ -4,6 +4,8 @@ import type { SoloAsk, SoloAskOption } from "../../engine/solo/asks";
 import { soloAskOptions } from "../../engine/solo/asks";
 import * as S from "../../engine/solo/soloCareer";
 import { td, useI18n } from "../../i18n";
+import { SOLO_PORTAL } from "../clubHref";
+import ClubLink from "../ClubLink";
 import { Logo } from "../PlayerJerseyPortrait";
 import { MajorMove } from "./SoloRadar";
 import { SoloOption } from "./SoloPick";
@@ -24,7 +26,7 @@ export default function SoloMoment({ s, ask, title, choose }: {
     const { offer } = ask;
     return (
       <>
-        <p className="solo-from"><Logo id={offer.clubId} /> <b>{from}</b> {offerLine(s, offer)}</p>
+        <p className="solo-from"><Logo id={offer.clubId} /> <b><ClubLink id={offer.clubId} base={SOLO_PORTAL}>{from}</ClubLink></b> {offerLine(s, offer)}</p>
         <h2 ref={title} tabIndex={-1}>{askTitle(ask)}</h2>
         <p className="solo-deal">{t("solo.kMesMeses", { salaryK: salaryText(offer.salaryK), monthsLeft: offer.monthsLeft, rolePromise: roleText(offer.rolePromise) })}</p>
         <p>{t("solo.offer.onSign")} <SoloEffects rows={S.previewSoloSigning(s, offer.id)} /></p>

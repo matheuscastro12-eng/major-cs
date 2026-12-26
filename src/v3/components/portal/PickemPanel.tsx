@@ -19,6 +19,7 @@ import type {
   PickemBoard,
 } from "../../engine/immersion/pickemBoard";
 import { computeMajorPickem } from "../../engine/immersion/pickemArena";
+import ClubLink from "../ClubLink";
 import { Logo } from "../PlayerJerseyPortrait";
 import { Bar } from "../ui";
 import type { PortalLife, PortalWorld } from "./worlds";
@@ -31,9 +32,11 @@ const MEDAL = {
 export default function PickemPanel({
   life,
   world,
+  base,
 }: {
   life: PortalLife;
   world: PortalWorld;
+  base: string;
 }) {
   const { t } = useI18n();
   const boards = life.immersion.pickem.boards ?? [],
@@ -74,7 +77,7 @@ export default function PickemPanel({
               key={r.clubId}
               label={
                 <span className={r.isUser ? "orange" : ""}>
-                  <Logo id={r.clubId} clubs={world.clubs} /> {r.name}
+                  <Logo id={r.clubId} clubs={world.clubs} /> <ClubLink id={r.clubId} clubs={world.clubs} base={base}>{r.name}</ClubLink>
                 </span>
               }
               value={r.titlePct}

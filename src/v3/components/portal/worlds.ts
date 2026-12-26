@@ -7,7 +7,7 @@ import * as F from "../../engine/career/fmCareer";
 import { getFmDesk, getFmMatch } from "../../engine/career/pressDesk";
 import type { PortalDesk } from "../../engine/hltv/desk";
 import { findIn } from "../../engine/hltv/pages";
-import type { FoundPlayer, MatchSheet } from "../../engine/hltv/pages";
+import type { ClubTitle, FoundPlayer, MatchSheet } from "../../engine/hltv/pages";
 import {
   buildCoverage,
   buildWorldRanking,
@@ -77,6 +77,8 @@ export interface PortalWorld {
   /** A partida por inteiro. null quando o save já não a tem. */
   match: (id: string) => MatchSheet | null;
   player: (id: string) => FoundPlayer | null;
+  /** As taças do clube nesta carreira, da mais nova à mais antiga. A solo só guarda as que o atleta levantou. */
+  titles: (clubId: string) => ClubTitle[];
   /** Página do campeonato, onde a carreira tem uma. */
   eventHref?: (id: string) => string;
   /** Onde a carreira cuida do jogador: o elenco ou o mercado. */
@@ -145,6 +147,7 @@ export function fmWorld(
     desk: () => getFmDesk(s),
     match: (id) => getFmMatch(s, id),
     player: (id) => F.findPlayer(s, id),
+    titles: (id) => (s.honours ?? []).filter((h) => h.championId === id).map((h) => ({ ...h, major: F.isMajorId(h.id) })),
     eventHref: (id) => fmHref("torneio", id),
     playerHref: (id) => fmHref(club.players.some((p) => p.id === id) ? "elenco" : "mercado", id),
     reportHref: (id) => fmHref("resultado", id),
@@ -186,6 +189,8 @@ export function soloWorld(
     desk: () => getSoloDesk(s, fixture),
     match: (id) => getSoloMatch(s, fixture, id),
     player: (id) => getSoloPlayer(s, fixture, id),
+    titles: (id) => s.history.filter((r) => r.trophy && r.clubId === id)
+      .map((r) => ({ id: r.id, name: r.fixture.tournamentName, season: r.season, week: r.week, major: r.fixture.tournamentKind === "MAJOR", runnerUpId: r.fixture.opponentId })),
     life: {
       immersion: s.immersion,
       pickem: S.soloPickemWorld(s),
@@ -243,6 +248,7 @@ export function previewWorld(favoriteClubId: string | null): PortalWorld {
     desk: () => previewDesk(REAL_CLUBS),
     match: () => null,
     player: (id) => findIn(REAL_CLUBS, id),
+    titles: () => [],
     life: null,
   };
 }

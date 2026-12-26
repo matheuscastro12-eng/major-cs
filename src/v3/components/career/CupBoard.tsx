@@ -5,6 +5,7 @@ import { useI18n } from "../../i18n";
 import * as F from "../../engine/career/fmCareer";
 import type { FmCompetitionView } from "../../engine/career/fmCareer";
 import { Icon } from "../CsIcons";
+import ClubLink from "../ClubLink";
 import { Logo } from "../PlayerJerseyPortrait";
 import { recordOf, stageName, stageSize } from "./bracket";
 import { stageRecord } from "./cupLayout";
@@ -78,13 +79,14 @@ function Match({ s, v, c, pair, big, style }: View & { c: BoardCard; pair?: bool
     match = n.matchId && s.matchHistory.some((m) => m.id === n.matchId) ? n.matchId : undefined,
     href = match ? fmHref("resultado", match) : next ? fmHref("pre-jogo", fixture!.key) : n.winnerId ? (v.stages.length && n.score ? fmHref("hltv", "partida", n.id) : fmHref("torneio", v.id)) : undefined,
     props = { className: pair ? "cup-duel" : "cup-game", style, "data-node": n.id, "data-mine": mine || undefined, "data-next": (mine && !n.winnerId) || undefined },
+    name = (id: string) => (big && clubOf(s, id)?.name) || tagOf(s, id),
     sides = ([0, 1] as const).map((i) => {
       const id = n.slots[i],
         from = c.seats?.[i];
       return (
         <span key={i} data-won={(!!n.winnerId && id === n.winnerId) || undefined} data-lost={(!!n.winnerId && id !== n.winnerId) || undefined} data-me={id === s.userClubId || undefined}>
           {id ? <span aria-hidden="true" data-travel={next ? `escudo-${id}` : undefined}><Logo id={id} clubs={s.clubs} /></span> : <i />}
-          {id ? <b>{big ? clubOf(s, id)?.name ?? tagOf(s, id) : tagOf(s, id)}</b> : <b data-tbd>{from ? seat(from) : <span className="fm-sr">{t("fm.bracket.tbd")}</span>}</b>}
+          {id ? <b>{href ? name(id) : <ClubLink id={id} clubs={s.clubs}>{name(id)}</ClubLink>}</b> : <b data-tbd>{from ? seat(from) : <span className="fm-sr">{t("fm.bracket.tbd")}</span>}</b>}
           <em>{n.score?.[i] ?? ""}</em>
         </span>
       );
@@ -112,7 +114,7 @@ function End({ s, end, to }: { s: F.FmCareerState; end: BoardEnd; to?: string })
         {end.seats.map((id, i) => (id ? (
           <li key={id} data-seat={id} data-me={id === s.userClubId || undefined}>
             <span aria-hidden="true"><Logo id={id} clubs={s.clubs} /></span>
-            <b>{tagOf(s, id)}</b>
+            <b><ClubLink id={id} clubs={s.clubs} row>{tagOf(s, id)}</ClubLink></b>
           </li>
         ) : <li key={i} aria-hidden="true"><i /></li>))}
       </ul>
@@ -163,7 +165,7 @@ function Grid({ s, v, b, to }: View & { b: Board; to?: string }) {
             <div style={at(b.cup, b.cup.h)}>
               <Icon name="MAJOR" size={b.big ? 44 : 34} />
               <small>{t(champion ? "fm.status.champion" : "fm.bracket.title")}</small>
-              <b>{champion ? champion.name : moneyK(F.clubPrizeK(v.tournament, [1, 1]))}</b>
+              <b>{champion ? <ClubLink id={champion.id} clubs={s.clubs}>{champion.name}</ClubLink> : moneyK(F.clubPrizeK(v.tournament, [1, 1]))}</b>
             </div>
           </li>
         )}
@@ -200,7 +202,7 @@ export function CupStage({ s, v, stage }: View & { stage: BoardStage }) {
                 {b.spots.map((id, i) => (
                   <li key={i} data-seat={id ?? undefined} data-me={id === s.userClubId || undefined}>
                     <small>{placeText([i + 1, i + 1])}</small>
-                    {id ? <><span aria-hidden="true"><Logo id={id} clubs={s.clubs} /></span><b>{tagOf(s, id)}</b></> : <><i /><span className="fm-sr">{seat({ place: i + 1, group: b.group })}: {t("fm.bracket.tbd")}</span></>}
+                    {id ? <><span aria-hidden="true"><Logo id={id} clubs={s.clubs} /></span><b><ClubLink id={id} clubs={s.clubs} row>{tagOf(s, id)}</ClubLink></b></> : <><i /><span className="fm-sr">{seat({ place: i + 1, group: b.group })}: {t("fm.bracket.tbd")}</span></>}
                   </li>
                 ))}
               </ol>

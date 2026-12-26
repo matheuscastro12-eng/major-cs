@@ -4,6 +4,7 @@ import { td, useI18n } from "../../../i18n";
 import * as F from "../../../engine/career/fmCareer";
 import type { CupLine, CupStat, FmCompetitionView } from "../../../engine/career/fmCareer";
 import type { FmCupRun } from "../../../engine/career/types";
+import ClubLink from "../../ClubLink";
 import Portrait, { Logo } from "../../PlayerJerseyPortrait";
 import { fmHref } from "../fmRoutes";
 import { clubOf, tagOf } from "../fmText";
@@ -19,9 +20,9 @@ function Game({ s, label, game: { winnerId, loserId, score } }: { s: F.FmCareerS
     <section className="run-game">
       <h2>{label}</h2>
       <p>
-        <Logo id={winnerId} clubs={s.clubs} /> <b>{clubOf(s, winnerId)?.name}</b>
+        <Logo id={winnerId} clubs={s.clubs} /> <b><ClubLink id={winnerId} clubs={s.clubs}>{clubOf(s, winnerId)?.name}</ClubLink></b>
         <strong>{score?.join("–")}</strong>
-        <span>{clubOf(s, loserId)?.name}</span> <Logo id={loserId} clubs={s.clubs} />
+        <span><ClubLink id={loserId} clubs={s.clubs}>{clubOf(s, loserId)?.name}</ClubLink></span> <Logo id={loserId} clubs={s.clubs} />
       </p>
     </section>
   );
@@ -63,7 +64,7 @@ export default function StatsStep({ s, v, run }: { s: F.FmCareerState; v: FmComp
               <tr key={l.playerId} data-mine={mine(l) || undefined} data-far={!top.some((x) => x.l === l) || undefined}>
                 <td>{rank ?? "—"}</td>
                 <th scope="row">
-                  <Logo id={l.clubId} clubs={s.clubs} /> <a href={fmHref("hltv", "jogador", l.playerId)}>{l.nick}</a> <small>{tagOf(s, l.clubId)}</small>
+                  <Logo id={l.clubId} clubs={s.clubs} /> <a href={fmHref("hltv", "jogador", l.playerId)}>{l.nick}</a> <small><ClubLink id={l.clubId} clubs={s.clubs}>{tagOf(s, l.clubId)}</ClubLink></small>
                 </th>
                 <td>{l.maps}</td>
                 <td data-by={by === "kills" || undefined}>{l.kills}</td>

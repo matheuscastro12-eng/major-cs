@@ -5,7 +5,7 @@ import { getUserScore, getOpponentScore } from "../../engine/liveMatch";
 import type { VetoSides } from "../../engine/mapVeto";
 import type { SoloAsk, SoloAskOption } from "../../engine/solo/asks";
 import * as S from "../../engine/solo/soloCareer";
-import { getClubById } from "../../data/realTeams";
+import { getClubById, REAL_CLUBS } from "../../data/realTeams";
 import { formatDecimal, formatPercent, td, useI18n } from "../../i18n";
 import type { MapId } from "../../types";
 import { mapName } from "../career/fmWeek";
@@ -13,6 +13,8 @@ import HouseVeto from "../HouseVeto";
 import { dropVeto, readVeto } from "../houseVetoStore";
 import { go } from "../motion/screen";
 import { calm } from "../motion/tokens";
+import { SOLO_PORTAL } from "../clubHref";
+import ClubLink from "../ClubLink";
 import { Logo } from "../PlayerJerseyPortrait";
 import { stageName } from "../stageName";
 import WatchChoice from "../WatchChoice";
@@ -43,7 +45,7 @@ function Head({ s, mapId, title }: { s: S.SoloCareerState; mapId: MapId | null; 
     map = m?.mapId ?? mapId;
   return (
     <div className="solo-head">
-      {fixture && getClubById(fixture.opponentId) && <Logo id={fixture.opponentId} />}
+      {fixture && getClubById(fixture.opponentId) && <ClubLink id={fixture.opponentId} base={SOLO_PORTAL} clubs={REAL_CLUBS} crest><Logo id={fixture.opponentId} /></ClubLink>}
       <div>
         {fixture && <p>{[td(fixture.tournamentName), stageName(fixture.tournamentName, fixture.stageLabel), ...(m ? [mapName(m.mapId)] : [])].filter(Boolean).join(" · ")}</p>}
         <h1 ref={title} tabIndex={-1}>

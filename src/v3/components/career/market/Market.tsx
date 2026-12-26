@@ -6,6 +6,7 @@ import { ageText, PLAYER_ROLES } from "../../../data/realTeams";
 import type { RegionId } from "../../../data/realTeams";
 import { countryName } from "../../../i18n/country";
 import { RoleBadgeIcon } from "../../CsIcons";
+import ClubLink from "../../ClubLink";
 import Portrait from "../../PlayerJerseyPortrait";
 import { useKept, useMore } from "../../portal/lists";
 import { blockText, ppRange, willText } from "../deal/dealText";
@@ -255,7 +256,7 @@ function Row({ s, set, x: { player: p, club, view, priceK, salaryK, will, intere
           <span>
             <a href={fmHref("mercado", p.id)}>{p.nick}</a>
             <small>{td(ROLE[p.role])}<span className="mkt-years"> · {t("chegada.idade", { age: ageText(p) })}</span> · <abbr title={countryName(p.nationality)}>{p.nationality}</abbr></small>
-            <small>{club?.name ?? t("market.agenteLivre")}</small>
+            <small>{club ? <ClubLink id={club.id} clubs={s.clubs}>{club.name}</ClubLink> : t("market.agenteLivre")}</small>
           </span>
         </div>
       </th>
