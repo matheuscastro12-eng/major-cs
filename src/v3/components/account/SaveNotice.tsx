@@ -6,7 +6,7 @@ import type { TranslationKey } from "../../i18n";
 import { Icon } from "../CsIcons";
 import { go } from "../motion/screen";
 import { useCloud } from "./cloud";
-import { MODE_NAME, MODES } from "./names";
+import { modeName, MODES } from "./names";
 import { saysOf } from "./saveSays";
 import { say, useUi } from "./ui";
 import type { Said } from "./ui";
@@ -33,7 +33,7 @@ export default function SaveNotice({ quiet }: { /** Partida na tela, ou a própr
     of = (slot: (typeof MODES)[number]) => {
       // Nenhum destes textos leva a hora.
       const says = saysOf(slot, views[slot], stuck.includes(slot), 0, t);
-      return { ...says, text: t("account.about", { mode: t(MODE_NAME[slot]), text: says.text }) };
+      return { ...says, text: t("account.about", { mode: modeName(slot, t), text: says.text }) };
     },
     lines: (Line | false | null)[] = [
       ...MODES.filter((slot) => stuck.includes(slot)).map((slot): Line => ({ id: `stuck-${slot}`, ...of(slot) })),
@@ -41,7 +41,7 @@ export default function SaveNotice({ quiet }: { /** Partida na tela, ou a própr
       ...MODES.filter((slot) => ["ask", "space", "newer", "big"].includes(views[slot].phase)).map((slot): Line => ({ id: `${views[slot].phase}-${slot}`, ...of(slot) })),
       !!account?.paid && !!account.needsPassword && { id: "password", text: t("account.needText"), act: { name: tk("account.makePassword"), run: () => go("#entrar") } },
       ...MODES.filter((slot) => views[slot].brought).map(
-        (slot): Line => ({ id: `brought-${slot}-${views[slot].brought!.when}`, text: t("account.brought", { mode: t(MODE_NAME[slot]), device: views[slot].brought!.device }), brief: true }),
+        (slot): Line => ({ id: `brought-${slot}-${views[slot].brought!.when}`, text: t("account.brought", { mode: modeName(slot, t), device: views[slot].brought!.device }), brief: true }),
       ),
       said && { id: said, text: t(SAID[said]), brief: true },
     ],

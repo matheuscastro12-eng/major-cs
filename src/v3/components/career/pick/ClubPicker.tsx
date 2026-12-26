@@ -10,9 +10,13 @@ import { loadProfile } from "../../../engine/profile";
 import { Icon } from "../../CsIcons";
 import { go } from "../../motion/screen";
 import { Logo } from "../../PlayerJerseyPortrait";
+import { PLANS, usePlan } from "../../account/plan";
+import type { CareerDesk } from "../careerDesk";
+import { useCareerDesk } from "../careerDesk";
 import { usePress } from "../deal/press";
-import { arrivalHref, fmHref, OWN_CLUB, pickedClub, pickHref } from "../fmRoutes";
+import { arrivalHref, fmHref, OWN_CLUB, pickedClub, pickHref, SAVES } from "../fmRoutes";
 import { moneyK } from "../fmWeek";
+import UnreadSaves from "../saves/UnreadSaves";
 import ClubSheet from "./ClubSheet";
 import OwnOrg from "./OwnOrg";
 import { blankOrg, DIFFICULTY, findClubs, homeRegion, orgInput, REGION, REGIONS, SORT, startsOf } from "./pickText";
@@ -56,8 +60,8 @@ function useNewCareer(id: string, org: Org, brazil: boolean): F.FmCareerState {
   })), [id, org, ghost, brazil, seed]);
 }
 
-type Props = { s: F.FmCareerState | null; set: (next: F.FmCareerState) => void; brazil: boolean; hash: string };
-export default function ClubPicker({ s, set, brazil, hash }: Props) {
+type Props = { desk: CareerDesk; s: F.FmCareerState | null; brazil: boolean; hash: string };
+export default function ClubPicker({ desk, s, brazil, hash }: Props) {
   const { t, locale } = useI18n(),
     form = useId(),
     [offers] = useState(() => F.clubOffers().filter(({ club }) => !brazil || F.canJourney(club))),
@@ -67,7 +71,12 @@ export default function ClubPicker({ s, set, brazil, hash }: Props) {
     [order, sortBy] = useState<SortKey>("rank"),
     [org, setOrg] = useState(blankOrg),
     [asking, ask] = useState(""),
-    [unread] = useState(() => !s && F.hasUnreadCareer()),
+    { slots, copies } = useCareerDesk(desk),
+    { saves: limit, paid } = usePlan(),
+    used = slots.filter((x) => x.status === "save").length,
+    /** O plano não comporta outra: esta só entra no lugar da que está aberta. */
+    full = !!s && used >= limit,
+    [stuck, stick] = useState(false),
     here = offers.filter((x) => !region || x.club.region === region),
     // A busca vale para o circuito todo: quem digita um nome não quer saber de filtro.
     hits = query.trim() ? findClubs(offers, query) : [...here].sort((a, b) => SORT[order](a) - SORT[order](b)).map((offer): Hit => ({ offer })),
@@ -86,9 +95,16 @@ export default function ClubPicker({ s, set, brazil, hash }: Props) {
   const pick = (id: string) => { ask(""); go(pickHref(brazil, id), undefined, { instead: twoSides() }); };
   // A pergunta nasce em cima do comando que a abriu: o segundo clique de um duplo não apaga a carreira.
   const press = usePress(asking);
-  const start = () => go(arrivalHref("clube"), () => set(career));
+  const [begun, begin] = useState(false);
+  const start = () => {
+    // Clique repetido: a carreira já nasceu, e a segunda ocuparia outra vaga.
+    if (begun) return;
+    if (desk.whyNotCreate(limit, full)) return stick(true);
+    begin(true);
+    go(arrivalHref("clube"), () => void desk.create(career, limit, full));
+  };
   /** Carreira salva não some num clique: o mesmo lugar pergunta antes. */
-  const take = () => (s ? ask(chosen) : start());
+  const take = () => (full ? ask(chosen) : start());
   useEffect(() => {
     if (twoSides()) page.current?.querySelector(".pick-row:has(:checked)")?.scrollIntoView({ block: "nearest" });
   }, []);
@@ -117,7 +133,8 @@ export default function ClubPicker({ s, set, brazil, hash }: Props) {
             <p className="fm-note">{t(brazil ? "pick.brazilAbout" : "pick.worldAbout", {
               count: brazil ? BRAZIL_JOURNEY_MILESTONES.length : offers.length, cash: moneyK(CUSTOM_CASH_K[brazil ? "brazil" : "world"]),
             })}</p>
-            {unread && <p role="alert" className="pick-unread">{t("pick.unread")}</p>}
+            {copies.length > 0 && <UnreadSaves desk={desk} copies={copies} limit={limit} />}
+            {stuck && <p role="alert" className="pick-stuck">{t("saves.unsaved")}</p>}
             {!query.trim() && (
               <div className="pick-starts" role="group" aria-label={t("pick.starts")}>
                 {startsOf(here).map(({ label, offer: { club } }) => (
@@ -156,7 +173,10 @@ export default function ClubPicker({ s, set, brazil, hash }: Props) {
         <a className="fm-choice" href={opened ? pickHref(brazil) : "#hub"}><Icon name="Voltar" size={18} /> <span>{t("data.icon.voltar")}</span></a>
         {asking === chosen && now ? (
           <>
-            <p role="alert">{t("pick.wipe", { club: now.name, week: s.week })}</p>
+            <p role="alert">
+              {t("pick.wipe", { club: now.name, week: s.week })}
+              {" "}<span className="pick-limit">{t("saves.taken", { used, limit })} <a href={paid ? SAVES : "#entrar/criar"}>{paid ? t("saves.choose") : t("saves.more", { limit: PLANS.paid.saves })}</a></span>
+            </p>
             <button type="button" className="fm-choice" autoFocus onClick={() => ask("")}>{t("pick.wipeNo")}</button>
             <button type="button" className="fm-cta" {...press(start)}>{t("pick.wipeYes")} <Icon name="Avançar" size={20} /></button>
           </>

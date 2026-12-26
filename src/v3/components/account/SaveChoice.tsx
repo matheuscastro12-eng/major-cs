@@ -6,7 +6,7 @@ import { Icon } from "../CsIcons";
 import { afterExit } from "../motion/afterExit";
 import { browserName } from "../report/reportText";
 import { cloud, saveText, useCloud } from "./cloud";
-import { MODE_NAME, MODES } from "./names";
+import { modeName, MODES } from "./names";
 import { playedAt } from "./played";
 import SaveFace from "./SaveFace";
 import { fileOf } from "./saveSays";
@@ -50,7 +50,7 @@ function Sheet({ slot, there, card }: { slot: ModeSlot; there: There; card: Save
     <dialog ref={sheet} className="sheet acct choice" aria-labelledby="choice-title" onClose={afterExit(() => useUi.getState().choice === slot && choose(null))}>
       <div>
         <button className="acct-close" aria-label={t("backstage.fechar")} onClick={() => sheet.current?.close()}><Icon name="Fechar" /></button>
-        <h2 id="choice-title" ref={title} tabIndex={-1}>{t("account.choiceTitle", { mode: t(MODE_NAME[slot]) })}</h2>
+        <h2 id="choice-title" ref={title} tabIndex={-1}>{t("account.choiceTitle", { mode: modeName(slot, t) })}</h2>
         <p>{t("account.choiceText")}</p>
         <div className="choice-sides">
           {sides.map((x) => (

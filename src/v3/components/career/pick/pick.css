@@ -35,7 +35,21 @@
   color: var(--text);
   font: 500 16px/24px var(--sans);
 }
-.pick-unread {
+.pick-top > .saves-lost {
+  grid-column: 1 / -1;
+}
+.pick-limit {
+  display: block;
+  color: var(--gray);
+  font-size: 14px;
+}
+.pick-limit a {
+  color: var(--text);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.pick-stuck {
   grid-column: 1 / -1;
   margin: 0;
   padding: 10px 14px;

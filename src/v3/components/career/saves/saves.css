@@ -1,0 +1,335 @@
+/* As carreiras salvas. A barra, o miolo e o rodapé são os da análise do elenco (arrival.css). */
+.saves-bar {
+  align-items: center;
+  min-height: 57px;
+}
+.saves-bar h1 {
+  margin: 0;
+  font: var(--title);
+}
+.saves-bar :is(h1, p) {
+  white-space: nowrap;
+}
+.saves-bar h1:focus {
+  outline: 0;
+}
+.saves-bar p {
+  margin: 0;
+  color: var(--gray);
+  font: 600 15px/20px var(--sans);
+}
+.arr-body > .saves-body {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  align-content: start;
+  gap: 32px 48px;
+  padding: 28px var(--arr-gutter) 40px;
+}
+.saves-list {
+  display: grid;
+  gap: 28px;
+  min-width: 0;
+  max-width: 1080px;
+}
+.saves-list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fm-shell :is(.saves-body, .pick-top) :is(section, h2) {
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.saves-row {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr) minmax(296px, 0.7fr);
+  align-items: center;
+  gap: 14px 20px;
+  padding: 20px;
+  border-bottom: 1px solid var(--line);
+}
+.saves-list > ul {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+}
+.saves-row:last-child {
+  border-bottom: 0;
+}
+.saves-row[data-open] {
+  background: var(--selected);
+}
+.saves-crest {
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  border-radius: 6px;
+  background: #fff;
+  color: #101c30;
+}
+.saves-crest .crest {
+  width: 58px;
+  height: 58px;
+  object-fit: contain;
+}
+.saves-who {
+  min-width: 0;
+}
+.saves-row h2 {
+  overflow-wrap: anywhere;
+  font: 700 28px/30px var(--display);
+}
+.saves-who p {
+  margin: 2px 0 0;
+  color: var(--gray);
+  font: 500 14px/20px var(--sans);
+}
+.saves-when {
+  display: grid;
+  gap: 10px;
+}
+.saves-when b {
+  font: 600 16px/22px var(--sans);
+}
+/* As 26 semanas da temporada: as jogadas cheias, a de agora na cor de destaque. */
+.saves-year {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 2px;
+}
+.saves-year i {
+  width: 100%;
+  height: 6px;
+  border-radius: 1px;
+  background: var(--line);
+}
+.saves-year i[data-done] {
+  background: var(--gray);
+}
+.saves-year i[data-now] {
+  background: var(--accent);
+}
+.saves-row dl {
+  display: grid;
+  grid-template-columns: repeat(4, auto);
+  grid-column: 2;
+  justify-content: space-between;
+  gap: 4px 20px;
+  margin: 0;
+}
+.saves-row dt {
+  color: var(--gray);
+  font: 500 13px/18px var(--sans);
+}
+.saves-row dd {
+  margin: 0;
+  font: 600 16px/22px var(--sans);
+  font-variant-numeric: tabular-nums;
+}
+.saves-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+/* Na linha de baixo, os números sob o nome e os comandos à direita. A pergunta e o novo nome tomam a largura toda. */
+.saves-row > .saves-acts {
+  justify-content: end;
+}
+.saves-row > .saves-acts:has([role="alert"]),
+.saves-rename {
+  grid-column: 2 / -1;
+  justify-content: start;
+}
+.saves-acts > [role="alert"] {
+  flex: 1 1 100%;
+  margin: 0;
+  font: 500 15px/22px var(--sans);
+}
+.fm-shell .saves-acts .fm-cta {
+  width: auto;
+  min-height: 44px;
+  padding-inline: 22px;
+}
+.fm-shell :is(.saves-acts, .saves-rename) :is(.fm-choice, .fm-textlink) {
+  min-height: 44px;
+  padding-inline: 14px;
+  font: var(--control);
+}
+.fm-shell .saves-acts [data-danger] {
+  border-color: var(--negative);
+  color: var(--negative);
+}
+.saves-rename {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+}
+.saves-rename label {
+  display: grid;
+  flex: 1 1 240px;
+  gap: 4px;
+  max-width: 420px;
+}
+.saves-rename span {
+  color: var(--gray);
+  font: 500 13px/18px var(--sans);
+}
+.fm-shell .saves-rename input {
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 14px;
+  border: 1px solid var(--control-edge);
+  border-radius: 4px;
+  background: var(--panel);
+  color: var(--text);
+  font: 500 16px/24px var(--sans);
+}
+.saves-none,
+.saves-refused {
+  margin: 0;
+  font: 500 16px/24px var(--sans);
+}
+.saves-refused {
+  padding: 10px 14px;
+  border: 1px solid var(--orange);
+  border-radius: 4px;
+}
+.fm-shell :is(.saves-away, .saves-lost, .saves-plan) > h2 {
+  margin-bottom: 12px;
+  font: 700 22px/26px var(--display);
+}
+.saves-away li,
+.saves-lost li {
+  display: grid;
+  gap: 12px;
+  padding: 16px 0;
+  border-top: 1px solid var(--line);
+}
+.saves-away li {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+.saves-lost p {
+  max-width: 68ch;
+  margin: 0;
+  font: 500 15px/22px var(--sans);
+}
+.saves-lost ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* O plano: a tabela, o preço e um botão. */
+.fm-shell .saves-body > .saves-plan {
+  display: grid;
+  width: 336px;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+}
+.fm-shell .saves-plan table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.fm-shell .saves-plan :is(th, td) {
+  padding: 10px 0 10px 16px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: none;
+  text-align: right;
+  vertical-align: baseline;
+  white-space: nowrap;
+}
+.fm-shell .saves-plan thead :is(th, td) {
+  padding: 4px 0 8px 16px;
+  border-top: 0;
+}
+.fm-shell .saves-plan th {
+  color: var(--gray);
+  font: 500 14px/20px var(--sans);
+  text-transform: none;
+  letter-spacing: 0;
+}
+.fm-shell .saves-plan tbody th {
+  white-space: normal;
+  padding-left: 0;
+  color: var(--text);
+  text-align: left;
+}
+.fm-shell .saves-plan tbody td {
+  font: 700 22px/26px var(--display);
+}
+.saves-price {
+  margin: 14px 0 12px;
+  color: var(--gray);
+  font: 500 14px/20px var(--sans);
+}
+.saves-price b {
+  color: var(--text);
+  font: 800 34px/38px var(--display);
+}
+.saves-price[data-wait] {
+  visibility: hidden;
+}
+.fm-shell .saves-plan .fm-cta {
+  justify-content: center;
+}
+.fm-shell .saves-plan .fm-textlink {
+  min-height: 44px;
+  margin-top: 4px;
+}
+.saves-full {
+  width: 280px;
+  margin: 0;
+  color: var(--gray);
+  font: 500 15px/22px var(--sans);
+}
+
+@media (width < 1180px) {
+  .arr-body > .saves-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fm-shell .saves-body > .saves-plan,
+  .saves-full {
+    width: min(480px, 100%);
+  }
+}
+@media (width < 768px) {
+  .saves-bar h1 {
+    font-size: 26px;
+  }
+  .arr-body > .saves-body {
+    padding-block: 16px 28px;
+  }
+  .saves-row {
+    grid-template-columns: 52px minmax(0, 1fr);
+    padding: 16px;
+  }
+  .saves-crest {
+    width: 52px;
+    height: 52px;
+  }
+  .saves-crest .crest {
+    width: 42px;
+    height: 42px;
+  }
+  .fm-shell .saves-row > :not(.saves-crest, .saves-who) {
+    grid-column: 1 / -1;
+  }
+  .saves-row dl {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .saves-row > .saves-acts {
+    justify-content: start;
+  }
+}

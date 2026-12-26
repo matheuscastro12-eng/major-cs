@@ -29,7 +29,8 @@ import WayBack from "./components/motion/WayBack";
 import { OwnFace } from "./components/ownFace";
 import { ORDER, OVER } from "./components/motion/order";
 import { afterMatch } from "./components/career/pageName";
-import { ManagerSave, useManagerSave } from "./components/career/managerSave";
+import { CareerDesk, useCareerDesk } from "./components/career/careerDesk";
+import { useManagerSave } from "./components/career/managerSave";
 import type { SaveUpdate } from "./components/career/managerSave";
 import { portalNameAt } from "./components/portal/portalName";
 import { fmWorld, previewWorld, soloWorld } from "./components/portal/worlds";
@@ -47,6 +48,9 @@ import { useGate } from "./components/account/gate";
 import GateStop from "./components/account/GateStop";
 import SaveChoice from "./components/account/SaveChoice";
 import SaveNotice from "./components/account/SaveNotice";
+import { cloud, touched } from "./components/account/cloud";
+import { careerSlot } from "./components/account/names";
+import { SLOTS, slotKey, slotText } from "./engine/career/careerSlots";
 import { cardsOf } from "./components/account/slots";
 import { useSaves } from "./components/account/useSaves";
 import "./styles/cabine.css";
@@ -86,7 +90,13 @@ function Game() {
   const { t } = useI18n();
   const hash = useScreen(ORDER, OVER),
     [p, profile] = useState(() => P.loadProfile()),
-    [save] = useState(() => new ManagerSave({ load: () => F.openFmCareer(), save: (next) => makeRoom(() => F.saveFmCareer(next)) })),
+    [desk] = useState(() => new CareerDesk({
+      room: makeRoom,
+      touched: (n) => touched(careerSlot(n)),
+      erased: (n) => void cloud.forget(careerSlot(n)),
+    })),
+    careers = useCareerDesk(desk),
+    { save, slot } = careers,
     { state: f, status: saveStatus } = useManagerSave(save),
     [s, solo] = useState(() => S.loadSoloCareer()),
     [u, ut] = useState(() => U.loadUtState()),
@@ -104,11 +114,16 @@ function Game() {
   useEffect(() => {
     // A outra aba já gravou: esta para de escrever até a escolha.
     const on = (e: StorageEvent) => {
-      if (e.key === F.FM_SAVE_KEY || e.key === null) save.external();
+      if (e.key === null) return save.external();
+      if (!SLOTS.some((n) => slotKey(n) === e.key)) return;
+      const { state } = save.read();
+      // Fechar a carreira em outra aba só a compacta: o conteúdo é o mesmo, e não há o que escolher.
+      if (e.key === slotKey(slot) && !(state && e.newValue && slotText(slot) === JSON.stringify(state))) save.external();
+      desk.refresh();
     };
     window.addEventListener("storage", on);
     return () => window.removeEventListener("storage", on);
-  }, [save]);
+  }, [save, desk, slot]);
   // Conquista vem do save, não de um evento: entra no perfil no mesmo render em que aparece.
   const due = earnedBy(s, u).filter((id) => !p.achievements[id]);
   if (due.length) profile(due.reduce((v, id) => P.unlockAchievement(v, id), p));
@@ -210,11 +225,11 @@ function Game() {
   }
   const leadsTo = (m: LiveMatchState) =>
     mode === "solo" ? t("solo.semana") : mode === "ut" ? utPageName(utHome(m.id)) : closeFm(m)?.next.name;
-  useSaves({ save, p, s, u, profile, solo, ut, playing: broadcasting });
+  useSaves({ desk, p, s, u, profile, solo, ut, playing: broadcasting });
   useFunnel({ mode, solo: s, ut: u, match: broadcasting ? match : null });
   useEffect(() => void settleCard(), []);
   const gate = useGate({ mode, tab, manager: f, solo: s }),
-    cards = cardsOf(f, s, u),
+    cards = cardsOf(careers, f, s, u),
     entering = mode === "entrar",
     // De onde a pessoa foi entrar na conta: é para lá que ela volta.
     [stop, stopAt] = useState("#hub");
@@ -440,6 +455,9 @@ function Game() {
         </Profile>
       ) : mode === "carreira" ? (
         <Manager
+          // Outra carreira é outra tela: nada do que a anterior tinha aberto passa para ela.
+          key={slot}
+          desk={desk}
           s={f}
           set={fm}
           tab={tab}

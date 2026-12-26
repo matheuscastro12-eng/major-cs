@@ -750,6 +750,8 @@ export interface FmCareerState extends CalendarState {
    * carreira e nunca muda. Save sem ela segue sorteando só pelo clube: nenhuma versão pode completá-la depois.
    */
   seed?: string;
+  /** Nome que a pessoa deu a este save. */
+  saveName?: string;
   /** Versão das notas dos jogadores reais neste save (ratingsRebase.ts). */
   ratingsRev?: number;
   careerMode: CareerMode;

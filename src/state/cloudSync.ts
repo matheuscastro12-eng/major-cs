@@ -1,11 +1,12 @@
 // Leva os saves para a conta e traz de volta. A regra que manda nas outras: nenhum save some sem a pessoa responder, e o
 // que ela trocar fica guardado. Só mexe na conta quem descende do que está lá (o servidor confere pela versão).
-import { decide } from "./cloudRules";
+import { decide, untouched } from "./cloudRules";
 import type { Base, Mark, Version } from "./cloudRules";
 import { CloudError, print, SAVE_LIMIT, sizeOf, unwrap, wrap } from "./cloudWire";
 import type { Head, Pulled } from "./cloudWire";
 
-export const SLOTS = ["profile", "manager", "solo", "ut"] as const;
+/** manager é a vaga 1 da Carreira, com o nome de quando só havia ela. */
+export const SLOTS = ["profile", "manager", "manager-2", "manager-3", "manager-4", "manager-5", "solo", "ut"] as const;
 export type SlotId = (typeof SLOTS)[number];
 
 export type Phase =
@@ -53,6 +54,8 @@ export interface SlotIo {
   adopt(text: string): boolean;
   /** null: este jogo não abre o save. */
   mark(text: string): Mark | null;
+  /** Tira o save do disco e da memória do jogo. Só para o modo em que a pessoa apaga saves. */
+  clear?(): void;
   /** O texto que o jogo grava assim que abre este save, sem ninguém tocar em nada. Só para quem regrava ao abrir. */
   opened?(text: string): string;
   /** O perfil não pergunta: junta os dois. */
@@ -87,6 +90,8 @@ interface Entry {
   base?: Base & { up: number; note?: unknown };
   /** Envios sem resposta: a conta pode estar com um deles. */
   sent?: Version[];
+  /** A pessoa apagou o save neste aparelho quando a conta estava nesta versão. Sai de lá também, se ninguém jogou depois. */
+  gone?: number;
 }
 /** O que a conta tem: at vale mesmo sem save, para o próximo envio. */
 interface Look {
@@ -236,6 +241,25 @@ export class CloudSync {
     return done;
   }
 
+  /**
+   * A pessoa apagou este save. O da conta sai junto, agora ou quando a rede voltar. Espera a passada que está andando: a
+   * resposta de um envio não pode desfazer o pedido.
+   */
+  async forget(slot: SlotId): Promise<void> {
+    const at = this.views[slot].there?.at,
+      job = (this.queue[slot] ?? Promise.resolve()).catch(() => {}).then(() =>
+        this.io.lock(slot, async () => {
+          const entry = this.parse(slot),
+            owner = entry?.owner ?? this.owner,
+            gone = entry?.base?.at ?? at;
+          if (owner && (gone !== undefined || entry?.sent?.length)) this.write(slot, { owner, gone: gone ?? -1, sent: entry?.sent });
+        }),
+      );
+    this.queue[slot] = job;
+    await job;
+    if (this.owner) await this.sync(slot, true);
+  }
+
   // ─── Uma passada ───────────────────────────────────────────────────────────
 
   /** Uma por vez em cada save. Quem chega com outra na fila entra de carona nela. */
@@ -281,14 +305,14 @@ export class CloudSync {
     const io = this.io.slots[slot],
       owner = this.owner;
     if (!owner) return true;
-    const gone = () => this.owner !== owner;
+    const left = () => this.owner !== owner;
     let entry = this.entry(slot, owner),
       cloud: Look;
     // Sem motivo para duvidar, vale a última versão conhecida: se a conta andou, o envio volta recusado.
     if (entry.base && !look && !entry.sent?.length && this.known.has(slot)) cloud = { at: entry.base.at, version: entry.base };
     else {
       const seen = await this.look(slot, entry.base);
-      if (gone()) return true;
+      if (left()) return true;
       if (seen === "newer") return this.show(slot, { phase: "newer" });
       cloud = seen;
       this.known.add(slot);
@@ -296,13 +320,48 @@ export class CloudSync {
       const mine = entry.sent?.find((v) => v.print === cloud.version?.print);
       if (mine && cloud.at !== entry.base?.at) this.write(slot, (entry = { owner, base: { ...mine, at: cloud.at, up: this.io.now(), note: this.note(slot, cloud.full) } }));
     }
+    const text = io.read();
+    if (entry.gone !== undefined) {
+      const { gone, sent } = entry,
+        mine = !!cloud.version && (cloud.at === gone || !!sent?.some((v) => v.print === cloud.version!.print));
+      if (mine && !text) {
+        this.show(slot, { phase: "sending" });
+        try {
+          await this.io.push(slot, "", cloud.at, leaving);
+        } catch (e) {
+          if (!(e instanceof CloudError && e.status === 409)) throw e;
+          this.told[slot] = e.there;
+          return false;
+        }
+        if (left()) return true;
+        this.write(slot, { owner });
+        return this.show(slot, { phase: "none" });
+      }
+      // Já começou outra carreira na vaga: ela sobe no lugar da apagada. Se a conta andou em outro aparelho, vale a regra de sempre.
+      this.write(slot, (entry = { owner }));
+      if (mine) cloud = { at: cloud.at, version: null };
+    }
     const { base } = entry,
-      text = io.read(),
       mark = text ? io.mark(text) : null,
       blank = !!text && !!io.join?.blank(text),
       here = text && mark && !blank ? { ...mark, print: print(text) } : null,
       there = cloud.version && { ...cloud.version, at: cloud.at },
       move = decide(here, base ?? null, there);
+
+    // Apagado em outro aparelho, e ninguém jogou neste desde então: sai daqui também, com a cópia guardada.
+    if (!there && here && base && io.clear && cloud.at > base.at && untouched(here, base)) {
+      if (this.held) {
+        this.known.delete(slot);
+        return this.show(slot, { phase: "waiting" });
+      }
+      if (await this.io.keep(slot, text!, this.head())) {
+        if (left()) return true;
+        if (io.read() !== text || this.held) return false;
+        io.clear();
+        this.write(slot, { owner });
+        return this.show(slot, { phase: "none" });
+      }
+    }
 
     if (move === "none") return this.show(slot, { phase: "none" });
     if (move === "same") {
@@ -313,7 +372,7 @@ export class CloudSync {
     if (move === "up") return this.send(slot, entry, text!, here!, cloud.at, leaving);
 
     const full = cloud.full ?? (await this.look(slot))!;
-    if (gone()) return true;
+    if (left()) return true;
     if (full === "newer") return this.show(slot, { phase: "newer" });
     // A conta mudou entre uma leitura e outra.
     const side = "text" in full ? full : full.full;
