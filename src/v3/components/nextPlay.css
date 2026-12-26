@@ -20,7 +20,7 @@
 .gotv .gotv-nextplay-last[data-tone="bad"] b { color: var(--bad); }
 /* O domínio vem na frente do motivo: é o que o treino decide. */
 .gotv .gotv-orders.gotv-nextplay button small > i { font-style: normal; color: var(--text); }
-.gotv .gotv-orders.gotv-nextplay button small > i::after { content: " · "; }
+.gotv .gotv-orders.gotv-nextplay button small > i::after { content: "\a0·\a0"; }
 .gotv .gotv-orders.gotv-nextplay button small > i[data-mastery="RAW"] { color: var(--bad); }
 .gotv .gotv-orders.gotv-nextplay button small > i[data-mastery="SHARP"] { color: var(--good); }
 .gotv .gotv-orders.gotv-nextplay button[aria-pressed="true"] small > i { color: inherit; }

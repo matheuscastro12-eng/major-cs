@@ -31,6 +31,7 @@ export function NextPlay({ view, pledge, onPick }: { view: NextPlays; pledge?: P
       <section className={`gotv-orders gotv-nextplay ${side}`} aria-label={t("live.nextPlay")}>
         <div className="gotv-nextplay-head">
           <h3>{t("live.nextPlay")}</h3>
+          {!shut && <small>{t("finale.plan.points")}</small>}
           {won + lost > 0 && <small>{t("live.nextPlay.record", { won, lost })}</small>}
           {news && <p role="status">{glue(t(news.key, news.params))}</p>}
         </div>
