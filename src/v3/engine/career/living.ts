@@ -2,7 +2,7 @@
 import { getActiveTournamentForWeek, getCalendarWeek, SEASON_CALENDAR } from '../../data/tournaments.ts';
 import type { Tournament } from '../../data/tournaments.ts';
 import { RATINGS_REV, rebaseRated, rebaseRoster } from '../../data/ratingsRebase.ts';
-import { getAllRealPlayers, STAND_INS } from '../../data/realTeams.ts';
+import { getAllRealPlayers, getClubById, STAND_INS } from '../../data/realTeams.ts';
 import type { RealClub, RealPlayer } from '../../data/realTeams.ts';
 import type { LiveMatchState } from '../../types.ts';
 import { clamp, decimalText } from '../career.ts';
@@ -10,7 +10,7 @@ import { zebraSpoils } from '../planRead.ts';
 import {
   answerInterview, buildCoverage, buildWorldRanking, createHltvPortal, expireInterviews, getStatLeaders, getStatTable, interviewTopicFor, isInField,
   isNotableMatch, keepReport, publishArticle, publishCircuitRound, publishMatch, readMatchDrama, resetSeasonTallies, rollRankingWeek,
-  shiftFans, simulateStatLines, tallyStatLines,
+  shiftFans, simulateStatLines, tallyStatLines, keepBoards, looseId, reportLine, SHOWN_RESULTS,
 } from '../hltv/hltvEngine.ts';
 import type { HltvCoverage, HltvLeaderboard, HltvMetric, HltvRankingRow, HltvReport, HltvResult, HltvStatTable, MatchStory } from '../hltv/hltvEngine.ts';
 import type { MatchTable, Rerun } from '../hltv/newsroom.ts';
@@ -44,6 +44,7 @@ import { withKills } from './scoreboard.ts';
 import { hydrateDepth } from './depth/state.ts';
 import { currentFixtureNode, fixtureStakes, hasOwnBracket, pickemField, pickemStarted, standingsForBoard, weekResults } from './competition.ts';
 import type { FixtureNode } from './competition.ts';
+import { fileCupWeek, looseBoard, nodeBoard, nodeLines } from './cupRun.ts';
 import { specOf } from './formats.ts';
 import { CLOSING_DAY, getDiary, hydrateDiary, MATCH_DAY } from './diary.ts';
 import { debutOf, reigningOf, tellChampions, tellRun } from './news.ts';
@@ -107,7 +108,7 @@ function replayHistory(hall: HallOfFameState, state: FmCareerState): HallOfFameS
  * caixa, moral, confiança nem numeração do que já existia.
  */
 export function migrateFmCareer(old: CoreFmCareer): FmCareerState {
-  const saved = withStandIns(freshRatings(old));
+  const saved = withCrests(withStandIns(freshRatings(old)));
   const { hltv, boardroom, demoRoom, meta, comms, legacy, immersion } = saved;
   if (hltv && boardroom && demoRoom && meta && comms && legacy && immersion) return hydrateDiary(upgradeBooks(hydrateDepth(freshGoalText(saved as FmCareerState))), canRunSchedule);
   const core = saved as FmCareerState;
@@ -133,6 +134,13 @@ export function migrateFmCareer(old: CoreFmCareer): FmCareerState {
   next = trackAlumni(next);
   // Carreira antiga já no Major, ou com vaga, recebe os stickers que teria ganhado.
   return hydrateDiary(upgradeBooks(hydrateDepth(withCovers(syncMajorStickers(freshGoalText(next))))), canRunSchedule);
+}
+
+/** O escudo é o do jogo de hoje, não o do dia em que a carreira começou: clube que ganhou (ou perdeu) arquivo depois vem em dia. */
+function withCrests(saved: CoreFmCareer): CoreFmCareer {
+  const now = (c: RealClub) => { const base = getClubById(c.id); return base && base.logoUrl !== c.logoUrl ? { ...c, logoUrl: base.logoUrl } : c; };
+  const clubs = saved.clubs.map(now);
+  return clubs.some((c, i) => c !== saved.clubs[i]) ? { ...saved, clubs } : saved;
 }
 
 /** Save de antes da nota por estatística de verdade: os elencos vêm para a base nova uma vez só. */
@@ -223,11 +231,13 @@ export function keepMapMoments(state: FmCareerState, tournament: Tournament, fix
 
 /** A tabela do jogo, do tamanho que cabe guardar por algumas semanas. */
 export function reportOf(m: FmQuickMatch): HltvReport {
-  const to = (v: number, digits: number) => Math.round(v * 10 ** digits) / 10 ** digits;
   const rounds = (m.maps ?? [m]).reduce((sum, x) => sum + x.rounds.length, 0);
   return {
     matchId: m.matchId, mvpId: m.mvpId, ...(!m.maps && { rounds: m.rounds }),
-    lines: withKills(m.lines, (l) => l.mine, rounds).map((l) => [l.playerId, l.nick, l.mine ? 1 : 0, l.kills ?? 0, l.assists ?? 0, l.deaths ?? 0, to(l.adr, 1), Math.round(l.kast), to(l.rating, 2)]),
+    lines: withKills(m.lines, (l) => l.mine, rounds).map((l) => reportLine(l, l.mine)),
+    ...(m.maps?.every((x) => x.lines) && {
+      maps: m.maps.map((x) => withKills(x.lines!, (l) => l.mine, x.rounds.length).map((l) => reportLine(l, l.mine))),
+    }),
   };
 }
 
@@ -357,27 +367,28 @@ function toResults(state: FmCareerState, pairings: RivalPairing[]): HltvResult[]
 /** Rodada dos rivais no portal: resultados, zebra e números. state ainda está na semana que terminou. */
 export function spreadCircuitRound(state: FmCareerState, pairings: RivalPairing[]): FmCareerState {
   const rng = rngFor(state, 'numeros-rivais');
-  const lines = pairings.flatMap(({ aId, bId, aWon }) => [[aId, aWon], [bId, !aWon]] as const).flatMap(([id, won]) =>
-    simulateStatLines(startersOf(state.clubs.find((c) => c.id === id)!), won, rng));
+  const pairLines = pairings.map(({ aId, bId, aWon }) => ([[aId, aWon], [bId, !aWon]] as const).flatMap(([id, won]) =>
+    simulateStatLines(startersOf(state.clubs.find((c) => c.id === id)!), won, rng)));
+  const lines = pairLines.flat();
   const mine = state.matchHistory.filter((m) => m.season === state.season && m.week === state.week);
   const brackets = weekResults(state).filter(({ node }) => node.origin === 'SUMMARY');
   // Mapa de chave também entra nos números: sem ele, quem joga os maiores eventos sumia dos líderes da temporada.
-  const night = rngFor(state, 'numeros-chaves');
-  for (const { node } of brackets) {
-    const maps = (node.bestOf ?? 1) > 1 && node.score ? node.score : node.winnerId === node.slots[0] ? [1, 0] : [0, 1];
-    for (const i of [0, 1]) {
-      const five = startersOf(state.clubs.find((c) => c.id === node.slots[i])!);
-      for (let map = 0; map < maps[0] + maps[1]; map++) lines.push(...simulateStatLines(five, map < maps[i], night));
-    }
-  }
+  for (const game of brackets) lines.push(...nodeLines(state, game));
   // Dos eventos, o mata-mata: a fase de grupos inteira não cabe na lista.
   const finals = brackets.filter(({ node, edition }) => specOf(edition)!.stages[node.stage ?? 0].key.match(/PLAYOFFS|BRACKET/));
+  const loose = toResults(state, pairings);
   const results: HltvResult[] = [
     ...mine.map((m) => ({ aId: state.userClubId, bId: m.opponentId, scoreA: m.scoreUser, scoreB: m.scoreOpponent, eventName: m.tournamentName, mine: true as const })),
     ...finals.reverse().map(({ node, tournament }) => ({ aId: node.slots[0]!, bId: node.slots[1]!, scoreA: node.score![0], scoreB: node.score![1], eventName: tournament.name })),
-    ...toResults(state, pairings),
+    ...loose,
   ];
-  return tellChampions({ ...state, hltv: publishCircuitRound(tallyStatLines(state.hltv, lines), { season: state.season, week: state.week, day: CLOSING_DAY }, results, state.clubs) });
+  // Só os que o portal mostra. O endereço é o lugar na lista de resultados da semana.
+  const from = results.length - loose.length;
+  const boards = [
+    ...brackets.map((game) => nodeBoard(state, game)),
+    ...loose.slice(0, Math.max(0, SHOWN_RESULTS - from)).map((r, i) => looseBoard(state, looseId(absWeek(state), from + i), [r.aId, r.bId], [r.scoreA, r.scoreB], pairLines[i])),
+  ];
+  return tellChampions({ ...fileCupWeek(state), hltv: publishCircuitRound(keepBoards(tallyStatLines(state.hltv, lines), boards), { season: state.season, week: state.week, day: CLOSING_DAY }, results, state.clubs) });
 }
 
 /** O que o Pick'Em do Major lê da carreira. */

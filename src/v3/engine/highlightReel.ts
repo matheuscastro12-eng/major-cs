@@ -159,9 +159,9 @@ function record(from: LiveMatchState, tick: ReelTick, stop: (m: LiveMatchState) 
   return spots.get(from)!;
 }
 
-/** O lance que decide o round que está passando, se ele tem um. O rolo já foi gravado até o fim. */
+/** O lance que decide o round que está passando, se ele tem um. O rolo já foi gravado até o fim; no intervalo, o round também. */
 export const climaxAhead = (m: LiveMatchState): Climax | null => {
-  const climax = spots.get(m)?.climax ?? null;
+  const climax = spots.get(m)?.climax ?? (m.roundPhase === 'ended' ? climaxOf(m) : null);
   return climax?.round === m.round ? climax : null;
 };
 

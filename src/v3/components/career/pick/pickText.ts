@@ -1,6 +1,6 @@
 // O que a tela de escolher o clube procura, filtra e ordena.
 import type { RegionId } from "../../../data/realTeams";
-import type { ClubOffer, CustomClubInput, Difficulty } from "../../../engine/career/fmCareer";
+import type { BasePlace, ClubOffer, CustomClubInput, Difficulty } from "../../../engine/career/fmCareer";
 import { t } from "../../../i18n";
 import type { TranslationKey } from "../../../i18n";
 
@@ -66,8 +66,8 @@ export const ORG_COLORS: [hex: string, name: TranslationKey][] = [
 /** Parte de baixo do escudo. */
 const SHADE = "#12151c";
 
-export interface Org { name: string; tag: string; color: string }
-export const blankOrg: Org = { name: "", tag: "", color: ORG_COLORS[0][0] };
+export interface Org { name: string; tag: string; color: string; /** Onde ela começa morando. */ base: BasePlace }
+export const blankOrg: Org = { name: "", tag: "", color: ORG_COLORS[0][0], base: "HOME" };
 
 /** Sigla pelas iniciais. Nome de uma palavra só usa as três primeiras letras. */
 export function tagFrom(name: string): string {
@@ -75,5 +75,5 @@ export function tagFrom(name: string): string {
   return (words.length > 1 ? words.map(([first]) => first) : (words[0] ?? []).slice(0, 3)).join("").toUpperCase().slice(0, 5);
 }
 /** O que a pessoa preencheu, do jeito que a carreira recebe. `ghost` é o nome mostrado enquanto falta um. */
-export const orgInput = ({ name, tag, color }: Org, ghost: string): CustomClubInput =>
-  ({ name: name.trim() || ghost, tag: tag.trim() || tagFrom(name) || "?", region: "BR/SA", primaryColor: color, secondaryColor: SHADE });
+export const orgInput = ({ name, tag, color, base }: Org, ghost: string): CustomClubInput =>
+  ({ name: name.trim() || ghost, tag: tag.trim() || tagFrom(name) || "?", region: "BR/SA", primaryColor: color, secondaryColor: SHADE, ...(base !== "HOME" && { base }) });

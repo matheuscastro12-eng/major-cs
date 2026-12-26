@@ -85,7 +85,7 @@ export const SEAL_COUNT: Record<U.UtSeal["counts"], TranslationKey> = { games: t
 /** Nas vitrines, os retratos reais disponíveis localmente vêm primeiro. */
 export const photoFirst = <T extends { nick: string }>(list: T[]): T[] => {
   const photos: T[] = [], avatars: T[] = [];
-  for (const item of list) (playerPhoto(item.nick, true) ? photos : avatars).push(item);
+  for (const item of list) (playerPhoto(item.nick) ? photos : avatars).push(item);
   return [...photos, ...avatars];
 };
 

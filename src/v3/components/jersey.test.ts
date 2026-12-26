@@ -14,7 +14,7 @@ const LENT: Record<string, string> = {
 describe("a camisa do reforço", () => {
   it("só sai de um corpo que veste a do próprio clube", () => {
     const lenders = REAL_CLUBS.filter((c) => !keepsOwnPhoto("recém-chegado", c.id) && shirtPhoto(c.id)),
-      owner = (c: (typeof lenders)[number]) => c.players.find((p) => playerPhoto(p.nick, false) === shirtPhoto(c.id))?.nick;
+      owner = (c: (typeof lenders)[number]) => c.players.find((p) => playerPhoto(p.nick) === shirtPhoto(c.id))?.nick;
     expect(Object.fromEntries(lenders.map((c) => [c.id, owner(c)]))).toEqual(LENT);
   });
 

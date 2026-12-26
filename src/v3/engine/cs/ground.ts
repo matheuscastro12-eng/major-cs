@@ -1,7 +1,6 @@
 // O terreno como um jogador o conhece: onde se segura cada callout, por onde o inimigo aparece e que chão é perigoso.
 // Nada aqui é desenhado à mão: sai da visão assada no mundo e da presença que as demos mediram em cada callout.
 import { MAP_LANES, MAP_UNIT_POSITIONS, STAGE_LANES } from '../../data/maps.ts';
-import { playsOf } from '../../data/plays.ts';
 import type { MapId, Side, UtilityId } from '../../types.ts';
 import { ctHolds, demoZoneOf, GUARDED_COST, guardedByCt, trHolds } from '../tactics/demoPlaybooks.ts';
 import type { Zone } from '../tactics/demoPlaybooks.ts';
@@ -28,6 +27,12 @@ export interface LineUp extends Vec {
 /** Um lugar que se fecha com fumaça, o peso dele na escolha, e de que a que segundo do round se fecha. */
 export interface Door extends Vec { weight: number; from: number; until: number }
 
+/** As portas dos mapas sem demo. Não saem do livro de jogadas: trocar a granada de uma mudaria o round de quem não joga nenhuma. */
+const CALLOUT_DOORS: Partial<Record<MapId, Record<Side, readonly string[]>>> = {
+  de_anubis: { TR: ['Middle', 'Heaven', 'TunnelStairs', 'Bricks', 'Alley'], CT: ['MidDoors', 'Main', 'TStairs', 'OutsideLong'] },
+  de_nuke: { TR: ['Cross', 'Rafters', 'Admin', 'Garage'], CT: ['Outside', 'Hut', 'Squeaky', 'Tunnels'] },
+  de_train: { TR: ['Connector', 'Tunnels', 'Ivy', 'CTSpawn'], CT: ['Ivy', 'Alley'] },
+};
 /** Até quantos metros do callout pedido a porta ainda é a dele. */
 const SAME_DOOR_M = 20;
 
@@ -318,13 +323,13 @@ export class Ground {
     return list;
   }
 
-  /** As portas e janelas que aquele lado costuma fechar com fumaça: onde as demos a abrem ou, sem demo, onde as jogadas do mapa a pedem. */
+  /** As portas e janelas que aquele lado costuma fechar com fumaça: onde as demos a abrem ou, sem demo, os callouts da lista. */
   doors(side: Side): Door[] {
     let list = this.doorTable.get(side);
     if (!list) {
       const w = this.world;
       list = SMOKE_DOORS[this.mapId]?.[side].map(([x, y, z, weight, from, until]) => ({ x, y, z, weight, from, until }))
-        ?? [...new Set(playsOf(this.mapId, side).flatMap((p) => p.nades.filter((n) => n.kind === 'smoke').map((n) => n.at)))].map((at) => ({ ...w.at(w.anchor(at)), weight: 1, from: 0, until: Infinity }));
+        ?? (CALLOUT_DOORS[this.mapId]?.[side] ?? []).map((at) => ({ ...w.at(w.anchor(at)), weight: 1, from: 0, until: Infinity }));
       this.doorTable.set(side, list);
     }
     return list;

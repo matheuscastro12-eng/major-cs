@@ -13,6 +13,7 @@ import { ATTENTION_STATUSES } from './order-settle.js';
 import { accessOverridesDdl, accountReference, erasedSalesDdl, paidMethodEvidence } from './payments.js';
 import { checkoutKey } from './purchase-event.js';
 import { rtmEmailFromCorrelation } from './woovi.js';
+import { raiseSessionFloorIfPending, sessionFloorDdl, unknownCredential } from './session.js';
 
 export type CrmSql = NeonQueryFunction<false, false>;
 type Row = Record<string, unknown>;
@@ -471,6 +472,7 @@ export function ensureCrmSchema(sql: CrmSql): Promise<void> {
         ADD COLUMN IF NOT EXISTS streak_current INT DEFAULT 0, ADD COLUMN IF NOT EXISTS streak_best INT DEFAULT 0, ADD COLUMN IF NOT EXISTS streak_last_day TEXT`,
     sql`CREATE TABLE IF NOT EXISTS rtm_paid_emails (email TEXT PRIMARY KEY, created_at TIMESTAMPTZ DEFAULT now())`,
     sql`CREATE TABLE IF NOT EXISTS rtm_pending_signups (email TEXT PRIMARY KEY, nick TEXT, pass_hash TEXT NOT NULL, created_at TIMESTAMPTZ DEFAULT now())`,
+    sessionFloorDdl(sql),
     sql`CREATE TABLE IF NOT EXISTS rtm_payment_sessions (session_id TEXT PRIMARY KEY, email TEXT NOT NULL, stripe_event_id TEXT, created_at TIMESTAMPTZ DEFAULT now())`,
     sql`CREATE TABLE IF NOT EXISTS rtm_webhook_events (provider TEXT NOT NULL, event_key TEXT NOT NULL, correlation_id TEXT, created_at TIMESTAMPTZ DEFAULT now(), PRIMARY KEY (provider, event_key))`,
     sql`CREATE TABLE IF NOT EXISTS rtm_saves (email TEXT, slot TEXT, data TEXT, updated_at BIGINT DEFAULT 0, PRIMARY KEY (email, slot))`,
@@ -558,9 +560,12 @@ export async function grantPremium(sql: CrmSql, email: string, actor: string, me
           AND (${evidence} IS NULL OR EXISTS (SELECT 1 FROM rtm_access_overrides WHERE email=${email} AND revoked_at IS NOT NULL))
         ON CONFLICT (email) DO UPDATE SET courtesy_at=now(), actor=EXCLUDED.actor, updated_at=now()`,
     sql`INSERT INTO rtm_paid_emails (email) VALUES (${email}) ON CONFLICT DO NOTHING`,
-    // cadastro pendente vira conta; o UPDATE abaixo ativa
+    // cadastro pendente vira conta; o UPDATE abaixo ativa. A senha do pendente não
+    // vem junto (nada prova que é de quem recebeu a cortesia): a pessoa define a
+    // dela pela recuperação ou pelo suporte, e as sessões do pendente se encerram.
+    raiseSessionFloorIfPending(sql, email, false),
     sql`INSERT INTO rtm_accounts (email, nick, pass_hash, paid, stripe_ref)
-        SELECT email, nick, pass_hash, false, ${accountReference(email)} FROM rtm_pending_signups WHERE email=${email}
+        SELECT email, nick, ${unknownCredential()}, false, ${accountReference(email)} FROM rtm_pending_signups WHERE email=${email}
         ON CONFLICT (email) DO NOTHING`,
     sql`UPDATE rtm_accounts SET paid=true, payment_method=CASE
           WHEN ${method ?? null}::text IS NOT NULL THEN ${method ?? null}::text

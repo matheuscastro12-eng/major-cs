@@ -32,10 +32,12 @@
 .fm-advance-sum[data-off] b {
   color: var(--gray);
 }
-.fm-advance dl {
+/* As duas colunas de termos valem aqui e no pedido do ano. */
+.fm-advance dl,
+.fm-terms {
   margin: 12px 0 16px;
 }
-.fm-advance dl > div {
+:is(.fm-advance dl, .fm-terms) > div {
   display: grid;
   grid-template-columns: 128px minmax(0, 1fr);
   gap: 12px;
@@ -43,10 +45,10 @@
   border-top: 1px solid var(--line);
   font: 500 14px/20px var(--sans);
 }
-.fm-advance dt {
+:is(.fm-advance, .fm-terms) dt {
   color: var(--gray);
 }
-.fm-advance dd {
+:is(.fm-advance, .fm-terms) dd {
   margin: 0;
   color: var(--white);
 }
@@ -54,7 +56,7 @@
   justify-content: center;
 }
 @media (max-width: 600px) {
-  .fm-advance dl > div {
+  :is(.fm-advance dl, .fm-terms) > div {
     grid-template-columns: minmax(0, 1fr);
     gap: 2px;
   }

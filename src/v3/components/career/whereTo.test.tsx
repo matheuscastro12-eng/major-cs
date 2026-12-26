@@ -61,7 +61,7 @@ describe("quem muda de página diz para onde", () => {
   });
 
   it("calendário: a casa da rodada de agora leva ao pré-jogo, com volta, e jogada passa a abrir o resultado", () => {
-    const at = (x: F.FmCareerState) => links(renderToStaticMarkup(<FmCalendarScreen s={x} focusWeek={null} />)),
+    const at = (x: F.FmCareerState) => links(renderToStaticMarkup(<FmCalendarScreen s={x} set={() => {}} focusWeek={null} />)),
       go = at(s).filter((a) => a.href.includes("/pre-jogo/") || a.href.startsWith("#carreira/tatica"));
     expect(go).toHaveLength(1);
     expect(go[0].text).toContain(clubOf(s, fixture!.opponentId)!.tag);

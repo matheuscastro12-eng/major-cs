@@ -71,7 +71,7 @@ export function think(st: Stage, s: Sim, b: Bot): void {
   }
   if (b.toss && prepare(st, s, b, near)) return;
   if (b.task === 'hold' && !b.rush && s.t >= b.moveAt && b.hand === 'gun') {
-    if (b.wait && linger(st, s, b)) return gaze(st, s, b);
+    if (b.wait && !b.still && linger(st, s, b)) return gaze(st, s, b);
     if (b.arrived && !b.wait) wander(st, s, b);
   }
   const was = b.mode;
@@ -409,6 +409,12 @@ function spam(s: Sim, b: Bot): void {
 
 // ─── Granada ─────────────────────────────────────────────────────────────────
 
+/** Metros até um inimigo em que ninguém troca a arma por uma granada. */
+const BESIDE_M = 7;
+/** Alguém do outro lado colado nele, e sem parede no meio. */
+const beset = (st: Stage, s: Sim, b: Bot): boolean =>
+  s.bots.some((e) => e.alive && e.side !== b.side && Math.hypot(e.x - b.x, e.z - b.z) < BESIDE_M && st.world.maySee(b.cell, e.cell));
+
 /** Procura o arco: de onde está ou, se vem correndo, de uns passos adiante. Achou: tira a granada e mira. */
 function prepare(st: Stage, s: Sim, b: Bot, near: number): boolean {
   const toss = b.toss!;
@@ -416,7 +422,8 @@ function prepare(st: Stage, s: Sim, b: Bot, near: number): boolean {
     b.toss = null;
     return false;
   }
-  if (near < 7 || s.t < toss.at || b.hop || b.reloading) return false;
+  // Com alguém colado, a arma fica na mão. A da jogada sai se há parede entre os dois: é para o outro lado dela que foi ensaiada.
+  if (s.t < toss.at || b.hop || b.reloading || (near < BESIDE_M && (toss.pro?.until !== KEPT || beset(st, s, b)))) return false;
   if (toss.pro) {
     // Arremesso das demos: vai até o lugar certo. `at` só ganha hora quando ele chega.
     b.toss = { ...toss, at: NOT_THERE, jump: toss.pro.air, pull: (toss.pro.run >= RUNNING ? 3 : 1.2) + roll(s) * (b.side === 'TR' ? 6 : 10) };

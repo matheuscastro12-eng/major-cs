@@ -103,7 +103,7 @@ export function readPlayer(state: FmCareerState, player: RealPlayer): SquadRead 
 export type FindingCode = 'ACIMA' | 'MAPA_BOM' | 'MELHOR' | 'ABAIXO' | 'MAPA_RUIM' | 'SAIDA' | 'VAGA' | 'CONTRATO' | 'IDADE';
 export interface Finding { code: FindingCode; player: RealPlayer | null; role: PlayerRole | null; mapId: MapId | null; value: number }
 
-/** Contrato que acaba dentro da temporada, e a idade em que o nível começa a cair. */
+/** Meses que já pedem conversa, ainda que o fim caia na temporada que vem, e a idade em que o nível começa a cair. */
 export const SHORT_CONTRACT = 6;
 const VETERAN = 31;
 

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { emailSignupDecision, isSetupHash, makeSetupHash, setupKeyMatches, setupKeyValid, SETUP_LOCK_SEC } from './setup-password.ts';
+import { emailSignupDecision, isSetupHash, makeSetupHash, setupKeyMatches, setupKeyValid, HELD_LOCK_SEC, SETUP_LOCK_SEC } from './setup-password.ts';
 
 // hash de mentira só pra testar o encadeamento (o real é scrypt em api/account.ts)
 const hashPw = (s: string) => `salt:${s}`;
@@ -30,6 +30,15 @@ test('cadastro só com e-mail: pendente de outro navegador fica travado por um t
   assert.equal(emailSignupDecision({ hasAccount: false, paidEmail: false, pending: { setup: true, sameKey: false, ageSec: 60 } }), 'busy');
   assert.equal(emailSignupDecision({ hasAccount: false, paidEmail: false, pending: { setup: true, sameKey: true, ageSec: 60 } }), 'ok');
   assert.equal(emailSignupDecision({ hasAccount: false, paidEmail: false, pending: { setup: true, sameKey: false, ageSec: SETUP_LOCK_SEC + 1 } }), 'ok');
-  // pendente com senha (cadastro antigo) não trava: o fluxo antigo também sobrescrevia
-  assert.equal(emailSignupDecision({ hasAccount: false, paidEmail: false, pending: { setup: false, sameKey: false, ageSec: 60 } }), 'ok');
+  // pendente com senha de outra pessoa também trava (antes era sobrescrito)
+  assert.equal(emailSignupDecision({ hasAccount: false, paidEmail: false, pending: { setup: false, sameKey: false, ageSec: 60 } }), 'busy');
+  assert.equal(emailSignupDecision({ hasAccount: false, paidEmail: false, pending: { setup: false, sameKey: true, ageSec: 60 } }), 'ok');
+});
+
+test('cadastro com cobrança em aberto fica com quem pediu enquanto ela pode ser paga', () => {
+  const old = SETUP_LOCK_SEC + 1;
+  assert.equal(emailSignupDecision({ hasAccount: false, paidEmail: false, pending: { setup: false, sameKey: false, ageSec: old, heldSec: 3600 } }), 'busy');
+  assert.equal(emailSignupDecision({ hasAccount: false, paidEmail: false, pending: { setup: true, sameKey: false, ageSec: old, heldSec: HELD_LOCK_SEC - 1 } }), 'busy');
+  assert.equal(emailSignupDecision({ hasAccount: false, paidEmail: false, pending: { setup: false, sameKey: false, ageSec: old, heldSec: HELD_LOCK_SEC + 1 } }), 'ok');
+  assert.equal(emailSignupDecision({ hasAccount: false, paidEmail: false, pending: { setup: false, sameKey: false, ageSec: old, heldSec: null } }), 'ok');
 });

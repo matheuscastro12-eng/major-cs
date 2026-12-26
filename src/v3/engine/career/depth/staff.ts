@@ -1,7 +1,7 @@
 // Comissão com atributos, agenda da semana, scrims, burnout e jetlag.
 import { MAP_IDS } from '../../../data/maps.ts';
 import type { RealClub, RealPlayer } from '../../../data/realTeams.ts';
-import { getActiveTournamentForWeek } from '../../../data/tournaments.ts';
+import { getActiveTournamentForWeek, homeRegion, isHomeWeek } from '../../../data/tournaments.ts';
 import type { VenueThemeId } from '../../../data/tournaments.ts';
 import type { MapId, PlayerAttributes } from '../../../types.ts';
 import { playById } from '../../../data/plays.ts';
@@ -10,7 +10,7 @@ import { shiftFans } from '../../hltv/hltvEngine.ts';
 import { rereadDemo } from '../demo.ts';
 import { STAFF_CATALOG } from '../market.ts';
 import {
-  absWeek, book, getUserClub, hiredStaffLevel, lineupStrength, lowerFirst, pushInbox, pushNews, rngFor, rungOf, shiftChemistry, staffLevel, startersOf, syncFinances,
+  absWeek, book, getUserClub, hiredStaffLevel, lineupStrength, lowerFirst, mean, pushInbox, pushNews, rngFor, rungOf, shiftChemistry, staffLevel, startersOf, syncFinances,
   updateClub, updateUserPlayers, winProbability,
 } from '../shared.ts';
 import { addNote, freeDays, getDiary, MATCH_DAY, trainedDays, withDiary } from '../diary.ts';
@@ -127,7 +127,7 @@ const hoursApart = (a: number, b: number) => Math.min(Math.abs(a - b), 24 - Math
 export function timezoneOfWeek(state: FmCareerState): number {
   const tournament = getActiveTournamentForWeek(state);
   if (tournament?.lan && tournament.venue !== 'bootcamp') return VENUE_UTC[tournament.venue];
-  return state.europeBootcamp.activeWeeks > 0 ? REGION_UTC.EU : REGION_UTC[getUserClub(state).region];
+  return state.europeBootcamp.activeWeeks > 0 ? REGION_UTC.EU : REGION_UTC[homeRegion(state)];
 }
 
 /** Viagem no começo da semana. Voltar para casa pesa metade. */
@@ -136,7 +136,7 @@ export function applyTravel(state: FmCareerState): FmCareerState {
   const to = timezoneOfWeek(state);
   const hours = hoursApart(timezone, to);
   if (!hours) return state;
-  const weight = to === REGION_UTC[getUserClub(state).region] ? 0.5 : 1;
+  const weight = to === REGION_UTC[homeRegion(state)] ? 0.5 : 1;
   return withDepth(changeCondition(state, (c) => ({ ...c, jetlag: c.jetlag + hours * JETLAG_PER_HOUR * weight })), { timezone: to });
 }
 
@@ -176,6 +176,9 @@ export const TRAINING_BLOCKS: Record<TrainingBlockKind, { label: string; effect:
   DESCANSO: { label: 'Descanso', effect: 'Tira fadiga, burnout e jetlag. Moral sobe.', fatigue: -8, burnout: -5 },
   MEDIA_DAY: { label: 'Dia de mídia', effect: 'Torcida e verba de patrocínio. O elenco cansa das câmeras.', fatigue: 1, burnout: 1.5 },
 };
+/** Um dia de câmeras: torcida, moral e uma fatia do patrocínio do mês. */
+export const MEDIA_DAY = { fans: 2, morale: -1, share: 0.04 } as const;
+export const mediaDayK = (state: FmCareerState): number => Math.max(1, Math.round(getUserClub(state).monthlySponsorK * MEDIA_DAY.share));
 /** Em degraus de ranking. */
 const SCRIM_RANK_GAP = 18;
 /** Carga de um bloco. Scrim interna rende metade da scrim contra outro time, e cansa metade. */
@@ -408,12 +411,12 @@ function runBlock(state: FmCareerState, block: TrainingBlock, day: number): FmCa
       next = trainAttributes(shiftProficiency(next, { retake: 3 }), `retake-${day}`, [ATTR.POSICIONAMENTO, ATTR.CLUTCH], coach);
       break;
     case 'MEDIA_DAY':
-      next = book({ ...next, hltv: shiftFans(next.hltv, 2) }, 'Dia de mídia', Math.max(1, Math.round(getUserClub(next).monthlySponsorK * 0.04)), 'PATROCINIO');
+      next = book({ ...next, hltv: shiftFans(next.hltv, MEDIA_DAY.fans) }, 'Dia de mídia', mediaDayK(next), 'PATROCINIO');
       break;
     case 'DESCANSO':
   }
   if (block.playerId) next = creditIndividualTraining(next, block.playerId);
-  const morale = block.kind === 'DESCANSO' ? 1 : block.kind === 'MEDIA_DAY' ? -1 : again ? SAME_AGAIN.morale : 0;
+  const morale = block.kind === 'DESCANSO' ? 1 : block.kind === 'MEDIA_DAY' ? MEDIA_DAY.morale : again ? SAME_AGAIN.morale : 0;
   next = updateUserPlayers(next, (p) => ({ ...p, fatigue: pct(p.fatigue + load.fatigue), morale: pct(p.morale + morale) }));
   return changeCondition(next, (c) => ({ burnoutRisk: c.burnoutRisk + load.burnout, jetlag: c.jetlag - (block.kind === 'DESCANSO' ? 12 : 0) }));
 }
@@ -497,6 +500,40 @@ export function finishScheduleWeek(state: FmCareerState): FmCareerState {
 export function runWeeklySchedule(state: FmCareerState): FmCareerState {
   if (!canRunSchedule(state)) return state;
   return finishScheduleWeek(([0, 1, 2, 3, 4] as FmWorkday[]).reduce(runScheduleDay, state));
+}
+
+// ─── Sábado em casa ──────────────────────────────────────────────────────────
+
+/** Cansaço médio dos titulares em que uma folga passa a fazer falta. */
+export const WORN = 45;
+/** O sábado de quem escolheu não viajar: mais um dia de bootcamp, ou folga com o time gasto. */
+export const homeBlock = (state: FmCareerState): TrainingBlock =>
+  (mean(startersOf(getUserClub(state)).map((p) => p.fatigue)) >= WORN ? { kind: 'DESCANSO' } : { kind: 'BOOTCAMP', mapId: state.selectedMapId });
+
+/** Faz o sábado em casa, uma vez. Em qualquer outra semana devolve o mesmo estado. */
+export function runHomeDay(state: FmCareerState): FmCareerState {
+  const done = trainedDays(state);
+  if (done & (1 << MATCH_DAY) || !isHomeWeek(state)) return state;
+  const block = homeBlock(state);
+  const before: Pick<NonNullable<FmDiary['weekTraining']>, 'applied' | 'gains' | 'worth'> = done ? getDiary(state).weekTraining! : { applied: [] };
+  const plans = state.plans!.map((x) => (x.season === state.season && x.week === state.week ? { ...x, work: block } : x));
+  const after = { ...runBlock(state, block, MATCH_DAY), plans };
+  return withDiary(after, {
+    weekTraining: {
+      ...before, weekAbs: absWeek(state), doneMask: done | (1 << MATCH_DAY), applied: [...before.applied, block],
+      gains: { ...before.gains, [MATCH_DAY]: blockGains(state, after) },
+    },
+  });
+}
+
+/** O sábado em casa da semana passada: entra no jogo desta semana como mais um dia de treino. */
+export const homeCarry = (state: FmCareerState): TrainingBlock | undefined =>
+  state.plans?.find((x) => x.work && absWeek(x) === absWeek(state) - 1)?.work;
+
+/** O sábado em casa de mentira, com o time de hoje: o bloco, e o save como ele chegaria ao jogo da semana seguinte. */
+export function homeAhead(state: FmCareerState): { block: TrainingBlock; after: FmCareerState } {
+  const block = homeBlock(state);
+  return { block, after: { ...runBlock(state, block, MATCH_DAY), plans: [{ season: state.season, week: state.week - 1, tournamentId: null, work: block }] } };
 }
 
 /** Mapas em que a agenda mexe, para a tela. */

@@ -201,11 +201,11 @@ const READERS = {
   ctSetupLabel: 'CT', ctRotated: 'CT', retakeAtC4Sec: 'CT', ctHunting: 'CT',
   // Permitem prever o round, ou contam o que os dois lados ainda não descobriram.
   rngState: 'NEVER', sim: 'NEVER', lagSec: 'NEVER', tape: 'NEVER', braveAtSec: 'NEVER', firstZone: 'NEVER', firstFightSought: 'NEVER', openerId: 'NEVER',
-  shuffleInSec: 'NEVER', queue: 'NEVER', utilityPending: 'NEVER', retakeGo: 'NEVER', noticedClockSec: 'NEVER',
+  shuffleInSec: 'NEVER', queue: 'NEVER', utilityPending: 'NEVER', retakeGo: 'NEVER', guides: 'NEVER', noticedClockSec: 'NEVER',
   defuseHoldSec: 'NEVER', defuseTaps: 'NEVER', smokeTimerSec: 'NEVER', molotovTimerSec: 'NEVER', tracerTimerSec: 'NEVER', commSeq: 'NEVER',
   // Grandes demais, ou da carreira.
   replayFrame: 'NEVER', replayBuffer: 'NEVER', highlights: 'NEVER', feats: 'NEVER', minigameRounds: 'NEVER', solo: 'NEVER', coach: 'NEVER',
-  playbook: 'NEVER', board: 'NEVER', play: 'NEVER', prepSeen: 'NEVER', rivalHabits: 'NEVER', rivalLean: 'NEVER', pauseRound: 'NEVER', pauses: 'NEVER',
+  playbook: 'NEVER', board: 'NEVER', play: 'NEVER', expected: 'NEVER', prepSeen: 'NEVER', rivalHabits: 'NEVER', rivalLean: 'NEVER', pauseRound: 'NEVER', pauses: 'NEVER',
   antiStratBonus: 'NEVER', antiStratLabel: 'NEVER', psychologistLevel: 'NEVER', coachSpeechBonus: 'NEVER', coachSpeechRounds: 'NEVER',
   roundBonus: 'NEVER', lastSpeechRound: 'NEVER', lastSpeech: 'NEVER', plan: 'NEVER', nerves: 'NEVER', odds: 'NEVER',
 } as const satisfies { [K in keyof Required<LiveMatchState>]: Reader };

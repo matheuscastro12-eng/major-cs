@@ -6,7 +6,7 @@ import { absWeek, getUserClub, pushInbox } from '../shared.ts';
 import type { FmCareerState } from '../types.ts';
 import { findPlayer, getDepth, withDepth } from './state.ts';
 import type { ClosedDesk, DeskLetter, NegotiationTable } from './types.ts';
-import { deskLock, heldByMajor, talkLock } from './window.ts';
+import { deskLock, heldByMajor, tableLock, talkLock } from './window.ts';
 
 // ─── Fila ────────────────────────────────────────────────────────────────────
 
@@ -39,6 +39,11 @@ export const monthEnd = (state: FmCareerState): number => Math.ceil(absWeek(stat
 /** O contrato que esperou o fim do torneio e ainda não foi renovado. */
 export const heldContract = (state: FmCareerState, playerId: string): boolean =>
   playerId in getDepth(state).heldContracts && getUserClub(state).players.some((p) => p.id === playerId && !p.loan && p.contractMonths === 1);
+/** Última semana absoluta de um contrato de tantos meses, contando o mês que corre. Quem já foi embora cumpre só ele. */
+export const termEnd = (state: FmCareerState, months: number): number => monthEnd(state) + (Math.max(1, months) - 1) * WEEKS_PER_MONTH;
+/** Última semana absoluta dele no clube, sem renovar. Contrato que venceu com a mesa fechada vai até a semana que ele ganhou. */
+export const contractEnd = (state: FmCareerState, player: RealPlayer): number =>
+  (heldContract(state, player.id) ? getDepth(state).heldContracts[player.id] : termEnd(state, player.contractMonths));
 /** O contrato acaba no fim desta semana: a do fechamento do mês, ou a que ele ganhou por ter vencido com a mesa fechada. Quem já foi embora sai no mesmo fechamento. */
 export function endsThisWeek(state: FmCareerState, player: RealPlayer): boolean {
   const now = absWeek(state);
@@ -77,7 +82,7 @@ function callNames(state: FmCareerState, opened: ClosedDesk | undefined): FmCare
   const talks = waiting.talks.filter((id) => !mustWait(state, findPlayer(state, id)!.player));
   const letter: DeskLetter = {
     event: opened?.name ?? null, talks,
-    tables: opened ? waiting.tables.filter((id) => tables.some((t) => t.playerId === id && isTalking(t) && !talkLock(state, t.kind, t.clubId))) : [],
+    tables: opened ? waiting.tables.filter((id) => tables.some((t) => t.playerId === id && isTalking(t) && !tableLock(state, t))) : [],
     contracts: opened ? waiting.contracts : [],
   };
   if (!hasNames(letter)) return state;
@@ -97,8 +102,8 @@ export function syncDesk(state: FmCareerState): FmCareerState {
   const closedDay = absDay(state);
   return withDepth(state, {
     desk: { closedDay, name: lock.name },
-    // A carta já saiu e a conversa não começou: o nome sai da fila.
-    deskQueue: deskQueue.filter((q) => q.toldDay === undefined),
+    // A carta já saiu e a conversa não começou: o nome sai da fila. Com a carta de hoje não houve tempo, e ele volta a esperar.
+    deskQueue: deskQueue.flatMap((q) => (q.toldDay === undefined ? q : q.toldDay === closedDay ? { playerId: q.playerId } : [])),
     tables: tables.map((t) => (isWaiting(t) && t.heldSince === undefined && talkLock(state, t.kind, t.clubId) ? { ...t, heldSince: closedDay } : t)),
   });
 }

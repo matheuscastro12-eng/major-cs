@@ -1,10 +1,12 @@
-import type { LiveMatchState } from "../types";
+import type { GuideDuty, LiveMatchState } from "../types";
 import { callTarget } from "../engine/liveMatch";
 import { callWait, openCall } from "../engine/calls";
 import { callLines, callName, callOptions } from "../engine/callStory";
 import type { CallLine, CallOption, CallText } from "../engine/callStory";
 import { callFact, gunsWorth } from "../engine/callFacts";
 import type { CallFact } from "../engine/callFacts";
+import { GUIDE_DUTIES, guideBlocker, guideOf, readGuide } from "../engine/guide";
+import type { GuideBlocker } from "../engine/guide";
 
 export interface CallsView {
   /** Fora de hora: entre rounds, com o time morto ou com outra coisa na tela. */
@@ -44,5 +46,33 @@ export function callsView(m: LiveMatchState, closed: boolean): CallsView {
       };
     }),
     lines: call ? callLines(m, call) : [],
+  };
+}
+
+export interface GuideView {
+  mates: { id: string; n: number; nick: string }[];
+  id: string;
+  nick: string;
+  options: { duty: GuideDuty; on: boolean; ready: boolean; blocker: GuideBlocker | null; fit: number }[];
+  /** O que está valendo ou no que deu a última, e quanto falta para ele começar. */
+  now: { duty: GuideDuty; wait: number; over?: "KILL" | "DEAD" | "KEPT" } | null;
+  react: number;
+  drilled: GuideDuty[];
+}
+/** De quem é a vez de ser orientado: o escolhido, ou o primeiro vivo. A câmera troca sozinha e não pode mudar quem recebe a ordem. */
+export function guideView(m: LiveMatchState, wanted: string | null, closed: boolean): GuideView | null {
+  if (closed || m.solo || m.finished || m.roundPhase === "ended") return null;
+  const own = m.units.flatMap((u, i) => (u.side === m.userSide && u.alive ? [{ u, n: (i + 1) % 10 }] : [])),
+    pick = own.find((x) => x.u.id === wanted) ?? own[0];
+  if (!pick) return null;
+  const { u } = pick, g = guideOf(m, u.id), reads = GUIDE_DUTIES.map((duty) => ({ duty, ...readGuide(m, u, duty) }));
+  return {
+    mates: own.map((x) => ({ id: x.u.id, n: x.n, nick: x.u.nick })), id: u.id, nick: u.nick,
+    options: reads.map(({ duty, fit }) => {
+      const blocker = guideBlocker(m, u, duty), on = !!g && !g.over && g.duty === duty;
+      return { duty, on, ready: !blocker && !on, blocker, fit };
+    }),
+    now: g ? { duty: g.duty, wait: Math.max(0, Math.ceil(g.starts - m.roundElapsedSec)), ...(g.over && { over: g.over }) } : null,
+    react: Math.max(...reads.map((x) => x.react)), drilled: reads.filter((x) => x.drilled).map((x) => x.duty),
   };
 }

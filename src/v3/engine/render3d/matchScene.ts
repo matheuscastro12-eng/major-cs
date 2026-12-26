@@ -539,7 +539,8 @@ export async function createMatchScene(
       if (face.dataset.url === url && face.dataset.nick === unit.nick) return;
       face.dataset.url = url;
       face.dataset.nick = unit.nick;
-      face.replaceChildren(unit.nick.slice(0, 1).toUpperCase());
+      // Vazio, o CSS põe a silhueta.
+      face.replaceChildren();
       if (!url) return;
       const img = new Image();
       img.alt = '';

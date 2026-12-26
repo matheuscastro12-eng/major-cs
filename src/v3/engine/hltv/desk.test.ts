@@ -64,7 +64,10 @@ describe('a mesa do portal na carreira', () => {
     const last = getFmDesk(weeks.at(-1)!);
     expect(last.results.some((m) => m.stage?.round === 'F')).toBe(true);
     // O circuito fora das chaves também conta, e não repete o que já veio delas.
-    expect(last.results.some((m) => m.loose)).toBe(true);
+    const others = last.results.filter((m) => !m.mine && !m.stage);
+    expect(others.length).toBeGreaterThan(0);
+    // As recentes têm tabela e abrem; as que ficaram para trás só mostram o placar.
+    for (const m of others) expect(!m.loose).toBe(weeks.at(-1)!.hltv.boards!.some((b) => b.id === m.id));
   });
 
   it('as últimas partidas guardam a tabela, com as dez linhas e o melhor em campo entre elas', () => {

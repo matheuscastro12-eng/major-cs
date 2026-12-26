@@ -2,14 +2,17 @@
 // puxou fica guardado para a tela citar.
 import type { Rng } from '../../../engine/rng.ts';
 import type { RealPlayer } from '../../data/realTeams.ts';
+import { SEASON_WEEKS } from '../../data/tournaments.ts';
 import type { PlayerRole } from '../../types.ts';
 import { ATTR } from '../career.ts';
 import { FOCUS_SHARE, SAME_AGAIN } from './depth/staff.ts';
 import type { TrainingBlock, TrainingBlockKind } from './depth/types.ts';
 import { getDiary } from './diary.ts';
-import { absWeek, ageGrowthFactor, changeOverall } from './shared.ts';
+import { absWeek, ageGrowthFactor, changeOverall, getUserClub } from './shared.ts';
 import { growthPull } from './story/effects.ts';
-import type { FmCareerState, FmGrowth } from './types.ts';
+import { playedSunday } from './sundayCup.ts';
+import { trainingEdge } from './base/rules.ts';
+import type { FmCareerState, FmGrowth, FmLevelChange } from './types.ts';
 
 /** Chance semanal de qualquer profissional, só por jogar. É a dos rivais. */
 export const PLAYING = 0.05;
@@ -53,8 +56,8 @@ const doneBlocks = (state: FmCareerState): readonly TrainingBlock[] | null => {
 /** A chance de um jogador do clube com estes treinos na semana. A tela mostra a mesma que decide. */
 export function growthOdds(state: FmCareerState, player: RealPlayer, blocks: readonly TrainingBlock[], extra = 0): GrowthOdds {
   if (player.overall >= player.potential) return { chance: 0, idle: 0, capped: true };
-  const pace = ageGrowthFactor(player.age) * (player.isStarter ? 1 : BENCH) * growthPull(state, player.id);
-  const base = PLAYING + (state.europeBootcamp.activeWeeks > 0 ? ABROAD : 0) + extra;
+  const pace = ageGrowthFactor(player.age) * (player.isStarter || playedSunday(state, player.id) ? 1 : BENCH) * growthPull(state, player.id);
+  const base = PLAYING + (state.europeBootcamp.activeWeeks > 0 ? ABROAD : 0) + trainingEdge(state) + extra;
   const days = new Map<TrainingBlockKind, number>();
   const learned = new Map<string, { by: TrainingBlockKind; solo: boolean; sum: number }>();
   let sum = 0;
@@ -87,6 +90,23 @@ export function growPlayer(state: FmCareerState, player: RealPlayer, rng: Rng): 
   return { player: next, growth: { weekAbs: absWeek(state), playerId: player.id, overall: next.overall, ...(by && { by }), ...(solo && { solo }) } };
 }
 
-/** Quantas subidas o save guarda. */
-const KEPT = 16;
+/** Quantas subidas o save guarda: cabe o ano inteiro de um elenco cheio e bem treinado. */
+export const KEPT = 40;
 export const fileGrowth = (state: FmCareerState, list: FmGrowth[]): FmCareerState => (list.length ? { ...state, grown: [...list, ...(state.grown ?? [])].slice(0, KEPT) } : state);
+
+/** Na virada do ano, quem já tem esta idade pode perder um ponto. */
+export const DECLINE = { age: 31, chance: 0.45 } as const;
+
+/** Quem do elenco subiu no ano que fecha, com o overall de antes e o de agora. */
+export function risenThisYear(state: FmCareerState): FmLevelChange[] {
+  const rises = (state.grown ?? []).filter((g) => Math.ceil(g.weekAbs / SEASON_WEEKS) === state.season);
+  return getUserClub(state).players.flatMap(({ id, nick, overall }) => {
+    const points = rises.filter((g) => g.playerId === id).length;
+    return points ? [{ playerId: id, nick, from: overall - points, to: overall }] : [];
+  });
+}
+/** Quem perdeu overall de um elenco para o outro. */
+export const fallen = (before: readonly RealPlayer[], after: readonly RealPlayer[]): FmLevelChange[] => before.flatMap(({ id, nick, overall }) => {
+  const to = after.find((p) => p.id === id)?.overall ?? overall;
+  return to < overall ? [{ playerId: id, nick, from: overall, to }] : [];
+});

@@ -6,7 +6,7 @@ import type { BenchReason } from "../../../data/marketNow";
 import { marketBuyoutK } from "../../../data/realTeams";
 import type { RealPlayer } from "../../../data/realTeams";
 import { decimal, weekOf } from "../fmWeek";
-import { nickOf, opensText } from "../fmText";
+import { nickOf, opensText, untilText } from "../fmText";
 import { ROLE } from "../roles";
 import { cash as moneyK } from "../spotText";
 
@@ -132,7 +132,7 @@ export const problemText = (s: F.FmCareerState, problem: F.TermsProblem) =>
 
 const SIGN_PROBLEM = {
   SEM_ACORDO: "mesa.problem.SEM_MUDANCA", CAIXA: "mesa.problem.CAIXA", CREDITO: "mesa.problem.CREDITO", ELENCO_CHEIO: "mesa.block.ELENCO_CHEIO", JOGADOR_SAIU: "mesa.block.SEM_JOGADOR", PARTIDA: "mesa.block.PARTIDA",
-  CAMPEONATO: "fm.reason.closed",
+  CAMPEONATO: "fm.reason.closed", TROCA_TRAVADA: "mesa.problem.TROCA_TRAVADA",
 } as const satisfies Record<F.SignProblem, TranslationKey>;
 export const signProblemText = (s: F.FmCareerState, problem: F.SignProblem) =>
   t(SIGN_PROBLEM[problem], { cash: moneyK(F.getUserClub(s).balanceK), credit: moneyK(F.creditLineK(s)) });
@@ -145,10 +145,11 @@ const BLOCK = {
 } as const satisfies Record<F.TableBlocker, TranslationKey>;
 export function blockText(s: F.FmCareerState, blocker: F.TableBlocker, playerId: string): string {
   const { player, club } = F.findPlayer(s, playerId) ?? {},
-    lock = blocker === "MESA_FECHADA" ? F.deskLock(s) : blocker === "CLUBE_EM_CAMPO" ? F.deskLock(s, club?.id) : null;
+    lock = blocker === "MESA_FECHADA" ? F.deskLock(s) : blocker === "CLUBE_EM_CAMPO" ? F.deskLock(s, club?.id) : blocker === "TRAVA" ? F.majorLock(s, player) : null;
   if (blocker === "NAO_QUER" && player && club?.id === s.userClubId) return goneText(s, player);
   return t(BLOCK[blocker], {
     days: F.tableCoolDays(s, playerId), week: weekOf(F.renewalWeek(s, playerId)), club: club?.name ?? "", event: td(lock?.name ?? ""), opens: lock ? opensText(s, lock) : "",
+    until: player?.loan ? untilText(s, F.loanEnd(s, player.loan)) : "",
   });
 }
 
@@ -158,7 +159,7 @@ const WILL = {
   MAJOR: "mesa.will.MAJOR", RESERVA: "mesa.will.RESERVA", CRISE: "mesa.will.CRISE", FIM_CONTRATO: "mesa.will.FIM_CONTRATO", SEM_CLUBE: "mesa.will.SEM_CLUBE", APEGO: "mesa.will.APEGO",
   BEM_TRATADO: "mesa.will.BEM_TRATADO", MAL_TRATADO: "mesa.will.MAL_TRATADO", TESTE: "mesa.will.TESTE", MORAL_ALTA: "mesa.will.MORAL_ALTA", MORAL_BAIXA: "mesa.will.MORAL_BAIXA",
   TITULAR: "mesa.will.TITULAR", BANCO: "mesa.will.BANCO", CASA: "mesa.will.CASA", RELACAO_BOA: "mesa.will.RELACAO_BOA", RELACAO_RUIM: "mesa.will.RELACAO_RUIM",
-  ZEBRA: "mesa.will.ZEBRA",
+  ZEBRA: "mesa.will.ZEBRA", SEDE_PERTO: "mesa.will.SEDE_PERTO", SEDE_LONGE: "mesa.will.SEDE_LONGE",
 } as const satisfies Record<Exclude<F.WillCode, "FORA_DOS_PLANOS">, TranslationKey>;
 export const willText = ({ code, data }: F.WillReason) => (code === "FORA_DOS_PLANOS" ? shelfText(data)
   : t(code === "VAGA_ABERTA" && !data?.nick ? "mesa.will.VAGA_LIVRE" : code === "FIM_CONTRATO" && data?.months === 1 ? "mesa.will.contractOne" : WILL[code], data));
@@ -201,7 +202,7 @@ export function leverDefault(s: F.FmCareerState, table: F.NegotiationTable, play
     case "sellOnPct":
       return 10;
     case "swapId":
-      return (F.swapCandidate(s, player) ?? user.players.find((p) => !p.loan && p.contractMonths > 0))?.id ?? "";
+      return (F.swapCandidate(s, player) ?? user.players.find((p) => !p.loan && p.contractMonths > 0 && !F.heldByMajor(s, p)))?.id ?? "";
     case "signingK":
       return Math.max(1, Math.min(snap((draft as F.PlayerTerms).salaryK * 2, 1), Math.max(1, user.balanceK)));
     case "releaseClauseK": {

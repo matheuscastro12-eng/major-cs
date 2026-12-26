@@ -54,6 +54,7 @@ const MOOD_NAME: Record<MoodCode, (nick: string) => string> = {
   CHAMADA: (n) => `Chamada com ${n}`, ESTRELA_CHAMA: (n) => `${n} chama o round`, PROTAGONISTA: (n) => `${n} com moral de protagonista`, VITRINE: (n) => `${n} joga na vitrine`,
   MAGOADO: (n) => `${n} guarda mágoa`, UNIDO: () => 'Vestiário fechado', RACHADO: () => 'Vestiário rachado', DUPLA: () => 'Dupla reconciliada', DOR: (n) => `${n} joga com dor`,
   DESPEDIDA: (n) => `Última temporada de ${n}`, FECHADO: (n) => `${n} do seu lado`, CONTRARIADO: (n) => `${n} joga de má vontade`,
+  EMBALO: () => 'Time embalado', REVANCHE: () => 'Frase na parede', LIDO: () => 'Jogadas que vazaram',
 };
 export const moodName = (code: MoodCode, nick = ''): string => MOOD_NAME[code](nick);
 
@@ -69,7 +70,7 @@ export function storyChips(state: FmCareerState): StoryChip[] {
   const now = absWeek(state);
   const starters = startersOf(getUserClub(state));
   const plays = new Set(starters.map((p) => p.id));
-  const told = getDepth(state).effects.flatMap((e): StoryChip[] => (e.kind === 'CAMPO' && isOn(e, now) && (!e.playerId || plays.has(e.playerId))
+  const told = getDepth(state).effects.flatMap((e): StoryChip[] => (e.kind === 'CAMPO' && isOn(e, now) && (!e.playerId || plays.has(e.playerId)) && (!e.clubId || e.clubId === state.nextOpponentId)
     ? [{ id: e.id, code: e.code, pp: e.value, until: e.until, ...(e.playerId && { playerId: e.playerId }), ...(e.rounds && { rounds: e.rounds }) }] : []));
   const bonds = starters.map((p) => ({ id: p.id, bond: bondOf(state, p.id) })).sort((a, b) => b.bond - a.bond);
   const close = bonds.filter((b) => b.bond >= CLOSE_BOND).slice(0, MAX_CLOSE).map((b): StoryChip => ({ id: `fechado-${b.id}`, code: 'FECHADO', playerId: b.id, pp: CLOSE_PP }));

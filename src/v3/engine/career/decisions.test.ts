@@ -116,7 +116,7 @@ describe('fila de decisões', () => {
     const saturday = step(quiet(career()), 5);
     const war = { id: 'g', playerId: 'x', playerNick: 'x', sellerClubId: 'faze', sellerName: 'FaZe', askK: 1, userBidK: 1, clauses: F.NO_CLAUSES, rivals: [], round: 1, deadlineAbsWeek: 1, status: 'ABERTA' as const, log: [] };
     let s = patch(saturday, { biddingWars: [war] });
-    s = afterReview(step(F.delegateRestOfWeek(s)));
+    s = afterReview(step(quiet(F.delegateRestOfWeek(s))));
     expect(kinds(s)).toEqual(['WAR']);
     expect(kinds(F.resolveDecision(s, F.getAdvanceStops(s)[0].id, 'HOLD').state)).toEqual([]);
   });

@@ -2,13 +2,16 @@ import { useState } from "react";
 import { t, useI18n } from "../../i18n";
 import * as F from "../../engine/career/fmCareer";
 import type { PortalWorld } from "../portal/worlds";
+import { useCloud } from "../account/cloud";
 import { DayLog } from "./FmAdvanceStrip";
 import FmHltvLeaders from "./FmHltvLeaders";
 import FmLineup from "./FmLineup";
 import { FormMark } from "./FormMark";
+import FmNews from "./FmNews";
 import FmPriorityInbox from "./FmPriorityInbox";
 import FmResults from "./FmResults";
-import { fmHref, REST, RIVAL } from "./fmRoutes";
+import { placeName } from "./base/baseText";
+import { BASE, fmHref, REST, RIVAL } from "./fmRoutes";
 import FmTournamentSummary from "./FmTournamentSummary";
 import { mapName } from "./fmWeek";
 import type { FmWeek } from "./fmWeek";
@@ -59,15 +62,27 @@ function Tip({ s, w }: { s: F.FmCareerState; w: FmWeek }) {
   );
 }
 
+/** Onde a carreira está gravada agora. Quando a gravação falha, quem fala é o aviso no alto da página. */
+export function SavedLine() {
+  const { t } = useI18n(),
+    phase = useCloud((c) => c.views.manager.phase);
+  return <p className="fm-note">{t(phase === "saved" ? "fm.saved.account" : phase === "waiting" || phase === "sending" ? "fm.saved.going" : "fm.saved.here")}</p>;
+}
+
 /** Início do Manager: onde o clube está, quem precisa de atenção e o que espera resposta. */
 export default function FmOverviewScreen({
   s,
+  set,
   w,
   world,
+  saved = false,
 }: {
   s: F.FmCareerState;
+  set: (n: F.FmCareerState) => void;
   w: FmWeek;
   world: PortalWorld;
+  /** A última mudança já está gravada. */
+  saved?: boolean;
 }) {
   const { t } = useI18n();
   return (
@@ -76,6 +91,7 @@ export default function FmOverviewScreen({
         <h1 data-fm-focus tabIndex={-1}>{t("fm.overview.title")}</h1>
         <Tip s={s} w={w} />
         {F.getDiary(s).log.length > 0 && <DayLog s={s} />}
+        <a className="fm-textlink fm-ov-base" href={BASE}>{t("sede.short", { place: placeName(s, F.baseOf(s).city) })}</a>
         <span className="fm-ov-form" title={t("fm.overview.formHelp")}>
           {t("roster.forma")}
           <span className="fm-formline" role="group" aria-label={t("inbox.formaRecenteMaisRecenteADireita")}>
@@ -86,12 +102,14 @@ export default function FmOverviewScreen({
         </span>
       </div>
       <div className="fm-ov-grid">
-        <FmTournamentSummary s={s} w={w} />
+        <FmTournamentSummary s={s} set={set} w={w} />
         <FmPriorityInbox s={s} />
+        <FmNews world={world} />
         <FmLineup s={s} w={w} />
         <FmResults s={s} w={w} />
         <FmHltvLeaders world={world} />
       </div>
+      {saved && <SavedLine />}
     </div>
   );
 }

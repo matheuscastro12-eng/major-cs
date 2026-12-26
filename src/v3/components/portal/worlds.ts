@@ -1,6 +1,6 @@
 import { formatDecimal, t } from "../../i18n";
 // O portal lê a carreira de técnico, a solo ou uma prévia sem save pelo mesmo formato.
-import { getCalendarWeek } from "../../data/tournaments";
+import { getCalendarWeek, VENUE_THEMES } from "../../data/tournaments";
 import { REAL_CLUBS } from "../../data/realTeams";
 import type { RealClub } from "../../data/realTeams";
 import * as F from "../../engine/career/fmCareer";
@@ -66,6 +66,8 @@ export interface PortalWorld {
   clubs: RealClub[];
   hltv: HltvPortal;
   ranking: HltvRankingRow[];
+  /** A cidade em que o clube da pessoa mora, quando ele saiu do país de origem. */
+  livesIn?: string;
   coverage: HltvCoverage;
   leaders: (metric: HltvMetric) => HltvLeaderboard;
   /** Todos os titulares do circuito com os cinco números. Só é montada quando alguém pede. */
@@ -122,7 +124,8 @@ export function fmWorld(
   set: (s: F.FmCareerState) => void,
 ): PortalWorld {
   const club = F.getUserClub(s),
-    { fixture } = F.getDayContext(s);
+    { fixture } = F.getDayContext(s),
+    home = F.cityOffer(F.baseOf(s).city);
   return {
     id: "carreira",
     label: t("app.manager"),
@@ -135,6 +138,7 @@ export function fmWorld(
     clubs: s.clubs,
     hltv: s.hltv,
     ranking: F.getFmWorldRanking(s),
+    ...(home && { livesIn: VENUE_THEMES[home.venue].city }),
     coverage: F.getFmCoverage(s),
     leaders: (metric) => F.getFmStatLeaders(s, metric, 10),
     stats: () => F.getFmStatTable(s),

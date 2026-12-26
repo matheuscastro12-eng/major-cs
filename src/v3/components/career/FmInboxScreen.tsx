@@ -15,7 +15,7 @@ import { Effects } from "./Effects";
 import { DeskNames } from "./Desk";
 import { StopLine } from "./FmDecisionFocus";
 import FmSaleDecision, { SaleTerms } from "./FmSaleDecision";
-import { fmHref, PHONE, REST } from "./fmRoutes";
+import { BASE, fmHref, PHONE, REST } from "./fmRoutes";
 import { choiceLabel, dayShort, deskLine, effectRows, mailSubject, namesOf, nickOf, outcomeText, signed, stopDetail } from "./fmText";
 import { mapName, moneyK } from "./fmWeek";
 import { isSale, mailPending } from "./overview";
@@ -42,6 +42,7 @@ const LINKS: Record<InboxLink, { href: string; label: string }> = {
   ELENCO: { href: "#carreira/elenco", label: tk("inbox.verElenco") },
   AGENDA: { href: fmHref("staff", REST), label: tk("tactics.treinoDaSemana") },
   MERCADO: { href: "#carreira/mercado", label: tk("inbox.verMercado") },
+  SEDE: { href: BASE, label: tk("inbox.verSede") },
   HLTV: { href: "#carreira/hltv/noticias", label: tk("inbox.abrirHltv") },
 };
 /** Recados antigos sem destino tipado: o remetente decide. */
@@ -262,7 +263,14 @@ export default function FmInboxScreen({
           <Reader
             key={open ? selected?.id : "none"}
             s={s}
-            set={set}
+            // A resposta pode trazer outra carta para o topo: a que está aberta continua aberta, com a reação à vista.
+            set={(n) => {
+              if (selected) {
+                choose(selected.id);
+                keep(selected.id);
+              }
+              set(n);
+            }}
             m={open ? selected : null}
             stops={stops}
             halted={halted}
@@ -367,7 +375,8 @@ function Reader({
   if (m.story)
     return (
       <StoryReader s={s} set={set} m={m} letter={m.story} top={top}
-        foot={<div className="fm-choices">{skip}{profile}<span className="st-pos">{next}<small>{position}</small></span></div>} />
+        // Entrevista depois da taça ou da queda não tem saída pela tangente: responder é parte do cargo.
+        foot={<div className="fm-choices">{F.voiceOfArc(m.story.kind) === "IMPRENSA" ? stop && <small>{t("story.ui.pressAsks")}</small> : skip}{profile}<span className="st-pos">{next}<small>{position}</small></span></div>} />
     );
   return (
     <article
