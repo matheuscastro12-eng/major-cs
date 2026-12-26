@@ -85,10 +85,11 @@ export default function SaveChoice({ cards, playing }: { cards: Cards; playing: 
     choice = useUi((u) => u.choice),
     was = useRef(views);
   // Ao abrir o jogo ou entrar na conta, a escolha vem antes de a pessoa seguir no save errado. Com o jogo andando, só o aviso.
+  // A decisão que a carreira abre sozinha fica por baixo: ela é do save que talvez nem continue.
   useEffect(() => {
     const before = was.current;
     was.current = views;
-    if (playing || document.querySelector("dialog[open]")) return;
+    if (playing || document.querySelector("dialog.acct[open]")) return;
     const slot = MODES.find((m) => before[m].phase === "checking" && views[m].phase === "ask");
     if (slot) choose(slot);
   }, [views, playing]);

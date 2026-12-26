@@ -41,7 +41,7 @@ import type { LiveLife } from "./components/LiveMatchScreen";
 import { makeRoom } from "../state/saveSpace";
 import AccountDialog from "./components/account/AccountDialog";
 import AccountDoor from "./components/account/AccountDoor";
-import { settleCard } from "./components/account/card";
+import { settleCard, useCard } from "./components/account/card";
 import EnterPage from "./components/account/EnterPage";
 import { played, useFunnel } from "./components/account/funnel";
 import { useGate } from "./components/account/gate";
@@ -232,8 +232,10 @@ function Game() {
     cards = cardsOf(careers, f, s, u),
     entering = mode === "entrar",
     // De onde a pessoa foi entrar na conta: é para lá que ela volta.
-    [stop, stopAt] = useState("#hub");
-  if (!entering && stop !== (hash || "#hub")) stopAt(hash || "#hub");
+    carded = useCard((c) => c.from),
+    [stop, stopAt] = useState(() => carded ?? "#hub");
+  // O cartaz do site não é um lugar do jogo, e a central por onde a volta do cartão passa também não conta.
+  if (!entering && hash && !carded && stop !== hash) stopAt(hash);
   const door = <AccountDoor here={entering} />;
   function finish(m: LiveMatchState, plan = false) {
     const lines = computeHltvPostMatchSummary(m).players.filter(
