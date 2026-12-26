@@ -34,7 +34,10 @@ export type TaleCode =
   | 'H_CHORA' | 'H_ELENCO' | 'H_CUTUCA' | 'H_PROXIMA' | 'H_CULPA' | 'H_COBRA' | 'H_PACTO' | 'H_SAI' | 'H_VOLTA' | 'H_NAO_VOLTOU'
   // ... a provocação e o reencontro, e o dia a dia do time.
   | 'H_PROVOCA' | 'H_RESPONDE' | 'H_MEME' | 'H_VIROU_MEME' | 'H_CALOU' | 'H_PAGOU' | 'H_POST' | 'H_VIRAL' | 'H_PEGOU_MAL' | 'H_PORTAS' | 'H_FOTO' | 'H_FECHADO'
-  | 'H_VAZOU' | 'H_LIVE' | 'H_EVENTO' | 'H_EVENTO_TODOS' | 'H_CLIMA' | 'H_MANIA' | 'H_CAPA' | 'H_DESPEDIDA' | 'H_APOSENTA';
+  | 'H_VAZOU' | 'H_LIVE' | 'H_EVENTO' | 'H_EVENTO_TODOS' | 'H_CLIMA' | 'H_MANIA' | 'H_CAPA' | 'H_DESPEDIDA' | 'H_APOSENTA'
+  // A história do atleta da carreira solo (solo/papers.ts): a base, a vaga, o mercado, o duelo da geração e os prêmios.
+  | 'S_BASE' | 'S_NOME' | 'S_DUELO_V' | 'S_DUELO_D' | 'S_SOBE' | 'S_QUER' | 'S_FICAR' | 'S_NAO_RENOVA' | 'S_ASSINA' | 'S_RENOVA' | 'S_LIVRE' | 'S_RIVAL' | 'S_MVP' | 'S_VAGA'
+  | 'S_PATROCINIO';
 
 /** Nomes e números que as frases citam. Terminou em K, é dinheiro em milhares; nth é a vez: 2ª, 3ª; quote é a chave da frase dita na história. */
 export type TaleWords = Record<string, string | number>;

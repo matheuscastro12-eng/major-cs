@@ -3,6 +3,7 @@ import { flushSync } from "react-dom";
 import * as S from "../engine/solo/soloCareer";
 import { td, tk, useI18n } from "../i18n";
 import { BackstageButton } from "./BackstageOverlays";
+import FmNews from "./career/FmNews";
 import Flag from "./Flag";
 import HltvPortalPanel from "./HltvPortalPanel";
 import { arrive, travel } from "./motion/screen";
@@ -107,7 +108,10 @@ export default function Solo({
         ) : tab === "hltv" ? (
           <HltvPortalPanel world={world} base="#solo/hltv/" section={sub} itemId={item} />
         ) : (
-          <SoloWeek s={s} set={set} />
+          <>
+            <SoloWeek s={s} set={set} />
+            <FmNews world={world} />
+          </>
         )}
       </div>
     </main>

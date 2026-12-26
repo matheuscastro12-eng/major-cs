@@ -34,6 +34,7 @@ import {
 import type { CoreSoloCareer, SoloPairing } from './living.ts';
 import { advanceRivals, computeHltvRace, createRace, emptyTally, repairRace, tallyWeek, trophyPointsFor } from './race.ts';
 import { getSoloMajorMove, rowsBetween, soloSkillLevels, withReceipt } from './receipts.ts';
+import { tellAcademy, tellFree, tellMajorSpot, tellMvp, tellNoDeal, tellOffer, tellPromotion, tellRival, tellSigning, tellSponsor, tellTop20 } from './papers.ts';
 import { academyFive } from './youths.ts';
 import { AIM_FORM, readRival, RIVAL_WEEK, SOLO_REPEAT_YIELD, soloCards, studyAverage, tacticAverage, weekWork } from './week.ts';
 import type {
@@ -167,7 +168,7 @@ export function createSoloCareer(input: CreateSoloInput): SoloCareerState {
   }
   const state = migrateSoloCareer(core, radarFacts);
   const home = getSoloClub(state);
-  return pushNews(state, {
+  return pushNews(home ? tellAcademy(state, home) : state, {
     category: 'Equipe', title: home ? `${nick} entra na base da ${home.name}` : `${nick} abre a fila da ladder`,
     body: `${age} anos. ${home ? 'Uma cadeira na academia e um ano para provar.' : 'Um PC parcelado, um sonho e a fila das duas da manhã.'}`,
   });
@@ -362,7 +363,7 @@ function signSponsors(state: SoloCareerState): SoloCareerState {
   let next = state;
   for (const s of SOLO_SPONSORS) {
     if (next.followers < s.minFollowers || next.sponsors.includes(s.id)) continue;
-    next = pushNews({ ...next, sponsors: [...next.sponsors, s.id] }, {
+    next = pushNews(tellSponsor({ ...next, sponsors: [...next.sponsors, s.id] }, s.name), {
       category: 'Mercado', title: `${s.name} fecha patrocínio com ${next.player.nick}`,
       body: `US$ ${s.weeklyIncome.toLocaleString('pt-BR')} por semana.`,
     });
@@ -589,7 +590,7 @@ function buildOffer(state: SoloCareerState, clubId: string, fit: number, kind: S
 
 function addOffer(state: SoloCareerState, offer: SoloOffer): SoloCareerState {
   return pushNews(
-    { ...state, nextSerial: state.nextSerial + 1, offers: [offer, ...state.offers] },
+    tellOffer({ ...state, nextSerial: state.nextSerial + 1, offers: [offer, ...state.offers] }, { id: offer.clubId, name: offer.clubName }, offer.kind === 'RENOVACAO'),
     {
       category: 'Mercado', title: offer.kind === 'RENOVACAO' ? `${offer.clubName} propõe renovação` : `Proposta da ${offer.clubName}`,
       body: offer.pitch, actionTag: 'VER PROPOSTA',
@@ -688,7 +689,7 @@ function signContract(state: SoloCareerState, offer: SoloOffer): SoloCareerState
     { wealth: offer.signingBonus, hype: offer.tier === 1 ? 12 : offer.tier === 2 ? 6 : 3, morale: offer.international ? -4 : 6 },
   );
   const goal = getSoloTrustGoal(next)!;
-  return withReceipt(state, checkMilestones(pushNews(next, {
+  return withReceipt(state, checkMilestones(pushNews(tellSigning(state, next, { id: clubId, name: offer.clubName }, renewal), {
     category: 'Mercado', title: renewal ? `${state.player.nick} renova com a ${offer.clubName}` : `OFICIAL: ${state.player.nick} é da ${offer.clubName}`,
     body: `Contrato de ${monthsLeft} meses, US$ ${(salaryK * 1000).toLocaleString('pt-BR')} por mês.`,
   })), { kind: renewal ? 'RENOVOU' : 'ASSINOU', name: offer.clubName,
@@ -722,7 +723,7 @@ export function respondSoloOffer(state: SoloCareerState, offerId: string, answer
   const offer = state.offers.find((o) => o.id === offerId);
   if (!offer || state.liveMatch) return state;
   if (answer === 'ACEITAR') return signContract(state, offer);
-  const without = { ...state, offers: state.offers.filter((o) => o.id !== offerId) };
+  const without = tellNoDeal({ ...state, offers: state.offers.filter((o) => o.id !== offerId) }, { id: offer.clubId, name: offer.clubName }, getSoloClub(state));
   const name = offer.clubName;
   if (answer === 'RECUSAR') {
     return withReceipt(state, pushNews(without, { category: 'Mercado', title: `${state.player.nick} diz não à ${name}`, body: 'A conversa acabou por aqui.' }), { kind: 'RECUSOU', name });
@@ -1303,10 +1304,10 @@ function advanceRace(state: SoloCareerState): SoloCareerState {
   const isMajor = week.event.kind === 'MAJOR';
   if (week.mvpId === state.player.id) {
     return checkMilestones(pushNews(
-      applyEffects(
+      tellMvp(applyEffects(
         addAward({ ...next, seasonStats: { ...next.seasonStats, mvps: next.seasonStats.mvps + 1 } }, { kind: isMajor ? 'MVP_MAJOR' : 'MVP_EVENTO', label: week.event.name }),
         { hype: isMajor ? 25 : 12, xp: isMajor ? 600 : 250, followers: audienceGain(state, isMajor ? 40_000 : 8_000, isMajor ? 0.4 : 0.15) },
-      ),
+      ), week.event.name),
       { category: 'Circuito', title: `${state.player.nick} é o MVP: ${week.event.name}`, body: 'O troféu individual vai para a estante. O mundo aprendeu o nome.' },
     ));
   }
@@ -1325,7 +1326,7 @@ function closeMonth(state: SoloCareerState): SoloCareerState {
   const monthsLeft = contract.monthsLeft - 1;
   if (monthsLeft <= 0) {
     return pushNews(
-      { ...state, contract: null, elo: Math.max(state.elo, 1600), majorSpot: null, majorRun: null, offers: state.offers.filter((o) => o.kind !== 'RENOVACAO') },
+      tellFree({ ...state, contract: null, elo: Math.max(state.elo, 1600), majorSpot: null, majorRun: null, offers: state.offers.filter((o) => o.kind !== 'RENOVACAO') }, club),
       { category: 'Mercado', title: `Fim de contrato com a ${club.name}`, body: 'Livre no mercado. A ladder continua aberta até o telefone tocar.' },
     );
   }
@@ -1342,10 +1343,10 @@ function promoteFromAcademy(state: SoloCareerState): SoloCareerState {
   if (!contract || goal?.kind !== 'ELENCO' || goal.maps || state.coachTrust < goal.pct) return state;
   const club = getSoloClub(state)!;
   return checkMilestones(pushNews(
-    {
+    tellPromotion({
       ...state, coachTrust: START_TRUST.RESERVA + 6,
       contract: { ...contract, rolePromise: 'RESERVA', monthsLeft: Math.max(12, contract.monthsLeft), salaryK: Math.max(0.8, marketSalaryK(getSoloOverall(state.player)) * 0.6) },
-    },
+    }, club),
     { category: 'Equipe', title: `${state.player.nick} sobe para o elenco principal da ${club.name}`, body: 'Primeiro contrato profissional. O banco é só o começo.' },
   ));
 }
@@ -1365,7 +1366,7 @@ function advanceNemesis(state: SoloCareerState): SoloCareerState {
   const options = state.clubs.filter((c) => c.tier === step[1] && c.id !== state.contract?.clubId && (step[1] < 3 || c.region === state.player.region));
   if (!options.length) return next;
   const club = getClubById(pick(rng, options).id)!;
-  return pushNews({ ...next, nemesis: { ...next.nemesis, clubId: club.id } }, {
+  return pushNews(tellRival({ ...next, nemesis: { ...next.nemesis, clubId: club.id } }, club), {
     category: 'Mercado', title: `${nemesis.nick} assina com a ${club.name}`, body: 'Vocês dividiam a mesma fila da ladder. A comparação vai ser inevitável.',
   });
 }
@@ -1386,7 +1387,7 @@ function closeSeason(state: SoloCareerState): SoloCareerState {
   if (eligible && user.rank <= 20) {
     next = addAward(next, { kind: 'HLTV_TOP20', label: `HLTV Top 20 • #${user.rank}`, rank: user.rank });
     next = applyEffects(next, { hype: 30 - user.rank, xp: 400 + (21 - user.rank) * 40, followers: (21 - user.rank) * 4000 });
-    next = pushNews(next, {
+    next = pushNews(tellTop20(next, user.rank, user.rating), {
       category: 'Circuito', title: `HLTV Top 20: ${state.player.nick} é o #${user.rank} do mundo`,
       body: `Rating ${decimalText(user.rating)} na temporada ${state.season}.`,
     });
@@ -1402,7 +1403,10 @@ function sendInvite(state: SoloCareerState): SoloCareerState {
   const clubIds = state.clubs.filter((c) => c.vrsRank <= MAJOR_FIELD).map((c) => c.id);
   const next = { ...state, majorInvites: { cycle, clubIds } };
   const club = getSoloClub(state);
-  return !club || !clubIds.includes(club.id) ? next : pushNews({ ...next, majorSpot: cycle }, { category: 'Circuito', title: 'Vaga no Major garantida', body: `O corte do ranking fechou com ${club.name} em #${club.vrsRank}.` });
+  if (!club || !clubIds.includes(club.id)) return next;
+  const going = { ...next, majorSpot: cycle };
+  // Quem está na base não viaja: a vaga é do elenco.
+  return pushNews(isAmateur(state) ? going : tellMajorSpot(going, club), { category: 'Circuito', title: 'Vaga no Major garantida', body: `O corte do ranking fechou com ${club.name} em #${club.vrsRank}.` });
 }
 
 /**

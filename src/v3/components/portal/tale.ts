@@ -25,13 +25,13 @@ const NTH: Partial<Record<Locale, (n: number) => string>> = {
 };
 const MONEY = /K$/,
   RATING = /ating\d?$/;
-/** Dinheiro, rating, data, a vez e nome de campeonato como cada idioma escreve. O resto vai como está. */
+/** Dinheiro, rating, data, a vez e nome de campeonato, cidade ou patrocinador como cada idioma escreve. O resto vai como está. */
 function say(key: string, v: string | number): string {
   if (typeof v === "number") {
     if (key === "nth") return NTH[getLocale()]?.(v) ?? String(v);
     return MONEY.test(key) ? formatMoneyK(v) : RATING.test(key) ? formatDecimal(v, 2) : key === "adr" ? formatDecimal(v, 1) : formatNumber(v);
   }
-  return key === "event" || key === "city" ? td(v) : key === "since" ? formatDate(v, { day: "numeric", month: "long", timeZone: "UTC" }) : v;
+  return key === "event" || key === "city" || key === "sponsor" ? td(v) : key === "since" ? formatDate(v, { day: "numeric", month: "long", timeZone: "UTC" }) : v;
 }
 function spoken({ quote, ...w }: TaleWords): Record<string, string> {
   const words = Object.fromEntries(Object.entries(w).map(([k, v]) => [k, say(k, v)]));
