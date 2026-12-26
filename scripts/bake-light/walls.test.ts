@@ -80,14 +80,18 @@ describe('parede que falta', () => {
 
 const read = (name: string) => readFileSync(new URL(`../../public/maps3d/${name}`, import.meta.url));
 
+function shipped(id: MapId) {
+  const file = read(`${id}.bin`);
+  const tris = trianglesOf(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer);
+  return { tris, w: new EngineWorld(unpackWorld(gunzipSync(read(`${id}_engine.bin`))), tris) };
+}
+
 /**
  * Das linhas livres entre mil casas espalhadas por igual, quantas saem do mapa, em %: com os mesmos raios que a engine usa para ver
  * e atirar. Com `between`, só as casas e as linhas entre esses pares de lugares.
  */
 function leak(id: MapId, between?: string[]): number {
-  const file = read(`${id}.bin`);
-  const tris = trianglesOf(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer);
-  const w = new EngineWorld(unpackWorld(gunzipSync(read(`${id}_engine.bin`))), tris);
+  const { tris, w } = shipped(id);
   const played = playedCells(w.data);
   const all = [...played.keys()].filter((c) => played[c]);
   const feet = new Float32Array(all.length * 3);
@@ -119,4 +123,15 @@ describe('nos mapas, ninguém se vê por fora do mapa', () => {
   it.each(Object.entries(PLACED).map(([id, { between }]) => [id as MapId, between] as const))('%s, entre os lugares das mortes', (id, between) => {
     expect(leak(id, between)).toBeLessThan(BETWEEN[id] ?? 1);
   }, 60000);
+});
+
+it('Mirage: a pilha do meio do bomb A para a bala nos dois andares', () => {
+  const { w } = shipped('de_mirage');
+  const [x, z] = [0.767, 31.67];
+  const open = [3.8, 5.2].flatMap((y) => Array.from({ length: 16 }, (_, q) => {
+    const [dx, dz] = [Math.cos((q * Math.PI) / 8) * 2.2, Math.sin((q * Math.PI) / 8) * 2.2];
+    return w.clear(x + dx, y, z + dz, x - dx, y, z - dz);
+  }));
+  // Só com as tampas e os estrados, 28 destas 32 linhas passavam por dentro dela.
+  expect(open.filter(Boolean)).toEqual([]);
 });

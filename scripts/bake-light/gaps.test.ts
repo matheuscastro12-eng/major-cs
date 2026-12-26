@@ -2,9 +2,10 @@
 import { describe, expect, it } from 'vitest';
 import { MeshRay } from '../../src/v3/engine/render3d/meshRay.ts';
 import type { GroundGrid } from '../../src/v3/engine/render3d/dressing/format.ts';
+import { Kit } from '../../src/v3/engine/render3d/dressing/kit.ts';
 import { playedCells } from './eyes.ts';
-import { drawnRay, findCracks, findFlaps, findHoles, findRims, looseScraps, quilt } from './gaps.ts';
-import { sinkGround } from './ground.ts';
+import { drawnRay, findCracks, findFlaps, findHoles, findRims, lonePanes, looseScraps, onLid, quilt } from './gaps.ts';
+import { closeVoids, sinkGround } from './ground.ts';
 
 type P = [number, number, number];
 const quad = (a: P, b: P, c: P, d: P) => [...a, ...b, ...c, ...a, ...c, ...d];
@@ -20,6 +21,8 @@ const mesh = (...parts: number[][]) => {
   return { pos, open: new Uint8Array(n * 2).fill(1), seen: new Uint8Array(n * 2).fill(1), hidden: new Uint8Array(n), metre: 1 };
 };
 const CELL = 0.2;
+/** Em centímetros inteiros, sem o resto da conta com vírgula. */
+const cm = (v: number) => Math.round(v * 100) / 100 + 0;
 /** Casas andáveis de um retângulo, no nível y. */
 const cells = (x0: number, z0: number, x1: number, z1: number, y: number): number[] => {
   const out: number[] = [];
@@ -75,6 +78,51 @@ describe('apara e lasca', () => {
     expect(looseScraps({ ...m, walk }, [4, 5, 6, 7], CELL, Infinity)).toEqual([6, 7]);
     expect(looseScraps({ ...m, walk }, [4, 5, 6, 7], CELL, 6)).toEqual([]);
   });
+
+  it('a chapa que paira no alto sai de cena; placa, viga e o que encosta na parede ficam', () => {
+    const panes = (...parts: number[][]) => { const m = mesh(floor(0, 0, 4, 4, 0), wall(0, 4, 0, 8), ...parts); return lonePanes({ ...m, walk }, new MeshRay(m.pos)); };
+    expect(panes(wall(1, 2.5, 5, 6.5, 1))).toEqual([4, 5]);
+    // Encostada no paredão, na altura de quem anda, grande como uma fachada, ou com o lado junto: é peça de verdade.
+    expect(panes(wall(1, 2.5, 5, 6.5, 0.08))).toEqual([]);
+    expect(panes(wall(1, 2.5, 1, 2.5, 1))).toEqual([]);
+    expect(panes(wall(0.5, 3, 5, 7, 1))).toEqual([]);
+    expect(panes(wall(1, 2.5, 5, 6.5, 1), across(1, 1.4, 5, 6.5, 2.5))).toEqual([]);
+    // Faixa pendurada: a mesma chapa com o avesso.
+    expect(panes(wall(1, 2.5, 5, 6.5, 1), quad([1, 5, 1], [1, 6.5, 1], [2.5, 6.5, 1], [2.5, 5, 1]))).toEqual([]);
+  });
+});
+
+describe('vão entre uma escada e o pátio', () => {
+  /** Corredor de 3 m de largura: o pátio até x = 4 (altura 0), o nada, e uma escada em que ninguém pisa, que desce de 0,6 m acima do pátio até 0,6 m abaixo dele. */
+  const between = (stair: number, long: number) => {
+    const steps = [0.6, 0.4, 0.15, -0.1, -0.35].map((y, i) => floor(stair + i / 4, 0, stair + 0.25 + i / 4, 3, y));
+    const [near, far] = [-0.05, long + 0.05];
+    const { pos } = mesh(
+      floor(0, 0, 4, 3, 0), ...steps, floor(stair + 1.25, 0, long, 3, -0.6),
+      wall(near, far, -1, 5, -0.05), wall(near, far, -1, 5, 3.05), across(-0.05, 3.05, -1, 5, near), across(-0.05, 3.05, -1, 5, far),
+    );
+    const size = long + 2;
+    const grid: GroundGrid = { min: [0, 0], cell: 1, size: [size, 5], y: new Array<number>(size * 5).fill(0), covered: '1'.repeat(size * 5) };
+    const walk = [...cells(0.2, 0.2, 3.8, 2.8, 0), ...cells(stair + 1.4, 0.2, long - 0.2, 2.8, -0.6)];
+    const { slabs, panels } = closeVoids({ walk, metre: 1, ray: new MeshRay(pos) }, { grid, yard: new Float32Array(size * 5) }, 0.25);
+    return { panels, levels: (x: number, z: number) => [...new Set(slabs.filter((s) => s.up && x > s.x0 && x < s.x1 && z > s.z0 && z < s.z1).map((s) => cm(s.y)))] };
+  };
+
+  it('no trecho que os dois alcançam só há um piso, o do pátio', () => {
+    const { levels } = between(6, 10);
+    for (let x = 4.3; x < 5.8; x += 0.3) for (const z of [0.7, 1.5, 2.3]) expect(levels(x, z), `${x}, ${z}`).toEqual([0]);
+  });
+
+  it('onde o do pátio acaba e o da escada continua, o degrau tem espelho e nada mais alto', () => {
+    // Do pátio a busca avança 15 m; a escada fica a 24.
+    const { levels, panels } = between(28, 32);
+    expect([levels(10, 1.5), levels(26, 1.5)]).toEqual([[0], [0.6]]);
+    const inside = panels.filter((p) => Math.min(p.x0, p.x1) > 5 && Math.max(p.x0, p.x1) < 27);
+    expect(inside.length).toBeGreaterThan(0);
+    for (const p of inside) expect([p.low, p.high].map(cm)).toEqual([-0.05, 0.57]);
+    expect(Math.min(...inside.map((p) => Math.min(p.z0, p.z1)))).toBeLessThan(0.2);
+    expect(Math.max(...inside.map((p) => Math.max(p.z0, p.z1)))).toBeGreaterThan(2.8);
+  });
 });
 
 describe('rasgo no piso', () => {
@@ -104,6 +152,29 @@ describe('rasgo no piso', () => {
     const front = rims.filter((r) => Math.abs(r.a[0] - 4) < 0.01 && r.n[0] > 0.9);
     expect(front.reduce((s, r) => s + r.long, 0)).toBeGreaterThan(2.8);
     for (const r of rims) expect(Math.max(...r.drop)).toBeLessThan(0.8);
+  });
+});
+
+describe('caixote desenhado no lugar da malha', () => {
+  // Pátio de 6x4 m com um caixote de 1,3 m de lado e 1,5 de altura no meio. Pisa-se em volta e no tampo, até rente à borda.
+  const lid = cells(2.4, 1.4, 3.6, 2.6, 1.5);
+  const walk = [...cells(0.2, 0.2, 2, 3.8, 0), ...cells(4, 0.2, 5.8, 3.8, 0), ...lid];
+  const room = mesh(floor(0, 0, 6, 4, 0));
+  const pieces = new Kit().at(3, 0, 2).box('wood', [1.3, 1.5, 1.3], '#fff', [0, 0.75, 0]).since(0);
+  const patches = (more: number[]) => {
+    const { holes, bare } = findHoles({ metre: 1, walk }, drawnRay(room, more), CELL);
+    return [...holes, ...bare].filter((h) => h.y > 1);
+  };
+
+  it('sem contar com ele, o tampo inteiro virava remendo', () => {
+    expect(patches([]).length).toBeGreaterThanOrEqual(lid.length / 3);
+  });
+
+  it('com ele, só a borda pede remendo, e ali o tampo já é o piso', () => {
+    const rim = patches(pieces);
+    expect(rim.length).toBeGreaterThan(0);
+    expect(rim.length).toBeLessThan(lid.length / 3);
+    expect(rim.filter((h) => !onLid(h, new MeshRay(pieces), 1))).toEqual([]);
   });
 });
 

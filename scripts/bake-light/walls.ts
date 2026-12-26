@@ -130,7 +130,7 @@ export function falseLines(columns: Columns, clear: Clear, eyes: Eye[], may: (a:
 }
 
 /** Parede de pé: a frente em `points` (a sala fica à esquerda de quem segue a fila), do piso até `high`. */
-export interface Wall { points: [x: number, z: number][]; low: number; high: number[]; closed: boolean }
+export interface Wall { points: [x: number, z: number][]; low: number; high: number[]; closed: boolean; thick?: number }
 
 interface Rim { i: number; k: number; a: number; b: number; f: number; from: string; to: string; p: [number, number]; q: [number, number]; count: number; top: number }
 
@@ -394,10 +394,10 @@ function topOf(part: Rim[], columns: Columns, solid: RayTree): number {
 
 const THICK = 0.35;
 /** Quanto a parede posta à mão desce abaixo do piso. Mais fundo, a vestimenta não acha o pé dela e a trata como andar de cima. */
-const SHALLOW = 0.6;
+export const SHALLOW = 0.6;
 
 /** Triângulos da parede, com o plano de cada um: frente, topo, costas e pontas. `sink`: quanto ela desce abaixo do piso. */
-export function meshOf({ points, low, high, closed }: Wall, sink = 1.2): { tris: number[]; plane: number }[] {
+export function meshOf({ points, low, high, closed, thick = THICK }: Wall, sink = 1.2): { tris: number[]; plane: number }[] {
   const n = points.length - 1;
   const base = low - sink;
   const dir = (v: number): [number, number] => {
@@ -418,7 +418,7 @@ export function meshOf({ points, low, high, closed }: Wall, sink = 1.2): { tris:
     // Fora fica à direita de quem segue a fila.
     let [ox, oz] = [before[1] + after[1], -(before[0] + after[0])];
     const long = Math.hypot(ox, oz) || 1;
-    const push = Math.min(2, 1 / Math.max(0.35, (ox * after[1] - oz * after[0]) / long)) * THICK;
+    const push = Math.min(2, 1 / Math.max(0.35, (ox * after[1] - oz * after[0]) / long)) * thick;
     [ox, oz] = [(ox / long) * push, (oz / long) * push];
     return [p[0] + ox, p[1] + oz];
   });
