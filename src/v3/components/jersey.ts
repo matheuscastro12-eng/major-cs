@@ -19,7 +19,7 @@ export const shirtPhoto = (clubId: string, bad: string[] = []): string | undefin
   getClubById(clubId)
     ?.players.filter((p) => p.isStarter)
     .sort((a, b) => Number(key(b.nick) === preferred[clubId]) - Number(key(a.nick) === preferred[clubId]))
-    .map((p) => playerPhoto(p.nick, false, bad))
+    .map((p) => playerPhoto(p.nick, bad))
     .sort((a, b) => Number(!!b?.startsWith("/")) - Number(!!a?.startsWith("/")))
     .find((url) => url && !isWholePhoto(url));
 

@@ -265,7 +265,7 @@ const catalog: Catalog = {
   "landing.manchetesRankingMundialELideresEm": "Жаңалықтар, әлемдік рейтинг және бес көрсеткіш бойынша көшбасшылар.",
   "landing.seusMaioresLancesEmReplay3d": "Үздік сәттерің 3D реплейде, граффити мен стикерлер.",
   "landing.credencialClubeFavoritoTemaETrofeus": "Аккредитация, сүйікті клуб, тақырып және трофейлер.",
-  "landing.creditos": "Фотолар мен эмблемалар: bo3.gg, Liquipedia Commons және CS Manager (материалдар жобаға берілген).",
+  "landing.creditos": "Фотолар мен эмблемалар: bo3.gg, Liquipedia Commons, Wikimedia Commons (BLAST Premier, Esports Kingdom, CC BY), playliga/mods және CS Manager (материалдар жобаға берілген).",
   "landing.informacoesLegais": "Құқықтық ақпарат",
   "landing.termos": "Шарттар",
   "landing.privacidade": "Құпиялық",

@@ -899,7 +899,7 @@ export default function Live({
         onClimax={climax.strike}
         xray={!hero && xray && !climax.encore}
         hideCrosshair={gaming}
-        photoOf={(nick) => playerPhoto(nick, !life, broken)}
+        photoOf={(nick) => playerPhoto(nick, broken)}
         tagOf={(index) => tags[index] ?? undefined}
         onPhotoError={badPhoto}
         onDirectorChange={setDirector}
@@ -972,7 +972,7 @@ export default function Live({
           )}
         />
         {(!m.finished || !climax.over) && !entering && (!replay || replay.round === m.round) && (
-          <RoundPanel m={m} leap={leap} work={bombWork(m)} photoOf={(nick) => playerPhoto(nick, !life, broken)} onBad={badPhoto} />
+          <RoundPanel m={m} leap={leap} work={bombWork(m)} photoOf={(nick) => playerPhoto(nick, broken)} kits={clubs} onBad={badPhoto} />
         )}
         {m.paused && !m.finished && (
           <p className="gotv-pause">{t("live.pressaoChanceDaNoRound", { arenaLabel: m.venueContext?.arenaLabel ?? t("landing.online"), crowd: crowd > 0 && t("live.pessoas", { crowd: formatNumber(crowd) }), pressure: td(PRESSURE[m.venueContext?.pressure ?? "BAIXA"]) ?? m.venueContext?.pressure.toLowerCase(), tag, roundWinProbability: E.estimateRoundWinProbability(m) })}</p>
@@ -1060,7 +1060,8 @@ export default function Live({
                 key={u.id}
                 u={u}
                 n={(i + 1) % 10}
-                photo={playerPhoto(u.nick, !life, broken)}
+                photo={playerPhoto(u.nick, broken)}
+                kit={i < 5 ? clubs.home : clubs.rival}
                 movedTo={movedTo(u)}
                 onBad={badPhoto}
                 on={u.id === onAir}
@@ -1115,14 +1116,15 @@ export default function Live({
             {replay ? /round \d/i.test(replay.label) ? replay.label.replace(/^replay /i, "") : t("live.round2", { label: td(replay.label), round: replay.round }) : (td(cue?.text) ?? td(comm?.text))}
           </p>
         )}
-        {feat && <RoundFeat key={feat.nick + feat.big} feat={feat} hold={bracing} photo={playerPhoto(feat.nick, !life, broken)} onBad={badPhoto} onGone={climax.clearTitle} />}
+        {feat && <RoundFeat key={feat.nick + feat.big} feat={feat} hold={bracing} photo={playerPhoto(feat.nick, broken)} kit={feat.side === m.userSide ? clubs.home : clubs.rival} onBad={badPhoto} onGone={climax.clearTitle} />}
         {!feat && !flat && (view === "GOTV_FPS" || (view === "BROADCAST" && !!director && (director.mode === "POV" || director.shot === "CHASE"))) && star.alive && !m.finished && !replay && (
           <Frozen
             deps={[t, star.id, star.side, star.nick, star.hp, star.armor, star.weapon, sticker.nick, sticker.tier, clubOf(ownTeam), view === "BROADCAST" && director?.reason, ammo.fired, ammo.spent, streaks[star.id], broken]}
             render={() => (
               <Watched
                 u={star}
-                photo={playerPhoto(star.nick, !life, broken)}
+                photo={playerPhoto(star.nick, broken)}
+                kit={ownTeam ? clubs.home : clubs.rival}
                 movedTo={movedTo(star)}
                 onBad={badPhoto}
                 rival={!ownTeam}
