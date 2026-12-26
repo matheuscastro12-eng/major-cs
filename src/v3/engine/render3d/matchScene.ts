@@ -917,7 +917,7 @@ export async function createMatchScene(
     const wall = e.nx || e.ny || e.nz ? new THREE.Vector3(e.nx, e.ny, e.nz) : undefined;
     if (e.to >= 0) end = entryOf(e.to, e.part, end, way);
     // O corpo reage no instante do tiro, e não quando o risco da bala chega: é a engine que manda na hora.
-    if (e.damage) wounds.strike({ at: end, way, part: e.part, damage: e.damage, plate: e.plate, fatal: !m.units[e.to].alive });
+    if (e.damage) wounds.strike({ at: end, way, part: e.part, damage: e.damage, plate: e.plate, fatal: !m.units[e.to].alive, own: firstPerson && e.to === povIndex });
     effects.shoot(from, end, { hit: e.to >= 0, muzzle: !own && !unseen, flash: muzzleFlash, heavy: bolt, gun: e.gun, normal: e.to < 0 ? wall : undefined });
     if (e.by >= 0) {
       actors[e.by].rig.shoot();
@@ -1186,7 +1186,7 @@ export async function createMatchScene(
           land(burst);
           const way = end.clone().sub(from).normalize();
           const part = s.headshot ? HEAD : CHEST;
-          wounds.strike({ at: entryOf(s.target, part, end, way), way, part, damage: s.hit?.kill ? 90 : 30, plate: true, fatal: s.hit?.kill ?? false });
+          wounds.strike({ at: entryOf(s.target, part, end, way), way, part, damage: s.hit?.kill ? 90 : 30, plate: true, fatal: s.hit?.kill ?? false, own: firstPerson && s.target === povIndex });
           const d = Math.hypot(way.x, way.z) || 1;
           actors[s.target].rig.flinch(way.x / d, way.z / d, part);
         } : undefined,

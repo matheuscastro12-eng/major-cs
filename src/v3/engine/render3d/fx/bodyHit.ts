@@ -18,6 +18,8 @@ export interface Strike {
   /** O colete ou o capacete estava na frente. */
   plate: boolean;
   fatal: boolean;
+  /** É quem está na câmera: o que volta na direção do tiro nasceria dentro da lente, em barras do tamanho da tela. */
+  own?: boolean;
 }
 
 /** Primeira superfície do mapa entre dois pontos, com a normal virada para o primeiro. */
@@ -393,7 +395,9 @@ export class BodyHits {
       const v = V().set(rand() * 2 - 1, rand() * 2 - 1, rand() * 2 - 1);
       return v.multiplyScalar(open * (0.4 + rand() * 0.6)).add(axis).normalize();
     };
+    let inLens = s.own ?? false;
     const put = (kind: number, at: THREE.Vector3, move: THREE.Vector3, speed: number, life: number, from: number, to: number, fall: number, drag: number, strength: number) => {
+      if (inLens) return;
       this.bits.push(
         [at.x, at.y, at.z, this.time.value],
         [move.x * speed * m, move.y * speed * m, move.z * speed * m, life],
@@ -421,6 +425,7 @@ export class BodyHits {
     for (let i = many(7 * blood); i > 0; i--) put(DROP, s.at, lift(around(away, 0.9), 0.35), 1.4 + rand() * 3.2, 0.7, 0.007 + rand() * 0.009, 0.017, 9.8, 0.9, 1);
 
     // ── Saída: o jato que segue a bala ──
+    inLens = false;
     for (let i = 0; i < (blood > 0.6 ? 3 : 1); i++) {
       const jet = around(way, 0.32);
       put(MIST, back, jet, 2.6 + i * 2.3, 0.34 + i * 0.1, 0.13, (0.42 + i * 0.13) * heavy * Math.min(1, 0.45 + blood * 0.7), 1.4, 4.6, (0.95 - i * 0.12) * Math.sqrt(blood));
