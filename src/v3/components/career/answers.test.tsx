@@ -21,9 +21,10 @@ import type { SaleDecision } from "./overview";
 import PlayerFile from "./PlayerFile";
 import DayOptions from "./plays/DayOptions";
 import { Pressure } from "./Pressure";
+import { soloDay } from "./Grow";
 import OwnOrg from "./pick/OwnOrg";
 import { blankOrg } from "./pick/pickText";
-import { careerWorld } from "../portal/worlds";
+import { fmWorld } from "../portal/worlds";
 import StaffSchedulePanel from "./StaffSchedulePanel";
 import { pledgeText } from "./story/storyText";
 
@@ -364,7 +365,7 @@ describe("para que serve este número?", () => {
       const board = text(<BoardFinancePanel s={s} set={noop} />);
       expect([code, text(<Pressure s={s} />).includes(t("press.torcidaServe", { money: moneyK(F.fanRevenueK(s)) }))]).toEqual([code, true]);
       expect([code, board.includes(t("board.pressaoServe", { limit: 65, now: signed(F.orgMoraleShift(s)) })), board.includes(t("board.ultimatoLimite", { limit: 18 }))]).toEqual([code, true, true]);
-      expect([code, text(<FmHltvLeaders world={careerWorld(s)} />).includes(t("fm.overview.follows"))]).toEqual([code, true]);
+      expect([code, text(<FmHltvLeaders world={fmWorld(s)} />).includes(t("fm.overview.follows"))]).toEqual([code, true]);
     }
   });
   it("a pressão alta diz quanto de moral ela tira", () => {
@@ -410,5 +411,34 @@ describe("perguntas de uma frase", () => {
   });
   it("criar a organização avisa que o nome fica", () => {
     expect(text(<OwnOrg org={blankOrg()} onChange={noop} onCreate={noop} id="f" />)).toContain(t("career.org.fixed"));
+  });
+});
+
+describe("posso emprestar um jovem, priorizar ou treinar um só?", () => {
+  const s0 = quiet(rich(career(), 9_000)),
+    [kid] = s0.academy,
+    [own] = starters(s0);
+  it("a ficha da base oferece os dois caminhos, com o que cada um faz, em dez idiomas", () => {
+    for (const { code } of LOCALES) {
+      setLocale(code);
+      const page = text(<PlayerFile s={s0} set={noop} id={kid.id} />);
+      expect([code, page.includes(t("grow.focus")), page.includes(t("deals.emprestar")), page.includes(t("grow.loan"))]).toEqual([code, true, true, true]);
+    }
+  });
+  it("quem está na prioridade não é emprestado, e quem saiu não recebe prioridade", () => {
+    const busy = F.giveScoutOrder(s0, { do: "FOCUS", prospectId: kid.id }),
+      away = F.loanAcademyProspect(s0, kid.id, F.loanDestinations(s0, kid.id)[0].id, 8);
+    expect(text(<PlayerFile s={busy} set={noop} id={kid.id} />)).not.toContain(t("deals.emprestar"));
+    expect(text(<PlayerFile s={away} set={noop} id={kid.id} />)).toContain(t("deals.chamarDeVolta"));
+    expect(text(<PlayerFile s={away} set={noop} id={kid.id} />)).not.toContain(t("grow.focus"));
+  });
+  it("o treino individual usa o dia de mira, e não toma o dia de outro", () => {
+    const first = soloDay(s0, own.id)!;
+    expect(first.block.kind).toBe("AIM_DM");
+    const next = F.setTrainingBlock(s0, first.day, { ...first.block, playerId: own.id }),
+      other = starters(s0)[1];
+    expect(soloDay(next, own.id)!.day).toBe(first.day);
+    expect(soloDay(next, other.id)?.day).not.toBe(first.day);
+    expect(text(<PlayerFile s={s0} set={noop} id={own.id} />)).toContain("Treino individual: ");
   });
 });

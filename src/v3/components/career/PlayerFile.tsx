@@ -16,6 +16,7 @@ import { sit } from "./deal/sit";
 import { LaterButton } from "./Desk";
 import { clubOf, deskLine, saleReason, signed as plus, termText, untilText } from "./fmText";
 import { decimal, moneyK } from "./fmWeek";
+import { BaseCare, TrainAlone } from "./Grow";
 import { lineupSwap } from "./lineupSwap";
 import type { LineupSwap } from "./lineupSwap";
 import { ROLE } from "./roles";
@@ -47,7 +48,8 @@ export default function PlayerFile({ s, set, id }: Props & { id: string }) {
     [gone, leave] = useState("");
   const club = F.getUserClub(s),
     mine = club.players.find((x) => x.id === id),
-    p = mine ?? s.academy.find((x) => x.id === id);
+    prospect = mine ? undefined : s.academy.find((x) => x.id === id),
+    p = mine ?? prospect;
   if (!p)
     return (
       <p role="status" tabIndex={-1} data-fm-focus className="fm-note">
@@ -100,7 +102,9 @@ export default function PlayerFile({ s, set, id }: Props & { id: string }) {
             ? <Place s={s} p={p} go={(x) => { say({ key: "roster.trocou", nick: x.up.nick, nick2: x.down.nick }); set(x.next); }} />
             : <Promote s={s} p={p} go={(next) => { say({ key: "roster.subiu", nick: p.nick, nick2: "" }); set(next); }} />}
           <p role="status" className="fm-file-said">{said && t(said.key, { nick: said.nick, nick2: said.nick2 })}</p>
+          {mine && !F.hasLeft(mine) && <TrainAlone s={s} set={set} p={mine} />}
         </section>
+        {prospect && <BaseCare s={s} set={set} p={prospect} />}
         {mine && (
           <section>
             <h3>{t("roster.contrato")}</h3>
