@@ -6143,7 +6143,7 @@ header .venuePicker span {
     flex: 1 1 140px;
   }
 }
-@container fm-work (width < 380px) {
+@container fm-work (width < 340px) {
   .fm-ranks {
     grid-template-columns: minmax(0, 1fr);
   }
