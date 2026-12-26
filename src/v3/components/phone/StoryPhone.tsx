@@ -10,6 +10,10 @@ import { Chat } from "../BackstageOverlays";
 import { Icon } from "../CsIcons";
 import { mapName } from "../career/fmWeek";
 import type { PortalLife } from "../portal/worlds";
+import { partnerLogo } from "../../data/partners";
+import { playerPhoto, staffPhoto } from "../../data/playerPhotos";
+import { getClubById } from "../../data/realTeams";
+import "../marks.css";
 import "./phone.css";
 
 type Career = { s: F.FmCareerState; set: (s: F.FmCareerState) => void };
@@ -50,6 +54,15 @@ const callerOf = (T: PhoneText, say: ReturnType<typeof useSay>, call: PhoneCall)
 const initials = (name: string) => name.replace(/[@("“]/g, "").split(/\s+/).slice(0, 2).map((x) => [...x][0] ?? "").join("");
 const openerOf = (T: PhoneText, say: ReturnType<typeof useSay>, call: PhoneCall) => (call.end !== undefined ? say(T.e[call.script as "lan"][call.end], call.facts) : say(T.s[call.script][call.v], call.facts));
 
+/** Quem liga: a marca, o jogador, o técnico rival. Sem retrato, as iniciais. */
+function Face({ call, name }: { call: PhoneCall; name: string }) {
+  const { nick, rivalId } = call.facts,
+    brand = call.who === "PATRO" ? partnerLogo(call.name) : undefined,
+    person = call.who === "JOG" || call.who === "EX" ? nick && playerPhoto(nick) : call.who === "RIV" ? staffPhoto(getClubById(rivalId ?? "")?.coach) : undefined,
+    src = brand ?? person;
+  return <span className="dial-face" data-face={person ? "person" : undefined} aria-hidden="true">{src ? <img alt="" src={src} /> : initials(name)}</span>;
+}
+
 /** Segundos no ar, como em qualquer ligação. */
 function Clock() {
   const [n, tick] = useState(0);
@@ -72,7 +85,7 @@ export function CallScreen({ s, set, T, call, later }: Career & { T: PhoneText; 
   }, [steps]);
   const head = (
     <div className="dial-head">
-      <span className="dial-face" aria-hidden="true">{initials(name)}</span>
+      <Face call={call} name={name} />
       <h3 tabIndex={-1} data-fm-focus>{name}</h3>
       <small>{T.ui[call.who]}</small>
     </div>

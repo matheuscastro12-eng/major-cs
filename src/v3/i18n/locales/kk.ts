@@ -7813,6 +7813,7 @@ const catalog: Catalog = {
   "team.find": "Команда не ел іздеу",
   "team.all": "Барлық команда: {n}",
   "team.titles": "Титулдар",
+  "team.partners": "Демеушілер",
   "team.inCareer": "Сенің мансабыңда",
   "team.before": "Мансабыңа дейін",
   "team.none": "Әзірге кубок жоқ. Біріншісі осында шығады.",

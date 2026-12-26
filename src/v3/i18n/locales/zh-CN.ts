@@ -7813,6 +7813,7 @@ const catalog: Catalog = {
   "team.find": "搜索战队或国家",
   "team.all": "查看全部 {n} 支战队",
   "team.titles": "冠军",
+  "team.partners": "赞助商",
   "team.inCareer": "你的生涯中",
   "team.before": "你的生涯之前",
   "team.none": "还没有奖杯。第一座会出现在这里。",

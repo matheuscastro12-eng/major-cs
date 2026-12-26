@@ -7813,6 +7813,7 @@ const catalog: Catalog = {
   "team.find": "Team oder Land suchen",
   "team.all": "Alle {n} Teams ansehen",
   "team.titles": "Titel",
+  "team.partners": "Sponsoren",
   "team.inCareer": "In deiner Karriere",
   "team.before": "Vor deiner Karriere",
   "team.none": "Noch keine Trophäe. Die erste erscheint hier.",

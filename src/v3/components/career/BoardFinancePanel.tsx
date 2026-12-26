@@ -10,6 +10,7 @@ import PastClubs from "./job/PastClubs";
 import * as F from "../../engine/career/fmCareer";
 import type { FmLedgerCategory } from "../../engine/career/types";
 import { Bar } from "../ui";
+import { PartnerMark } from "../Marks";
 const money = (k: number) => (k < 0 ? "−" : "") + moneyK(Math.abs(k));
 const CATEGORY: Record<FmLedgerCategory, string> = {
   PATROCINIO: tk("board.patrocinio"),
@@ -94,24 +95,27 @@ export default function BoardFinancePanel({ s, set }: { s: F.FmCareerState; set:
           )}
           {F.getSponsorGoalViews(s).slice(0, 6).map((g) => (
             <div key={g.id}>
-              <Bar
-                label={`${g.sponsor}: ${td(g.label)}`}
-                value={g.progressPct}
-                text={
-                  g.kind === "RATING_MEDIO"
-                    ? `${decimal(g.progress, 2)}/${decimal(g.target, 2)}`
-                    : g.kind === "TOP_VRS"
-                      ? `#${g.progress}/#${g.target}`
-                      : `${g.progress}/${g.target}`
-                }
-                tone={
-                  g.status === "FALHOU"
-                    ? "bad"
-                    : g.status === "CUMPRIDA"
-                      ? "good"
-                      : undefined
-                }
-              />
+              <div className="goal-brand">
+                <PartnerMark name={g.sponsor} />
+                <Bar
+                  label={`${g.sponsor}: ${td(g.label)}`}
+                  value={g.progressPct}
+                  text={
+                    g.kind === "RATING_MEDIO"
+                      ? `${decimal(g.progress, 2)}/${decimal(g.target, 2)}`
+                      : g.kind === "TOP_VRS"
+                        ? `#${g.progress}/#${g.target}`
+                        : `${g.progress}/${g.target}`
+                  }
+                  tone={
+                    g.status === "FALHOU"
+                      ? "bad"
+                      : g.status === "CUMPRIDA"
+                        ? "good"
+                        : undefined
+                  }
+                />
+              </div>
               <small>
                 {g.status === "ATIVA"
                   ? `${g.weeksLeft > 1 ? t("board.prazoSemanas", { value: g.weeksLeft }) : t("board.prazoAgora")}. ${td(g.stakes)}`

@@ -325,17 +325,17 @@ const CLUB_ROWS: ClubRow[] = [
   ['hotu', 'HOTU', 'HOTU', 'HOTU', 2, 'CIS', 'RU', 'hotu.webp', ['#BFC5CE', '#0F1115', '#6C7480'], ['severny', 'RU', 'AWP']],
   ['m80', 'M80', 'M80', 'M80', 2, 'NA', 'US', 'm80.webp', ['#7BE04A', '#0D150A', '#FFFFFF'], ['tahoex', 'US', 'LURKER']],
   ['sinners', 'SINNERS', 'SINNERS', 'SIN', 2, 'EU', 'CZ', 'sinners.webp', ['#E4474F', '#130E10', '#D9DBDF'], ['praguez', 'CZ', 'ENTRY']],
-  ['luminosity', null, 'Luminosity', 'LG', 2, 'EU', 'CA', null, ['#37B8E6', '#07141B', '#FFFFFF'], ['marenx', 'SE', 'ANCHOR']],
+  ['luminosity', null, 'Luminosity', 'LG', 2, 'EU', 'CA', 'luminosity.webp', ['#37B8E6', '#07141B', '#FFFFFF'], ['marenx', 'SE', 'ANCHOR']],
   ['faze', 'FaZe', 'FaZe Clan', 'FAZE', 2, 'EU', 'US', 'faze.png', ['#E43D30', '#140807', '#FFFFFF'], ['nordvik', 'NO', 'ENTRY']],
   ['magic', 'magic', 'magic', 'MGC', 2, 'CIS', 'RU', 'magic.webp', ['#9A4FD0', '#120A19', '#FFE14D'], ['volsheb', 'RU', 'LURKER']],
   ['virtuspro', 'Virtus.pro', 'Virtus.pro', 'VP', 2, 'CIS', 'RU', 'virtuspro.png', ['#FF6A13', '#190C05', '#FFFFFF'], ['medvd', 'RU', 'ANCHOR']],
   // Os cinco da Sharks jogam pela DENDELE desde julho de 2026. A chave antiga fica: é ela que está nos saves e nas cartas.
-  ['sharks', 'Sharks', 'DENDELE', 'DEN', 2, 'BR/SA', 'BR', null, ['#F2B632', '#141B2D', '#FFFFFF'], ['marezia', 'BR', 'ENTRY']],
+  ['sharks', 'Sharks', 'DENDELE', 'DEN', 2, 'BR/SA', 'BR', 'dendele.webp', ['#F2B632', '#141B2D', '#FFFFFF'], ['marezia', 'BR', 'ENTRY']],
   ['sangal', null, 'Sangal', 'SNG', 2, 'EU', 'TR', 'sangal.webp', ['#C23B2E', '#150908', '#E9B44C'], ['anadol', 'TR', 'ENTRY']],
   ['imperial', 'Imperial', 'Imperial', 'IMP', 2, 'BR/SA', 'BR', 'imperial.png', ['#1E8E5A', '#07150E', '#E8C15A'], ['dudzz', 'BR', 'ENTRY']],
 
   // O elenco inteiro da 3DMAX foi para a Envy em setembro de 2026. A chave antiga fica, como na DENDELE.
-  ['3dmax', '3DMAX', 'Envy', 'NV', 3, 'EU', 'FR', null, ['#3D6BFF', '#0A0F20', '#FFFFFF'], ['mistrl', 'FR', 'LURKER']],
+  ['3dmax', '3DMAX', 'Envy', 'NV', 3, 'EU', 'FR', 'envy.webp', ['#3D6BFF', '#0A0F20', '#FFFFFF'], ['mistrl', 'FR', 'LURKER']],
   ['jijiehao', 'JiJieHao', 'JiJieHao', 'JJH', 3, 'EU', 'CN', 'jijiehao.webp', ['#F0B62C', '#14110A', '#3FB6C8'], ['qilinz', 'CN', 'ENTRY']],
   ['k27', 'K27', 'K27', 'K27', 3, 'CIS', 'RU', 'k27.webp', ['#E0142D', '#15070A', '#FFFFFF'], ['taezhny', 'RU', 'ANCHOR']],
   ['gamerlegion', 'GamerLegion', 'GamerLegion', 'GL', 3, 'EU', 'DE', 'gamerlegion.webp', ['#C8A15A', '#14100A', '#FFFFFF'], ['wislaq', 'PL', 'ENTRY']],

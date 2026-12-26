@@ -18,6 +18,8 @@ import SpotNote from "./SpotNote";
 import { campaignSpotLines, entryLines } from "./spotText";
 import { statusText } from "./statusText";
 import { useWidth } from "./useCompact";
+import { EventMark } from "../Marks";
+import { eventLogo } from "../../data/partners";
 
 type View = { s: F.FmCareerState; v: FmCompetitionView };
 
@@ -43,7 +45,7 @@ export default function FmTournamentScreen({ s, id }: { s: F.FmCareerState; id: 
   return (
     <div className="fm-tournament">
       <div className="fm-page-head">
-        <Icon name="MAJOR" size={28} />
+        {eventLogo(v.name) ? <EventMark name={v.name} /> : <Icon name="MAJOR" size={28} />}
         <h1 tabIndex={-1} data-fm-focus>
           {td(v.name)}
         </h1>

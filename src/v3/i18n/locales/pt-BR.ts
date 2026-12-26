@@ -7812,6 +7812,7 @@ export default {
   "team.find": "Buscar time ou país",
   "team.all": "Ver os {n} times",
   "team.titles": "Títulos",
+  "team.partners": "Patrocinadores",
   "team.inCareer": "Na sua carreira",
   "team.before": "Antes da sua carreira",
   "team.none": "Nenhuma taça ainda. A primeira aparece aqui.",

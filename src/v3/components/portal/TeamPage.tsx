@@ -18,6 +18,10 @@ import { REGION } from "./lists";
 import { StoryList } from "./StoryList";
 import { fieldColor, pageHref, points, ratingText } from "./text";
 import type { PortalWorld } from "./worlds";
+import { PartnerMark } from "../Marks";
+import { getClubById } from "../../data/realTeams";
+import { partnersOf } from "../../data/partners";
+import { staffPhoto } from "../../data/playerPhotos";
 
 type Page = { world: PortalWorld; base: string };
 
@@ -139,7 +143,7 @@ export default function TeamPage({ world, base, id }: Page & { id: string }) {
         <div>
           <p className="hl-team-land"><Flag code={club.country} /> {countryName(club.country)}</p>
           <h1 data-fm-focus tabIndex={-1}>{club.name}</h1>
-          <p>{[coach, id === world.clubId && world.livesIn && t("sede.livesIn", { city: td(world.livesIn) }), row && t("hltv.pts", { points: points(row.points) })].filter(Boolean).join(" · ")}</p>
+          <p>{id !== world.clubId && staffPhoto(club.coach) && <span className="coach-face"><img alt="" src={staffPhoto(club.coach)} /></span>}{[coach, id === world.clubId && world.livesIn && t("sede.livesIn", { city: td(world.livesIn) }), row && t("hltv.pts", { points: points(row.points) })].filter(Boolean).join(" · ")}</p>
           {row && row.form.length > 0 && <div className="hl-forms">{row.form.slice(-5).map((f, i) => <FormMark key={i} r={f} />)}</div>}
         </div>
         <dl className="hl-team-facts">
@@ -148,6 +152,9 @@ export default function TeamPage({ world, base, id }: Page & { id: string }) {
       </div>
       <Line world={world} base={base} id={id} starters={starters} />
       <Titles key={id} world={world} club={club} />
+      <Block title={t("team.partners")}>
+        <ul className="partners">{(world.partners?.(id) ?? partnersOf(id, getClubById(id)?.vrsRank ?? club.vrsRank)).map((name) => <li key={name}><PartnerMark name={name} /><b>{name}</b></li>)}</ul>
+      </Block>
       <div className="hl-three">
         {(next || results.length > 0) && (
           <Block title={t("hltv.partidas")} note={results.length ? recordOf({ wins: record[0], losses: record[1] }) : undefined}>
