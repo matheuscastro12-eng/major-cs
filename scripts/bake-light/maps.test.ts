@@ -25,7 +25,7 @@ const BARE: Partial<Record<MapId, number>> = { de_dust2: 1.6 };
 /** m² de corredor com uma peça desenhada na frente de quem passa que ainda se aceita: ponta de porta aberta, para-choque, quina de caixote. */
 const SHUT: Partial<Record<MapId, number>> = { de_mirage: 1.5, de_dust2: 5.2, de_nuke: 1.8 };
 /** m² de laje do cenário solta no ar, com o céu por cima e chão jogado embaixo, que ainda se aceita: os mapas que não foram assados depois da regra dela, e o arremate do topo de uma parede do meio da Inferno. */
-const LOOSE: Partial<Record<MapId, number>> = { de_inferno: 0.55, de_ancient: 0.7, de_mirage: 0.3 };
+const LOOSE: Partial<Record<MapId, number>> = { de_inferno: 0.55, de_mirage: 0.3 };
 const read = (name: string) => readFileSync(new URL(`../../public/maps3d/${name}`, import.meta.url));
 const raw = (b: Uint8Array) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer;
 const json = <T,>(name: string): T => JSON.parse(read(name).toString('utf8')) as T;
@@ -153,6 +153,29 @@ describe.each(MAPS)('%s', (id) => {
       });
       expect(buried.length * area).toBeLessThan(0.3);
     }
+  }, 60_000);
+});
+
+describe('Ancient', () => {
+  const { metre: m, world, mesh } = shipped('de_ancient');
+
+  it('no bomb A, quem está de frente para uma parede não vê por baixo dela', () => {
+    const { col, gx, height, origin, cell, names, zone } = world;
+    let [walls, gaps] = [0, 0];
+    for (const [c, on] of playedCells(world).entries()) {
+      if (!on || c % 7 || names[zone[c]] !== 'BombsiteA') continue;
+      const [x, y, z] = [origin[0] + (col[c] % gx) * cell, origin[1] + height[c] * 0.005 * m, origin[2] + Math.floor(col[c] / gx) * cell];
+      for (let q = 0; q < 16; q++) {
+        const [dx, dz] = [Math.cos((q * Math.PI) / 8) * m, Math.sin((q * Math.PI) / 8) * m];
+        const look = (up: number, far: number) => mesh.hit({ x, y: y + up * m, z }, { x: x + dx * far, y: y + up * m, z: z + dz * far });
+        const wall = look(1.6, 8);
+        if (wall === null || wall * 8 < 0.5) continue;
+        walls++;
+        if (look(0.3, wall * 8 + 1) === null) gaps++;
+      }
+    }
+    // Com as paredes no ar passavam 6,7% dos olhares.
+    expect(gaps / walls).toBeLessThan(0.02);
   }, 60_000);
 });
 

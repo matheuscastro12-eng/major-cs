@@ -1,5 +1,6 @@
 // Acha as caixas do mapa: tampo reto e retangular com laterais livres que descem até o piso. Caixote, tonel, mureta e pilar
 // saem daqui com a medida exata, e o compositor troca cada um por uma peça modelada do mesmo tamanho.
+import type { MeshRay } from '../../src/v3/engine/render3d/meshRay.ts';
 
 export interface Box {
   /** Centro da base, em unidades da cena. */
@@ -25,7 +26,6 @@ export interface BoxInput {
   /** Primeira superfície abaixo de (x, y, z), ou null; e se há algo entre dois pontos. */
   down: (x: number, y: number, z: number, reach: number) => number | null;
 }
-
 
 export function findBoxes({ pos, open, seen, metre, down }: BoxInput): Box[] {
   const n = pos.length / 9;
@@ -133,4 +133,64 @@ export function findBoxes({ pos, open, seen, metre, down }: BoxInput): Box[] {
     found.push({ at: [x, y - h * metre, z], yaw: best.yaw, w, h, d, free, shut, fill, seen: tris.some((t) => seen[t * 2] || seen[t * 2 + 1]) });
   }
   return found.sort((a, b) => b.w * b.d * b.h - a.w * a.d * a.h);
+}
+
+export type Size = Pick<Box, 'at' | 'yaw' | 'w' | 'h' | 'd'>;
+
+/** Onde se mede cada lado do caixote, em partes da altura e de meia largura. */
+const UPS = [0.12, 0.31, 0.5, 0.69, 0.88];
+const ACROSS = [-0.8, -0.4, 0, 0.4, 0.8];
+/** Até onde a face pode estar para dentro do tampo, quanto ela pode entortar, e quanto a moldura do caixote passa dela, em metros. */
+const LID = 0.32;
+const WARP = 0.06;
+const FRAME = 0.02;
+
+/**
+ * Puxa cada lado do caixote até a face que para a bala. O tampo que o achou costuma ser a tampa, mais larga que o corpo, e pelo que
+ * se desenhava a mais o tiro passava por dentro da madeira. Vale a face de fora que metade dos raios encontra no mesmo lugar: a da
+ * caixa vizinha, encostada torta, cada raio acha num. O lado que a malha não tem fica como está.
+ */
+export function tighten<T extends Size>(b: T, ray: MeshRay, metre: number): T {
+  const [c, s] = [Math.cos(b.yaw), Math.sin(b.yaw)];
+  const out = [0, 1, 2, 3].map((q) => {
+    const k = q % 2 ? -1 : 1;
+    const [way, along] = q < 2 ? [[c, -s], [s, c]] : [[s, c], [c, -s]];
+    const [half, wide] = q < 2 ? [b.w / 2, b.d / 2] : [b.d / 2, b.w / 2];
+    const at = (far: number, a: number, up: number) => ({
+      x: b.at[0] + (way[0] * far * k + along[0] * a * wide) * metre, y: b.at[1] + up * b.h * metre, z: b.at[2] + (way[1] * far * k + along[1] * a * wide) * metre,
+    });
+    const to = Math.max(0.1, half - LID);
+    // Tudo o que cada raio cruza, de fora para dentro.
+    const rays = UPS.flatMap((up) => ACROSS.map((a) => {
+      const met: number[] = [];
+      for (let from = half + 0.04; from > to;) {
+        const t = ray.hit(at(from, a, up), at(to, a, up));
+        if (t === null) break;
+        met.push(from + (to - from) * t);
+        from = met[met.length - 1] - 0.004;
+      }
+      return met;
+    }));
+    const middle = (list: number[]) => list.sort((x, y) => x - y)[list.length >> 1];
+    for (const edge of rays.flat().sort((x, y) => y - x)) {
+      const face = rays.flatMap((met) => met.find((v) => v <= edge && v > edge - WARP) ?? []);
+      if (face.length * 2 > rays.length) return Math.min(half, middle(face) + FRAME);
+    }
+    const first = rays.flatMap((met) => met[0] ?? []);
+    return first.length < 5 ? half : Math.min(half, middle(first) + FRAME);
+  });
+  const [mx, mz] = [(out[0] - out[1]) / 2, (out[2] - out[3]) / 2];
+  return { ...b, w: out[0] + out[1], d: out[2] + out[3], at: [b.at[0] + (mx * c + mz * s) * metre, b.at[1], b.at[2] + (mz * c - mx * s) * metre] };
+}
+
+/** Que parte da caixa `a` fica dentro da `b`, 0..1. */
+export function shared(a: Size, b: Size, metre: number): number {
+  const [c, s, e, f] = [Math.cos(a.yaw), Math.sin(a.yaw), Math.cos(b.yaw), Math.sin(b.yaw)];
+  let inside = 0;
+  for (const up of UPS) for (const i of ACROSS) for (const k of ACROSS) {
+    const [u, v] = [(i * a.w) / 2, (k * a.d) / 2];
+    const [x, y, z] = [(a.at[0] - b.at[0]) / metre + u * c + v * s, (a.at[1] - b.at[1]) / metre + up * a.h, (a.at[2] - b.at[2]) / metre - u * s + v * c];
+    if (Math.abs(x * e - z * f) < b.w / 2 && Math.abs(x * f + z * e) < b.d / 2 && y > 0 && y < b.h) inside++;
+  }
+  return inside / (UPS.length * ACROSS.length ** 2);
 }

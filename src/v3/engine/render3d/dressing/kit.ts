@@ -191,6 +191,11 @@ export class Kit {
     return [this.position[v * 3], this.position[v * 3 + 1], this.position[v * 3 + 2]];
   }
 
+  /** Os triângulos que entraram do número `from` em diante, no mundo: nove números cada. */
+  since(from: number): number[] {
+    return this.index.slice(from * 3).flatMap((v) => this.spot(v));
+  }
+
   /** Põe a origem das próximas peças neste lugar do mundo. `scale` = unidades da cena por metro. */
   at(x: number, y: number, z: number, yaw = 0, scale = 1): this {
     this.frame = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(UP, yaw), new THREE.Vector3(scale, scale, scale));

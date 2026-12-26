@@ -23,6 +23,8 @@ export interface Swap {
   keep?: boolean;
   /** Folga a mais para tirar da malha, em metros: peça decimada que passa da caixa. */
   grow?: number;
+  /** A mesma folga só para cima do tampo, quando há outra peça apoiada nele; sem isto vale `grow`. */
+  up?: number;
   /** Divide a caixa em andares desta altura (metros). */
   floors?: number[];
 }
@@ -134,12 +136,14 @@ export const STYLES: Record<MapId, Style> = {
     ...DESERT,
     autoBoxes: false,
     shut: [[-35.9, 6.3, 1.5]],
-    // Borda de cima da rampa do A
-    ledges: [{ a: [34.32, 3.42, -29.5], b: [34.32, 5.36, -36.2], w: 1.09, h: 0.95, side: -1 }, { a: [34.38, 5.22, -36.24], b: [34.38, 5.85, -40.5], w: 1.16, h: 0.62, side: -1 }],
+    // Borda de cima da rampa do A: sobe com ela e deita no alto, sem degrau na emenda
+    ledges: [{ a: [34.35, 3.42, -29.5], b: [34.35, 5.03, -35], w: 1.12, h: 0.95, side: -1 }, { a: [34.35, 5.03, -35], b: [34.35, 5.85, -40.5], w: 1.12, h: 0.62, side: -1 }],
     swaps: [
       // Folhas abertas das portas do meio, do B e da longa
       leaf([-5.38, 0.285, -13.68], 153, 2.26, 4.66, 0.52, 1),
-      leaf([-3.15, 0.285, -14.64], 152, 2.3, 4.63, 0.5, -1),
+      // A ponta livre desta é torta na malha: a tábua acaba onde ela acaba na altura dos olhos, e a sobra de cima só some.
+      { ...leaf([-3.15, 0.285, -14.64], 152, 2.3, 4.63, 0.5, -1), model: '' },
+      { ...leaf([-3.077, 0.285, -14.601], 152, 2.11, 4.63, 0.5, -1), keep: true },
       leaf([-24.77, 2.94, -28.2], 65, 2.28, 4.88, 0.52, 1),
       leaf([-23.9, 2.96, -25.92], 63, 2.3, 4.85, 0.5, -1),
       leaf([18.21, 3.196, 4.85], 31, 1.98, 4.79, 0, 1),
@@ -168,7 +172,7 @@ export const STYLES: Record<MapId, Style> = {
       { near: [-30.7, -16.0], model: 'woodCrate' },
       // Bomb A
       { near: [28.0, -32.8], model: 'woodCrate' },
-      { near: [28.2, -34.4], model: 'woodCrate' },
+      crate([28.148, 5.26, -34.361], -13.6, 1.57, [1.47], 1.62),
       { near: [32.1, -33.8], model: 'woodCrate' },
       { near: [20.8, -39.1], model: 'woodCrate' },
       { near: [12.14, -38.88], box: { at: [12.14, 5.264, -38.88], yaw: 0, w: 3.5, h: 1.2, d: 2.4 }, model: '' },
@@ -221,6 +225,8 @@ export const STYLES: Record<MapId, Style> = {
     ],
   },
   de_mirage: { ...DESERT, doors: ['#3f6f8f', '#4f8a86', '#7a5a3c', '#8c4f3a'], windows: ['#3f6f8f', '#4f8a86', '#7a5a3c'], cloth: ['#a8433a', '#3f6f8f', '#d9b25a', '#e2d6bd'], lines: 9, frame: '#cdb891', kerb: '#b9a27c', soil: '#a88f6a', palms: 22, balcony: 0.18, rug: 0.18,
+    // O caixote baixo do A assenta em dois calços que a malha perdeu: sem isto ele ficava a dois palmos do chão. A tábua em cima dele é piso e fica
+    swaps: [{ ...crate([6.747, 2.376, 24.339], 14.6, 1.92, [1.56], 2.07), grow: 0.4, up: 0 }],
     vista: { walls: ['#cdb48c', '#dccdae', '#bfa283', '#d2b996', '#e0d6bf', '#c2a57e'], trims: ['#e6dabf', '#b39a78', '#d8c8a8'], accents: ['#3f6f8f', '#4f8a86', '#7a5a3c', '#8c4f3a', '#2f7f7a'], roof: 'flat', near: 70, far: 105, domes: 3, towers: 3, low: 5.5, high: 10.5,
       trees: [{ kind: 'olive', near: 8, far: 20, low: 4, high: 6.5, tones: ['#8a9268', '#7f8a5e', '#969a74'] }], bushes: { count: 90, spray: 'small', tones: ['#94905c', '#8a8a58', '#a39a68'], w: 1.3, h: 0.9 }, grass: { count: 260, tones: ['#b8a56e', '#a99a62', '#c2b07c'], h: 0.42 } } },
   de_inferno: {
