@@ -2492,8 +2492,8 @@ const ENGINE_POINTS_PER_LOGIT = 43.6;
  * quem decide é só o terreno, a arma e a mão.
  */
 export const ENGINE_SIDE: Record<MapId, { hold: number; retake: number }> = {
-  de_mirage: { hold: 0.55, retake: -1.17 }, de_inferno: { hold: 0.31, retake: -0.38 }, de_dust2: { hold: 0.33, retake: -0.75 }, de_ancient: { hold: 0.34, retake: -0.72 },
-  de_anubis: { hold: 0.44, retake: -0.7 }, de_nuke: { hold: 0.49, retake: -1.26 }, de_train: { hold: 0.2, retake: -0.15 },
+  de_mirage: { hold: 0.55, retake: -1.17 }, de_inferno: { hold: 0.22, retake: -0.38 }, de_dust2: { hold: 0.28, retake: -0.75 }, de_ancient: { hold: 0.34, retake: -0.72 },
+  de_anubis: { hold: 0.33, retake: -0.7 }, de_nuke: { hold: 0.42, retake: -1.26 }, de_train: { hold: 0.2, retake: -0.15 },
 };
 
 /** O que a jogada do round já entrega em campo com os cinco no lugar certo, em logit por duelo. Não depende do treino dela. */

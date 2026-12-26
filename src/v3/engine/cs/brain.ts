@@ -37,8 +37,9 @@ export function think(st: Stage, s: Sim, b: Bot): void {
   }
   const had = b.foe;
   pickFoe(s, b);
+  if (b.reloading && b.foe >= 0 && b.ammo >= CUT_AMMO) cutReload(s, b);
   if (b.mode === 'toss') return tossing(st, s, b);
-  if (b.mode === 'cover') {
+  if (b.mode === 'cover' && !cornered(s, b)) {
     const there = Math.hypot(w.cellX(b.refuge) - b.x, w.cellZ(b.refuge) - b.z) < 0.5;
     if (b.foe < 0 || !there) {
       if (there && !b.reloading && b.ammo < gunOf(b).mag * 0.8) reload(s, b);
@@ -56,9 +57,10 @@ export function think(st: Stage, s: Sim, b: Bot): void {
   }
   if (s.t - b.hurtAt < 0.25 && b.hurtBy >= 0 && ambushed(st, s, b)) return;
   const near = nearestEnemy(s, b);
+  if (support(st, s, b)) return gaze(st, s, b);
   if (peeking(st, s, b)) return gaze(st, s, b);
   if (b.mode === 'pace') {
-    if (s.t < b.until && !b.rush) {
+    if (s.t < b.until && (!b.rush || s.t < (b.aid ?? 0))) {
       if (Math.hypot(w.cellX(b.refuge) - b.x, w.cellZ(b.refuge) - b.z) < 0.5) b.mode = 'hold';
       return gaze(st, s, b);
     }
@@ -70,7 +72,9 @@ export function think(st: Stage, s: Sim, b: Bot): void {
   }
   if (!b.reloading && b.hand === 'gun' && s.t - b.hurtAt > 1.5) {
     const low = b.ammo / gunOf(b).mag;
-    if (low < 0.4 ? near > 6 : low < 0.6 && quiet(s, b, 15, 1.5)) reload(s, b);
+    if (low < 0.6 && near > 8 && quiet(s, b, 28, 3)) reload(s, b);
+    else if (low < 0.3 && tuck(st, s, b)) return;
+    else if (low < 0.3 && (near > 14 || b.ammo < CUT_AMMO)) reload(s, b);
   }
   if (b.toss && prepare(st, s, b, near)) return;
   if (b.task === 'hold' && !b.rush && s.t >= b.moveAt && b.hand === 'gun') {
@@ -259,6 +263,80 @@ function reload(s: Sim, b: Bot): void {
   note(s, { k: 'reload', t: s.t, by: b.i });
 }
 
+/** Com menos balas que isto não vale cortar a recarga, nem brigar. */
+const CUT_AMMO = 4;
+/** Alguém apareceu no meio da recarga: troca de arma e volta, o que a corta, e atira com o que sobrou no pente. */
+function cutReload(s: Sim, b: Bot): void {
+  b.reloading = false;
+  b.ready = Math.min(b.ready, s.t + 0.4);
+  note(s, { k: 'draw', t: s.t, by: b.i });
+}
+
+/** Pente no fim com o outro lado por perto: sai da linha de quem o time conhece, e recarrega lá. */
+function tuck(st: Stage, s: Sim, b: Bot): boolean {
+  const from = s.bots.flatMap((e) => {
+    const k = s.know[b.side][e.i];
+    return k && e.alive && e.side !== b.side && s.t - k.t < 4 && st.world.maySee(b.cell, k.cell) ? [k.cell] : [];
+  });
+  if (!from.length) return false;
+  const c = st.ground.shelter(b.cell, from.slice(0, 3), 6);
+  return c >= 0 && dive(s, b, c, gunOf(b).reload);
+}
+
+// ─── Jogar junto ─────────────────────────────────────────────────────────────
+
+/** Metros até o companheiro em briga, e quanto se anda para abrir o mesmo inimigo por outro lado: quem ataca e quem guarda o bomb. */
+const MATE_M = 24;
+const AID_M = { free: 15, posted: 8 };
+/** Segundos em que a briga dele ainda é notícia, e entre uma ajuda e a próxima. */
+const AID_NEWS = 1.6;
+const AID_REST = 3;
+
+/**
+ * Companheiro trocando tiro, ou que acabou de cair ali do lado: quem está livre abre o mesmo inimigo por outro ângulo, em vez de
+ * esperar a vez dele. Quem já o enxerga de onde está só vira a mira.
+ */
+function support(st: Stage, s: Sim, b: Bot): boolean {
+  if (s.t < (b.aid ?? -9) + AID_REST || b.still || b.hand !== 'gun' || b.reloading || b.mode === 'toss' || b.mode === 'bomb' || b.task !== 'hold' || b.ammo < gunOf(b).mag * 0.25) return false;
+  const w = st.world;
+  for (const o of s.bots) {
+    if (o === b || o.side !== b.side || Math.hypot(o.x - b.x, o.z - b.z) > MATE_M || Math.abs(o.y - b.y) > 5) continue;
+    const foe = o.alive && o.foe >= 0 ? o.foe : s.t - o.hurtAt < AID_NEWS ? o.hurtBy : -1;
+    const k = foe >= 0 ? s.know[b.side][foe] : null;
+    if (!k || !s.bots[foe].alive || s.bots[foe].side === b.side || s.t - k.t > AID_NEWS) continue;
+    lookAt(b, k.x, k.y + 1.5, k.z, s.t + 0.6);
+    if (w.maySee(b.cell, k.cell)) return false;
+    // Decidiu ficar: só pensa nisso de novo na próxima briga.
+    b.aid = s.t;
+    if (roll(s) > (b.help ?? 0.7)) return false;
+    let found = -1;
+    let far = 0;
+    w.around(b.cell, b.arrived && (b.side === 'CT') !== !!s.bomb?.planted ? AID_M.posted : AID_M.free, (node, metres) => {
+      const c = w.nodeCell[node];
+      if (w.data.room[c] < 42 || !w.maySee(c, k.cell) || Math.hypot(w.cellX(c) - o.x, w.cellZ(c) - o.z) < 1.5) return false;
+      [found, far] = [c, metres];
+      return true;
+    });
+    if (found < 0) { b.aid = s.t - AID_REST + 1; return false; }
+    b.refuge = found;
+    b.mode = 'pace';
+    b.peek = null;
+    b.stepAt = 0;
+    b.sneak = false;
+    b.aid = b.until = b.gaitUntil = s.t + far / 4 + 1;
+    b.brave = b.until + 1;
+    lookAt(b, k.x, k.y + 1.5, k.z, b.until);
+    return true;
+  }
+  return false;
+}
+
+/** Segundos correndo para o abrigo com o inimigo em cima até desistir da corrida. */
+const CHASED_SEC = 0.35;
+/** Não deu para sumir: ainda está na tela do outro e a arma está pronta. Vira e atira. */
+const cornered = (s: Sim, b: Bot): boolean =>
+  b.foe >= 0 && b.vis[b.foe] > 0 && b.hand === 'gun' && !b.reloading && b.ammo > 0 && s.t >= b.ready && s.t > b.nextShot - 0.15 && s.t - Math.max(b.since[b.foe], b.fled ?? 0) > CHASED_SEC;
+
 // ─── Brigar ──────────────────────────────────────────────────────────────────
 
 function fight(st: Stage, s: Sim, b: Bot): void {
@@ -270,6 +348,8 @@ function fight(st: Stage, s: Sim, b: Bot): void {
   b.peek = null;
   b.blindfire = 0;
   if (b.mode !== 'fight') {
+    // Quem desistiu da corrida não volta a correr antes de atirar.
+    const turned = b.mode === 'cover';
     b.mode = 'fight';
     b.burst = 0;
     b.dodge = 0;
@@ -278,14 +358,16 @@ function fight(st: Stage, s: Sim, b: Bot): void {
     // Pistola contra rifle de longe, ou quase morto: some antes de trocar.
     const outgunned = gun.kind === 'pistol' && GUNS[e.gun].kind !== 'pistol' && d > 22;
     // Pego no caminho antes da hora de brigar, ele não se entrega: some, e o outro que abra. Quem já está no posto tem a vantagem e fica.
-    const wary = b.bold || b.arrived || d < 9 ? 0 : b.hand !== 'gun' || b.ready > s.t ? 0.75 : 0.5;
-    if ((outgunned && roll(s) < 0.6) || (b.hp < 35 && !b.rush && roll(s) < 0.45) || (wary && roll(s) < wary)) if (hide(st, s, b, 3.6, between(s, 0.8, 2.2))) return;
+    // De mão vazia ninguém fica na frente: o saque termina atrás da quina.
+    const wary = b.ready > s.t + 0.2 && d > 4 ? 0.9 : b.bold || b.arrived || d < 9 ? 0 : 0.5;
+    if (!turned && ((outgunned && roll(s) < 0.6) || (b.hp < 35 && !b.rush && roll(s) < 0.45) || (wary && roll(s) < wary))) if (hide(st, s, b, 3.6, between(s, 0.8, 2.2))) return;
   }
   const empty = b.ammo <= 0;
   if (empty && !b.reloading) {
     reload(s, b);
-    if (hide(st, s, b, 4.5, gun.reload)) return;
   }
+  // Sem bala não há duelo: some daqui, e enquanto não achar onde continua procurando.
+  if (b.reloading && b.ammo < CUT_AMMO && b.vis[e.i] && hide(st, s, b, 9, Math.max(0.3, b.ready - s.t))) return;
   if (s.t - b.hurtAt < 0.12) {
     // Levou: ou sai da linha na hora, ou responde, às vezes já abaixando.
     if (roll(s) < (b.hp < 45 ? 0.6 : b.hp < 80 ? 0.4 : 0.25) * (b.rush ? 0.6 : 1) && hide(st, s, b, 2.8, between(s, 0.7, 1.8))) return;
@@ -336,6 +418,7 @@ function dash(st: Stage, s: Sim, b: Bot, from: number, seconds: number): boolean
 
 function dive(s: Sim, b: Bot, cell: number, seconds: number): true {
   b.refuge = cell;
+  b.fled = s.t;
   b.mode = 'cover';
   b.hid = false;
   b.crouch = false;
