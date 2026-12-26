@@ -464,6 +464,8 @@ export function noteText(s: F.FmCareerState, n: FmDiaryNote): string {
         line = t("fm.note.grew", { nick, overall: g?.overall ?? F.getUserClub(s).players.find((p) => p.id === n.refId)?.overall });
       return [line, g && growthCause(g)].filter(Boolean).join(" · ");
     }
+    case "FELL":
+      return t("fm.note.fell", { nick, overall: n.delta ?? 0 });
     case "FREE_SESSION":
       return t("fm.note.freeSession");
     case "CONTRACT_ENDING":

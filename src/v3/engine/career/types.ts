@@ -214,7 +214,10 @@ export interface FmSeasonReview {
   trust?: [number, number];
   /** O pedido veio antes da hora: o maior, que entrou no lugar, e se ele também saiu. */
   early?: { ask: string; done: boolean };
+  /** Do elenco que virou o ano: quem subiu de overall durante ele, e quem a idade derrubou na virada. */
+  levels?: { up: FmLevelChange[]; down: FmLevelChange[] };
 }
+export interface FmLevelChange { playerId: string; nick: string; from: number; to: number }
 
 // ─── Preparação ──────────────────────────────────────────────────────────────
 

@@ -6,12 +6,13 @@ import * as F from "../../engine/career/fmCareer";
 import type { BoardNote } from "../../engine/career/types";
 import { getLocale, LOCALES, setLocale, t } from "../../i18n";
 import { findingText } from "./arrival/arrivalText";
+import { SeasonBalance } from "./Balance";
 import BoardFinancePanel from "./BoardFinancePanel";
 import { LockerRoomPanel } from "./Depth";
 import TableScene from "./deal/TableScene";
 import FmResultScreen from "./FmResultScreen";
 import FmSaleDecision, { SaleTerms } from "./FmSaleDecision";
-import { opensText, signed, untilText } from "./fmText";
+import { noteText, opensText, signed, untilText } from "./fmText";
 import { moneyK } from "./fmWeek";
 import type { SaleDecision } from "./overview";
 import PlayerFile from "./PlayerFile";
@@ -299,5 +300,32 @@ describe("subi no ranking e o patrocínio não mudou: como entra mais dinheiro?"
     }
     const after = pass(media);
     expect([F.getUserClub(after).balanceK - F.getUserClub(media).balanceK, after.hltv.fanSupport - media.hltv.fanSupport]).toEqual([F.mediaDayK(media), fans]);
+  });
+});
+
+describe("meu veterano perdeu nível e ninguém avisou", () => {
+  // Elenco de 34 anos na última semana: a virada derruba alguém.
+  const eve = { ...setPlayers(quiet(career()), () => ({ age: 34, contractMonths: 24 })), week: 26 },
+    squad = F.getUserClub(eve).players,
+    s = advance(eve),
+    { up, down } = s.seasonReview!.levels!;
+  it("o balanço do ano lista quem subiu e quem caiu, e a queda entra no registro", () => {
+    expect(down.length).toBeGreaterThan(0);
+    for (const p of down) {
+      expect([p.from - p.to, F.getUserClub(s).players.find((x) => x.id === p.playerId)!.overall]).toEqual([1, p.to]);
+      const note = F.getDiary(s).log.find((n) => n.code === "FELL" && n.refId === p.playerId)!;
+      expect([noteText(s, note), note.at < F.absDay(s)]).toEqual([t("fm.note.fell", { nick: p.nick, overall: p.to }), true]);
+    }
+    const [one] = squad,
+      review = { ...s.seasonReview!, levels: { up: [...up, { playerId: "x", nick: one.nick, from: 80, to: 82 }], down } };
+    for (const { code } of LOCALES) {
+      setLocale(code);
+      const page = text(<SeasonBalance s={s} r={review} />);
+      expect([code, page.includes(`${one.nick} 80 → 82`), down.every((p) => page.includes(`${p.nick} ${p.from} → ${p.to}`)), page.includes(t("season.downWhy", { age: 31 }))]).toEqual([code, true, true, true]);
+    }
+  });
+  it("balanço de save antigo abre sem a lista", () => {
+    const { levels: _, ...old } = s.seasonReview!;
+    expect(text(<SeasonBalance s={s} r={old} />)).not.toContain(t("season.levels"));
   });
 });

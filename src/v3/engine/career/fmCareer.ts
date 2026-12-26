@@ -56,7 +56,7 @@ import { priceRange } from './depth/table.ts';
 import { openWorldRumors } from './depth/transfers.ts';
 import { deskLock } from './depth/window.ts';
 import { rebaseDiary, stepDay } from './day.ts';
-import { fileGrowth, growPlayer, PLAYING } from './growth.ts';
+import { DECLINE, fallen, fileGrowth, growPlayer, PLAYING } from './growth.ts';
 import { matchPace, rivalHabits, rivalStyle } from './prepCards.ts';
 import { creditCalls, delegatedReceipts, fileReceipts, liveReceipts } from './receipts.ts';
 import { expireWorkPlan, reviewMatch, tallyMap } from './review.ts';
@@ -123,7 +123,7 @@ export { FEW_CASES, listedReceipts, mergeReceipts, receiptVerdict, weekReceipts 
 export type { ReceiptVerdict } from './receipts.ts';
 export { prepMoves, TIRED, trainAsked } from './moves.ts';
 export type { PrepMove } from './moves.ts';
-export { growthOdds } from './growth.ts';
+export { DECLINE, growthOdds } from './growth.ts';
 export type { GrowthOdds } from './growth.ts';
 export { UPSET_PATHS } from './upset.ts';
 export { planWeek, upsetSum, upsetView, withoutUpset } from './upsetView.ts';
@@ -989,16 +989,17 @@ function startNewSeason(state: FmCareerState): FmCareerState {
   const rng = rngFor(state, 'temporada');
   const birthday = <T extends RealPlayer>(p: T): T => ({ ...p, age: p.age + 1 });
   const club = getUserClub(state);
+  const clubs = state.clubs.map((c) => ({
+    ...c, players: c.players.map((p) => {
+      const older = birthday(p);
+      return older.age >= DECLINE.age && rng() < DECLINE.chance ? changeOverall(older, -1, rng) : older;
+    }),
+  }));
+  // A linha sai com a data do ano que fecha.
+  const { diary } = fallen(club.players, clubs.find((c) => c.id === club.id)!.players).reduce((s, p) => addNote(s, { code: 'FELL', refId: p.playerId, delta: p.to }), state);
   const next: FmCareerState = {
-    ...state, season: state.season + 1, week: 1, majorSpot: null, majorRun: null, majorInvites: null,
-    clubs: state.clubs.map((c) => ({
-      ...c, players: c.players.map((p) => {
-        const older = birthday(p);
-        return older.age >= 31 && rng() < 0.45 ? changeOverall(older, -1, rng) : older;
-      }),
-    })),
-    freeAgents: state.freeAgents.map(birthday),
-    academy: state.academy.map(birthday),
+    ...state, diary, season: state.season + 1, week: 1, majorSpot: null, majorRun: null, majorInvites: null,
+    clubs, freeAgents: state.freeAgents.map(birthday), academy: state.academy.map(birthday),
   };
   const opened = openBoardYear(next, closeYear(state));
   return pushNews({ ...opened, seasonReview: reviewSeason(state, opened) }, {

@@ -4,6 +4,7 @@ import { getCalendarWeek, getOpenEventsForWeek, MAJOR_FIELD, SEASON_CALENDAR, se
 import type { Tournament } from '../../data/tournaments.ts';
 import { majorIdOf } from './competition.ts';
 import { prizeShare } from './formats.ts';
+import { fallen, risenThisYear } from './growth.ts';
 import { getUserClub } from './shared.ts';
 import type { FmCareerState, FmHonour, FmLedgerEntry, FmMatchRecord, FmSeasonReview } from './types.ts';
 import { closeYear, judgeYear } from './yearAsk.ts';
@@ -152,5 +153,6 @@ export function reviewSeason(before: FmCareerState, after: FmCareerState): FmSea
     ask: boardroom.met?.ask ?? before.board.expectation, verdict: boardroom.met ? 'CUMPRIU' : closeYear(before),
     trust: [before.board.confidence, after.board.confidence],
     ...(boardroom.met && { early: { ask: before.board.expectation, done: judgeYear(before) === 'CUMPRIU' } }),
+    levels: { up: risenThisYear(before), down: fallen(getUserClub(before).players, getUserClub(after).players) },
   };
 }
