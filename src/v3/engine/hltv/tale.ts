@@ -25,7 +25,9 @@ export type TaleCode =
   // O mesmo resultado contra o mesmo rival, ou no mesmo campeonato, outra vez na temporada. E a provocação ao mesmo rival.
   | 'CAMPEAO_BIS' | 'PASSA_BIS' | 'VAGA_BIS' | 'VICE_BIS' | 'VENCE_BIS' | 'PERDE_BIS' | 'PROVOCA_BIS'
   // A sequência do clube, e quem foi o melhor em campo.
-  | 'SEQ_V' | 'SEQ_D' | 'SEM_PERDER' | 'SEM_VENCER' | 'MVP';
+  | 'SEQ_V' | 'SEQ_D' | 'SEM_PERDER' | 'SEM_VENCER' | 'MVP'
+  // A sede do clube: a mudança assinada, a chegada, a volta e o primeiro resultado na casa nova.
+  | 'SEDE_ANUNCIA' | 'SEDE_CHEGA' | 'SEDE_RETORNO' | 'SEDE_CASA' | 'SEDE_VITORIA' | 'SEDE_TITULO';
 
 /** Nomes e números que as frases citam. Terminou em K, é dinheiro em milhares; nth é a vez: 2ª, 3ª. */
 export type TaleWords = Record<string, string | number>;

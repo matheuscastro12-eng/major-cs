@@ -6,6 +6,7 @@ import type { FormResult, LiveMatchState, MapId, MatchOdds, MatchTopic, NewsItem
 import type { HltvInterviewTopic, HltvPortal, HltvStatLine } from '../hltv/hltvEngine.ts';
 import type { ImmersionState } from '../immersion/immersion.ts';
 import type { PlanFacts } from '../planRead.ts';
+import type { BaseCity, ClubBase } from './base/rules.ts';
 import type { BlockGain } from './depth/blockGains.ts';
 import type { DeskLetter, FmDepthState, PlayerPromiseKind, StaffAttributes, TrainingBlock, TrainingBlockKind, WeekBlocks } from './depth/types.ts';
 import type { StoryLetter } from './story/types.ts';
@@ -79,7 +80,9 @@ export type FmLedgerCategory =
   /** Bônus de meta de patrocinador. */
   | 'META'
   /** Loja e bilheteria. */
-  | 'TORCIDA';
+  | 'TORCIDA'
+  /** Mudança e conta da sede fora do país de origem. */
+  | 'SEDE';
 
 export interface FmLedgerEntry {
   id: string;
@@ -340,7 +343,7 @@ export interface LegacyStaffState {
 export type InboxSender = 'DIRETORIA' | 'JOGADOR' | 'OLHEIRO' | 'IMPRENSA' | 'TECNICO' | 'TORNEIO';
 
 /** Destino interno de um recado. A interface resolve a rota; o motor nunca lê o assunto. */
-export type InboxLink = 'FINANCAS' | 'TATICA' | 'DEMO' | 'CALENDARIO' | 'ELENCO' | 'MERCADO' | 'HLTV' | 'AGENDA';
+export type InboxLink = 'FINANCAS' | 'TATICA' | 'DEMO' | 'CALENDARIO' | 'ELENCO' | 'MERCADO' | 'HLTV' | 'AGENDA' | 'SEDE';
 
 /** Tipo do informe, quando a mensagem não pede decisão. */
 export type InboxKind = 'PRE_JOGO' | 'SCOUT' | 'AGENDA' | 'SESSAO_LIVRE' | 'DEMO_PROPRIA';
@@ -747,6 +750,10 @@ export interface FmCareerState extends CalendarState {
   comms: LeakedComms[];
   legacy: LegacyStaffState;
   immersion: ImmersionState;
+  /** Onde o clube mora. Sem ela, onde nasceu. */
+  base?: ClubBase;
+  /** Última semana absoluta em que a diretoria escreveu sobre a sede. */
+  baseHint?: number;
   /** Planos de prancheta. Save antigo não tem. */
   tactics?: FmTactics;
   /** Olheiros, vestiário, livro de táticas, agenda, mercado e imprensa. Ler com getDepth. */
@@ -779,6 +786,8 @@ export interface CustomClubInput {
   region: RegionId;
   primaryColor: string;
   secondaryColor: string;
+  /** Onde ele nasce morando. Sem ela, no país de origem. */
+  base?: BaseCity;
 }
 
 export interface CreateFmCareerOptions {

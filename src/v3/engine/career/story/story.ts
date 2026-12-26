@@ -16,6 +16,7 @@ import { absDay, CLOSING_DAY, firstDayOf, freeDays, getDiary, onCooldown, openDe
 import { negotiateContractRenewal } from '../market.ts';
 import { absWeek, benchOf, book, getUserClub, pushInbox, pushNews, rngFor, rungOf, shiftBoard, startersOf, updateUserPlayers } from '../shared.ts';
 import type { FmCareerState, InboxMessage, SponsorGoal } from '../types.ts';
+import { easeMove } from '../base/rules.ts';
 import { addEffect, pruneEffects, ratingOf } from './effects.ts';
 import { bondOf, frictionOf, personOf, shiftBonds } from './people.ts';
 import { ARCS, HOT_MAPS } from './scenes.ts';
@@ -194,7 +195,8 @@ function applyDeed(state: FmCareerState, arc: StoryArc, deed: Deed): FmCareerSta
     case 'BOARD': return shiftBoard(state, deed.by);
     case 'FANS': return { ...state, hltv: shiftFans(state.hltv, deed.by) };
     case 'RETIRE': return who ? retirePlayer(state, who.id, deed.staff) : state;
-    case 'MONEY': return book(state, arc.kind === 'DESPEDIDA' ? 'Jogo de despedida' : `Campanha com ${arc.facts.nick}`, deed.k, 'TORCIDA');
+    case 'ADAPT': return who ? easeMove(state, who.id, deed.weeks) : state;
+    case 'MONEY': return arc.kind === 'MUDANCA' ? book(state, `Ajuda de custo: ${arc.facts.nick}`, deed.k, 'SEDE') : book(state, arc.kind === 'DESPEDIDA' ? 'Jogo de despedida' : `Campanha com ${arc.facts.nick}`, deed.k, 'TORCIDA');
     case 'RISK': case 'FORM': return state;
   }
 }
@@ -212,7 +214,7 @@ const BOARD_NAME = 'Conselho do clube';
 /** Assunto na lista. É o mesmo texto de story.<história>.nome em pt-BR: a tela traduz pela frase. */
 export const ARC_NAME: Record<ArcKind, string> = {
   CHAMADA: 'Quem chama o round', VAGA: 'A vaga no time', CONTRATO: 'O contrato', META: 'O que esperar de nós', SAIDA: 'Pensando em sair', CRISE: 'O time travou',
-  BRIGA: 'Os dois não se falam', CORPO: 'O corpo pediu', DESPEDIDA: 'A última temporada', MOMENTO: 'A melhor fase',
+  BRIGA: 'Os dois não se falam', CORPO: 'O corpo pediu', DESPEDIDA: 'A última temporada', MOMENTO: 'A melhor fase', MUDANCA: 'A mudança',
 };
 
 const letterFrom = (state: FmCareerState, arc: StoryArc) => {
@@ -540,6 +542,17 @@ export function openFirstStories(state: FmCareerState): FmCareerState {
   const captain = leads(state).find((l) => l.kind === 'CHAMADA');
   return openArc(captain ? openArc(state, captain) : state, { kind: 'META', playerId: '' });
 }
+
+/** Quem não quer mudar de país pede para conversar: o primeiro hoje, o outro na semana que vem. */
+export const openMoveStories = (state: FmCareerState, ids: string[], facts: StoryParams): FmCareerState => ids.reduce((s, playerId, i) => {
+  if (!i) return openArc(s, { kind: 'MUDANCA', playerId, facts });
+  const now = absWeek(s);
+  const arc: StoryArc = {
+    id: `historia-${s.nextSerial}`, kind: 'MUDANCA', playerId, openedAbsWeek: now, scene: ARCS.MUDANCA.first, dueAbsWeek: now + i, path: [], status: 'ATIVA',
+    facts: { ...facts, nick: mine(s, playerId)!.nick },
+  };
+  return withDepth({ ...s, nextSerial: s.nextSerial + 1 }, { arcs: [arc, ...getDepth(s).arcs].slice(0, ARC_LIMIT) });
+}, state);
 
 const FIRST_TALK_DAY = 1;
 const LAST_TALK_DAY = 3;

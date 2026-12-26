@@ -335,7 +335,13 @@ export interface CalendarState {
   spots?: EventSpot[];
   /** Semanas em que o técnico trocou o evento ou ficou em casa. Fora delas vale o padrão. */
   plans?: EventPlan[];
+  /** Onde o clube mora, quando já se mudou. Sem ela, na região de origem. */
+  base?: { region: RegionId };
 }
+
+/** A região em que o clube do save mora: a da sede, ou a de origem. É ela que abre evento, marca o fuso e diz quem está perto. */
+export const homeRegion = (state: Pick<CalendarState, 'base' | 'userClubId'> & { clubs: { id: string; region: RegionId }[] }): RegionId =>
+  state.base?.region ?? state.clubs.find((c) => c.id === state.userClubId)!.region;
 
 /** A vaga de qualificatório que o clube do save tem para uma semana da temporada em curso. */
 export const spotFor = (state: CalendarState, week: number): EventSpot | undefined =>
@@ -345,7 +351,7 @@ export const spotFor = (state: CalendarState, week: number): EventSpot | undefin
 export function getOpenEventsForWeek(state: CalendarState, week: number): Tournament[] {
   const club = state.clubs.find((c) => c.id === state.userClubId);
   if (!club) return [];
-  const byRank = getEligibleTournamentsForClub(club.tier, club.vrsRank, week, state.careerMode === 'BRASIL_MAJOR', club.region);
+  const byRank = getEligibleTournamentsForClub(club.tier, club.vrsRank, week, state.careerMode === 'BRASIL_MAJOR', homeRegion(state));
   const spot = spotFor(state, week);
   const won = spot && getCalendarWeek(week).tournaments.find((t) => t.id === spot.tournamentId);
   return won && !byRank.includes(won) ? [...byRank, won].sort(byWorth) : byRank;

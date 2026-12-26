@@ -26,7 +26,7 @@ export type StoryEffect =
 
 // ─── Histórias ───────────────────────────────────────────────────────────────
 
-export type ArcKind = 'CHAMADA' | 'VAGA' | 'CONTRATO' | 'META' | 'SAIDA' | 'CRISE' | 'BRIGA' | 'CORPO' | 'DESPEDIDA' | 'MOMENTO';
+export type ArcKind = 'CHAMADA' | 'VAGA' | 'CONTRATO' | 'META' | 'SAIDA' | 'CRISE' | 'BRIGA' | 'CORPO' | 'DESPEDIDA' | 'MOMENTO' | 'MUDANCA';
 
 /** Quem está na cena: o dono da história, o outro lado dela, o elenco inteiro ou o melhor reserva. */
 export type Who = 'SELF' | 'OTHER' | 'SQUAD' | 'BENCH';
@@ -58,7 +58,10 @@ export type Deed =
   | { do: 'FANS'; by: number }
   /** Para de jogar e sai do elenco. */
   | { do: 'RETIRE'; who: Who; staff: boolean }
+  /** Negativo sai do caixa. */
   | { do: 'MONEY'; k: number }
+  /** Semanas a menos de adaptação na sede nova. */
+  | { do: 'ADAPT'; who: Who; weeks: number }
   /** O que ele tem que entregar no servidor até o fim do prazo: rating médio nos mapas. */
   | { do: 'FORM'; rating: number; weeks: number }
   /** Sorteio à vista: chance de dar errado. */
