@@ -15,10 +15,11 @@ import Portrait from "./PlayerJerseyPortrait";
 import { Photo } from "./portal/bits";
 
 const club = REAL_CLUBS[0],
-  star = club.players.find((p) => playerPhoto(p.nick, false))!,
+  star = club.players.find((p) => playerPhoto(p.nick))!,
   look: SoloAppearance = { ...DEFAULT_APPEARANCE, face: 2, hairStyle: "COQUE", skinTone: "NEGRA" },
   own: Own = { id: "solo-player", nick: star.nick, look, club },
   html = (node: React.ReactNode, value: Own | null = own) => renderToStaticMarkup(<OwnFace value={value}>{node}</OwnFace>),
+  SKIN = "#5d3a28",
   draw = (extra: Partial<SoloAppearance>, on?: typeof club) => renderToStaticMarkup(<AcademyPortraitSvg nick="x" club={on} look={{ ...look, ...extra }} />);
 
 describe("o rosto de quem a pessoa criou", () => {
@@ -26,12 +27,15 @@ describe("o rosto de quem a pessoa criou", () => {
     const views = [
       <Portrait key="a" nick={star.nick} displayClubId={club.id} />,
       <Portrait key="b" nick={star.nick} playerId="solo-player" displayClubId="" ut />,
-      <Face key="c" nick={star.nick} url={playerPhoto(star.nick, false)} onBad={() => {}} />,
+      <Face key="c" nick={star.nick} url={playerPhoto(star.nick)} onBad={() => {}} />,
       <Photo key="d" star={{ nick: star.nick } as never} clubId={club.id} clubs={REAL_CLUBS} />,
     ];
     for (const view of views) {
       expect(html(view)).toContain('class="drawn"');
       expect(html(view)).not.toContain("<img");
+      // Nem o busto sem rosto, que é de profissional sem foto: aqui está a pele que a pessoa escolheu.
+      expect(html(view)).toContain(SKIN);
+      expect(html(view, null)).not.toContain(SKIN);
     }
   });
 

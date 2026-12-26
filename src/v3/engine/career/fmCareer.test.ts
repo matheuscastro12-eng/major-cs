@@ -14,7 +14,7 @@ import {
   advanceCareerWeek, answerInboxMessage, chosenAnswer, computeFmTeamRating, computeMajorStickerMoney, createFmCareer, estimateFmWinProbability, finishFmCareerMatch,
   generateOpponentHeatmap, getCurrentVenueTheme, getDepth, getNextFmOpponent, getUserClub, getMapPlaybook, movePlay, orderedStarters, playCast, playSpotsNow, resolveFmSidePlan,
   setFmSidePlan, studyRival, hireOrUpgradeStaff, launchScoutingMission, loanFeeK,
-  negotiateContractRenewal, openDemoReview, promoteAcademyProspect, renewalAskFor, rivalStyle, selectAntiStrat, runWeeklySchedule, setPreviewVenueTheme, setTrainingFocus,
+  migrateFmCareer, negotiateContractRenewal, openDemoReview, promoteAcademyProspect, renewalAskFor, rivalStyle, selectAntiStrat, runWeeklySchedule, setPreviewVenueTheme, setTrainingFocus,
   signFreeAgent, startEuropeBootcamp, startFmCareerMatch, stepFmVeto, submitTransferBid, toggleStarterStatus, transferAskK,
 } from './fmCareer.ts';
 import type { FmCareerState } from './fmCareer.ts';
@@ -140,6 +140,13 @@ describe('calendário', () => {
 });
 
 describe('save da carreira', () => {
+  it('carreira de antes de um escudo entrar no jogo abre com o escudo de hoje, e o resto fica igual', () => {
+    const s = createFmCareer('100thieves'), bare = { ...s, clubs: s.clubs.map((c) => ({ ...c, logoUrl: undefined })) };
+    expect(getClubById('100thieves', migrateFmCareer(bare).clubs)!.logoUrl).toBe('/logos/100thieves.webp');
+    expect(migrateFmCareer(bare)).toEqual(s);
+    expect(migrateFmCareer(journey()).clubs.find((c) => c.tag === 'BRS')!.logoUrl).toBeUndefined();
+  });
+
   it('abre com clube real sem alterar o banco original', () => {
     const before = structuredClone(REAL_CLUBS);
     const s = createFmCareer('furia');

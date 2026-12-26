@@ -1,6 +1,6 @@
 # Créditos e origem dos arquivos
 
-O que o jogo carrega de terceiros, de onde veio e sob qual licença. Atualizado em 24/12/2026.
+O que o jogo carrega de terceiros, de onde veio e sob qual licença. Atualizado em 25/12/2026.
 
 ## Assets abertos
 
@@ -65,8 +65,16 @@ São marcas de cada organização. Em 24/12/2026 entraram 34 em `public/logos/`,
 Os que eram pretos ficaram claros para aparecer em fundo escuro (`hotu`, `phantom`, `voca`, `state`, `eyeballers`, `astral` e a parte
 preta da `bountyhunters`).
 
-Os 95 clubes sem escudo no acervo usam um desenho do próprio jogo (`src/v3/data/crest.ts`), feito a partir do nome e das
-cores do clube. Não é a marca da organização, e sai assim que o arquivo de verdade entrar em `public/logos/`.
+Em 25/12/2026 entraram mais 31, da coleção [playliga/mods](https://github.com/playliga/mods) (repositório GPL-3.0, commit
+`90a129c5f7`), recortados e reduzidos para 256 px. A licença cobre a coleção; cada marca continua sendo da organização:
+
+- `100thieves`, `acend`, `aimclub`, `alterego`, `basementboys`, `brute`, `bushidowildcats`, `chinggiswarriors`, `eternalfire`,
+  `famalicao`, `galorys`, `gremio`, `groundzero`, `honved`, `isurus`, `lag`, `lazercats`, `leo`, `lilmix`, `masonic`, `mindfreak`,
+  `nexus`, `omega`, `prestige`, `procyon`, `regain`, `rooster`, `saw`, `sinqu`, `unity` e `ww`. O da `brute` era preto e ficou claro.
+
+Os 64 clubes sem escudo no acervo usam um desenho do próprio jogo (`src/v3/data/crest.ts`), feito a partir do nome e das
+cores do clube. Não é a marca da organização, e sai assim que o arquivo de verdade entrar em `public/logos/`. Os desenhos dos 31
+de cima ficam no código de reserva: se uma organização pedir a retirada, basta apagar o arquivo e o `logo` da linha dela.
 
 O crédito das fotos e dos escudos aparece no pé da entrada do jogo.
 
@@ -75,13 +83,19 @@ O crédito das fotos e dos escudos aparece no pé da entrada do jogo.
 **Não são assets abertos.** Os arquivos ficam em `public/players/`:
 
 - `webp-*.webp` e `bo3-*.webp`: retratos do [bo3.gg](https://bo3.gg);
-- `csm-*.webp`: 92 retratos de estúdio que já estavam no jogo em produção (`public/cards/csm/players`), da arte que o autor do
+- `csm-*.webp`: 93 retratos de estúdio que já estavam no jogo em produção (`public/cards/csm/players`), da arte que o autor do
   CS Manager cedeu ao projeto. Não há registro da fonte de cada foto; as pendências estão em `docs/csmanager/arte-licenca.md`, na `master`;
 - `liq-*.webp`: fotos do [Liquipedia Commons](https://liquipedia.net/commons), reduzidas para 480 px de largura. Nas 40 listadas
   abaixo a página do arquivo diz `license=permission`: o fotógrafo ou organizador autorizou a **Liquipedia**, não este projeto. As
   demais `liq-*` entraram antes e não foram conferidas.
 
-Uso comercial pede autorização dos donos ou a troca das fotos antes.
+- `cc-*.webp`: fotos do [Wikimedia Commons](https://commons.wikimedia.org) com licença livre, reduzidas para 480 px. Pedem crédito ao
+  autor, que aparece também na entrada do jogo:
+  - `cc-dev1ce.webp`: [Astralis dev1ce 2020 interview (cropped).jpg](https://commons.wikimedia.org/wiki/File:Astralis_dev1ce_2020_interview_(cropped).jpg), BLAST Premier, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/);
+  - `cc-adren.webp`: [Dauren "AdreN" Kystaubayev (47926453707) (cropped).jpg](https://commons.wikimedia.org/wiki/File:Dauren_%22AdreN%22_Kystaubayev_(47926453707)_(cropped).jpg), Esports Kingdom, [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/);
+  - `cc-stewie2k.webp`: [Stewie2K (48353682702) (cropped).jpg](https://commons.wikimedia.org/wiki/File:Stewie2K_(48353682702)_(cropped).jpg), Esports Kingdom, [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/).
+
+Fora as `cc-*`, uso comercial pede autorização dos donos ou a troca das fotos antes.
 
 | Jogador | Arquivo | Original no Liquipedia Commons | Autor | Direitos |
 |---|---|---|---|---|

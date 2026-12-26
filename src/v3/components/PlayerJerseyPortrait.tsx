@@ -1,18 +1,19 @@
 import { useState } from "react";
 import { framing, isEventPhoto, isWholePhoto, playerPhoto } from "../data/playerPhotos";
-import AcademyPortraitSvg from "./AcademyPortraitSvg";
-import Bust from "./Bust";
 import { ClubCrest } from "./CsIcons";
+import NoPhoto from "./NoPhoto";
 import { keepsOwnPhoto, shirtClub, shirtPhoto } from "./jersey";
 import { useOwn } from "./ownFace";
 import { getClubById } from "../data/realTeams";
 import type { RealClub } from "../data/realTeams";
 /** Escudos brancos: num quadro claro eles somem, então o quadro escurece. */
-const LIGHT_LOGO = /\/(astral|b8|bestia|bountyhunters|eyeballers|fluxo|hotu|phantom|state|voca)\./;
+const LIGHT_LOGO = /\/(astral|b8|bestia|bountyhunters|brute|eyeballers|fluxo|hotu|lag|lilmix|omega|phantom|regain|saw|state|voca)\./;
 /** clubs traz os clubes do save: é onde vive a org própria. Clube sem escudo ganha o desenhado com as cores dele. */
 export function Logo({ id, clubs }: { id: string; clubs?: RealClub[] }) {
-  const c = getClubById(id, clubs) ?? getClubById(id);
-  if (c?.logoUrl) return <img className="crest" data-light={LIGHT_LOGO.test(c.logoUrl) || undefined} src={c.logoUrl} alt={c.tag} />;
+  const c = getClubById(id, clubs) ?? getClubById(id),
+    // Save de antes de o escudo entrar no jogo traz o clube sem ele.
+    logo = c?.logoUrl ?? getClubById(id)?.logoUrl;
+  if (c && logo) return <img className="crest" data-light={LIGHT_LOGO.test(logo) || undefined} src={logo} alt={c.tag} />;
   return c ? <ClubCrest club={c} /> : <b>{id.slice(0, 3).toUpperCase()}</b>;
 }
 /** Passou disto, a foto veio da rede: entra suave. Do cache, ela já aparece pronta. */
@@ -46,7 +47,7 @@ export function PlayerJerseyPortrait({
   const club = getClubById(displayClubId, clubs) ?? getClubById(displayClubId),
     // Quem a pessoa criou tem o rosto que ela escolheu, mesmo com o nick de um profissional.
     mine = useOwn(nick, playerId),
-    own = mine ? undefined : playerPhoto(nick, ut, bad),
+    own = mine ? undefined : playerPhoto(nick, bad),
     donor = ut ? undefined : shirtPhoto(displayClubId, bad);
   const full =
     own &&
@@ -91,18 +92,9 @@ export function PlayerJerseyPortrait({
       data-framed={ut && own ? (isEventPhoto(own) ? "scene" : "cut") : undefined}
       style={ut && own ? framing(own, ratio) : undefined}
     >
-      {!shown &&
-        ((layers.length > 0 || ut) && !mine ? (
-          <Bust nick={nick} clubId={displayClubId} club={club} late={layers.length > 0} />
-        ) : (
-          <AcademyPortraitSvg
-            nick={nick}
-            playerId={playerId}
-            club={club}
-            look={mine?.look}
-            small={size === "sm"}
-          />
-        ))}
+      {!shown && (
+        <NoPhoto nick={nick} playerId={playerId} club={club} clubId={displayClubId} look={mine?.look} small={size === "sm"} late={layers.length > 0} faceless={mine ? false : ut || layers.length > 0 || undefined} />
+      )}
       {full
         ? layer(own!, !ut && isEventPhoto(own!) ? "event" : "")
         : layers.length > 0 && (
