@@ -6,7 +6,7 @@ import { VENUE_THEMES } from "../../../data/tournaments";
 import Portrait from "../../PlayerJerseyPortrait";
 import { fmHref } from "../fmRoutes";
 import { placeText, signed } from "../fmText";
-import { cash, when } from "../spotText";
+import { aheadSpot, cash } from "../spotText";
 import { adviceText, homeText, signedCash } from "./entryText";
 import Field from "./Field";
 import "./entry.css";
@@ -64,9 +64,11 @@ function Option({ s, option, read, reads: { usual, home }, best, week, fresh, on
     advice = !voice && swapped ? F.entryAdvice(s, option, read) : null,
     said = voice ?? (advice && { ...advice, text: adviceText(advice, week) }),
     venue = event && VENUE_THEMES[event.venue],
-    opens = event && F.qualifierPrize(s, event),
+    // De onde veio o lugar nele, quem levou, ou o que o título abre.
+    door = event && aheadSpot(s, event, true),
     toll = event ? null : F.homeToll(s, week),
-    seat = swapped ? F.heldSpots(s).find((x) => x.spot.season === s.season && x.spot.week === week && x.event.id !== event?.id) : undefined;
+    held = F.heldSpots(s).find((x) => x.spot.season === s.season && x.spot.week === week),
+    seat = swapped && held?.event.id !== event?.id ? held : undefined;
   return (
     <li className="en-option" data-chosen={chosen || undefined} data-home={!event || undefined}>
       {!event && <span className="en-or">{t("entry.or")}</span>}
@@ -106,7 +108,7 @@ function Option({ s, option, read, reads: { usual, home }, best, week, fresh, on
               <dd>{signed(Math.round(read.mean.fatigue))}</dd>
             </div>
           </dl>
-          {opens && <p className="en-door">{t("spot.opens", { event: td(opens.event.name), when: when(s, opens) })}</p>}
+          {door && <p className="en-door">{door}</p>}
         </>
       ) : (
         <p className="en-door" id={`${id}-faz`}>

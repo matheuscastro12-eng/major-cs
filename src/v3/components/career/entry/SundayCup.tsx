@@ -10,10 +10,16 @@ import "./entry.css";
 
 type Props = { s: F.FmCareerState; set: (n: F.FmCareerState) => void };
 
+/** A copa de hoje e o que esperar dela com cada um dos times: o de sempre e, com reserva no elenco, o do banco. */
+function readSunday(s: F.FmCareerState) {
+  const offer = F.sundayCup(s),
+    fives = offer ? [s, ...(offer.subs.length ? [F.fielded(s, offer)] : [])] : [];
+  return { offer, teams: fives.map((team) => ({ team, read: F.forecastSunday(team, offer!.event) })) };
+}
+
 export default function SundayCup({ s, set }: Props) {
   const { t } = useI18n(),
-    offer = useMemo(() => F.sundayCup(s), [s]),
-    teams = useMemo(() => (!offer ? [] : [s, ...(offer.subs.length ? [F.fielded(s, offer)] : [])].map((team) => ({ team, read: F.forecastSunday(team, offer.event) }))), [s, offer]);
+    { offer, teams } = useMemo(() => readSunday(s), [s]);
   if (!offer) return null;
   const { event, subs } = offer;
   return (

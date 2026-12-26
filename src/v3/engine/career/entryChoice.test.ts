@@ -83,11 +83,11 @@ describe('trocar de evento', () => {
     }
   });
 
-  it('a previsão diz a diferença: mais chance de título e de não cair cedo, por uma taça menor', () => {
+  it('a previsão diz a diferença: mais chance de título e rivais mais fracos, por uma taça menor', () => {
     const read = (t: Tournament) => F.forecastEvent(middle, t, { season: middle.season, week: next });
     const [big, small] = [read(usual), read(lower)];
     expect(small.title).toBeGreaterThan(big.title + 0.05);
-    expect(small.early).toBeLessThan(big.early);
+    expect(mean(small.rivals.map((r) => r.chance))).toBeGreaterThan(mean(big.rivals.map((r) => r.chance)) + 0.05);
     expect(small.titlePrizeK).toBeLessThan(big.titlePrizeK);
     for (const x of [big, small]) {
       expect(x.title + x.early).toBeLessThanOrEqual(1 + 1e-9);

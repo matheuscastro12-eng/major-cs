@@ -84,7 +84,8 @@ describe("calendário e prêmio", () => {
       all = seen.join(" ");
     expect(seen[0]).toContain(t("entry.door", { rank: door.rank, points: door.points, events: "" }).split(" .")[0].trim());
     expect(all).toContain(t("entry.region"));
-    expect(all).toContain(t("entry.likely"));
+    // O evento em que o clube entra sozinho vem marcado no quadro da semana.
+    expect(all).toContain(`${t("fm.overview.seeTournament")} ${t("entry.usual")}`);
     const w = SEASON_CALENDAR.find((x) => x.week > 1 && x.tournaments.some((e) => F.entryBar(s, e)?.why === "RANK"))!,
       bar = w.tournaments.map((e) => F.entryBar(s, e)).find((b) => b?.why === "RANK") as { rank: number; points: number };
     expect(seen[w.week - 2]).toContain(t("entry.rank", { rank: bar.rank, points: bar.points }));

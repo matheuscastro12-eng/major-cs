@@ -6,6 +6,7 @@ import * as F from "../../../engine/career/fmCareer";
 import type { FmCompetitionView } from "../../../engine/career/fmCareer";
 import { Logo } from "../../PlayerJerseyPortrait";
 import { mapsOf } from "../bracket";
+import { campaignResultText } from "../entry/entryText";
 import { fmHref } from "../fmRoutes";
 import { clubOf, placeText, signed, tagOf } from "../fmText";
 import { mapName, moneyK } from "../fmWeek";
@@ -47,6 +48,7 @@ export default function PathStep({ s, v }: { s: F.FmCareerState; v: FmCompetitio
     run = F.campaignOf(s, v.id, v.season),
     [won, lost] = mapRecord(v),
     top = bestWin(v, club.id),
+    outcome = campaignResultText(s, v),
     champion = !title && v.championId ? clubOf(s, v.championId) : undefined,
     fell = title ? undefined : steps.findLast((x) => x.state === "lost");
   return (
@@ -64,6 +66,7 @@ export default function PathStep({ s, v }: { s: F.FmCareerState; v: FmCompetitio
                 {t("balanco.taca", { club: champion.name })}
               </p>
             )}
+            {outcome && <p>{outcome}</p>}
           </div>
           {title && <img src={`/art/arena/trophy-${v.tournament.kind === "MAJOR" ? "major" : "cup"}.webp`} alt="" />}
         </div>

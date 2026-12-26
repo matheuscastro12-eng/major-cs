@@ -32,3 +32,10 @@ export function resultText(s: F.FmCareerState, week: number): string {
   const said = { event: td(r.usual.name), usualPrize: cash(r.usualPrizeK), usualPoints: signed(Math.round(r.usualPoints)) };
   return r.event ? t("entry.result.event", { ...said, prize: cash(r.prizeK), points: signed(r.points) }) : t("entry.result.home", said);
 }
+
+/** A mesma linha no balanço do campeonato que o técnico escolheu. Vazia no do padrão, no da copa de domingo e no de outra temporada. */
+export function campaignResultText(s: F.FmCareerState, v: F.FmCompetitionView): string {
+  const week = v.season === s.season ? v.matches[0]?.week : undefined,
+    chosen = week && F.entryResult(s, week)?.event;
+  return chosen && F.competitionIdOf(s.season, chosen) === v.id ? resultText(s, week) : "";
+}

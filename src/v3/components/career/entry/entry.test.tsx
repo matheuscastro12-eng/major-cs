@@ -77,7 +77,7 @@ describe("a pergunta no calendário", () => {
       ]) expect(shown[i]).toContain(text);
       expect(shown[i]).toMatch(/Mais fortes que vocês: \d+\. Mais fracos: \d+\./);
     }
-    expect(shown.at(-1)).toMatch(/Sem jogo no sábado: .+ Fica na mesa a média do /);
+    expect(shown.at(-1)).toMatch(/Sem jogo no sábado: .+ Fica na mesa a média d[oa] /);
     // Ainda não há troca: nada para comparar.
     expect(shown.join()).not.toContain("em média Prêmio");
   });

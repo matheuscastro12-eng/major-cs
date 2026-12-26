@@ -647,6 +647,8 @@ export interface FmCupRun {
   /** A pessoa já abriu ou pulou o balanço. */
   seen?: true;
   mvpId?: string;
+  /** Copa online de domingo: o balanço dela fica na página do torneio, sem abrir sozinho. */
+  side?: true;
   /** Save que atualizou no meio do evento: faltam os primeiros jogos. */
   partial?: true;
   /** Evento antigo: só o clube e os primeiros do ranking. */
