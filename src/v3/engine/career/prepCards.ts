@@ -19,6 +19,7 @@ import { firstDayOf, getDiary, trainedDays, withDiary } from './diary.ts';
 import { mapPlays, playCards } from './playCards.ts';
 import type { PlayOn, RehearsedCall } from './playCards.ts';
 import { ANSWER_SHARE, isPlanReady, planFocus, TOPIC_BLOCK } from './review.ts';
+import { rivalRoutine } from './rivalForm.ts';
 import { absWeek, startersOf } from './shared.ts';
 import { storyCards } from './story/effects.ts';
 import { resolveFmSidePlan } from './tactics.ts';
@@ -258,6 +259,9 @@ const STYLE_TRAINS: Record<TeamStyle, RivalTopic> = { AGRESSIVO: 'OPENING', LENT
 const STYLE_WEEKS = 0.55;
 /** O que o treino deles tira de nós, em pontos por round na média do mapa. É igual em todo assunto: a chance não entrega qual foi. */
 const THEIR_DRILL = 2.5;
+/** O que um ano de treino soma a isso, no clube de ponta: é o que o nosso fundamento também ganha. */
+const THEIR_YEAR = 4;
+const theirDrill = (state: FmCareerState, opponent: RealClub): number => THEIR_DRILL + THEIR_YEAR * rivalRoutine(state, opponent);
 
 /** O que o adversário treinou nesta semana. O clube, o jeito dele de jogar e a semana decidem. */
 export function rivalDrill(state: FmCareerState, opponent: RealClub): { topic: RivalTopic; when: PrepWhen; ask: MatchTopic; label: string } {
@@ -273,9 +277,9 @@ export const rivalAsk = (state: FmCareerState, opponent: RealClub): MatchTopic =
 
 /** A ficha contra. Sem estudo a tela só sabe que eles treinaram alguma coisa, e a conta é a mesma. */
 function theirCard(state: FmCareerState, opponent: RealClub, known: boolean): WeekCard {
-  if (!known) return card('rival', 'RIVAL', 'ALWAYS', -THEIR_DRILL, 'Treino deles');
+  if (!known) return card('rival', 'RIVAL', 'ALWAYS', -theirDrill(state, opponent), 'Treino deles');
   const { when, label } = rivalDrill(state, opponent);
-  return trained(card('rival', 'RIVAL', when, worth(when, -THEIR_DRILL), label, hasStudied(state, opponent.id) ? {} : { secret: true }));
+  return trained(card('rival', 'RIVAL', when, worth(when, -theirDrill(state, opponent)), label, hasStudied(state, opponent.id) ? {} : { secret: true }));
 }
 
 // ─── Assuntos da agenda ──────────────────────────────────────────────────────
