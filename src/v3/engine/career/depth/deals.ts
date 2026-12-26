@@ -275,6 +275,7 @@ export function forgetPlayer(state: FmCareerState, playerId: string): FmCareerSt
   };
   return withDepth(state, {
     clauses,
+    ...(depth.growPlans && { growPlans: depth.growPlans.filter((p) => p.playerId !== playerId) }),
     promises: depth.promises.map((p) => ({
       ...p, ...(p.swapped && { swapped: p.swapped.map(({ day, block }) => ({ day, block: open(block) })) }),
       ...(p.status === 'ATIVA' && p.playerId === playerId && { status: 'CANCELADA' as const, closedAbsWeek: absWeek(state) }),
