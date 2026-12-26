@@ -8,6 +8,7 @@ import Manager from "../../CareerFmShell";
 import { cupStepHref, cupStepOf, CUP_STEPS, fmHref } from "../fmRoutes";
 import { clubOf } from "../fmText";
 import { decimal } from "../fmWeek";
+import { deskWith } from "../careerDesk.testkit";
 import { ManagerSave } from "../managerSave";
 import { pageName } from "../pageName";
 import { bestWin, biggestUpset, finalGame, mapRecord, runSteps } from "./campaignText";
@@ -18,8 +19,9 @@ beforeEach(() => setLocale("pt-BR"));
 afterAll(() => setLocale(locale));
 
 const save = new ManagerSave({ load: () => null, save: () => "SAVED", clear: () => undefined } as never);
+const desk = deskWith(null);
 const at = (state: F.FmCareerState, hash: string) =>
-  renderToStaticMarkup(<Manager s={state} set={() => undefined} tab={hash.split("/")[1]} hash={hash} save={save} saveStatus="SAVED" />);
+  renderToStaticMarkup(<Manager desk={desk} s={state} set={() => undefined} tab={hash.split("/")[1]} hash={hash} save={save} saveStatus="SAVED" />);
 const plain = (markup: string) => markup.replace(/<[^>]*>/g, " ").replaceAll("&#x27;", "'").replaceAll("&amp;", "&").replace(/\s+/g, " ");
 const start = atEvent("ESL Pro League"),
   id = F.currentCompetitionId(start)!;

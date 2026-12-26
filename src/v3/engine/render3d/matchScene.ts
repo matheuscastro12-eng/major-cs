@@ -66,6 +66,8 @@ import { stickerKey } from './stickers.ts';
 
 export interface SceneProps {
   match: LiveMatchState;
+  /** Outra tela cobre a partida, a simulação corrida ou a cartela final: fica o último quadro, e a máquina é dela. */
+  resting?: boolean;
   onAdvance?: (dtSec: number, meta: MapMeta) => void;
   view: CameraView;
   /** null = a cena escolhe e troca sozinha. */
@@ -1847,7 +1849,7 @@ export async function createMatchScene(
     if (!width || !height) return;
     const props = getProps();
     // Durante a troca de mapa a cena antiga ainda pode receber um quadro.
-    if (props.match.mapId !== mapId) return;
+    if (props.match.mapId !== mapId || (props.resting && released)) return;
     const began = performance.now();
     const owing = !mark || gl.getSyncParameter(mark, gl.SYNC_STATUS) !== gl.SIGNALED;
 

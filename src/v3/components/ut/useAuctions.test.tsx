@@ -8,7 +8,7 @@ import * as U from "../../engine/ut/utEngine";
 import { cloud, confirmAccount, useCloud } from "../account/cloud";
 import { markOf } from "../account/slots";
 import { useSaves } from "../account/useSaves";
-import { ManagerSave } from "../career/managerSave";
+import { deskWith } from "../career/careerDesk.testkit";
 import { mount, tinyDom } from "../tinyDom.testkit";
 import UT from "../UltimateTeamShell";
 
@@ -35,8 +35,8 @@ const none = () => {};
 function Game({ tab }: { tab: string }) {
   const [u, ut] = useState(() => U.loadUtState()),
     [p, profile] = useState(() => P.loadProfile()),
-    [save] = useState(() => new ManagerSave({ load: () => null, save: () => true }));
-  useSaves({ save, p, s: null, u, profile, solo: none, ut, playing: false });
+    [desk] = useState(() => deskWith(null));
+  useSaves({ desk, p, s: null, u, profile, solo: none, ut, playing: false });
   return <UT s={u} set={ut} tab={tab} done={null} onDone={none} record={none} muted onToggleMute={none} />;
 }
 

@@ -18,6 +18,8 @@ import SpotNote from "./SpotNote";
 import { campaignSpotLines, entryLines } from "./spotText";
 import { statusText } from "./statusText";
 import { useWidth } from "./useCompact";
+import { EventMark } from "../Marks";
+import { eventLogo } from "../../data/partners";
 
 type View = { s: F.FmCareerState; v: FmCompetitionView };
 
@@ -43,13 +45,12 @@ export default function FmTournamentScreen({ s, id }: { s: F.FmCareerState; id: 
   return (
     <div className="fm-tournament">
       <div className="fm-page-head">
-        <Icon name="MAJOR" size={28} />
+        {eventLogo(v.name) ? <EventMark name={v.name} /> : <Icon name="MAJOR" size={28} />}
         <h1 tabIndex={-1} data-fm-focus>
           {td(v.name)}
         </h1>
         <small>
-          T{v.season}
-          {week && ` · S${week}`} · {e.lan ? `${td(venue.arena)}, ${td(venue.city)}` : t("landing.online")}
+          {week ? t("fm.stamp.week", { season: v.season, week }) : t("fm.stamp.season", { season: v.season })} · {e.lan ? `${td(venue.arena)}, ${td(venue.city)}` : t("landing.online")}
         </small>
         {!ahead && (
           <b className="fm-status-word" data-status={v.status}>
@@ -133,7 +134,7 @@ function PastWinners({ s, v }: View) {
       <ul className="cup-past">
         {past.map((h) => (
           <li key={h.id} data-mine={h.championId === s.userClubId || undefined}>
-            <a href={fmHref("torneio", h.id)}>T{h.season}</a>
+            <a href={fmHref("torneio", h.id)}>{t("fm.stamp.season", { season: h.season })}</a>
             <Logo id={h.championId} clubs={s.clubs} />
             <b><ClubLink id={h.championId} clubs={s.clubs}>{tagOf(s, h.championId)}</ClubLink></b>
             <small>{h.place ? t("cup.yourPlace", { place: placeText(h.place) }) : t("fm.status.absent")}</small>

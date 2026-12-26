@@ -3,6 +3,7 @@ import { useState } from "react";
 import * as F from "../../engine/career/fmCareer";
 import type { RealPlayer } from "../../data/realTeams";
 import { td, useI18n } from "../../i18n";
+import { once } from "./deal/press";
 import { nickOf } from "./fmText";
 import { TrainAlone } from "./Grow";
 import { ATTRS } from "./roles";
@@ -48,8 +49,8 @@ export default function GrowPlan({ s, set, p }: Props) {
         {t("evo.terms", { weeks, fatigue: F.GROW_FATIGUE })} {after.overall === p.overall && t("evo.ceiling")}
       </p>
       {running
-        ? <button onClick={() => set(F.stopGrowPlan(s, p.id))}>{t("evo.stop")}</button>
-        : <button className="action" disabled={!!blocker} onClick={() => { set(F.startGrowPlan(s, p.id, topic)); pick(undefined); }}>{t(plan ? "evo.swap" : "evo.start", { topic: topicName(topic) })}</button>}
+        ? <button {...once(() => set(F.stopGrowPlan(s, p.id)))}>{t("evo.stop")}</button>
+        : <button className="action" disabled={!!blocker} {...once(() => { set(F.startGrowPlan(s, p.id, topic)); pick(undefined); })}>{t(plan ? "evo.swap" : "evo.start", { topic: topicName(topic) })}</button>}
       {plan && !running && <p className="fm-note">{t("evo.swapCost")}</p>}
       {blocker === "MAXED" && <p className="fm-note">{t("evo.maxed")}</p>}
       {blocker === "BUSY" && (

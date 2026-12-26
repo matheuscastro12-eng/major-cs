@@ -20,7 +20,7 @@ import { mapPlays, playCards } from './playCards.ts';
 import type { PlayOn, RehearsedCall } from './playCards.ts';
 import { ANSWER_SHARE, isPlanReady, planFocus, TOPIC_BLOCK } from './review.ts';
 import { rivalRoutine } from './rivalForm.ts';
-import { absWeek, startersOf } from './shared.ts';
+import { absWeek, drawPrefix, startersOf } from './shared.ts';
 import { storyCards } from './story/effects.ts';
 import { resolveFmSidePlan } from './tactics.ts';
 import type { AntiStratOption, FmCareerState, FmWorkAnswer, HiddenVice, MapZone, ViceKind } from './types.ts';
@@ -172,7 +172,7 @@ export function chooseAnswer(state: FmCareerState, answerId: string, mapId: MapI
 
 /** Costumes do adversário que aparecem neste mapa. Existem em campo com ou sem estudo; `known` diz se a tela pode avisar. */
 export function rivalHabits(state: FmCareerState, opponent: RealClub, mapId: MapId): NonNullable<LiveMatchState['rivalHabits']> {
-  return getHiddenVices(opponent, state.season).filter(onMap(mapId)).map((v) => ({ kind: v.kind, known: state.demoRoom.revealed.includes(v.id) }));
+  return getHiddenVices(opponent, state.season, state).filter(onMap(mapId)).map((v) => ({ kind: v.kind, known: state.demoRoom.revealed.includes(v.id) }));
 }
 
 // ─── Livro ───────────────────────────────────────────────────────────────────
@@ -266,7 +266,7 @@ const theirDrill = (state: FmCareerState, opponent: RealClub): number => THEIR_D
 /** O que o adversário treinou nesta semana. O clube, o jeito dele de jogar e a semana decidem. */
 export function rivalDrill(state: FmCareerState, opponent: RealClub): { topic: RivalTopic; when: PrepWhen; ask: MatchTopic; label: string } {
   const { style } = rivalStyle(opponent);
-  const rng = makeRng(hashSeed(`${opponent.id}-${style}-${absWeek(state)}-treino`));
+  const rng = makeRng(hashSeed(`${drawPrefix(state)}${opponent.id}-${style}-${absWeek(state)}-treino`));
   const own = STYLE_TRAINS[style];
   const others = RIVAL_TOPICS.filter((t) => t !== own);
   const topic = rng() < STYLE_WEEKS ? own : others[Math.floor(rng() * others.length)];

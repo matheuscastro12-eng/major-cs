@@ -7,7 +7,7 @@ import { useOwn } from "./ownFace";
 import { getClubById } from "../data/realTeams";
 import type { RealClub } from "../data/realTeams";
 /** Escudos brancos: num quadro claro eles somem, então o quadro escurece. */
-const LIGHT_LOGO = /\/(astral|b8|bestia|bountyhunters|brute|eyeballers|fluxo|hotu|lag|lilmix|omega|phantom|regain|saw|state|voca)\./;
+const LIGHT_LOGO = /\/(astral|b8|bbl|bestia|bountyhunters|brute|eyeballers|fluxo|hotu|lag|lilmix|omega|phantom|pure|regain|runeeaters|saw|state|voca|walczaki)\./;
 /** clubs traz os clubes do save: é onde vive a org própria. Clube sem escudo ganha o desenhado com as cores dele. */
 export function Logo({ id, clubs }: { id: string; clubs?: RealClub[] }) {
   const c = getClubById(id, clubs) ?? getClubById(id),

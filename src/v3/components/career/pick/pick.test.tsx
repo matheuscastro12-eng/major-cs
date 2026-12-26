@@ -4,6 +4,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import * as F from "../../../engine/career/fmCareer";
 import { getLocale, LOCALES, setLocale, t, td } from "../../../i18n";
 import { nextMatch } from "../arrival/arrivalText";
+import { deskWith } from "../careerDesk.testkit";
 import { OWN_CLUB, pickedClub, pickHref } from "../fmRoutes";
 import { moneyK } from "../fmWeek";
 import { ROLE } from "../roles";
@@ -15,13 +16,12 @@ const locale = getLocale();
 beforeEach(() => setLocale("pt-BR"));
 afterAll(() => setLocale(locale));
 
-const set = () => undefined;
 const html = (page: React.ReactNode) => renderToStaticMarkup(page);
 const plain = (markup: string) => markup.replace(/<[^>]*>/g, " ").replaceAll("&#x27;", "'").replaceAll("&amp;", "&").replace(/\s+/g, " ");
 const offers = F.clubOffers(),
   home = offers.filter((x) => x.club.region === "BR/SA"),
   middle = offers[Math.floor(offers.length / 2)].club;
-const page = (hash = pickHref(false), s: F.FmCareerState | null = null, brazil = hash.startsWith("#carreira/brasil")) => html(<ClubPicker s={s} set={set} brazil={brazil} hash={hash} />);
+const page = (hash = pickHref(false), s: F.FmCareerState | null = null, brazil = hash.startsWith("#carreira/brasil")) => html(<ClubPicker desk={deskWith(s)} s={s} brazil={brazil} hash={hash} />);
 const rows = (markup: string) => markup.split('class="pick-row"').slice(1).map((x) => plain(x.split("</label>")[0]).trim());
 
 describe("a busca", () => {

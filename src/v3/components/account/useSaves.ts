@@ -5,13 +5,15 @@ import { useAccount } from "../../../state/account";
 import * as P from "../../engine/profile";
 import * as S from "../../engine/solo/soloCareer";
 import * as U from "../../engine/ut/utEngine";
-import type { ManagerSave } from "../career/managerSave";
+import { useCareerDesk } from "../career/careerDesk";
+import type { CareerDesk } from "../career/careerDesk";
+import { careerSlot } from "./names";
 import { cloud, connect, touched, useCloud, writeLocal } from "./cloud";
 
 type Set<T> = Dispatch<SetStateAction<T>>;
 
-export function useSaves({ save, p, s, u, profile, solo, ut, playing }: {
-  save: ManagerSave;
+export function useSaves({ desk, p, s, u, profile, solo, ut, playing }: {
+  desk: CareerDesk;
   p: P.UserProfile;
   s: S.SoloCareerState | null;
   u: U.UtState | null;
@@ -30,27 +32,35 @@ export function useSaves({ save, p, s, u, profile, solo, ut, playing }: {
   useEffect(() => {
     if (u) writeLocal("ut", u, () => U.saveUtState(u));
   }, [u]);
+  const { save } = useCareerDesk(desk);
   useEffect(() => {
+    // A vaga é a desta gravação: um aviso atrasado não marca a carreira que tomou o lugar.
+    const slot = careerSlot(desk.read().slot);
     let { revision } = save.read();
     return save.subscribe(() => {
       const now = save.read();
-      if (now.revision !== revision) touched("manager");
+      if (now.revision !== revision) touched(slot);
       ({ revision } = now);
     });
-  }, [save]);
+  }, [save, desk]);
   useEffect(
     () =>
       connect({
         profile: () => profile(P.loadProfile()),
-        manager: save.reload,
+        opened: () => desk.read().slot,
+        career: (n) => {
+          const { slot, save } = desk.read();
+          if (n === slot) save.reload();
+          desk.refresh();
+        },
         solo: () => solo(S.loadSoloCareer()),
         ut: () => ut(U.loadUtState()),
         loose: () => {
-          const { state, status } = save.read();
+          const { state, status } = desk.read().save.read();
           return state && (status === "FAILED" || status === "SESSION") ? JSON.stringify(state) : null;
         },
       }),
-    [save, profile, solo, ut],
+    [desk, profile, solo, ut],
   );
   useEffect(() => cloud.hold(playing), [playing]);
   // Quem chega sem perfil recebe o nome da conta, e só se ainda não escolheu outro. Antes disso a conta já foi consultada.

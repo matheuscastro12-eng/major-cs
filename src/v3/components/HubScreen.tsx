@@ -52,6 +52,7 @@ export default function HubScreen({
   return (
     <>
       <h2 className="division">{t("hub.modosDeJogo")}{" "}<small>{t("hub.tresSavesIndependentes")}</small>
+        {fm && <a className="saves-link" href="#carreira/saves">{t("saves.menu")}</a>}
       </h2>
       <Modes saves={[!!fm, !!solo, !!ut]} />
       {(fm || solo || ut) && (

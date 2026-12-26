@@ -19,10 +19,12 @@ import FmTournamentScreen from "./career/FmTournamentScreen";
 import Arrival from "./career/arrival/Arrival";
 import Campaign from "./career/campaign/Campaign";
 import Fired from "./career/job/Fired";
-import { arrivalStep, atStop, BASE_SUB, cupStepOf, fmHref, itemMissing, jobStepOf, parseFmHash, PHONE } from "./career/fmRoutes";
+import { arrivalStep, atStop, BASE_SUB, cupStepOf, fmHref, itemMissing, jobStepOf, parseFmHash, PHONE, SAVES, stopHref } from "./career/fmRoutes";
 import type { PageId } from "./career/fmRoutes";
 import CareerView from "./career/CareerView";
 import { PAGE_NAME, pageName } from "./career/pageName";
+import SavesScreen from "./career/saves/SavesScreen";
+import type { CareerDesk } from "./career/careerDesk";
 import type { ManagerSave, SaveStatus } from "./career/managerSave";
 import FmVetoStage from "./career/FmVetoStage";
 import MatchDialog from "./career/MatchDialog";
@@ -48,6 +50,8 @@ import RosterScreen from "./RosterScreen";
 /** O celular e as falas dele baixam depois da tela. */
 const PhoneRise = lazy(() => import("./phone/PhoneRise"));
 type Props = {
+  /** Todas as carreiras do aparelho, e a troca de uma para outra. */
+  desk: CareerDesk;
   s: F.FmCareerState | null;
   set: (n: F.FmCareerState) => void;
   tab: string;
@@ -63,9 +67,10 @@ type Props = {
   account?: ReactNode;
 };
 export default function Manager(props: Props) {
-  const { s, set, tab, hash } = props;
+  const { desk, s, set, tab, hash } = props;
+  if (tab === "saves") return <SavesScreen desk={desk} s={s} />;
   if (!s || ["novo", "brasil"].includes(tab))
-    return <ClubPicker key={tab} s={s} set={set} brazil={tab === "brasil"} hash={hash} />;
+    return <ClubPicker key={tab} desk={desk} s={s} brazil={tab === "brasil"} hash={hash} />;
   // Sem clube, só há uma coisa a fazer: ver o que acabou e escolher o próximo.
   if (s.fired) return <Fired s={s} fired={s.fired} set={set} {...jobStepOf(hash)} />;
   // Carreira nova passa pela análise do elenco antes da Visão Geral. Depois, só por este endereço.
@@ -142,7 +147,10 @@ function FmShell({
       return askMatch(kind);
     }
     const next = F.playCurrentFixture(ready, w.context.fixture?.key ?? "");
-    if (next.liveMatch) go("#carreira/partida", () => set(next));
+    if (next.liveMatch) return go("#carreira/partida", () => set(next));
+    // Algo entrou na frente do jogo, como uma vaga no quinteto: a pessoa vai para onde isso se resolve.
+    const [stop] = F.getAdvanceStops(s);
+    if (stop && stop.kind !== "FIXTURE") go(stopHref(s, stop));
   };
   const adv = useAdvanceController(save, s, hash, saveStatus, () => onAsk("PLAY")),
     route = parseFmHash(hash),
@@ -401,6 +409,7 @@ function SideNav({
           {account}
           <a href="#hltv/noticias">{t("app.hltvVivo")}</a>
           <a href="#hltv/hall">{t("app.hallDaFama")}</a>
+          <a href={SAVES}>{t("saves.menu")}</a>
           <a href="#carreira/novo">{t("career.novoSave")}</a>
         </div>
       </details>
@@ -553,6 +562,7 @@ function MainButton({ adv }: { adv: Advance }) {
     <button
       className="fm-continue"
       data-command={command.kind}
+      title={command.sub}
       // Os escudos do jogo da semana vão com a pessoa até o pré-jogo.
       data-travels="jogo"
       // O segundo clique do mesmo gesto e a tecla presa não valem na tela de chegada.

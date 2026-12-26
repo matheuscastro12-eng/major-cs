@@ -18,7 +18,7 @@ import { adviseVeto, answerVeto } from '../mapVeto.ts';
 import { hashSeed, ATTR, clamp, formatMoneyK, mapDisplayName } from '../career.ts';
 import { computeHltvPostMatchSummary, createLiveMatchFromLineups, getOpponentScore, getUserScore } from '../liveMatch.ts';
 import { simulateStatLines } from '../hltv/hltvEngine.ts';
-import { readSave, writeSave } from '../storage.ts';
+import { isUnread, keepUnread, readSave, writeSave } from '../storage.ts';
 import type { SaveStorage } from '../storage.ts';
 import { clubPrizeK, reviewSeason } from './balance.ts';
 import { advanceBase, hintBase, tellFirsts } from './base/move.ts';
@@ -30,7 +30,7 @@ import type { MatchChance } from './chance.ts';
 import { openDemoReview, rivalLean } from './demo.ts';
 import { createLegacyStaff, playerMetaDelta, retireVeterans } from './depthMechanics.ts';
 import {
-  advanceMarket, advanceRumors, advanceTables, closeDepthWeek, canRunSchedule, getTeamworkBonus, hasStudied, matchPressure, openDepthWeek, recordDepthMatch, rivalSkillDelta, runHomeDay, runWeeklySchedule, scrimmedMaps, studyRival,
+  advanceMarket, advanceRumors, advanceTables, closeDepthWeek, canRunSchedule, forgetGone, getTeamworkBonus, hasStudied, matchPressure, openDepthWeek, recordDepthMatch, rivalSkillDelta, runHomeDay, runWeeklySchedule, scrimmedMaps, studyRival,
   sendPressConference, settleDebts, tiltFactorOf, trackArrivals,
   userSkillDelta,
 } from './depth/index.ts';
@@ -186,7 +186,21 @@ export function loadFmCareer(storage?: SaveStorage): FmCareerState | null {
   return saved && migrateFmCareer(saved);
 }
 
+/** Abre o save deste aparelho. O que não abre ganha uma cópia ao lado, e a escolha do clube avisa. */
+export function openFmCareer(storage?: SaveStorage): FmCareerState | null {
+  const state = loadFmCareer(storage);
+  if (!state) keepUnread(FM_SAVE_KEY, storage);
+  return state;
+}
+export const hasUnreadCareer = (storage?: SaveStorage): boolean => isUnread(FM_SAVE_KEY, storage);
+
 const pushForm = (form: FormResult[], result: FormResult) => [...form, result].slice(-5);
+
+/** Semente de uma carreira nova: o relógio e 64 bits do sorteador do navegador. */
+export function newCareerSeed(now = Date.now()): string {
+  const [a, b] = crypto.getRandomValues(new Uint32Array(2));
+  return `${now.toString(36)}.${a.toString(36)}${b.toString(36)}`;
+}
 
 // ─── Criação ─────────────────────────────────────────────────────────────────
 
@@ -227,7 +241,7 @@ const emptyDesk = (club: RealClub, region: RegionId) => ({
  * argumento é ignorado. BRASIL_MAJOR só existe para clube BR/SA: em outra região, a carreira vira GLOBAL.
  */
 export function createFmCareer(clubIdOrCustom: string, options: CreateFmCareerOptions = {}): FmCareerState {
-  const { customClub, careerMode: requested = 'GLOBAL', matchSalt, marketNow = MARKET_NOW } = options;
+  const { customClub, careerMode: requested = 'GLOBAL', seed, matchSalt = seed, marketNow = MARKET_NOW } = options;
   let clubs = structuredClone(REAL_CLUBS);
   let freeAgents = structuredClone(FREE_AGENTS);
   let userClubId = clubIdOrCustom;
@@ -251,7 +265,7 @@ export function createFmCareer(clubIdOrCustom: string, options: CreateFmCareerOp
   const city = customClub?.base ? cityOffer(customClub.base) : null;
   const base: CoreFmCareer = {
     ...(city && city.region !== club.region && { base: { city: city.id, region: city.region, since: 1, born: true as const } }),
-    ...(matchSalt && { matchSalt }), ratingsRev: RATINGS_REV,
+    ...(matchSalt && { matchSalt }), ...(seed && { seed }), ratingsRev: RATINGS_REV,
     careerMode, season: 1, week: 1, userClubId, clubs, freeAgents,
     ...emptyDesk(club, city?.region ?? club.region),
     chemistry: customClub ? 48 : 62,
@@ -299,7 +313,7 @@ export function takeJob(state: FmCareerState, clubId: string): FmCareerState {
   const desk = emptyDesk(club, club.region);
   const opening = new Set(getCalendarWeek(state.week).tournaments.filter((t) => !t.opensAt && t.majorStage !== 'LEGENDS').map((t) => competitionIdOf(state.season, t)));
   const base: CoreFmCareer = {
-    ...(state.matchSalt && { matchSalt: state.matchSalt }), ratingsRev: state.ratingsRev,
+    ...(state.matchSalt && { matchSalt: state.matchSalt }), ...(state.seed && { seed: state.seed }), ...(state.saveName && { saveName: state.saveName }), ratingsRev: state.ratingsRev,
     careerMode: state.careerMode, season: state.season, week: state.week, userClubId: clubId, clubs: world.clubs, freeAgents: world.freeAgents,
     ...desk, academy: desk.academy.filter((p) => !taken.has(p.id)),
     chemistry: 62, brazilMilestones: state.brazilMilestones, nextSerial: state.nextSerial,
@@ -454,7 +468,7 @@ function advanceBootcamp(state: FmCareerState): FmCareerState {
 // ─── Major ───────────────────────────────────────────────────────────────────
 
 const STICKER_MONEY_K: Record<MajorStage, number> = { CHALLENGERS: 150, LEGENDS: 450, CHAMPIONS: 1200 };
-const STAGE_NAME: Record<MajorStage, string> = { CHALLENGERS: 'Fase suíça', LEGENDS: 'Playoffs', CHAMPIONS: 'título' };
+export const STAGE_NAME: Record<MajorStage, string> = { CHALLENGERS: 'Fase suíça', LEGENDS: 'Playoffs', CHAMPIONS: 'título' };
 
 /**
  * Receita de stickers para quem chega à fase: 150, 450 ou 1.200 mil. A posição no VRS mexe só nas
@@ -1139,6 +1153,7 @@ function closeSettledWeek(state: FmCareerState): FmCareerState {
   const isNewMonth = (absWeek(next) - 1) % WEEKS_PER_MONTH === 0;
   // O patrocínio de quem se mudou depende da semana: ele é relido antes de o mês fechar.
   next = isNewMonth ? hintBase(closeMonth(next.base ? syncFinances(next) : next)) : syncFinances(next);
+  next = forgetGone(next);
   next = closeEntry(arriveBySpot(tellSpots(prepareWeek(advanceMarket(next)), { season, week })));
   const tournament = getActiveTournamentForWeek(next);
   // A vaga já rende stickers: o dinheiro entra na semana em que o Major começa.

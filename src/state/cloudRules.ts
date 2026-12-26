@@ -45,7 +45,7 @@ export function follows(a: Mark, b: Mark): boolean {
 }
 
 /** Ninguém mexeu no save desde a última vez que ele e a conta estavam iguais. */
-const untouched = (here: Version, base: Base) => here.print === base.print || here.print === base.opened;
+export const untouched = (here: Version, base: Base) => here.print === base.print || here.print === base.opened;
 
 /**
  * here: o save deste aparelho. there: o da conta, com a versão dele no servidor. Só anda sozinho quem descende do que

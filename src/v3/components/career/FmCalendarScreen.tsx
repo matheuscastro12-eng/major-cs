@@ -14,6 +14,7 @@ import { resultText, winsText } from "./entry/entryText";
 import EventPath from "./EventPath";
 import ClubLink from "../ClubLink";
 import { Logo } from "../PlayerJerseyPortrait";
+import { EventMark } from "../Marks";
 
 /** Nomes que cabem na linha: os maiores primeiro, e quantos ficam de fora. */
 const doorEvents = (names: string[]) => names.slice(0, 3).map((n) => td(n)).join(", ") + (names.length > 3 ? ` +${names.length - 3}` : "");
@@ -143,6 +144,7 @@ export default function FmCalendarScreen({
                 gate = when === "futuro" ? regionGate(s, event) : null;
               return (
                 <li key={event.id} data-eligible={ok || undefined}>
+                  <EventMark name={event.name} />
                   <b><a href={fmHref("torneio", id)}>{event.name}</a></b>
                   <small>{[second ? t("fm.bracket.playoffs") : "", event.lan ? `${td(venue.arena)}, ${td(venue.city)}` : t("landing.online"), `Tier ${event.tier}`].filter(Boolean).join(" · ")}</small>
                   <span>

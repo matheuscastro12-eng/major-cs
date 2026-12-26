@@ -12,6 +12,7 @@ import { moneyRange } from "../market/marketText";
 import { monthsText, termText } from "../fmText";
 import { moneyK } from "../fmWeek";
 import { ARRIVAL_STEPS, arrivalHref, fmHref } from "../fmRoutes";
+import { deskWith } from "../careerDesk.testkit";
 import { ManagerSave } from "../managerSave";
 import { ROLE } from "../roles";
 import Arrival from "./Arrival";
@@ -38,7 +39,8 @@ const asked = (state: F.FmCareerState) => t("chegada.pedido", { ask: td(state.bo
 const but = (state: F.FmCareerState, change: F.SquadCalls = {}): F.SquadCalls => ({ ...F.currentCalls(state), ...change });
 const plan = (state: F.FmCareerState, calls: F.SquadCalls) => planOf(state, calls, F.previewCalls(state, calls));
 const save = new ManagerSave({ load: () => null, save: () => "SAVED", clear: () => undefined } as never);
-const at = (state: F.FmCareerState, hash: string) => html(<Manager s={state} set={set} tab={hash.split("/")[1]} hash={hash} save={save} saveStatus="SAVED" />);
+const desk = deskWith(null);
+const at = (state: F.FmCareerState, hash: string) => html(<Manager desk={desk} s={state} set={set} tab={hash.split("/")[1]} hash={hash} save={save} saveStatus="SAVED" />);
 
 describe("quando ela abre", () => {
   it("na carreira nova, no lugar da Visão Geral e até alguém decidir ou pular; save antigo recebe só o convite no Elenco", () => {

@@ -4,20 +4,20 @@ import { td, useI18n } from "../../i18n";
 import { dayFull } from "../career/fmText";
 import { Icon } from "../CsIcons";
 import { Logo } from "../PlayerJerseyPortrait";
-import { MODE_NAME } from "./names";
+import { modeName, slotNoOf } from "./names";
 import type { SaveCard } from "./slots";
 import type { ModeSlot } from "./ui";
 
-const ICON: Record<ModeSlot, string> = { manager: "Tática", solo: "AWP", ut: "Cartas" };
+const iconOf = (slot: ModeSlot) => (slotNoOf(slot) ? "Tática" : slot === "solo" ? "AWP" : "Cartas");
 /** O número não se separa da palavra dele na quebra de linha: "temporada 2" e "4-дивизион" andam juntos. */
 const bound = (text: string) => text.replace(/(\p{L}) (\d)/gu, "$1\u00a0$2").replace(/(\d-)(?=\p{L})/gu, "$1\u2060");
 
 export default function SaveFace({ slot, card }: { slot: ModeSlot; card: SaveCard | null }) {
   const { t } = useI18n(),
-    mode = t(MODE_NAME[slot]);
+    mode = modeName(slot, t);
   return (
     <div className="save-face" data-empty={!card || undefined}>
-      <span className="save-crest">{card?.crest ? <Logo id={card.crest.id} clubs={card.crest.clubs} /> : <Icon name={ICON[slot]} size={26} />}</span>
+      <span className="save-crest">{card?.crest ? <Logo id={card.crest.id} clubs={card.crest.clubs} /> : <Icon name={iconOf(slot)} size={26} />}</span>
       <div>
         <b>{card?.name ?? mode}</b>
         <span>
