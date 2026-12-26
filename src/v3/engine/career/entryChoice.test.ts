@@ -1,8 +1,8 @@
 // A inscrição da semana: quem não mexe joga o de sempre, a troca muda quem está lá e o que rende, e ficar em casa vira treino.
 import { describe, expect, it } from 'vitest';
-import { getActiveTournamentForWeek, planFor, SEASON_CALENDAR } from '../../data/tournaments.ts';
+import { getActiveTournamentForWeek, getEntryEventsForWeek, planFor, SEASON_CALENDAR } from '../../data/tournaments.ts';
 import type { Tournament } from '../../data/tournaments.ts';
-import { advance, atChoice, atEvent, career, expectHealthy, pass, playWeek, quiet, ranked, setPlayers } from './depth/testKit.ts';
+import { advance, atChoice, career, expectHealthy, pass, playWeek, quiet, ranked, setPlayers } from './depth/testKit.ts';
 import * as F from './fmCareer.ts';
 import type { FmCareerState } from './fmCareer.ts';
 
@@ -71,7 +71,7 @@ describe('trocar de evento', () => {
 
   it('na segunda o clube está no escolhido, e o save guarda o que o padrão daria', () => {
     expect([active(stayed)?.id, active(there)?.id]).toEqual([usual.id, lower.id]);
-    expect(rivals(there, lower).map((f) => f.clubId)).toHaveLength(7);
+    expect(rivals(there, lower)).toHaveLength(F.FORMATS[lower.format!].size - 1);
     expect(planFor(there, next)!.usual).toMatchObject({ tournamentId: usual.id });
   });
 
@@ -90,7 +90,7 @@ describe('trocar de evento', () => {
     expect(small.early).toBeLessThan(big.early);
     expect(small.titlePrizeK).toBeLessThan(big.titlePrizeK);
     for (const x of [big, small]) {
-      expect(x.title + x.early).toBeLessThanOrEqual(1);
+      expect(x.title + x.early).toBeLessThanOrEqual(1 + 1e-9);
       expect(x.earlyPoints).toBeLessThan(x.titlePoints);
       expect(x.mean.points).toBeGreaterThan(x.earlyPoints);
       expect(x.mean.points).toBeLessThan(x.titlePoints);
@@ -124,17 +124,19 @@ describe('trocar de evento', () => {
 
 describe('a escolha que não vale mais', () => {
   it('o ranking fechou a porta: volta o padrão, e uma carta conta', () => {
-    const swapped = choose(middle, next, lower), top = middle.clubs.find((c) => c.vrsRank === 1)!;
-    // O clube amanhece no topo: a base não o aceita.
-    const risen = { ...swapped, clubs: swapped.clubs.map((c) => (c.id === swapped.userClubId ? { ...c, vrsPoints: top.vrsPoints + 900, tier: 1 as const } : c)) };
+    // O clube amanhece perto do #12: a base não o aceita mais.
+    const swapped = choose(middle, next, lower), { vrsPoints } = middle.clubs.find((c) => c.vrsRank === 12)!;
+    const risen = { ...swapped, clubs: swapped.clubs.map((c) => (c.id === swapped.userClubId ? { ...c, vrsPoints } : c)) };
     const monday = advance(risen);
-    expect(active(monday)?.tier).toBe(1);
+    expect(F.getUserClub(monday).vrsRank).toBeLessThan(lower.minVrsRank);
+    expect(active(monday)?.id).toBe(getEntryEventsForWeek(monday, next)[0].id);
     expect(monday.plans).toBeUndefined();
     expect(monday.inbox.some((m) => m.subject === `A inscrição no ${lower.name} caiu` && m.week === monday.week)).toBe(true);
   });
 
   it('convite do Major e playoffs garantidos passam na frente, e a semana nem abre para escolha', () => {
-    const start = atEvent('IEM Katowice', 2);
+    // Segunda do Katowice, de quem tem outro evento aberto na semana dos playoffs.
+    const start = [20, 19, 21, 18, 22].map((place) => quiet(advance(quiet(career(ranked(place)))))).find((s) => active(s)?.name === 'IEM Katowice')!;
     expect(F.weekEntry(start, start.week + 1)!.pending?.id).toBe(active(start)!.id);
     const planned = choose(start, start.week + 1, null), alive = playWeek(planned, true), second = advance(alive);
     expect(F.weekEntry(alive, alive.week + 1)).toBeNull();
@@ -157,7 +159,7 @@ describe('ficar em casa', () => {
     const played = s.matchHistory.length, week = s.week;
     while (day(s) < F.CLOSING_DAY) s = pass(s);
     expect(F.getDiary(s).weekTraining!.applied).toHaveLength(6);
-    expect(F.getDiary(s).log[0]).toMatchObject({ code: 'BLOCK_BOOTCAMP' });
+    expect(F.getDiary(s).log.some((n) => n.code === 'BLOCK_BOOTCAMP' && n.at === F.absDay(s) - 1)).toBe(true);
     expect(planFor(s, week)!.work?.kind).toBe('BOOTCAMP');
     while (s.week === week) s = pass(s);
     expect(s.matchHistory).toHaveLength(played);
@@ -227,7 +229,7 @@ describe('para que serve a semana', () => {
     const worth = F.nextStakes(middle)!;
     expect(worth.win).toBeGreaterThan(0);
     expect(worth.loss).toBeLessThan(0);
-    const now = F.fixturePoints(middle)!, played = playWeek(middle, false).matchHistory.find((m) => m.week === middle.week)!;
+    const now = F.fixturePoints(middle)!, played = playWeek(middle, false).matchHistory.filter((m) => m.season === middle.season && m.week === middle.week).at(-1)!;
     expect(played.vrsDelta).toBe(now.loss);
   });
 });

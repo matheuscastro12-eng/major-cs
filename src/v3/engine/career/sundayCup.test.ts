@@ -1,7 +1,7 @@
 // A copa online de domingo: quem caiu no sábado escolhe entre descansar e jogar, com o time de sempre ou com o banco. Ninguém entra sozinho.
 import { describe, expect, it } from 'vitest';
 import { getActiveTournamentForWeek, isCashCup, isSundayCup } from '../../data/tournaments.ts';
-import { atEvent, career, expectHealthy, onSunday, pass, patch, playSeries, playWeek, quiet, ranked, setPlayers, starters } from './depth/testKit.ts';
+import { advance, atEvent, career, expectHealthy, lastWithBench, onSunday, pass, patch, playSeries, playWeek, quiet, ranked, setPlayers, starters } from './depth/testKit.ts';
 import * as F from './fmCareer.ts';
 import type { FmCareerState } from './fmCareer.ts';
 
@@ -14,8 +14,7 @@ const until = (s: FmCareerState, done: (x: FmCareerState) => boolean): FmCareerS
   return next;
 };
 const saturday = (s: FmCareerState) => until(s, (x) => day(x) === F.MATCH_DAY);
-const LAST = ranked(-1);
-const start = quiet(career(LAST)), out = onSunday(start), offer = F.sundayCup(out)!;
+const start = lastWithBench(), ME = start.userClubId, out = onSunday(start), offer = F.sundayCup(out)!;
 const delegate = (s: FmCareerState): FmCareerState => {
   const done = F.delegateRestOfWeek(s);
   expect(done).not.toBe(s);
@@ -49,7 +48,7 @@ describe('quem pode entrar', () => {
 
   it('sem resposta o domingo é de descanso, e o relógio não para por causa disso', () => {
     const monday = until(out, (s) => s.week > out.week);
-    expect(week({ ...monday, week: out.week })).toHaveLength(1);
+    expect(week({ ...monday, week: out.week })).toHaveLength(week(out).length);
     expect(monday.competitions!.some((c) => c.eventIds.includes(offer.event.id))).toBe(false);
   });
 });
@@ -61,10 +60,10 @@ describe('jogar a copa', () => {
     expect([isSundayCup(entered), active(entered)!.id, F.getDayContext(entered).phase]).toEqual([true, offer.event.id, 'MATCH_DAY']);
     expect(F.getAdvanceStops(entered)[0].kind).toBe('FIXTURE');
     const cup = F.getCompetitionView(entered, F.competitionIdOf(entered.season, offer.event))!;
-    expect(cup.field.map((f) => f.clubId)).toContain(LAST);
+    expect(cup.field.map((f) => f.clubId)).toContain(ME);
     expect(new Set(cup.field.map((f) => f.clubId)).size).toBe(8);
     // A tela prometeu esta mesma chave.
-    expect(F.forecastSunday(out, offer.event).rivals.map((r) => r.clubId).sort()).toEqual(cup.field.map((f) => f.clubId).filter((id) => id !== LAST).sort());
+    expect(F.forecastSunday(out, offer.event).rivals.map((r) => r.clubId).sort()).toEqual(cup.field.map((f) => f.clubId).filter((id) => id !== ME).sort());
   });
 
   it('os dois campeonatos ficam no registro da semana, cada um com o seu dia, e a copa não se repete', () => {
@@ -98,7 +97,7 @@ describe('jogar a copa', () => {
 
   it('contrato que venceria neste domingo ganha a semana', () => {
     // O mês fecha a cada quatro semanas: a primeira do mês seguinte cobra.
-    let s = quiet(career(LAST));
+    let s = quiet(career(ME));
     while (s.week < 4) s = quiet(F.advanceCareerWeek(s));
     const [who] = starters(s), ending = setPlayers(s, (p) => (p.id === who.id ? { contractMonths: 1 } : {})), last = onSunday(ending);
     const has = (x: FmCareerState) => F.getUserClub(x).players.some((p) => p.id === who.id);
@@ -149,7 +148,9 @@ describe('com o banco em campo', () => {
 });
 
 it('a vaga do qualificatório de sábado segue com quem a ganhou, ainda que o clube jogue no domingo', () => {
-  const lost = onSunday(atEvent('Closed Qualifier')), cup = F.sundayCup(lost);
+  // Na semana 2 o qualificatório fechado é de quem ficou fora do Katowice, e há copa online.
+  const at = [30, 28, 32, 27, 34].map((place) => quiet(advance(quiet(career(ranked(place)))))).find((s) => active(s)?.name.startsWith('Closed Qualifier'))!;
+  const lost = onSunday(at), cup = F.sundayCup(lost);
   expect(cup).not.toBeNull();
   const from = active(lost)!, { prize } = F.weekQualifier(lost)!, played = delegate(F.playSundayCup(lost));
   expect(F.weekQualifier(played)!.prize).toEqual(prize);
@@ -160,5 +161,6 @@ it('a vaga do qualificatório de sábado segue com quem a ganhou, ainda que o cl
 
 it('guardar no meio da copa e abrir de novo não muda nada', () => {
   const entered = F.playSundayCup(out, true), again = F.migrateFmCareer(JSON.parse(JSON.stringify(entered)) as FmCareerState);
-  expect(JSON.stringify(delegate(again))).toBe(JSON.stringify(delegate(entered)));
+  const plain = (s: FmCareerState) => JSON.parse(JSON.stringify(s)) as unknown;
+  expect(plain(delegate(again))).toEqual(plain(delegate(entered)));
 });

@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { planFor, VENUE_THEMES } from "../../../data/tournaments";
 import type { Tournament } from "../../../data/tournaments";
-import { advance, atChoice, atEvent, career, onSunday, playWeek, quiet, ranked } from "../../../engine/career/depth/testKit";
+import { advance, atChoice, atEvent, career, lastWithBench, onSunday, pass, playWeek, quiet, ranked } from "../../../engine/career/depth/testKit";
 import * as F from "../../../engine/career/fmCareer";
 import { formatPercent, getLocale, LOCALES, setLocale, t, td } from "../../../i18n";
 import { agree } from "../../../i18n/agree";
@@ -46,11 +46,11 @@ const middle = atChoice(),
   home = F.chooseEntry(middle, week, null),
   forecast = (event: Tournament) => F.forecastEvent(middle, event, { season: middle.season, week }),
   done = playWeek(quiet(advance(swapped)), true),
-  sunday = onSunday(quiet(career(ranked(-1))));
+  sunday = onSunday(lastWithBench());
 /** Sábado da semana em casa. */
 const onlyHome = (() => {
   let s = quiet(advance(home));
-  while (F.getDiary(s).day < F.MATCH_DAY) s = F.stepCareerDay(s).state;
+  while (F.getDiary(s).day < F.MATCH_DAY) s = pass(s);
   expect(planFor(s, s.week)?.tournamentId).toBeNull();
   return s;
 })();
@@ -170,8 +170,8 @@ describe("a Visão Geral", () => {
 
 describe("dez idiomas", () => {
   const first = quiet(advance(home)), second = quiet(advance(F.chooseEntry(first, first.week + 1, null))),
-    top = middle.clubs.find((c) => c.vrsRank === 1)!,
-    shut = advance({ ...swapped, clubs: swapped.clubs.map((c) => (c.id === swapped.userClubId ? { ...c, vrsPoints: top.vrsPoints + 900, tier: 1 as const } : c)) }),
+    { vrsPoints } = middle.clubs.find((c) => c.vrsRank === 12)!,
+    shut = advance({ ...swapped, clubs: swapped.clubs.map((c) => (c.id === swapped.userClubId ? { ...c, vrsPoints } : c)) }),
     letters = [...second.inbox.filter((m) => m.subject === "De novo sem jogar"), ...shut.inbox.filter((m) => m.subject.startsWith("A inscrição no"))];
 
   it.each(LOCALES.map((l) => l.code))("%s: nenhuma tela com buraco, e o nome de cada caso no idioma", (code) => {

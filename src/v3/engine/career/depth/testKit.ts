@@ -127,6 +127,15 @@ export function atChoice(): FmCareerState {
   throw new Error('Nenhum clube do meio da tabela tem os dois.');
 }
 
+/** Segunda-feira da primeira semana do último clube do ranking que tem reserva no elenco. */
+export function lastWithBench(): FmCareerState {
+  for (let place = 1; place <= REAL_CLUBS.length; place++) {
+    const s = quiet(career(ranked(-place)));
+    if (getUserClub(s).players.some((p) => !p.isStarter)) return s;
+  }
+  throw new Error('Nenhum clube tem reserva.');
+}
+
 /** Domingo de manhã, com o sábado jogado: vencido inteiro ou perdido na estreia. */
 export function onSunday(s: FmCareerState, won = false): FmCareerState {
   let next = s;
