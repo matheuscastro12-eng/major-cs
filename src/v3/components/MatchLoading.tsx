@@ -9,7 +9,6 @@ import { prepViews } from "../engine/prep";
 import { MAP_THEMES } from "../engine/render3d/mapThemes";
 import { formatNumber, td, useI18n } from "../i18n";
 import type { LiveMatchState, LiveUnit } from "../types";
-import { NewShirt } from "./ClubShirt";
 import { mapName } from "./career/fmWeek";
 import { STYLE_LABEL } from "./coachText";
 import Fill from "./motion/Fill";
@@ -172,7 +171,6 @@ export default function MatchLoading({ m, home, tag, clubs, online = false, exit
     star = (unit: LiveUnit, side: "us" | "them", label: string) => (
       <div className="m-load-star" data-side={side}>
         <Portrait nick={unit.nick} playerId={unit.id} displayClubId={side === "us" ? home : opponent.id} clubs={clubs} size="lg" ut={!home} />
-        {home && <NewShirt nick={unit.nick} clubId={side === "us" ? home : opponent.id} club={clubs?.find((c) => c.id === home)} />}
         <p><b>{unit.nick}</b><small>{label}</small></p>
       </div>
     );

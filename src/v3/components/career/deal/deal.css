@@ -902,14 +902,6 @@
 .deal-hero-photo > .portrait > .event {
   height: calc(100% - 20px);
 }
-.deal-hero:has(> .club-shirt) {
-  grid-template-columns: minmax(220px, 340px) minmax(0, 1fr) auto;
-}
-.deal-hero > .club-shirt {
-  align-self: center;
-  width: clamp(200px, 21cqw, 264px);
-  margin: 20px 32px 20px 0;
-}
 .deal-hero-name {
   display: grid;
   align-content: center;
@@ -998,10 +990,6 @@
   [data-fresh] .deal-hero-photo {
     animation: deal-enter 420ms var(--m-out, cubic-bezier(0.23, 1, 0.32, 1)) 200ms backwards;
   }
-  /* A camisa chega depois do nome, vinda de cima, como quem a mostra para a câmera. */
-  [data-fresh] .deal-hero > .club-shirt {
-    animation: deal-shirt 520ms var(--m-out, cubic-bezier(0.23, 1, 0.32, 1)) 520ms backwards;
-  }
   [data-fresh] .deal-hero-name > :is(p, h2) {
     animation: deal-say 320ms var(--m-out, cubic-bezier(0.23, 1, 0.32, 1)) 320ms backwards;
   }
@@ -1026,9 +1014,6 @@
 }
 @keyframes deal-enter {
   from { opacity: 0; transform: translateX(-56px); }
-}
-@keyframes deal-shirt {
-  from { opacity: 0; transform: translateY(-28px) scale(1.04); }
 }
 @keyframes deal-leave {
   from { opacity: 0; transform: translateX(56px); }
@@ -1192,23 +1177,6 @@
   }
   .deal-hero-photo .portrait.lg {
     width: 220px;
-  }
-  .deal-hero:has(> .club-shirt) {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-  .deal-hero:has(> .club-shirt) > .deal-hero-photo {
-    padding-inline-start: 8px;
-  }
-  .deal-hero:has(> .club-shirt) .deal-hero-photo .portrait.lg {
-    width: 184px;
-  }
-  .deal-hero > .club-shirt {
-    grid-area: 1 / 2;
-    width: 132px;
-    margin: 16px 16px 0 0;
-  }
-  .deal-hero:has(> .club-shirt) > .deal-hero-name {
-    grid-column: 1 / -1;
   }
   .deal-hero-photo > .portrait > .event {
     top: 16px;

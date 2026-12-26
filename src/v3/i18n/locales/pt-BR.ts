@@ -5908,7 +5908,6 @@ export default {
   "job.past": "Clubes anteriores",
   "job.stint": "{weeks} semanas, {wins} de {series} séries vencidas",
   "board.seDemite": "Se o prazo vencer sem elas, o conselho troca de técnico e você recebe propostas de outros clubes.",
-  "mesa.shirt": "Camisa de {club} com o nome {nick}",
   "data.board.esticadoAssunto": "O prazo foi esticado",
   "data.board.topoEmDuas": "Chegar ao topo do VRS em duas temporadas",
   "data.board.topEmDuas": "Atingir o top {a} do VRS em duas temporadas",

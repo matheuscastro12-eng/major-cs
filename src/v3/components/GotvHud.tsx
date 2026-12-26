@@ -2,23 +2,19 @@ import { useI18n, formatNumber } from "../i18n";
 import { useEffect, useState } from "react";
 import type { CSSProperties } from "react";
 import type { KillFeedEvent, LiveUnit } from "../types";
-import { framing, isEventPhoto } from "../data/playerPhotos";
+import { isEventPhoto } from "../data/playerPhotos";
 import type { ClubBadge } from "../engine/render3d/clubKit";
 import * as G from "./GearIcons";
-import { NewShirt } from "./ClubShirt";
-import { shirtColors, wearsOld } from "./jersey";
 import NoPhoto from "./NoPhoto";
 import { useOwn } from "./ownFace";
 import { Logo } from "./PlayerJerseyPortrait";
 
 /** Foto de quem joga ou, sem ela, o mesmo retrato do elenco, com a camisa de `kit`. `movedTo`: o clube de quem chegou de outro, em escudo. */
-export function Face({ nick, url: photo, kit, movedTo, clubId, onBad }: { nick: string; url?: string; kit?: ClubBadge; movedTo?: string; clubId?: string; onBad: (url: string) => void }) {
+export function Face({ nick, url: photo, kit, movedTo, onBad }: { nick: string; url?: string; kit?: ClubBadge; movedTo?: string; onBad: (url: string) => void }) {
   const mine = useOwn(nick),
-    url = mine ? undefined : photo,
-    // A camisa da foto é de outro clube: o quadro fecha no rosto, e a cor em volta é a do clube de agora.
-    close = !!url && !!kit && wearsOld(nick, movedTo ?? clubId);
+    url = mine ? undefined : photo;
   return (
-    <span className="gotv-face" data-event={(url && isEventPhoto(url)) || undefined} data-close={close || undefined} style={close ? ({ ...framing(url, 1), "--club": shirtColors(kit)[0] } as CSSProperties) : undefined} aria-hidden="true">
+    <span className="gotv-face" data-event={(url && isEventPhoto(url)) || undefined} aria-hidden="true">
       {url ? <img src={url} alt="" draggable={false} onError={() => onBad(url)} /> : <NoPhoto nick={nick} playerId={mine?.id} club={kit ?? mine?.club} look={mine?.look} faceless={mine ? false : undefined} small />}
       {movedTo && <Logo id={movedTo} />}
     </span>
@@ -149,12 +145,11 @@ export function Seat({ u, n, photo, kit, movedTo, onBad, on, you, target, tag, s
 }
 
 /** Quem está na câmera, embaixo e no meio: rosto, vida, pente e arma, e o que a câmera foi buscar nele. */
-export function Watched({ u, photo, kit, clubId, onBad, rival, line, note, bullets, reserve, streak }: {
+export function Watched({ u, photo, kit, movedTo, onBad, rival, line, note, bullets, reserve, streak }: {
   u: LiveUnit;
   photo?: string;
   kit?: ClubBadge;
-  /** Quem veio de outro clube mostra a camisa deste. */
-  clubId?: string;
+  movedTo?: string;
   onBad: (url: string) => void;
   /** É do outro time. */
   rival: boolean;
@@ -168,8 +163,7 @@ export function Watched({ u, photo, kit, clubId, onBad, rival, line, note, bulle
   const { t } = useI18n();
   return (
     <div className={"gotv-card " + u.side} role="group" aria-label={t("live.naCamera", { nick: u.nick })}>
-      <Face nick={u.nick} url={photo} kit={kit} clubId={clubId} onBad={onBad} />
-      <NewShirt nick={u.nick} clubId={clubId} club={kit} />
+      <Face nick={u.nick} url={photo} kit={kit} movedTo={movedTo} onBad={onBad} />
       <span className="gotv-who">
         <strong>{u.nick}{rival && <em>{t("live.rival")}</em>}</strong>
         <small title={note}>{line}</small>

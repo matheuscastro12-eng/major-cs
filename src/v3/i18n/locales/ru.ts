@@ -5909,7 +5909,6 @@ const catalog: Catalog = {
   "job.past": "Прежние клубы",
   "job.stint": "Недель: {weeks}, выиграно серий: {wins} из {series}",
   "board.seDemite": "Если срок истечёт без них, совет сменит тренера, а тебе придут предложения других клубов.",
-  "mesa.shirt": "Футболка {club} с именем {nick}",
   "data.board.esticadoAssunto": "Срок продлён",
   "data.board.topoEmDuas": "Выйти на вершину VRS за два сезона",
   "data.board.topEmDuas": "Войти в топ-{a} VRS за два сезона",

@@ -5909,7 +5909,6 @@ const catalog: Catalog = {
   "job.past": "これまでのクラブ",
   "job.stint": "{weeks}週、{series}シリーズ中{wins}勝",
   "board.seDemite": "勝利がないまま期限が過ぎると理事会はコーチを交代させ、他クラブからオファーが届きます。",
-  "mesa.shirt": "{nick}の名前が入った{club}のユニフォーム",
   "data.board.esticadoAssunto": "期限が延長されました",
   "data.board.topoEmDuas": "2シーズン以内にVRSの頂点に立つ",
   "data.board.topEmDuas": "2シーズン以内にVRSトップ{a}に入る",
