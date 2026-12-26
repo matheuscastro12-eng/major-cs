@@ -32,7 +32,10 @@ function Fact({ label, note, children }: { label: string; note: ReactNode; child
 function End({ s, fired }: { s: F.FmCareerState; fired: F.FmFiring }) {
   const { t } = useI18n(),
     club = F.getUserClub(s),
-    stint = F.currentStint(s);
+    stint = F.currentStint(s),
+    at = (...levels: F.BondLevel[]) => club.players.filter((p) => levels.includes(F.bondLevel(F.bondOf(s, p.id)))).map((p) => p.nick),
+    close = at("FECHADO", "BEM"),
+    cold = at("FRIO", "ROMPIDO");
   return (
     <div className="arr-club job-end">
       <img src="/art/mode-manager.webp" alt="" width={1280} height={720} />
@@ -41,6 +44,8 @@ function End({ s, fired }: { s: F.FmCareerState; fired: F.FmFiring }) {
         <h1 data-fm-focus tabIndex={-1} data-long={club.name.length > 12 || undefined}>{club.name}</h1>
         <p><b>{t("job.headline")}</b> {t("job.asked", { needed: fired.needed, wins: fired.wins })}</p>
         <p>{t("job.keeps")}</p>
+        {close.length > 0 && <p>{t("job.close", { nicks: close.join(", ") })}</p>}
+        {cold.length > 0 && <p>{t("job.cold", { nicks: cold.join(", ") })}</p>}
         <PastClubs s={s} />
       </div>
       <dl className="arr-facts">

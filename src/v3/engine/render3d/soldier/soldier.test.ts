@@ -45,6 +45,33 @@ async function soldier(vary = 0.5) {
   return { body, holder, at, walk };
 }
 
+describe('gente parada', () => {
+  it('parado há segundos ele olha para o lado com a arma na linha, e no tiro o rosto volta na hora', async () => {
+    const { body, holder, walk } = await soldier();
+    const face = () => {
+      holder.updateMatrixWorld(true);
+      const q = body.root.getObjectByName('mixamorigHead')!.getWorldQuaternion(new THREE.Quaternion());
+      const v = new THREE.Vector3(0, 0, 1).applyQuaternion(q);
+      return Math.atan2(v.x, v.z);
+    };
+    walk(1.5, 0, 0);
+    const ahead = face();
+    const off = () => Math.abs(face() - ahead);
+    let most = 0;
+    let turned = 0;
+    walk(12, 0, 0, {}, () => { most = Math.max(most, off()); turned += off() > 0.2 ? DT : 0; });
+    expect(most).toBeGreaterThan(0.3);
+    expect(most).toBeLessThan(0.7);
+    // É uma olhada: na maior parte do tempo o rosto está na mira.
+    expect(turned).toBeLessThan(4);
+    for (let t = 0; t < 8 && off() < 0.3; t += DT) walk(DT, 0, 0);
+    expect(off()).toBeGreaterThanOrEqual(0.3);
+    body.pose.shoot();
+    walk(0.2, 0, 0);
+    expect(off()).toBeLessThan(0.12);
+  });
+});
+
 describe('flash', () => {
   it('cego, a mão esquerda tapa os olhos, a direita segue na arma, e depois as duas voltam', async () => {
     const { at, walk } = await soldier();

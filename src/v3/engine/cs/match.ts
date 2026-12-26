@@ -6,6 +6,7 @@ import type { LethalNade, LiveMatchState, LiveUnit, Side, UtilityId } from '../.
 import { callInForce, isBait, isFooled, isSent } from '../calls.ts';
 import { guideNow } from '../guide.ts';
 import { craftOf } from '../plays.ts';
+import { tradeChance } from '../roleplay.ts';
 import { guardedByCt, guardedByTr, throwTime } from '../tactics/demoPlaybooks.ts';
 import { BARE, exposed, share } from './brain.ts';
 import { dropC4, note } from './combat.ts';
@@ -128,6 +129,7 @@ export function stepEngine(m: LiveMatchState, s: Sim, st: Stage, waiting: Readon
     if (b.foe >= 0 || (s.tick / TICKS + i) % 10 < 1) b.skill = hooks.sharpness(u, b.foe >= 0 ? m.units[b.foe] : null);
     b.c4 = u.hasC4;
     b.bold = hooks.bold(u);
+    b.help = tradeChance(u.attributes, 0.7);
     if (!s.over) order(m, s, st, u, b, waiting.has(u));
   });
   if (!s.over) scoop(m, s, st);

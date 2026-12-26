@@ -15,12 +15,14 @@ import { SaleEffects } from "./deal/Effect";
 import { sit } from "./deal/sit";
 import { LaterButton } from "./Desk";
 import { clubOf, deskLine, saleReason, signed as plus, termText, untilText } from "./fmText";
-import { decimal, moneyK } from "./fmWeek";
+import { decimal, moneyK, weekOf } from "./fmWeek";
 import { BaseCare } from "./Grow";
 import GrowPlan from "./GrowPlan";
 import { lineupSwap } from "./lineupSwap";
 import type { LineupSwap } from "./lineupSwap";
 import { ATTRS, ROLE } from "./roles";
+import { Bond } from "./story/parts";
+import { bondNow, featText, whyText } from "./story/storyText";
 import "./playerFile.css";
 
 type Props = { s: F.FmCareerState; set: (s: F.FmCareerState) => void };
@@ -89,13 +91,16 @@ export default function PlayerFile({ s, set, id }: Props & { id: string }) {
       </dl>
       {mine && !F.hasLeft(mine) && <GrowPlan key={mine.id} s={s} set={set} p={mine} />}
       <div className="fm-file-sides">
-        <section>
-          <h3>{t("roster.lugar")} <small>{t(!mine ? "roster.academia" : p.isStarter ? "solo.titular" : "solo.reserva")}</small></h3>
-          {mine
-            ? <Place s={s} p={p} go={(x) => { say({ key: "roster.trocou", nick: x.up.nick, nick2: x.down.nick }); set(x.next); }} />
-            : <Promote s={s} p={p} go={(next) => { say({ key: "roster.subiu", nick: p.nick, nick2: "" }); set(next); }} />}
-          <p role="status" className="fm-file-said">{said && t(said.key, { nick: said.nick, nick2: said.nick2 })}</p>
-        </section>
+        <div>
+          <section>
+            <h3>{t("roster.lugar")} <small>{t(!mine ? "roster.academia" : p.isStarter ? "solo.titular" : "solo.reserva")}</small></h3>
+            {mine
+              ? <Place s={s} p={p} go={(x) => { say({ key: "roster.trocou", nick: x.up.nick, nick2: x.down.nick }); set(x.next); }} />
+              : <Promote s={s} p={p} go={(next) => { say({ key: "roster.subiu", nick: p.nick, nick2: "" }); set(next); }} />}
+            <p role="status" className="fm-file-said">{said && t(said.key, { nick: said.nick, nick2: said.nick2 })}</p>
+          </section>
+          {mine && <WithYou s={s} id={p.id} />}
+        </div>
         {prospect && <BaseCare s={s} set={set} p={prospect} />}
         {mine && (
           <section>
@@ -120,6 +125,28 @@ export default function PlayerFile({ s, set, id }: Props & { id: string }) {
       </div>
       {mine && arrival && <SinceArrival arrival={arrival} />}
     </div>
+  );
+}
+
+/** Como ele está com o técnico: o que isso muda hoje, o que levou até aqui e como melhorar. */
+function WithYou({ s, id }: { s: F.FmCareerState; id: string }) {
+  const { t } = useI18n(),
+    value = F.bondOf(s, id),
+    notes = F.bondNotes(s, id),
+    feat = F.featOf(s, id),
+    level = F.bondLevel(value);
+  return (
+    <section>
+      <h3>{t("story.ui.relation")}</h3>
+      <Bond value={value} bare />
+      <p>{bondNow(s, id)}</p>
+      <ul className="fm-file-why">
+        {notes.map((n, i) => <li key={i}><span>{whyText(n)}</span><small>{t("story.why.week", { week: weekOf(n.absWeek) })}</small></li>)}
+        {feat && <li><span>{featText(feat)}</span></li>}
+        {!notes.length && !feat && <li><span>{t("story.why.none")}</span></li>}
+      </ul>
+      {(level === "FRIO" || level === "ROMPIDO") && <p className="fm-note">{t("story.back", { bond: plus(F.PROMISE_TOLL.CUMPRIDA.bond) })}</p>}
+    </section>
   );
 }
 

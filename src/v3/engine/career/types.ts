@@ -493,10 +493,21 @@ export interface FmQuickMatch {
   maps?: (Pick<FmMapResult, 'mapId' | 'rounds' | 'reasons'> & { /** Relatório de save antigo não tem. */ lines?: FmQuickMatch['lines'] })[];
 }
 
+/** O lance que fica de uma partida, com dono: o clutch, o ace ou o melhor em campo na vitória. */
+export interface FmStar {
+  playerId: string;
+  nick: string;
+  feat: 'CLUTCH' | 'ACE' | 'MVP';
+  /** Quantos ele enfrentou sozinho, ou os abates do melhor em campo. */
+  n: number;
+}
+
 export interface FmMatchRecord {
   id: string;
   /** O que fez este jogo virar assunto, quando virou. */
   topic?: HltvInterviewTopic;
+  /** Registro antigo não guarda. */
+  star?: FmStar;
   season: number;
   week: number;
   tournamentId: string;
@@ -754,6 +765,8 @@ export interface FmMapResult {
   lines?: HltvStatLine[];
   /** Com o jogo sem controle: a aposta pegou neste mapa. */
   hit?: boolean;
+  /** O maior lance de um jogador nosso, quando o mapa foi ao vivo. */
+  star?: FmStar;
 }
 
 /** Uma ficha do preparo depois do jogo: rounds em que valeu e quantos o time ganhou. */

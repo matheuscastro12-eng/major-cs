@@ -14,7 +14,7 @@ import {
 } from '../hltv/hltvEngine.ts';
 import type { HltvCoverage, HltvLeaderboard, HltvMetric, HltvRankingRow, HltvReport, HltvResult, HltvStatTable, MatchStory } from '../hltv/hltvEngine.ts';
 import type { MatchTable, Rerun } from '../hltv/newsroom.ts';
-import { advancePhoneWeek, answerPhoneMessage, markPhoneRead, phoneMoves, pressureMoraleShift, reactToMatch } from '../immersion/backstagePhone.ts';
+import { advancePhoneWeek, answerPhoneMessage, createBackstagePhone, markPhoneRead, phoneMoves, pressureMoraleShift, reactToMatch } from '../immersion/backstagePhone.ts';
 import type { PhoneContext, PhoneEffects, PhoneFact, PhoneReply } from '../immersion/backstagePhone.ts';
 import { archiveCovers, recordHallMatch, savePlays } from '../immersion/fragmovie.ts';
 import type { HallOfFameState } from '../immersion/fragmovie.ts';
@@ -35,13 +35,15 @@ import {
   playerMetaDelta, rollMetaPatch, tacticalMetaEdge, trackAlumni,
 } from './depthMechanics.ts';
 import { openTaunt, rivalryHeat, shiftRivalry } from './depth/press.ts';
+import { KEPT_INSIDE, makePlayerPromise, PROMISE_CATALOG } from './depth/lockerRoom.ts';
 import { getPlayerKnowledge, raiseKnowledge } from './depth/scouting.ts';
+import { bondLevel, bondNotes, bondOf, shiftBonds } from './story/people.ts';
 import { canRunSchedule } from './depth/staff.ts';
 import { deskLock } from './depth/window.ts';
 import { quickMatchReport, seriesLines } from './quickMatch.ts';
 import { upgradeBooks } from './depth/playbook.ts';
 import { withKills } from './scoreboard.ts';
-import { hydrateDepth } from './depth/state.ts';
+import { findPlayer, getDepth, hydrateDepth, withDepth } from './depth/state.ts';
 import { currentFixtureNode, fixtureStakes, hasOwnBracket, pickemField, pickemStarted, standingsForBoard, weekResults } from './competition.ts';
 import type { FixtureNode } from './competition.ts';
 import { fileCupWeek, looseBoard, nodeBoard, nodeLines } from './cupRun.ts';
@@ -51,26 +53,41 @@ import { debutOf, reigningOf, tellChampions, tellRun } from './news.ts';
 import {
   absWeek, benchOf, drawKey, getUserClub, lineupStrength, mean, pushInbox, rngFor, shiftBoard, startersOf, updateUserPlayers, vrsExpectation, winProbability,
 } from './shared.ts';
-import type { FmCareerState, FmMapResult, FmMatchRecord, FmQuickMatch } from './types.ts';
+import type { FmCareerState, FmMapResult, FmMatchRecord, FmQuickMatch, FmStar } from './types.ts';
 
 // ─── Contexto ────────────────────────────────────────────────────────────────
 
 const starOf = (club: RealClub) => [...startersOf(club)].sort((a, b) => b.overall - a.overall)[0];
 
+/** Por quantas semanas uma saída ou uma promessa quebrada ainda rende boato. */
+const NEWS_WEEKS = 2;
 /** O que há de verdade no save para virar conversa. */
 function phoneFacts(state: FmCareerState): PhoneFact[] {
   const club = getUserClub(state);
   const facts: PhoneFact[] = [];
+  const depth = getDepth(state);
+  const recent = (week: number) => absWeek(state) - week <= NEWS_WEEKS;
   // As mensagens valem para a semana. Com a mesa fechada nela, ninguém cobra reforço nem contrato.
   const closed = !!deskLock(state, undefined, 0);
   const weakest = [...startersOf(club)].sort((a, b) => a.overall - b.overall)[0];
+  // Quem jogou com o técnico e gosta dele pede para vir junto.
+  const [fan] = Object.entries(depth.former ?? {}).filter(([id, f]) => bondLevel(f.bond) !== 'NEUTRO' && f.bond > 50 && !club.players.some((p) => p.id === id)).sort(([, a], [, b]) => b.bond - a.bond);
+  const home = fan && !closed ? findPlayer(state, fan[0]) : null;
+  if (home) facts.push({ kind: 'ANTIGO', nick: home.player.nick, playerId: home.player.id, clubName: home.club?.name ?? 'livre no mercado' });
+  for (const p of club.players) {
+    const broke = bondNotes(state, p.id).find((n) => n.code === 'QUEBROU' && !KEPT_INSIDE.has(n.about));
+    if (broke && recent(broke.absWeek)) facts.push({ kind: 'PALAVRA', nick: p.nick });
+  }
+  // Saída de ontem. Quem ficou no clube que o técnico deixou não saiu de lugar nenhum.
+  const [gone] = Object.values(depth.former ?? {}).filter((f) => f.clubName === club.name && recent(f.absWeek));
+  if (gone) facts.push({ kind: 'SAIDA', nick: gone.nick });
   const target = [...state.freeAgents].filter((p) => p.role === weakest.role).sort((a, b) => b.overall - a.overall)[0]
     ?? [...state.freeAgents].sort((a, b) => b.overall - a.overall)[0];
   if (target && !closed) facts.push({ kind: 'ALVO', nick: target.nick, clubName: 'livre no mercado' });
   const expiring = club.players.find((p) => !p.loan && p.contractMonths > 0 && p.contractMonths <= 6);
-  if (expiring && !closed) facts.push({ kind: 'CONTRATO', nick: expiring.nick, months: expiring.contractMonths });
+  if (expiring && !closed) facts.push({ kind: 'CONTRATO', nick: expiring.nick, playerId: expiring.id, months: expiring.contractMonths });
   const sad = [...startersOf(club), ...benchOf(club)].find((p) => p.morale < 55);
-  if (sad) facts.push({ kind: 'MORAL', nick: sad.nick });
+  if (sad) facts.push({ kind: 'MORAL', nick: sad.nick, playerId: sad.id });
   return facts;
 }
 
@@ -81,6 +98,9 @@ function phoneContext(state: FmCareerState): PhoneContext {
     rival: rival ? { name: rival.name, star: starOf(rival).nick } : null, facts: phoneFacts(state),
   };
 }
+
+/** Clube novo, celular novo. */
+export const freshPhone = (state: FmCareerState): FmCareerState => withImmersion(state, { phone: createBackstagePhone(phoneContext(state)) });
 
 const withImmersion = (state: FmCareerState, change: Partial<ImmersionState>): FmCareerState =>
   ({ ...state, immersion: { ...state.immersion, ...change } });
@@ -229,6 +249,21 @@ export function keepMapMoments(state: FmCareerState, tournament: Tournament, fix
   });
 }
 
+const MIN_CLUTCH = 2;
+/** O maior lance de um jogador nosso num mapa ao vivo: o clutch mais difícil e, sem um grande, o ace. */
+export function starOfMap(state: FmCareerState, match: LiveMatchState): Pick<FmMapResult, 'star'> {
+  const mine = new Set(startersOf(getUserClub(state)).map((p) => p.id));
+  const best = (match.highlights ?? []).filter((h) => mine.has(h.playerId)).map((h): FmStar | null => {
+    const against = clutchSizeOf(h);
+    const who = { playerId: h.playerId, nick: h.nick };
+    return h.kind === 'ACE' ? { ...who, feat: 'ACE', n: 5 } : against >= MIN_CLUTCH ? { ...who, feat: 'CLUTCH', n: against } : null;
+  }).filter((x) => x !== null).sort(byFeat);
+  return best.length ? { star: best[0] } : {};
+}
+/** Três contra um vale mais que o ace, e o ace mais que dois contra um. */
+const greatness = ({ feat, n }: FmStar) => (feat === 'CLUTCH' ? n : feat === 'ACE' ? 2.5 : 0);
+const byFeat = (a: FmStar, b: FmStar) => greatness(b) - greatness(a);
+
 /** A tabela do jogo, do tamanho que cabe guardar por algumas semanas. */
 export function reportOf(m: FmQuickMatch): HltvReport {
   const rounds = (m.maps ?? [m]).reduce((sum, x) => sum + x.rounds.length, 0);
@@ -297,6 +332,9 @@ export function spreadFmMatch(
   const highlights = match?.highlights ?? [];
   const clutch = highlights.filter((h) => h.kind === 'CLUTCH').sort((a, b) => clutchSizeOf(b) - clutchSizeOf(a))[0];
   const ace = highlights.find((h) => h.kind === 'ACE');
+  // Lance de quem jogou ao vivo; sem ele, o melhor em campo da vitória.
+  const [feat] = maps.flatMap((m) => m.star ?? []).sort(byFeat);
+  const star: FmStar | undefined = feat ?? (won && best?.[2] ? { playerId: best[0], nick: best[1], feat: 'MVP', n: best[3] } : undefined);
   const trophy = won && (record.place ? record.place[1] === 1 : !record.nodeId && tournament.majorStage === 'LEGENDS');
   // A provocação vale para o primeiro encontro da semana com quem ela citou.
   const met = next.matchHistory.some((m) => m.id !== record.id && m.opponentId === opponent.id && m.season === record.season && m.week === record.week);
@@ -330,11 +368,13 @@ export function spreadFmMatch(
 
   const { immersion } = next;
   // Jogo que virou assunto: é por aí que a coletiva começa.
-  const matchHistory = isNotableMatch(story) ? next.matchHistory.map((m) => (m.id === record.id ? { ...m, topic: interviewTopicFor(story) } : m)) : next.matchHistory;
+  const topic = isNotableMatch(story) && interviewTopicFor(story);
+  const matchHistory = next.matchHistory.map((m) => (m.id === record.id ? { ...m, ...(topic && { topic }), ...(star && { star }) } : m));
   let state: FmCareerState = withImmersion({ ...next, hltv, matchHistory }, {
     ...(news && { phone: reactToMatch(immersion.phone, {
       season: before.season, week: before.week, protagonist: user.name, opponentName: opponent.name, won, upset: drama.upset !== null,
       comeback: drama.comebackFrom > 0, major: story.major, score: `${record.scoreUser}–${record.scoreOpponent}`,
+      ...(trophy && { trophy: tournament.name, ...(next.matchHistory.slice(1).some((m) => m.place?.[1] === 1) && { oneMore: true as const }) }), ...(!won && record.place?.[0] === 2 && { lostFinal: true as const }), ...(star && { star }),
     }, record.id) }),
     pickem: recordPickem(immersion.pickem, {
       matchId: record.id, season: before.season, week: before.week, opponentName: opponent.name, userPct: pickem.userPct, won,
@@ -476,31 +516,56 @@ function tauntedRival(state: FmCareerState, messageId: string, replyId: string):
 
 /** O que o agente conta de quem ele oferece: vale duas semanas de olheiro, de graça. */
 const AGENT_WORD = 32;
-/** Alvo que você mandou sondar. Quem já assinou com outro clube não tem mais o que contar. */
+/** Alvo que você mandou sondar, ou quem jogou com você e quer vir. Quem já assinou com outro clube não tem mais o que contar. */
 function soundedTarget(state: FmCareerState, messageId: string, replyId: string): { id: string; by: number } | null {
-  const offer = replyId === 'sondar' ? state.immersion.phone.messages.find((m) => m.id === messageId) : undefined;
-  const target = offer && state.freeAgents.find((p) => offer.body.startsWith(`${p.nick} (`));
-  return target ? { id: target.id, by: Math.min(AGENT_WORD, 100 - getPlayerKnowledge(state, target)) } : null;
+  const offer = replyId === 'sondar' || replyId === 'chamar' ? state.immersion.phone.messages.find((m) => m.id === messageId) : undefined;
+  const target = offer && (offer.playerId ? findPlayer(state, offer.playerId)?.player : state.freeAgents.find((p) => offer.body.startsWith(`${p.nick} (`)));
+  return target && target.clubId !== state.userClubId ? { id: target.id, by: Math.min(AGENT_WORD, 100 - getPlayerKnowledge(state, target)) } : null;
+}
+
+/** A conversa era sobre um jogador: é ele quem sente a resposta. Já com os limites, e com a promessa só se ela cabe agora. */
+function oneTouched(state: FmCareerState, messageId: string, reply: PhoneReply): NonNullable<PhoneEffects['one']> | null {
+  const playerId = state.immersion.phone.messages.find((m) => m.id === messageId)?.playerId;
+  const { one } = reply.effects;
+  if (!playerId || !one) return null;
+  const player = getUserClub(state).players.find((p) => p.id === playerId);
+  if (!player && !getDepth(state).former?.[playerId]) return null;
+  const by = (now: number, delta: number) => clamp(Math.round(now + delta), 0, 100) - now;
+  const promises = !!player && !!one.weeks && makePlayerPromise(state, playerId, 'RENOVAR') !== state;
+  return {
+    nick: one.nick, bond: by(bondOf(state, playerId), one.bond), morale: player ? by(player.morale, one.morale) : 0,
+    ...(promises && { weeks: PROMISE_CATALOG.RENOVAR.weeks }),
+  };
 }
 
 /** O que uma resposta do celular mexe se for dada agora. */
 export function previewFmPhone(state: FmCareerState, messageId: string, reply: PhoneReply): PhoneEffects {
   const rival = tauntedRival(state, messageId, reply.id);
   const target = soundedTarget(state, messageId, reply.id);
-  return { ...phoneMoves(state.immersion.phone, reply.effects), ...(rival && { rivalry: rival.by }), ...(target && { scouted: target.by }) };
+  const one = oneTouched(state, messageId, reply);
+  return { ...phoneMoves(state.immersion.phone, reply.effects), ...(rival && { rivalry: rival.by }), ...(target && { scouted: target.by }), ...(one && { one }) };
 }
 
-/** Resposta no celular: moral do elenco, pressão, hype e, na provocação, a rivalidade. */
+/** Resposta no celular: moral do elenco, pressão, hype, a rivalidade na provocação e, na conversa sobre um jogador, o que ele sente. */
 export function answerFmPhone(state: FmCareerState, messageId: string, replyId: string): FmCareerState {
   const { phone, effects } = answerPhoneMessage(state.immersion.phone, messageId, replyId);
   if (!effects) return state;
+  const message = state.immersion.phone.messages.find((m) => m.id === messageId)!;
+  const moved = previewFmPhone(state, messageId, message.replies.find((r) => r.id === replyId)!);
   const rival = tauntedRival(state, messageId, replyId);
   const target = soundedTarget(state, messageId, replyId);
-  const extra = { ...(rival && { rivalry: rival.by }), ...(target && { scouted: target.by }) };
-  const messages = phone.messages.map((m) => (m.id === messageId && m.moved ? { ...m, moved: { ...m.moved, ...extra } } : m));
-  const answered = shiftMorale(withImmersion(state, { phone: { ...phone, messages } }), effects.morale);
-  const next = target ? raiseKnowledge(answered, { [target.id]: target.by }) : answered;
+  const messages = phone.messages.map((m) => (m.id === messageId ? { ...m, moved } : m));
+  let next = shiftMorale(withImmersion(state, { phone: { ...phone, messages } }), effects.morale);
+  if (target) next = raiseKnowledge(next, { [target.id]: target.by });
+  if (moved.one) next = touchOne(next, message.playerId!, moved.one);
   return rival ? shiftRivalry(next, rival.club.id, TAUNT_HEAT, `Resposta à torcida de ${rival.club.name} no celular.`) : next;
+}
+
+function touchOne(state: FmCareerState, playerId: string, { morale, bond, weeks }: NonNullable<PhoneEffects['one']>): FmCareerState {
+  const former = getDepth(state).former ?? {};
+  if (!getUserClub(state).players.some((p) => p.id === playerId)) return withDepth(state, { former: { ...former, [playerId]: { ...former[playerId], bond: former[playerId].bond + bond } } });
+  const next = shiftBonds(updateUserPlayers(state, (p) => (p.id === playerId ? { ...p, morale: p.morale + morale } : p)), { [playerId]: bond }, { code: 'CELULAR' });
+  return weeks ? makePlayerPromise(next, playerId, 'RENOVAR') : next;
 }
 
 export const setFmPickem = (state: FmCareerState, boards: PickemBoard[]): FmCareerState =>

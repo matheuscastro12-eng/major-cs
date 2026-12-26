@@ -18,10 +18,17 @@ export default function FmFaceOff({ s, w }: { s: F.FmCareerState; w: FmWeek }) {
   if (!rival) return null;
   const mine = F.orderedStarters(s),
     theirs = byRole(rival.players.filter((p) => p.isStarter)),
-    [a, b] = [average(mine), average(theirs)];
+    [a, b] = [average(mine), average(theirs)],
+    again = F.reunionOf(s, rival.id);
   return (
     <section className="fm-faceoff" aria-labelledby="fm-faceoff-title">
       <h2 id="fm-faceoff-title">{t("fm.pre.faceOff")}</h2>
+      {again && (
+        <p className="fm-face-again">
+          {[again.weeks !== undefined && t("fm.reunion.weeks", { club: again.clubName, weeks: again.weeks }), again.close.length > 0 && t("fm.reunion.close", { nicks: again.close.join(", ") }),
+            again.cold.length > 0 && t("fm.reunion.cold", { nicks: again.cold.join(", ") })].filter(Boolean).join(" ")}
+        </p>
+      )}
       <ol>
         {mine.map((p, i) => {
           const foe = theirs[i];
@@ -39,7 +46,7 @@ export default function FmFaceOff({ s, w }: { s: F.FmCareerState; w: FmWeek }) {
                   <b data-lead={foe.overall > p.overall || undefined} aria-label={t("fm.pre.overallOf", { nick: foe.nick })}>{foe.overall}</b>
                   <span className="fm-face-who">
                     <strong>{foe.nick}</strong>
-                    <small>HLTV {decimal(foe.stats.rating, 2)}</small>
+                    <small>{F.formerOf(s, foe.id) ? t("story.former") : `HLTV ${decimal(foe.stats.rating, 2)}`}</small>
                   </span>
                   <Portrait nick={foe.nick} playerId={foe.id} displayClubId={rival.id} clubs={s.clubs} size="sm" />
                 </>

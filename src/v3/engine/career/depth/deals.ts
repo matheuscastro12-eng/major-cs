@@ -11,6 +11,7 @@ import { absDay, closeDecision, CLOSING_DAY, findDecision, firstDayOf, getDiary,
 import type { FmCareerState, FmDecision, FmMatchRecord } from '../types.ts';
 import { tellDeal, tellSale } from '../news.ts';
 import { marketPull } from '../story/effects.ts';
+import { featOf, rememberPlayers } from '../story/people.ts';
 import { advanceAcademyFocus } from './academy.ts';
 import { refuseOffer } from './lockerRoom.ts';
 import { getPersonalityTraits, raiseKnowledge, traitLabel, trueCeiling } from './scouting.ts';
@@ -244,6 +245,8 @@ export function openComingOffer(state: FmCareerState): FmCareerState {
   });
 }
 
+/** Lance que todo mundo viu puxa a ligação para o dono dele. Quantas ligações chegam não muda. */
+const FEAT_WEIGHT = 1.5;
 /** Sorteio do dia: quase sempre nada. Reserva em boa fase ou titular embalado chama mais atenção. */
 export function rollIncomingSale(state: FmCareerState): FmCareerState {
   const { day } = getDiary(state);
@@ -256,7 +259,7 @@ export function rollIncomingSale(state: FmCareerState): FmCareerState {
   const wanted = candidates.some((p) => marketPull(state, p.id) > 1);
   if (rngFor(state, `diary:v1:d${day}:sale:gate`)() >= SALE_CHANCE * (hot ? SALE_HOT_FACTOR : 1) * (wanted ? SALE_WANTED_FACTOR : 1)) return state;
   const order = candidates.map((p) => {
-    const weight = (1 + (p.isStarter ? 0 : 2) + (wins(p) >= 3 ? 1 : 0)) * marketPull(state, p.id);
+    const weight = (1 + (p.isStarter ? 0 : 2) + (wins(p) >= 3 ? 1 : 0) + (featOf(state, p.id) ? FEAT_WEIGHT : 0)) * marketPull(state, p.id);
     return { p, key: -Math.log(Math.max(rngFor(state, `diary:v1:d${day}:sale:player:${p.id}`)(), 1e-9)) / weight };
   }).sort((a, b) => a.key - b.key || (a.p.id < b.p.id ? -1 : 1));
   for (const { p } of order) {
@@ -276,6 +279,9 @@ export function forgetPlayer(state: FmCareerState, playerId: string): FmCareerSt
   const depth = getDepth(state);
   const clauses = { ...depth.clauses };
   delete clauses[playerId];
+  const bonds = { ...depth.bonds };
+  delete bonds[playerId];
+  const who = findPlayer(state, playerId)?.player;
   const open = (b: TrainingBlock): TrainingBlock => {
     if (b.playerId !== playerId) return b;
     const rest = { ...b };
@@ -286,7 +292,7 @@ export function forgetPlayer(state: FmCareerState, playerId: string): FmCareerSt
   // O plano da revisão guarda a semana que tomou emprestada: sem limpar a cópia, o treino voltaria com ela.
   const base = plan?.schedule ? { ...state, workPlan: { ...plan, schedule: { ...plan.schedule, blocks: plan.schedule.blocks.map(open) as typeof plan.schedule.blocks } } } : state;
   return withDepth(base, {
-    clauses,
+    clauses, ...(who && { bonds, former: rememberPlayers(state, [who], getUserClub(state).name) }),
     ...(depth.growPlans && { growPlans: depth.growPlans.filter((p) => p.playerId !== playerId) }),
     promises: depth.promises.map((p) => ({
       ...p, ...(p.swapped && { swapped: p.swapped.map(({ day, block }) => ({ day, block: open(block) })) }),

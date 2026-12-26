@@ -36,7 +36,7 @@ import {
 } from './depth/index.ts';
 import { sendWelcomeInbox } from './inbox.ts';
 import {
-  advanceFmWorld, keepMapMoments, livingMoraleShift, livingSkillBonus, migrateFmCareer, spreadCircuitRound, spreadFmMatch,
+  advanceFmWorld, freshPhone, keepMapMoments, starOfMap, livingMoraleShift, livingSkillBonus, migrateFmCareer, spreadCircuitRound, spreadFmMatch,
 } from './living.ts';
 import type { CoreFmCareer, RivalPairing } from './living.ts';
 import { closeCompetitions, competitionIdOf, currentFixtureNode, majorInvites, prepareCompetition, recordCompetitionMatch, weekResults } from './competition.ts';
@@ -57,6 +57,7 @@ import { mapScore } from '../overtime.ts';
 import { zebraSpoils } from '../planRead.ts';
 import { advanceNews, openPostMatchStory } from './dailyEvents.ts';
 import { creditRatings, creditStoryRounds, storyShine } from './story/effects.ts';
+import { rememberPlayers } from './story/people.ts';
 import { settleDuels, settleStories } from './story/story.ts';
 import { endsThisWeek, heldContract, WEEKS_PER_MONTH } from './depth/desk.ts';
 import { benchCalls, creditBenchCalls } from './depth/lockerRoom.ts';
@@ -320,10 +321,12 @@ export function takeJob(state: FmCareerState, clubId: string): FmCareerState {
     job: { since: absWeek(state), fromRank: club.vrsRank },
     past: [currentStint(state), ...(state.past ?? [])],
   };
-  const { shelf, moves, knowledge } = getDepth(state);
+  const { shelf, moves, knowledge, bondLog } = getDepth(state);
+  const former = rememberPlayers(state, getUserClub(state).players, old.name);
   let next = openBoardJob(migrateFmCareer(prepareWeek(syncFinances(base as FmCareerState))));
-  next = withDepth(next, { shelf, moves, knowledge });
-  next = { ...next, immersion: { ...next.immersion, graffiti, stickers, pickem, hall: wearJersey(hall, club, state.season) } };
+  next = withDepth(next, { shelf, moves, knowledge, former, ...(bondLog && { bondLog: Object.fromEntries(Object.entries(bondLog).filter(([id]) => id in former)) }) });
+  // O celular do clube novo já abre sabendo quem quer vir junto.
+  next = { ...next, immersion: { ...freshPhone(next).immersion, graffiti, stickers, pickem, hall: wearJersey(hall, club, state.season) } };
   next = shiftRivalry(tellNewJob(sendWelcomeInbox(next), old), old.id, GRUDGE, `${old.name} demitiu o técnico que hoje está em ${club.name}.`);
   return openFirstDay({ ...next, diary: createDiary(next) });
 }
@@ -787,7 +790,7 @@ export function finishFmCareerMatch(state: FmCareerState, match: LiveMatchState)
   return recordMap(charged, tournament, opponent, fixture, series, {
     mapId: match.mapId, scoreUser: getUserScore(match), scoreOpponent: getOpponentScore(match), playedLive: true, rounds, reasons,
     tallies: tallyMap(state, match.mapId, { rounds, reasons }, match.id, match.roundLog),
-    plays: playRows(match.roundLog), prep: liveReceipts(state, opponent, match, rounds), ...(match.plan?.hit !== undefined && { hit: match.plan.hit }),
+    plays: playRows(match.roundLog), prep: liveReceipts(state, opponent, match, rounds), ...(match.plan?.hit !== undefined && { hit: match.plan.hit }), ...starOfMap(state, match),
     lines: summary.map((p) => ({
       playerId: p.id, rating: p.rating, adr: p.adr, kast: p.kast, impact: p.impact, clutches: p.clutchesWon,
       kills: p.kills, assists: p.assists, deaths: p.deaths, hs: p.hsPercent,
