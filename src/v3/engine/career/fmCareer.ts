@@ -94,8 +94,8 @@ export {
 } from './market.ts';
 export { absWeek, brokenPromises, computeFmTeamRating, getUserClub, MAX_ROSTER, staffLevel, toClubInfo } from './shared.ts';
 export {
-  ADVANCE, askAdvance, boardAdvance, buildFinanceReport, computeOrgPressure, DEBT_MONTH, EARLY_ASK, fanRevenueK, getBoardReport, getDismissalRisk, isMarketFrozen, nextReviewWeek, RISK_LABEL, ULTIMATUM_COST,
-  YEAR_TRUST, yearTerms,
+  ADVANCE, askAdvance, boardAdvance, buildFinanceReport, computeOrgPressure, DEBT_MONTH, EARLY_ASK, fanRevenueK, getBoardReport, getDismissalRisk, isMarketFrozen, marketSponsorK, nextReviewWeek, RISK_LABEL,
+  ULTIMATUM_COST, YEAR_TRUST, yearTerms,
 } from './board.ts';
 export type { BoardAdvance, BoardReport, FinanceReport } from './board.ts';
 export { yearAsk, yearSides } from './yearAsk.ts';

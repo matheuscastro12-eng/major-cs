@@ -1,7 +1,7 @@
 // As perguntas que o jogador faz, respondidas na tela em que ele as faz.
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { advance, career, patch, playSeries, playWeek, quiet, rich, setPlayers, starters } from "../../engine/career/depth/testKit";
+import { advance, career, pass, patch, playSeries, playWeek, quiet, rich, setPlayers, starters } from "../../engine/career/depth/testKit";
 import * as F from "../../engine/career/fmCareer";
 import type { BoardNote } from "../../engine/career/types";
 import { getLocale, LOCALES, setLocale, t } from "../../i18n";
@@ -15,6 +15,7 @@ import { opensText, signed, untilText } from "./fmText";
 import { moneyK } from "./fmWeek";
 import type { SaleDecision } from "./overview";
 import PlayerFile from "./PlayerFile";
+import DayOptions from "./plays/DayOptions";
 import StaffSchedulePanel from "./StaffSchedulePanel";
 import { pledgeText } from "./story/storyText";
 
@@ -276,5 +277,27 @@ describe("contratar o analista custa uma vez ou todo mês?", () => {
   });
   it("sem caixa, o botão diz quanto falta e o preço continua à vista", () => {
     expect(page(rich(s0, 5))).toContain("Faltam US$ 7 mil US$ 12 mil agora e mais US$ 2 mil por mês");
+  });
+});
+
+describe("subi no ranking e o patrocínio não mudou: como entra mais dinheiro?", () => {
+  it("o caixa diz quando ele muda e quanto a posição de hoje vale", () => {
+    const s = career("mibr"),
+      { vrsRank } = F.getUserClub(s),
+      page = text(<BoardFinancePanel s={s} set={noop} />);
+    expect(page).toContain(t("board.patrocinioAno", { money: moneyK(F.marketSponsorK(vrsRank)) }));
+    expect(page).toContain("O patrocínio só muda na virada do ano.");
+  });
+  it("o dia de mídia diz antes quanto rende, e rende isso, em dez idiomas", () => {
+    const media = F.setTrainingBlock(quiet(career()), 0, { kind: "MEDIA_DAY" }),
+      paid = moneyK(F.mediaDayK(media)),
+      { fans, morale } = F.MEDIA_DAY;
+    for (const { code } of LOCALES) {
+      setLocale(code);
+      const page = text(<DayOptions s={media} set={noop} day={0} map={media.selectedMapId} />);
+      expect([code, page.includes(t("training.mediaDay", { money: paid, fans: signed(fans), morale: signed(morale) })), page.includes(` · ${paid}`)]).toEqual([code, true, true]);
+    }
+    const after = pass(media);
+    expect([F.getUserClub(after).balanceK - F.getUserClub(media).balanceK, after.hltv.fanSupport - media.hltv.fanSupport]).toEqual([F.mediaDayK(media), fans]);
   });
 });

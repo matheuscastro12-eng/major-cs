@@ -139,6 +139,7 @@ export default function BoardFinancePanel({ s, set }: { s: F.FmCareerState; set:
               <b className={k < 0 ? "bad" : "good"}>{money(k)}</b>
             </div>
           ))}
+          <p>{t("board.patrocinioAno", { money: money(F.marketSponsorK(board.currentRank)) })}</p>
           <p>{t("board.premiacaoMediaPorMesForaDa", { value: money6.runwayMonths === null ? t("board.nesseRitmoOCaixaNaoZera") : t("board.nesseRitmoOCaixaZeraEm", { runwayMonths: money6.runwayMonths }), money: money(money6.averagePrizeK) })}</p>
         </section>
         <section className="forecast">
