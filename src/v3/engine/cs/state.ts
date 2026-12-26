@@ -142,6 +142,9 @@ export interface Bot extends Body {
   bold: boolean;
   /** Já esperou o inimigo abrir: até aqui, segue andando mesmo sabendo dele. */
   brave: number;
+  /** Até quando vai abrir o ângulo de um companheiro em briga, e a chance de ele ir. */
+  aid?: number;
+  help?: number;
   /** Falta um triz para plantar ou desarmar: não solta nem tomando tiro. */
   stick: boolean;
   /** Para onde pisa agora, e quando refaz a conta. */
@@ -163,8 +166,9 @@ export interface Bot extends Body {
   ripe: number[];
   toss: Toss | null;
   c4: boolean;
-  /** Célula para onde recua quando se esconde. */
+  /** Célula para onde recua quando se esconde, e quando começou a corrida. */
   refuge: number;
+  fled?: number;
 }
 
 /** Segundo que nunca chega: a granada fica guardada com o dono até a hora dela. */

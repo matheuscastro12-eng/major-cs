@@ -1,7 +1,7 @@
 // Como cada um anda: a marcha, a quina, o passinho de quem segura, o strafe do duelo e o pulo. As proporções são as das
 // demos do Major (nove mapas); a tática só diz para onde ir e se há pressa.
 import { duck, leap, speedOf, takeOff, walk } from './body.ts';
-import { note } from './combat.ts';
+import { hurry, note } from './combat.ts';
 import { EXPOSED, turn } from './ground.ts';
 import type { Watch } from './ground.ts';
 import { CROUCH, eyeHeight, TAG_BACK, WALK } from './guns.ts';
@@ -196,7 +196,7 @@ function duel(st: Stage, s: Sim, b: Bot, top: number): void {
   const d = Math.hypot(ex, ez) || 1;
   const light = kind === 'pistol' || kind === 'smg';
   const resting = !b.burst || s.t < b.until || (e.alive && !b.vis[e.i] && s.t - b.foeSeen > 0.12);
-  const swinging = !b.shots && Math.abs(turn(Math.atan2(ex, ez) - b.yaw)) > Math.max(0.03, SETTLED_M / d);
+  const swinging = !b.shots && !hurry(s, b) && Math.abs(turn(Math.atan2(ex, ez) - b.yaw)) > Math.max(0.03, SETTLED_M / d);
   want.crouch = b.crouch && (b.shots > 0 || b.low > 0);
   want.glide = true;
   if (want.crouch) return;

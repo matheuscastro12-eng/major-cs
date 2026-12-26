@@ -379,13 +379,13 @@ export function promiseStakes(state: FmCareerState, playerId: string, kind: Play
 }
 
 /** Rotina de treino e folga não saem do vestiário. */
-const KEPT_INSIDE = new Set<PlayerPromiseKind>(['TREINO_INDIVIDUAL', 'CHAMADA_LIVRE', 'FOLGA']);
+export const KEPT_INSIDE: ReadonlySet<string | undefined> = new Set<PlayerPromiseKind>(['TREINO_INDIVIDUAL', 'CHAMADA_LIVRE', 'FOLGA']);
 
 function closePromise(state: FmCareerState, promise: PlayerPromise, status: 'CUMPRIDA' | 'QUEBRADA'): FmCareerState {
   const { label } = PROMISE_CATALOG[promise.kind];
   const toll = PROMISE_TOLL[status];
   if (status === 'CUMPRIDA') {
-    const happy = shiftBonds(updateUserPlayers(state, (p) => (p.id === promise.playerId ? { ...p, morale: pct(p.morale + toll.morale) } : p)), { [promise.playerId]: toll.bond });
+    const happy = shiftBonds(updateUserPlayers(state, (p) => (p.id === promise.playerId ? { ...p, morale: pct(p.morale + toll.morale) } : p)), { [promise.playerId]: toll.bond }, { code: 'CUMPRIU', about: promise.kind });
     return pushNews(shiftChemistry(happy, PROMISE_TOLL.CUMPRIDA.chemistry), {
       category: 'Equipe', title: `Promessa cumprida: ${promise.playerNick}`, body: `${label}. O vestiário viu que a palavra vale.`,
     });
@@ -396,7 +396,8 @@ function closePromise(state: FmCareerState, promise: PlayerPromise, status: 'CUM
   let next = updateUserPlayers(state, (p) => ({
     ...p, morale: pct(p.morale + (p.id === promise.playerId ? toll.morale : ripple.morale + (friends.includes(p.id) ? FRIEND_TOLL.morale : 0))),
   }));
-  next = shiftBonds(shiftChemistry(next, ripple.chemistry), { [promise.playerId]: toll.bond, ...Object.fromEntries(friends.map((id) => [id, FRIEND_TOLL.bond])) });
+  next = shiftBonds(shiftChemistry(next, ripple.chemistry), { [promise.playerId]: toll.bond }, { code: 'QUEBROU', about: promise.kind });
+  next = shiftBonds(next, Object.fromEntries(friends.map((id) => [id, FRIEND_TOLL.bond])), { code: 'AMIGO', about: promise.playerNick });
   const loud = rank === 'LIDER' || rank === 'VETERANO';
   if (!KEPT_INSIDE.has(promise.kind)) next = tellBrokenWord(next, promise, label, loud);
   // Promessa de conversa: a carta que cobra vem da história, com a frase que foi dita.

@@ -9,7 +9,7 @@ import { languageText } from "../fmText";
 import { weekOf } from "../fmWeek";
 import { ROLE } from "../roles";
 import { Bond, Face } from "./parts";
-import { choiceText, moodText, personaText, pledgeText } from "./storyText";
+import { choiceText, featText, moodText, personaText, pledgeText, whyText } from "./storyText";
 
 /** Quantas frases ficam à vista. As outras continuam no save e voltam citadas nas cartas. */
 const SHOWN = 6;
@@ -31,7 +31,11 @@ export function People({ s, focusId }: { s: F.FmCareerState; focusId: string }) 
       <h2 id="st-people">{t("story.ui.people")}</h2>
       <ul>
         {members.map((m) => {
-          const p = team.find((x) => x.id === m.playerId);
+          const p = team.find((x) => x.id === m.playerId),
+            notes = F.bondNotes(s, m.playerId),
+            // Da última semana com motivo, o que mais pesou.
+            [why] = notes.filter((n) => n.absWeek === notes[0].absWeek).sort((a, b) => Math.abs(b.by) - Math.abs(a.by)),
+            feat = F.featOf(s, m.playerId);
           return p && (
             <li key={m.playerId} data-decide={m.playerId === focusId || undefined}>
               <span aria-hidden="true">
@@ -41,6 +45,7 @@ export function People({ s, focusId }: { s: F.FmCareerState; focusId: string }) 
                 <b>{m.nick}</b> <span>{td(ROLE[p.role])}</span>
                 <p>{personaText(F.personOf(p)).join(" · ")}</p>
                 {m.languageAdaptation < 100 && <p>{td(F.LANGUAGE_LABEL[m.nativeLanguage])}. {languageText(s, p)}</p>}
+                {(why || feat) && <p className="st-why">{[why && whyText(why), feat && featText(feat)].filter(Boolean).join(" · ")}</p>}
               </div>
               <Bond value={F.bondOf(s, m.playerId)} bare />
               <span className="st-morale">{t("career.moral")} <strong>{Math.round(m.morale)}</strong></span>

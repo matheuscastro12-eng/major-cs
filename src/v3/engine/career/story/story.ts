@@ -187,7 +187,7 @@ function applyDeed(state: FmCareerState, arc: StoryArc, deed: Deed): FmCareerSta
     case 'RENEW': return who ? negotiateContractRenewal(state, who.id, deed.salaryK, deed.months) : state;
     case 'OFFER': return who ? bringSaleOffer(state, { playerId: who.id, buyerId: deed.clubId, priceK: deed.priceK }) : state;
     case 'PAIR': return arc.otherId ? growPairs(state, [arc.playerId, arc.otherId], deed.by) : state;
-    case 'BOND': return who ? shiftBonds(state, { [who.id]: deed.by }) : state;
+    case 'BOND': return who ? shiftBonds(state, { [who.id]: deed.by }, { code: 'CONVERSA', about: arc.kind }) : state;
     case 'MORALE': return who ? updateUserPlayers(state, (p) => (p.id === who.id ? { ...p, morale: pct(p.morale + deed.by) } : p)) : state;
     case 'BOOK': return shiftBooks(state, deed.by);
     case 'REST': return restDays(state, deed.days);
@@ -211,9 +211,9 @@ function applyDeed(state: FmCareerState, arc: StoryArc, deed: Deed): FmCareerSta
 const applyDeeds = (state: FmCareerState, arc: StoryArc, deeds: Deed[] = []) => deeds.reduce((s, d) => applyDeed(s, arc, d), state);
 
 /** Relação e, na hora, um pouco de moral. */
-function applyReactions(state: FmCareerState, reactions: Reaction[]): FmCareerState {
+function applyReactions(state: FmCareerState, arc: StoryArc, reactions: Reaction[]): FmCareerState {
   const delta = Object.fromEntries(reactions.map((r) => [r.playerId, r.delta]));
-  return shiftBonds(updateUserPlayers(state, (p) => (delta[p.id] ? { ...p, morale: clamp(p.morale + Math.round(delta[p.id] * BOND_TO_MORALE), 0, 100) } : p)), delta);
+  return shiftBonds(updateUserPlayers(state, (p) => (delta[p.id] ? { ...p, morale: clamp(p.morale + Math.round(delta[p.id] * BOND_TO_MORALE), 0, 100) } : p)), delta, { code: 'CONVERSA', about: arc.kind });
 }
 
 // ─── Cartas ──────────────────────────────────────────────────────────────────
@@ -270,7 +270,7 @@ function reply(state: FmCareerState, arc: StoryArc, choiceId: string, silent: bo
   const now = absWeek(state);
   const reactions = reactionsTo(cast, choice, silent);
   const scene = arc.scene!;
-  let next = applyDeeds(applyReactions(state, reactions), arc, choice.deeds);
+  let next = applyDeeds(applyReactions(state, arc, reactions), arc, choice.deeds);
   if (silent && ARCS[arc.kind].from === 'DIRETORIA') next = shiftBoard(next, SILENCE_BOARD);
   const line: SaidLine = { id: `dito-${next.nextSerial}`, absWeek: now, arcId: arc.id, playerId: arc.playerId, kind: arc.kind, scene, choice: silent ? 'SILENCIO' : choiceId };
   next = withDepth({ ...next, nextSerial: next.nextSerial + 1 }, { said: [line, ...getDepth(next).said].slice(0, SAID_LIMIT) });
@@ -359,7 +359,7 @@ function finish(state: FmCareerState, arc: StoryArc, ending: string, outcome?: S
   const cast = castOf(state, arc);
   const spec = ARCS[arc.kind].endings[ending]?.(cast);
   if (!spec) return close(state, arc, ending);
-  let next = applyDeeds(applyReactions(state, reactionsTo(cast, { deeds: [], next: { end: ending }, ...(spec.self && { self: spec.self }), ...(spec.other && { other: spec.other }) })), arc, spec.deeds);
+  let next = applyDeeds(applyReactions(state, arc, reactionsTo(cast, { deeds: [], next: { end: ending }, ...(spec.self && { self: spec.self }), ...(spec.other && { other: spec.other }) })), arc, spec.deeds);
   const said = getDepth(next).said.find((l) => l.arcId === arc.id);
   if (said && outcome) next = withDepth(next, { said: getDepth(next).said.map((l) => (l.id === said.id ? { ...l, outcome } : l)) });
   const deeds = [...tollOf(state, arc, spec, outcome), ...(spec.deeds ?? [])];

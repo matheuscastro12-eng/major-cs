@@ -11,6 +11,7 @@ import { clubOf, dayFull, deskLine, findPlayer, opensText, outcomeText, saleReas
 import { decimal, moneyK } from "./fmWeek";
 import type { SaleDecision } from "./overview";
 import { ROLE } from "./roles";
+import { featText } from "./story/storyText";
 
 /** Um campeonato segura a proposta: ninguém responde, e o prazo volta inteiro. */
 const waitsMarket = (why: F.SaleBlocker | null) => why === "MAJOR" || why === "CLOSED" || why === "BUYER_PLAYING";
@@ -25,6 +26,7 @@ export function SaleTerms({ s, d }: { s: F.FmCareerState; d: SaleDecision }) {
   const due = d.dueDay ?? d.openedDay,
     pledge = F.releasePledge(s, p.id, ref.priceK),
     text = { buyer: buyer.name, amount: moneyK(ref.priceK), nick: p.nick },
+    feat = F.featOf(s, p.id),
     why = F.isPending(d) ? F.saleBlocker(s, ref) : null;
   return (
     <div className="fm-sale">
@@ -33,6 +35,7 @@ export function SaleTerms({ s, d }: { s: F.FmCareerState; d: SaleDecision }) {
           ? t("fm.offer.bodyToday", text)
           : t("fm.offer.body", { ...text, day: dayFull(due) })}
       </p>
+      {feat && <p className="fm-note">{t("fm.offer.saw", { feat: featText(feat) })}</p>}
       <div className="fm-sale-who">
         <Portrait nick={p.nick} playerId={p.id} displayClubId={p.clubId} clubs={s.clubs} />
         <div>

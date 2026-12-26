@@ -282,6 +282,13 @@ export function planBurst(s: Sim, b: Bot, d: number): void {
   b.drift = 0;
 }
 
+/** Segundos com o alvo na tela até a pressa vencer o capricho: daí em diante ele freia e aceita uma mira pior a cada instante. */
+const PATIENT_SEC = 0.3;
+const HURRY_M = 1.6;
+const HURRY_MOST_M = 0.75;
+/** Há quanto tempo, além da paciência, este alvo está inteiro na frente dele sem levar tiro. */
+export const hurry = (s: Sim, b: Bot): number => (b.foe < 0 || !b.vis[b.foe] ? 0 : Math.max(0, s.t - Math.max(b.since[b.foe], b.ready, b.until, b.nextShot) - PATIENT_SEC));
+
 /** Aperta o gatilho se a mira está em cima e a arma deixa. Cada tiro leva a própria hora dentro do passo. */
 export function trigger(s: Sim, b: Bot, dt: number, out: Shot[]): void {
   const gun = GUNS[b.gun];
@@ -313,7 +320,8 @@ export function trigger(s: Sim, b: Bot, dt: number, out: Shot[]): void {
   const offPitch = b.pitch + b.comp - Math.atan2(e.y + aimHeight(b, e) - b.y - eyeHeight(b.low), d);
   const off = Math.hypot(offYaw, offPitch);
   // No primeiro tiro ele espera a mira assentar; no meio da rajada segue atirando.
-  const size = b.shots ? 0.5 : gun.kind === 'rifle' ? b.early : gun.kind === 'sniper' ? 0.13 : d > 14 ? 0.15 : 0.21;
+  const base = b.shots ? 0.5 : gun.kind === 'rifle' ? b.early : gun.kind === 'sniper' ? 0.13 : d > 14 ? 0.15 : 0.21;
+  const size = Math.max(base, Math.min(HURRY_MOST_M, base + hurry(s, b) * HURRY_M * (gun.kind === 'sniper' ? 0.4 : 1)));
   if (off > Math.max(0.011, size / d)) return;
   const before = b.shots;
   if (fire(s, b, dt, out, b.burst - b.shots) && before < 2 && b.shots > 1 && gun.kind === 'rifle' && b.burst > 3 && !b.crouch && roll(s) < SPRAY_DOWN) b.crouch = true;
@@ -392,9 +400,10 @@ export function hurt(s: Sim, e: Bot, by: Bot, raw: number, part: number, dx: num
   report.damage(by.i, e.i, damage);
   s.hurts.push({ to: e.i, by: by.i, damage, flash: false, t: s.t });
   note(s, { k: 'hurt', t: s.t, by: by.i, to: e.i, damage, part, dx, dz });
+  // Vale também para quem cai: os companheiros sabem quando e de quem.
+  e.hurtAt = s.t;
+  e.hurtBy = by.i;
   if (e.hp > 0) {
-    e.hurtAt = s.t;
-    e.hurtBy = by.i;
     if (part >= 0 || dx || dz) stagger(e, part >= 0 ? GUNS[by.gun].tag : blastTag(damage));
     if (part >= 0) {
       // Metade do soco aparece na hora; a mão ainda leva a outra metade antes de voltar.

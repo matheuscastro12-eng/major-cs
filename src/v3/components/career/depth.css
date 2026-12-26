@@ -132,3 +132,11 @@
 .fm-cup-cut {
   margin: 4px 0 0;
 }
+
+/* Cada traço com o que ele muda. */
+.fm-shell .dtraits { display: grid; gap: 10px; margin: 12px 0; }
+.fm-shell .dtraits dt { color: var(--gray); font: 500 14px/20px var(--sans); }
+.fm-shell .dtraits dt b { color: var(--white); font: 700 18px/20px var(--display); font-variant-numeric: tabular-nums lining-nums; }
+.fm-shell .dtraits dd { margin: 0; color: var(--gray); font: 400 14px/20px var(--sans); }
+.fm-shell .dtraits dd strong { display: inline; margin: 0; color: var(--white); font: 600 14px/20px var(--sans); }
+.fm-shell .dtraits dd strong::after { content: "."; }

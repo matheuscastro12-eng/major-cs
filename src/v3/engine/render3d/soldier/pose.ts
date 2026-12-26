@@ -312,6 +312,15 @@ export class SoldierPose {
   /** Cada um respira, balança e se planta um pouco diferente. */
   private readonly vary: number;
   private clock: number;
+  /** O jeito de cada um segurar a arma: mais de lado, mais debruçado, rosto mais colado e cotovelo mais aberto. De -1 a 1; agachado, tronco e lado são iguais para todos. */
+  private readonly habit: { blade: number; lean: number; cheek: number; elbow: number };
+  /** Mira do quadro anterior, e o quanto o olhar vai à frente do tronco no giro. */
+  private lastYaw = NaN;
+  private readonly lead = new Spring(13, 0.85);
+  /** Segundos parado e sem nada acontecendo; e a olhada para o lado: quanto dela, e para onde. */
+  private still = 0;
+  private glance = 0;
+  private aside = 0;
   /** Fôlego: sobe na corrida, e quem para ainda respira fundo por uns segundos. */
   private effort = 0;
   private lungs = 0;
@@ -323,6 +332,7 @@ export class SoldierPose {
     this.gait = new Gait(vary);
     this.vary = vary;
     this.clock = vary * 40;
+    this.habit = { blade: Math.sin(vary * 53), lean: Math.sin(vary * 37 + 1), cheek: Math.sin(vary * 71 + 2), elbow: Math.sin(vary * 23 + 4) };
   }
 
   /** A engine troca a mão no mesmo instante em que a granada sai: aqui o braço termina o gesto antes de pegar a arma nova. */
@@ -482,7 +492,7 @@ export class SoldierPose {
     this.fresh = true;
     this.kneeling = i.kneel;
     this.drill.stop();
-    i.blade = STANCE[this.kind].blade;
+    i.blade = STANCE[this.kind].blade + this.habit.blade * 0.1 * (1 - i.crouch);
     this.gait.reset(i);
     for (const s of this.springs) s.reset();
     this.recoil.reset();
@@ -492,10 +502,12 @@ export class SoldierPose {
     this.dazed = 0;
     this.shielding = false;
     this.work = this.fetched = i.kneel ? 1 : 0;
-    this.twistL = this.twistR = NaN;
+    this.twistL = this.twistR = this.lastYaw = NaN;
+    this.lead.reset();
+    this.still = this.glance = 0;
     this.thrown = false;
-    this.blade = STANCE[this.kind].blade;
-    this.lean = STANCE[this.kind].lean;
+    this.blade = STANCE[this.kind].blade + this.habit.blade * 0.1 * (1 - i.crouch);
+    this.lean = STANCE[this.kind].lean + this.habit.lean * 0.035 * (1 - i.crouch);
     this.chestYaw = -this.blade;
   }
 
@@ -513,9 +525,10 @@ export class SoldierPose {
     const look = i.pitch + recoil.lift;
     const soft = chase(9, dt);
     const form = STANCE[kind];
-    this.blade += (form.blade - this.blade) * soft;
-    this.lean += (form.lean - this.lean) * soft;
-    this.cheek += (form.cheek - this.cheek) * soft;
+    const { habit } = this;
+    this.blade += (form.blade + habit.blade * 0.1 * (1 - i.crouch) - this.blade) * soft;
+    this.lean += (form.lean + habit.lean * 0.035 * (1 - i.crouch) - this.lean) * soft;
+    this.cheek += (form.cheek * (1 + habit.cheek * 0.3) - this.cheek) * soft;
     this.chin += (form.chin - this.chin) * soft;
     this.work = clamp(this.work + (i.kneel ? dt : -dt) / KNEEL_SECONDS, 0, 1);
     if (this.stow <= 0) this.drawn = Math.min(1, this.drawn + dt / DRAW_SECONDS);
@@ -558,9 +571,10 @@ export class SoldierPose {
     const move = wrap(Math.atan2(i.vx, i.vz) - i.yaw);
     this.slack = lerp(lerp(1, 0.62, crouch), 1.4, mv);
     // Correndo sem atirar há um instante a arma baixa um pouco; parou, atirou ou abriu a luneta, volta para a cara.
-    const wantReady = i.scoped || this.sinceShot < 0.55 ? 1 : lerp(1, 0.25, ramp(speed, 3.4, 4.8)) * (1 - 0.4 * dazed);
+    const wantReady = i.scoped || this.sinceShot < 0.55 ? 1 : lerp(1, 0.25, ramp(speed, 3.4, 4.8)) * (1 - 0.4 * dazed) * (1 - 0.3 * this.glance);
     this.ready += (wantReady - this.ready) * chase(wantReady > this.ready ? 20 : 6, dt);
     this.aim += ((i.scoped ? 1 : 0) - this.aim) * chase(i.scoped ? 17 : 9, dt);
+    this.watch(i, speed);
     // Quanto o rosto sai da coronha.
     const over = kind === 'sniper' ? 1 - this.aim : 0;
     const reload = this.drill.busy;
@@ -571,7 +585,8 @@ export class SoldierPose {
     // ── Tronco ──
     this.effort += (mv * run - this.effort) * chase(mv * run > this.effort ? 0.4 : 0.22, dt);
     this.lungs += dt * lerp(1.6, 3.4, this.effort);
-    const breath = Math.sin(this.lungs + this.vary * 6) * lerp(1, 1.9, this.effort) * (1 - 0.7 * mv);
+    // Agachado o peito tem menos folga, e a coronha não sai do ombro.
+    const breath = Math.sin(this.lungs + this.vary * 6) * lerp(1, 1.9, this.effort) * (1 - 0.7 * mv) * (1 - 0.4 * crouch);
     // Parado ninguém é estátua: o peso fica uns segundos numa perna e passa para a outra. O tronco compensa, e a cabeça quase não sai da mira.
     const calm = (1 - mv) * (1 - work) * lerp(1, 0.45, crouch);
     const beat = this.clock * lerp(0.5, 0.74, this.vary);
@@ -582,7 +597,7 @@ export class SoldierPose {
     // Arma na mira segura o peito; baixa, na corrida, o ombro volta a girar contra o quadril.
     const counter = gait.chestTwist * (freeArms ? 0.3 : lerp(0.2, 0.08, this.ready));
     this.chestYaw += (-bladeNow - this.chestYaw) * chase(12, dt);
-    const chestYaw = this.chestYaw + counter + this.hitTurn.x + this.twist.x - wind * 0.62 + follow * 0.6 + drift * 0.02;
+    const chestYaw = this.chestYaw + counter + this.hitTurn.x + this.twist.x - wind * 0.62 + follow * 0.6 + drift * 0.03 - this.lead.x;
     // Andando agachado o tronco deita para a frente: a bacia fica mais alta e o joelho passa longe do chão.
     const creep = crouch * mv * (1 - work);
     // De costas o tronco segue para a frente: quem se deita para trás cai.
@@ -592,23 +607,23 @@ export class SoldierPose {
     const rest = this.lean + paceF + crouch * 0.16 + creep * 0.32 + work * 0.8 + dazed * 0.08 + reload * 0.05 - over * 0.02;
     const hipRest = 0.08 + paceF * 0.75 + crouch * 0.06 + creep * 0.3 + work * 0.16;
     // ...e o que é balanço: peso, tranco, coice, arremesso e pouso. Nele a cabeça anda e a bacia não sobe para compensar.
-    const front = rest - look * (0.42 - 0.2 * work) + gait.leanF + gait.lagF - gait.squat * 1.1 - breath * 0.013 + this.hitFront.x - this.rock.x
+    const front = rest - look * (0.42 - 0.2 * work) + gait.leanF + gait.lagF - gait.squat * 1.1 - breath * 0.02 + this.hitFront.x - this.rock.x
       + recoil.brace * KICK[kind].brace * lerp(1, 0.5, crouch)
       - wind * 0.2 + follow * 0.3 + gait.aloft * 0.07 - gait.dip * 1.3;
-    const left = paceL + gait.leanL + gait.lagL + this.hitLeft.x - drift * 0.034 - wind * 0.1 + follow * 0.06 - dazed * 0.06;
+    const left = paceL + gait.leanL + gait.lagL + this.hitLeft.x - drift * 0.048 - wind * 0.1 + follow * 0.06 - dazed * 0.06;
     const hipFront = hipRest + gait.leanF * 0.6 - gait.squat * 0.7 + this.hitFront.x * 0.2 - wind * 0.05 + follow * 0.1;
     const hipLeft = (paceL + gait.leanL) * 0.6 + this.hitLeft.x * 0.6 + drift * 0.01;
     const { q } = T;
     const hips = bones.turn[B.hips];
     // No arremesso o quadril abre com o braço e chega antes dele.
-    tilt(hips, hipFront, hipLeft).multiply(turn(q, gait.hipYaw + gait.hipTwist - wind * 0.24 + follow * 0.22, 0, gait.hipRoll + drift * 0.05));
+    tilt(hips, hipFront, hipLeft).multiply(turn(q, gait.hipYaw + gait.hipTwist - wind * 0.24 + follow * 0.22, 0, gait.hipRoll + drift * 0.075));
     const chest = bones.turn[B.chest];
     tilt(chest, front, left).multiply(turn(q, chestYaw, 0, -gait.hipRoll * 0.4 - drift * 0.012));
     bones.turn[B.spine].copy(hips).slerp(chest, 0.36);
     bones.turn[B.spine1].copy(hips).slerp(chest, 0.72);
     // A cabeça fica na mira; com rifle ela deita na coronha.
     const head = bones.turn[B.head];
-    const cheek = this.cheek * lerp(0.35, 1, this.ready) * (1 - work) * (1 - 0.5 * reload) * (1 - 0.7 * over + 0.45 * this.aim);
+    const cheek = this.cheek * lerp(0.35, 1, this.ready) * (1 - work) * (1 - 0.5 * reload) * (1 - 0.7 * over + 0.45 * this.aim) * (1 - 0.6 * this.glance);
     const down = this.chin * this.ready * (1 - over) - look * 0.92 + work * 0.75 + this.headFront.x + reload * 0.24 + dazed * 0.36;
     tilt(head, down, this.headLeft.x - cheek - dazed * 0.12).multiply(turn(q, -cheek * 0.25 + this.headTurn.x + counter * 0.2 + reload * 0.1 - dazed * 0.55, 0, 0));
     bones.turn[B.neck].copy(chest).slerp(head, 0.5);
@@ -617,12 +632,12 @@ export class SoldierPose {
     at[B.hips].set(0, 0, 0);
     for (const b of COLUMN) bones.place(b);
     const eye = T.eye.set(EYE[0], EYE[1], EYE[2]).applyQuaternion(head).add(at[B.head]);
-    const wantEye = lerp(EYE_STAND, EYE_LOW, crouch) - (0.02 + mv * lerp(0.03, 0.05, run)) * (1 - crouch) - work * 0.58 - dazed * 0.035 + breath * 0.003;
+    const wantEye = lerp(EYE_STAND, EYE_LOW, crouch) - (0.02 + mv * lerp(0.03, 0.05, run)) * (1 - crouch) - work * 0.58 - dazed * 0.035 + breath * 0.005;
     // Tronco inclinado: a bacia recua metade do que a cabeça avança, e o peso fica entre os pés.
     const share = chase(14, dt);
     // O tranco do tiro fica de fora: nele quem anda é a cabeça, com o quadril parado.
     gait.shiftF += (-(eye.z - this.hitFront.x * 0.6 + this.rock.x * 0.5 - 0.05) * lerp(lerp(0.55, 0.75, crouch), 0.3, work) - gait.shiftF) * share;
-    gait.shiftL += (-(eye.x - this.hitLeft.x * 0.6) * 0.6 + gait.sway + drift * 0.018 - gait.shiftL) * share;
+    gait.shiftL += (-(eye.x - this.hitLeft.x * 0.6) * 0.6 + gait.sway + drift * 0.032 - gait.shiftL) * share;
     // Olhando para cima ou para baixo quem trabalha é o pescoço: a perna não dobra nem estica para segurar o olho.
     const gaze = look * (look > 0 ? 0.3 : 0.5);
     const column = this.column(hipRest, rest - gaze * (0.42 - 0.2 * work), this.chin * this.ready * (1 - over) - gaze * 0.92 + work * 0.75);
@@ -648,9 +663,9 @@ export class SoldierPose {
     const stock = kind === 'rifle' || kind === 'sniper';
     const reachF = (stock || kind === 'smg' ? 0.2 : kind === 'pistol' ? 0.16 : 0.06) * (1 - work) + work * 0.3;
     // O peito que enche levanta os ombros.
-    bones.follow(B.clavL, turn(T.q, -reachF * 1.1 - (stock ? 0.06 + 0.12 * Math.max(0, look) : 0), 0, 0.05 + 0.04 * this.ready + breath * 0.022));
+    bones.follow(B.clavL, turn(T.q, -reachF * 1.1 - (stock ? 0.06 + 0.12 * Math.max(0, look) : 0), 0, 0.05 + 0.04 * this.ready + breath * 0.042));
     // Quem leva o coice é o ombro da coronha: ele vai para trás e o rosto fica na mira.
-    bones.follow(B.clavR, turn(q, (stock ? 0.1 : reachF) - this.back.x * (stock ? 3.4 : 1.2), 0, (stock ? -0.16 * this.ready - 0.03 : -0.05) - 0.1 * this.aim - breath * 0.022));
+    bones.follow(B.clavR, turn(q, (stock ? 0.1 : reachF) - this.back.x * (stock ? 3.4 : 1.2), 0, (stock ? -0.16 * this.ready - 0.03 : -0.05) - 0.1 * this.aim - breath * 0.034));
     bones.place(B.clavL);
     bones.place(B.clavR);
     bones.place(B.armL);
@@ -674,8 +689,40 @@ export class SoldierPose {
     else this.gun(i, calm);
     if (blind || dazed > 0.01) this.shield(ease(dazed), dt);
     else this.shielding = false;
+    this.turnHead();
     if (this.stow > 0 || this.passL.left > 0 || this.passR.left > 0) this.passArms(dt);
     bones.write();
+  }
+
+  /** O que ele faz com os olhos: no giro o rosto vai na frente e o tronco atrás; parado há segundos, dá uma olhada para o lado e volta à mira. */
+  private watch(i: PoseInput, speed: number): void {
+    const { dt, yaw } = i;
+    const rate = dt > 0 && this.lastYaw === this.lastYaw ? wrap(yaw - this.lastYaw) / dt : 0;
+    this.lastYaw = yaw;
+    this.lead.step(dt, clamp(rate * 0.045, -0.17, 0.17) * (1 - ease(this.work)));
+    const quiet = speed < 0.3 && Math.abs(rate) < 0.5 && this.sinceShot > 2 && !i.scoped && !i.kneel && !i.blind && !i.air
+      && !this.drill.on && this.toss > 5 && this.stow <= 0 && Math.abs(this.hitFront.x) + Math.abs(this.headFront.x) < 0.02;
+    this.still = quiet ? this.still + dt : 0;
+    const every = lerp(3.6, 6.2, this.vary);
+    const n = Math.floor(this.still / every);
+    const u = this.still - n * every;
+    const want = ramp(u, every - 1.7, every - 1.45) * (1 - ramp(u, every - 0.75, every - 0.5));
+    if (!want && this.glance < 0.02) {
+      const s = Math.sin(n * 2.4 + this.vary * 40 + this.clock * 0.01);
+      this.aside = Math.sign(s) * (0.34 + 0.22 * Math.abs(s));
+    }
+    // Aconteceu alguma coisa: o rosto volta para a arma na hora.
+    this.glance += (want - this.glance) * chase(quiet ? 14 : 24, dt);
+  }
+
+  /** O olhar entra por último, em volta do pescoço: a arma e o tronco não vão junto com ele. */
+  private turnHead(): void {
+    const yaw = this.glance * this.aside + this.lead.x * 0.6;
+    if (Math.abs(yaw) < 1e-4) return;
+    const { bones } = this;
+    bones.turn[B.neck].premultiply(turn(T.q, yaw * 0.4, 0, 0));
+    bones.turn[B.head].premultiply(turn(T.q, yaw, 0, 0));
+    bones.place(B.head);
   }
 
   /** A flash estoura: a cabeça foge do clarão, o tronco recua, a arma cai da mira e ele se encolhe. */
@@ -932,6 +979,7 @@ export class SoldierPose {
     const { b, t, n, pole } = T;
     const stock = kind === 'rifle' || kind === 'sniper';
     const [rx, ry, rz] = hold.right;
+    const wide = this.habit.elbow * 0.16;
     if (right) {
       // No punho, com o dedo no gatilho; ou na alavanca do ferrolho, que levanta, puxa, empurra e fecha.
       const lean = stock ? 0.28 : 0.2;
@@ -939,10 +987,10 @@ export class SoldierPose {
       if (spot === 'charge') this.grab(true, b.set(0.07, 0.035 + 0.03 * drill.lift, 0.03 + drill.slide), n.set(-0.55, 0.75, -0.3), t, 0.02);
       // Pistola e submetralhadora: a mão entra mais no punho, até os dedos passarem pela frente dele.
       else this.grab(true, b.set(rx, ry, stock ? rz : rz - 0.026), n.set(-0.9, 0, -0.42), t, 0.02);
-      pole.set(spot === 'charge' ? -0.77 : -0.62, -0.8, stock ? -0.25 : -0.12);
+      pole.set((spot === 'charge' ? -0.77 : -0.62) - wide, -0.8, stock ? -0.25 : -0.12);
       return;
     }
-    if (stock) pole.set(0.5, -1, 0);
+    if (stock) pole.set(0.5 + wide, -1, 0);
     else pole.set(0.75, -0.8, -0.1);
     if (spot === 'hold') {
       if (!stock) {
