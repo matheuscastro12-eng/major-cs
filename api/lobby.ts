@@ -10,7 +10,6 @@ import { checkMutationOrigin } from '../server/origin.js'; // [CSM-4]
 import { neon } from '@neondatabase/serverless';
 import { eventEligibility, type EventRule } from '../src/engine/ultimate/events.js'; // [U12]
 import { serverCatalogIndex, serverSquadLookup } from '../server/ultimate-pack.js';
-import { verifyAccountToken } from '../server/auth.js'; // [F1] ranqueada/evento por conta
 import { buildServerSquad } from '../server/ultimate-squad.js'; // [F1] elenco autoritativo
 import type { SqlTag } from '../server/ultimate-economy.js';
 import { activeWeekendEventDef } from '../server/weekendEvent.js'; // [URG-2]
@@ -19,6 +18,7 @@ import { createHash } from 'node:crypto';
 import { internalError } from '../server/internalError.js'; // [O0-43]
 import { BUSY_MSG, isTransientDbError, withTransientRetry } from '../server/transientDb.js'; // [ULT-ON]
 import { decideMatch, pollMatch, sqlMatchStore, sqlRankedSettler, startMatch, ultMatchSchemaQueries, type MatchPlayerIn } from '../server/ult-match.js'; // [F2]
+import { sessionEmail } from '../server/session.js';
 
 const clean = (v?: string) => v?.replace(new RegExp('^\\uFEFF'), '').trim();
 
@@ -482,7 +482,7 @@ export default async function handler(
   const action = String(body.action ?? '');
   const nick = String(body.nick ?? '').trim().slice(0, 20);
   // [F1] conta (opcional no amistoso; obrigatória na fila e em sala ranqueada/de evento)
-  const accountEmail = typeof body.token === 'string' && body.token ? verifyAccountToken(body.token) : null;
+  const accountEmail = typeof body.token === 'string' && body.token ? await sessionEmail(sql, body.token) : null;
   const code = String(body.code ?? '').toUpperCase().slice(0, 5);
 
   // [O0-45] Online legado: 410 Gone (antes do rate-limit — não custa nada).

@@ -8,6 +8,7 @@ import { accountPriceCents, accountReference, assignFounderNumbers, cleanEnv, fi
 import { ATTENTION_STATUSES } from '../server/order-settle.js';
 import { requireAdmin } from '../server/admin-auth.js';
 import type { RateSql } from '../server/rate-limit.js';
+import { raiseSessionFloor, raiseSessionFloorIfPending, sessionFloorDdl, unknownCredential } from '../server/session.js';
 
 // mesmo formato "salt:hash" (scrypt) do api/account.ts, pro login validar igual.
 function hashPw(pw: string): string {
@@ -56,6 +57,7 @@ export default async function handler(
     sql`ALTER TABLE rtm_accounts ADD COLUMN IF NOT EXISTS payment_method TEXT`,
     sql`CREATE TABLE IF NOT EXISTS rtm_paid_emails (email TEXT PRIMARY KEY, created_at TIMESTAMPTZ DEFAULT now())`,
     sql`CREATE TABLE IF NOT EXISTS rtm_pending_signups (email TEXT PRIMARY KEY, nick TEXT, pass_hash TEXT NOT NULL, created_at TIMESTAMPTZ DEFAULT now())`,
+    sessionFloorDdl(sql),
     sql`CREATE TABLE IF NOT EXISTS rtm_coin_orders (correlation_id TEXT PRIMARY KEY, email TEXT NOT NULL, tier TEXT NOT NULL, coins INT NOT NULL, cents INT NOT NULL, status TEXT DEFAULT 'pending', created_at TIMESTAMPTZ DEFAULT now(), paid_at TIMESTAMPTZ, claimed_at TIMESTAMPTZ)`,
     sql`ALTER TABLE rtm_coin_orders ADD COLUMN IF NOT EXISTS method TEXT DEFAULT 'pix'`,
     // mesma DDL do api/ranking.ts — garante a tabela mesmo se o ranking nunca rodou nesta instância
@@ -118,9 +120,12 @@ export default async function handler(
     if (!emailValid) { res.status(400).json({ error: 'e-mail inválido' }); return; }
     await sql.transaction([
       sql`INSERT INTO rtm_paid_emails (email) VALUES (${email}) ON CONFLICT DO NOTHING`,
-      // se houver cadastro pendente, promove em conta paga
+      // se houver cadastro pendente, promove em conta paga. A senha do pendente não
+      // vem junto (nada prova que é de quem recebeu o acesso): a pessoa define a
+      // dela pela recuperação ou pelo suporte, e as sessões do pendente se encerram.
+      raiseSessionFloorIfPending(sql, email, false),
       sql`INSERT INTO rtm_accounts (email, nick, pass_hash, paid, stripe_ref)
-          SELECT email, nick, pass_hash, true, ${accountReference(email)} FROM rtm_pending_signups WHERE email=${email}
+          SELECT email, nick, ${unknownCredential()}, true, ${accountReference(email)} FROM rtm_pending_signups WHERE email=${email}
           ON CONFLICT (email) DO UPDATE SET paid=true`,
       sql`UPDATE rtm_accounts SET paid=true, payment_method=COALESCE(payment_method, 'admin') WHERE email=${email}`,
       sql`DELETE FROM rtm_pending_signups WHERE email=${email}`,
@@ -154,10 +159,17 @@ export default async function handler(
     const newPass = String(body.newPassword ?? '');
     if (newPass.length < 6) { res.status(400).json({ error: 'senha precisa de ao menos 6 caracteres' }); return; }
     const hash = hashPw(newPass);
+    // senha nova definida pelo suporte: as sessões abertas antes deixam de valer
+    await raiseSessionFloor(sql, email);
     const upd = await sql`UPDATE rtm_accounts SET pass_hash=${hash} WHERE email=${email} RETURNING email`;
     // se ainda for só cadastro pendente (pagou mas conta não nasceu), atualiza lá também
-    await sql`UPDATE rtm_pending_signups SET pass_hash=${hash} WHERE email=${email}`;
-    res.status(200).json({ ok: true, email, applied: upd.length > 0 });
+    const pend = await sql`UPDATE rtm_pending_signups SET pass_hash=${hash} WHERE email=${email} RETURNING email`;
+    // e-mail pago sem conta nem cadastro: a conta nasce aqui (o cadastro pelo jogo não leva mais a compra)
+    const born = upd.length || pend.length ? [] : await sql`INSERT INTO rtm_accounts (email, pass_hash, paid, stripe_ref)
+      SELECT email, ${hash}, true, ${accountReference(email)} FROM rtm_paid_emails WHERE email=${email}
+      ON CONFLICT (email) DO NOTHING RETURNING email`;
+    if (born.length) await assignFounderNumbers(sql, FOUNDER_LIMIT);
+    res.status(200).json({ ok: true, email, applied: upd.length > 0 || born.length > 0 });
     return;
   }
 

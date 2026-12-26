@@ -39,6 +39,7 @@ import { importLocalCollection } from '../server/ultimate-import.js';
 import { claimObjectiveServer, healSbcCards, submitSbcServer, type RewardDeps } from '../server/ultimate-rewards.js'; // [UT-REW]
 import { activeLiveops, type LiveopsSbcPayload } from '../server/liveops.js';
 import type { SbcDef } from '../src/engine/ultimate/sbc.js';
+import { sessionEmail } from '../server/session.js';
 
 interface Res { status: (code: number) => { json: (b: unknown) => void }; setHeader: (k: string, v: string) => void; }
 const clean = (v?: string) => v?.replace(new RegExp('^\\uFEFF'), '').trim();
@@ -102,6 +103,8 @@ export default async function handler(
 
   const dbUrl = clean(process.env.DATABASE_URL);
   if (!dbUrl) { res.status(500).json({ error: 'DATABASE_URL não configurada' }); return; }
+  // piso de sessão (server/session.ts): token aberto antes do pagamento só vale com a credencial da conta
+  if (await sessionEmail(neon(dbUrl), String(body.token ?? '')) !== email) { res.status(401).json({ error: 'Entre na sua conta pra usar a economia do Ultimate.' }); return; }
   const sql = neon(dbUrl) as unknown as SqlTag;
   if (!schemaReady) {
     for (const q of ultEconomySchemaQueries(sql)) await q;

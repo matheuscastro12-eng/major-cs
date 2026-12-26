@@ -24,6 +24,7 @@ import {
 import { ultEconomySchemaQueries, type SqlTag } from '../server/ultimate-economy.js';
 import { bumpCommunityContrib, communityGoalSchemaQueries } from '../server/communityGoal.js'; // [URG-5]
 import { wlLastSettleFor, wlSettleAck } from '../server/wlSettleCron.js'; // [O0-22]
+import { sessionEmail } from '../server/session.js';
 
 interface Res { status: (code: number) => { json: (b: unknown) => void }; setHeader: (k: string, v: string) => void; }
 const clean = (v?: string) => v?.replace(new RegExp('^\\uFEFF'), '').trim();
@@ -111,6 +112,8 @@ export default async function handler(
 
   const dbUrl = clean(process.env.DATABASE_URL);
   if (!dbUrl) { res.status(500).json({ error: 'DATABASE_URL não configurada' }); return; }
+  // piso de sessão (server/session.ts): token aberto antes do pagamento só vale com a credencial da conta
+  if (await sessionEmail(neon(dbUrl), String(body.token ?? '')) !== email) { res.status(401).json({ error: 'Entre na sua conta pra jogar o Major da Semana.' }); return; }
   const sql = neon(dbUrl) as unknown as SqlTag;
   if (!schemaReady) {
     for (const q of [...ultEconomySchemaQueries(sql), ...wlSchemaQueries(sql), ...communityGoalSchemaQueries(sql)]) await q;

@@ -8,7 +8,7 @@
 // Qualquer conta participa (grátis ou paga). A trava é do relógio do servidor.
 import { neon } from '@neondatabase/serverless';
 import { requireAdmin } from '../server/admin-auth.js';
-import { respondMissingSecret, verifyAccountToken } from '../server/auth.js';
+import { respondMissingSecret } from '../server/auth.js';
 import { parseJsonBody } from '../server/http.js';
 import { internalError } from '../server/internalError.js';
 import { normalizeNick } from '../server/nick.js';
@@ -19,6 +19,7 @@ import {
 import { fetchBo3Matches, playoffsFromBo3, swissFromBo3 } from '../server/pickem-bo3.js';
 import { clientIp, rateLimitHit, respondLimited, type RateSql } from '../server/rate-limit.js';
 import type { PickemStageId, StageResult, SwissResult } from '../src/engine/majorPickem.js';
+import { sessionEmail } from '../server/session.js';
 
 interface Res { status: (code: number) => { json: (b: unknown) => void }; setHeader: (k: string, v: string) => void }
 interface Req { method?: string; body?: unknown; query?: Record<string, string | string[] | undefined>; headers?: Record<string, string | string[] | undefined> }
@@ -128,7 +129,7 @@ async function handle(req: Req, res: Res) {
   }
 
   if (respondMissingSecret(res)) return;
-  const email = verifyAccountToken(String(body.token ?? ''));
+  const email = await sessionEmail(neonSql, String(body.token ?? ''));
   if (!email) { res.status(401).json({ error: 'Entre na sua conta (grátis) pra fazer seus palpites.' }); return; }
 
   if (action === 'me') {

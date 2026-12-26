@@ -91,8 +91,10 @@ function safeEqualStr(a: string, b: string): boolean {
   return ab.length === bb.length && timingSafeEqual(ab, bb);
 }
 
-export function signAccountToken(email: string, ttlSec = ACCOUNT_TOKEN_TTL_SEC): string {
-  const body = `${email}|${nowSec() + ttlSec}`;
+// tag (opcional): marca da credencial que emitiu o token (server/session.ts).
+// Fica no 3º campo; quem lê só email|exp continua aceitando o token.
+export function signAccountToken(email: string, ttlSec = ACCOUNT_TOKEN_TTL_SEC, tag = ''): string {
+  const body = tag ? `${email}|${nowSec() + ttlSec}|${tag}` : `${email}|${nowSec() + ttlSec}`;
   return `${Buffer.from(body).toString('base64url')}.${hmac(body)}`;
 }
 
