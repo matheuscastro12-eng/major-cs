@@ -3,6 +3,8 @@ import { useState } from "react";
 import * as S from "../../engine/solo/soloCareer";
 import { formatCurrency, formatDecimal, formatPercent, td, useI18n } from "../../i18n";
 import Fill from "../motion/Fill";
+import { SOLO_PORTAL } from "../clubHref";
+import ClubLink from "../ClubLink";
 import { Logo } from "../PlayerJerseyPortrait";
 import SoloReceipts, { SoloAnswer, SoloEffects } from "./SoloReceipts";
 import { oddsText, offerLine, roleText, salaryText } from "./soloText";
@@ -57,7 +59,7 @@ function Tier({ list, next }: { list: S.ScoutRadarEntry[]; next: boolean }) {
         {list.map((r) => (
           <li key={r.clubId} data-ready={r.status === "PRONTO" || r.status === "PROPOSTA" || undefined}>
             <Logo id={r.clubId} />
-            <strong>{r.clubName}</strong>
+            <strong><ClubLink id={r.clubId} base={SOLO_PORTAL} row>{r.clubName}</ClubLink></strong>
             <small>#{r.vrsRank} · {r.region}</small>
             <Fill value={r.interestPct} label={t("solo.wk.closest", { name: r.clubName, pct: formatPercent(r.interestPct / 100) })} />
             <b>{formatPercent(r.interestPct / 100)}</b>
@@ -93,7 +95,7 @@ export default function SoloRadar({ s, set }: SoloPanel) {
         <section className="mine" key={o.id}>
           <h2>
             <span>
-              <Logo id={o.clubId} /> {o.clubName}
+              <Logo id={o.clubId} /> <ClubLink id={o.clubId} base={SOLO_PORTAL}>{o.clubName}</ClubLink>
             </span>
           </h2>
           <SoloAnswer s={s} r={answer!} lead />
@@ -102,7 +104,7 @@ export default function SoloRadar({ s, set }: SoloPanel) {
         <section className="mine" key={o.id}>
           <h2>
             <span>
-              <Logo id={o.clubId} /> {o.clubName}
+              <Logo id={o.clubId} /> <ClubLink id={o.clubId} base={SOLO_PORTAL}>{o.clubName}</ClubLink>
             </span>
           </h2>
           <p>{offerLine(s, o)}</p>

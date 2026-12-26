@@ -3,6 +3,7 @@ import { td, useI18n } from "../../../i18n";
 import * as F from "../../../engine/career/fmCareer";
 import { ageText } from "../../../data/realTeams";
 import type { RealClub, RealPlayer } from "../../../data/realTeams";
+import ClubLink from "../../ClubLink";
 import Portrait, { Logo } from "../../PlayerJerseyPortrait";
 import { Effect, WordEffects } from "../deal/Effect";
 import { blockText, ppRange, willText } from "../deal/dealText";
@@ -49,7 +50,7 @@ export default function Dossier({ s, set, player: p, club }: Props & { player: R
       <div className="mkt-hero">
         <Portrait nick={p.nick} playerId={p.id} displayClubId={p.clubId} clubs={s.clubs} size="lg" />
         <div>
-          <p>{club && <span className="fm-crest"><Logo id={club.id} clubs={s.clubs} /></span>} {club ? `${club.name} · VRS #${club.vrsRank}` : t("market.agenteLivre")}</p>
+          <p>{club && <span className="fm-crest"><Logo id={club.id} clubs={s.clubs} /></span>} {club ? <><ClubLink id={club.id} clubs={s.clubs}>{club.name}</ClubLink> · VRS #{club.vrsRank}</> : t("market.agenteLivre")}</p>
           <h1 tabIndex={-1} data-fm-focus>{p.nick}</h1>
           <p>{t("solo.anos", { role: td(ROLE[p.role]), age: ageText(p) })}</p>
           {target && target.interests.length > 0 && <ul>{target.interests.slice(0, 3).map((x) => <li key={x.code}>{whyText(x)}</li>)}</ul>}
