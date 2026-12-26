@@ -7,6 +7,7 @@ import { td, useI18n } from "../../i18n";
 import { SOLO_PORTAL } from "../clubHref";
 import ClubLink from "../ClubLink";
 import { Logo } from "../PlayerJerseyPortrait";
+import SceneStage from "./life/SceneStage";
 import { MajorMove } from "./SoloRadar";
 import { SoloOption } from "./SoloPick";
 import { Moved, Notes, SoloEffects } from "./SoloReceipts";
@@ -21,6 +22,7 @@ export default function SoloMoment({ s, ask, title, choose }: {
   choose: (option: SoloAskOption) => void;
 }) {
   const { t } = useI18n();
+  if (ask.kind === "CENA") return <SceneStage key={ask.id} s={s} ask={ask} title={title} choose={choose} />;
   const from = askFrom(ask);
   if (ask.kind === "OFERTA") {
     const { offer } = ask;
@@ -48,7 +50,7 @@ export default function SoloMoment({ s, ask, title, choose }: {
 
 export interface SoloTold {
   from: string;
-  /** A saída que ele escolheu e o que veio dela, em pt-BR. */
+  /** A saída que ele escolheu e o que veio dela, em pt-BR ou pela chave do catálogo. */
   label: string;
   outcome: string;
   /** O recibo da resposta. */

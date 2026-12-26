@@ -1,0 +1,113 @@
+/* A vida fora do servidor: a cena da semana, o vestiário e o celular. Só composição: cor, fonte e botão são os da Cabine. */
+.rp-face { display: grid; place-items: center; flex: none; overflow: hidden; width: 44px; height: 44px; border-radius: 50%; background: var(--raised); color: var(--white); font: 700 17px/1 var(--display); text-transform: uppercase; }
+.rp-face .portrait { width: 100%; height: 100%; margin: 0; border: 0; }
+.rp-face:has(.portrait) { border-radius: 6px; }
+.rp-face[data-size="lg"] { width: 72px; height: 72px; font-size: 28px; }
+
+/* ── Cena ─────────────────────────────────────────────────────────────── */
+.soloShell .rp-scene h2 { margin: 0 0 12px; font: 700 24px/28px var(--display); }
+.rp-scene h2:focus-visible, .rp-say:focus-visible { outline: 0; }
+.soloShell .rp-who { display: flex; align-items: center; gap: 12px; margin: 0; }
+.rp-who b { display: block; color: var(--white); font: 600 16px/22px var(--sans); }
+.soloShell :is(.rp-scene, .rp-room, .rp-phone) small { color: var(--gray); font: 500 13px/18px var(--sans); text-transform: none; letter-spacing: 0; }
+.soloShell p.rp-say { max-width: 60ch; margin: 14px 0 20px; color: var(--white); font: 400 19px/29px var(--sans); text-wrap: pretty; }
+.soloShell .rp-scene[data-place="SALA_COACH"] p.rp-say { font-size: 22px; line-height: 32px; }
+.rp-post { margin-bottom: 20px; }
+.soloShell .rp-post p.rp-say { margin-bottom: 10px; }
+.rp-post ul { margin: 0; padding: 0 0 0 14px; border-inline-start: 2px solid var(--line); list-style: none; }
+.rp-post li { padding: 4px 0; color: var(--text); font: 400 14px/20px var(--sans); }
+.rp-post li b { margin-inline-end: 4px; color: var(--gray); font-weight: 600; }
+
+.rp-ring { display: grid; justify-items: center; gap: 4px; padding: 28px 0; text-align: center; }
+.soloShell .rp-ring h2 { margin: 10px 0 0; font-size: 30px; line-height: 34px; }
+.rp-ring .rp-face { width: 104px; height: 104px; font-size: 42px; animation: rp-ring 900ms var(--m-both) 2 200ms; }
+.soloShell .rp-pick { min-width: 200px; min-height: 52px; margin-top: 18px; border-color: var(--lamp); background: var(--lamp); color: var(--on-cta); font: 700 16px/20px var(--sans); }
+@keyframes rp-ring { 0%, 60%, 100% { transform: rotate(0); } 10%, 30%, 50% { transform: rotate(-6deg); } 20%, 40% { transform: rotate(6deg); } }
+
+.rp-choices { display: grid; gap: 8px; }
+.soloShell .rp-choice { display: grid; justify-items: start; align-content: start; gap: 6px; width: 100%; min-height: 56px; margin: 0; padding: 12px 14px; text-align: start; text-transform: none; letter-spacing: 0; overflow-wrap: anywhere; }
+.rp-choice > strong { color: var(--white); font: 600 16px/22px var(--sans); }
+.rp-choice:hover:enabled > strong { color: inherit; }
+.soloShell .rp-choice:disabled { border-style: dashed; background: none; opacity: 1; }
+.rp-choice:disabled > strong { color: var(--gray); }
+.rp-now, .rp-stakes > span { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.soloShell :is(.rp-now, .rp-stakes) .fm-effects { margin: 0; }
+.rp-deal { display: grid; gap: 6px; width: 100%; padding-top: 8px; border-top: 1px solid var(--line); color: var(--text); font: 500 14px/20px var(--sans); }
+.rp-stakes { display: grid; gap: 6px; }
+.rp-stakes b { min-width: 104px; color: var(--gray); font: 500 13px/18px var(--sans); }
+
+/* ── Vestiário ────────────────────────────────────────────────────────── */
+.soloShell .rp-lead { margin: 0 0 20px; color: var(--gray); font: 400 16px/24px var(--sans); }
+.rp-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 0.5fr); align-items: start; gap: 32px 40px; padding-bottom: 32px; }
+.rp-cols > * { min-width: 0; }
+.soloShell :is(.rp-room, .rp-phone) :is(section, .rp-side section) { margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
+.soloShell :is(.rp-room, .rp-phone) h2 { margin: 0 0 8px; padding: 0; border: 0; font: 700 22px/26px var(--display); }
+.soloShell :is(.rp-room, .rp-phone) p { margin: 0; color: var(--gray); font: 400 14px/20px var(--sans); }
+.soloShell .rp-room .rp-lead { margin-bottom: 20px; font-size: 16px; line-height: 24px; }
+.soloShell .rp-room .rp-once { color: var(--text); font-weight: 600; }
+:is(.rp-people, .rp-pacts, .rp-notes) { margin: 0; padding: 0; list-style: none; }
+.rp-person { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto auto; align-items: center; gap: 6px 16px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.rp-person > .rp-face { align-self: start; width: 56px; height: 56px; }
+.soloShell .rp-name h3 { display: inline; margin: 0 6px 0 0; color: var(--white); font: 700 20px/24px var(--display); text-transform: none; letter-spacing: 0; }
+.soloShell .rp-name .rp-wants { color: var(--text); }
+.soloShell .rp-person > .fm-outline { min-height: 44px; margin: 0; }
+.rp-person > :is(.rp-tones, .rp-heard) { grid-column: 2 / -1; }
+.rp-tones { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+.soloShell .rp-heard > p { color: var(--white); font-size: 16px; line-height: 24px; }
+.rp-side { display: grid; gap: 28px; }
+.rp-pacts li, .rp-notes li { display: grid; gap: 6px; padding: 12px 0; border-top: 1px solid var(--line); }
+.rp-pacts strong, .rp-notes strong { color: var(--white); font: 600 15px/20px var(--sans); }
+.rp-notes li { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; }
+.rp-notes li > p { grid-column: 1 / -1; }
+.rp-notes em { grid-column: 1 / -1; font: 600 13px/18px var(--sans); }
+.rp-notes em[data-tone="up"] { color: var(--positive); }
+.rp-notes em[data-tone="down"] { color: var(--negative); }
+
+/* ── Celular ──────────────────────────────────────────────────────────── */
+.rp-mood { display: grid; grid-template-columns: minmax(0, 320px) minmax(0, 1fr); align-items: end; gap: 8px 24px; margin-bottom: 20px; }
+.soloShell .rp-phone .rp-calling { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-bottom: 20px; color: var(--white); font-weight: 600; }
+.rp-calling a { display: inline-flex; align-items: center; min-height: 44px; color: var(--orange); }
+.rp-inbox { display: grid; grid-template-columns: minmax(240px, 0.42fr) minmax(0, 1fr); align-items: start; gap: 24px 32px; }
+.rp-inbox > * { min-width: 0; }
+:is(.rp-threads, .rp-feed) ul, .rp-talk ol { margin: 0; padding: 0; list-style: none; }
+.rp-threads li { border-top: 1px solid var(--line); }
+.soloShell .rp-threads button { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: center; gap: 0 12px; width: 100%; min-height: 64px; margin: 0; padding: 10px 8px; border: 0; border-radius: 0; background: none; color: var(--white); text-align: start; text-transform: none; letter-spacing: 0; }
+.soloShell .rp-threads button:hover { background: var(--wash); }
+.soloShell .rp-threads button[aria-current] { background: var(--selected); }
+.rp-threads .rp-face { grid-row: 1 / 4; align-self: start; }
+.rp-threads button > :is(b, span:not(.rp-face)) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rp-threads b { font: 600 15px/20px var(--sans); }
+.rp-threads button > span:not(.rp-face) { color: var(--gray); font: 400 14px/20px var(--sans); }
+.rp-threads [data-unread] > :is(b, span:not(.rp-face)) { color: var(--white); font-weight: 700; }
+.rp-threads em { grid-column: 2; color: var(--orange); font: 600 13px/18px var(--sans); }
+.rp-talk h2:focus-visible, .rp-threads h2:focus-visible { outline: 0; }
+.rp-talk li { display: grid; padding: 12px 0; }
+.rp-talk li > small { margin-bottom: 6px; }
+.soloShell .rp-talk p.rp-bubble { justify-self: start; max-width: min(56ch, 88%); padding: 10px 14px; border-radius: 4px 14px 14px; background: var(--raised); color: var(--white); font: 400 15px/22px var(--sans); }
+.soloShell .rp-talk p.rp-bubble[data-mine] { justify-self: end; margin-top: 8px; border-radius: 14px 4px 14px 14px; background: var(--wash); }
+.soloShell .rp-talk .rp-after { margin-top: 8px; }
+.soloShell .rp-back { display: none; min-height: 44px; margin: 0 0 4px; padding: 0; border: 0; background: none; color: var(--text); font: 600 14px/20px var(--sans); text-decoration: underline; text-underline-offset: 5px; text-transform: none; letter-spacing: 0; }
+.rp-feed { padding-bottom: 32px; }
+.soloShell .rp-phone .rp-feed { margin-top: 32px; }
+.rp-feed ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 32px; }
+.rp-feed li { padding: 12px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.rp-feed b { color: var(--white); font: 600 14px/20px var(--sans); }
+.soloShell .rp-feed li p { margin: 2px 0 4px; color: var(--text); font-size: 15px; line-height: 21px; }
+
+/* ── Estreito ─────────────────────────────────────────────────────────── */
+@container fm-work (width < 900px) {
+  .rp-cols { grid-template-columns: minmax(0, 1fr); }
+}
+@container fm-work (width < 720px) {
+  .soloShell p.rp-say { font-size: 17px; line-height: 26px; }
+  .soloShell .rp-scene[data-place="SALA_COACH"] p.rp-say { font-size: 19px; line-height: 28px; }
+  .rp-person { grid-template-columns: 48px minmax(0, 1fr); }
+  .rp-person > .rp-face { width: 48px; height: 48px; }
+  .rp-person > :is(.st-bond, .fm-outline) { grid-column: 2; justify-self: start; }
+  .rp-person > :is(.rp-tones, .rp-heard) { grid-column: 1 / -1; }
+  .rp-tones, .rp-feed ul, .rp-mood, .rp-inbox { grid-template-columns: minmax(0, 1fr); }
+  /* Uma coisa por vez: a lista, e a conversa no lugar dela. */
+  .rp-phone:not([data-open]) .rp-talk, .rp-phone[data-open] .rp-threads { display: none; }
+  .soloShell .rp-back { display: block; }
+}
+@media (prefers-reduced-motion: reduce) { .rp-ring .rp-face { animation: none; } }

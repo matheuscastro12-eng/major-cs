@@ -29,7 +29,7 @@ const html = (s: S.SoloCareerState, tab = "hub") => renderToStaticMarkup(<Solo s
   text = (s: S.SoloCareerState, tab?: string) => html(s, tab).replace(/<[^>]+>/g, " ").replace(/\s+/g, " "),
   count = (page: string, words: string) => page.split(words).length - 1;
 const ACTIONS = Object.keys(S.SOLO_ACTIONS) as S.SoloAction[],
-  TABS = ["hub", "atleta", "evolucao", "dinheiro", "radar", "jornada"];
+  TABS = ["hub", "celular", "atleta", "evolucao", "dinheiro", "vestiario", "radar", "jornada", "trofeus"];
 
 const locale = getLocale();
 beforeAll(() => setLocale("pt-BR"));
@@ -98,7 +98,7 @@ describe("semana do Solo na tela", () => {
   });
 
   it("um botão principal por vez; no momento, a escolha é a própria resposta", () => {
-    const main = (s: S.SoloCareerState) => [...html(s).matchAll(/<button class="action"[^>]*>([^<]*)</g)].map((m) => m[1]),
+    const main = (s: S.SoloCareerState) => [...html(s).matchAll(/<button class="fm-continue" data-command[^>]*><span>([^<]*)</g)].map((m) => m[1]),
       ready = S.runSoloWeek(training, ["DM_AIM", "ESTUDO_DEMO"]);
     expect(main(week)).toEqual([]);
     expect(main(training)).toEqual(["Fazer o que o coach pede"]);

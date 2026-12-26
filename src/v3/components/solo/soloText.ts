@@ -3,7 +3,9 @@ import { formatCurrency, formatDecimal, formatMoneyK, formatNumber, formatPercen
 import type { TranslationKey } from "../../i18n";
 import type { SoloAsk } from "../../engine/solo/asks";
 import * as S from "../../engine/solo/soloCareer";
+import { ROLE as ROLE_NAME } from "../career/roles";
 import { styleWhy } from "../coachText";
+import { closedText, pactText, sayKey, signedNumber, whoName } from "./life/lifeText";
 
 const SKILL: TranslationKey[] = [
   "roster.mira", "roster.reflexo", "roster.posicionamento", "roster.utilitaria", "roster.clutch", "roster.comunicacao", "roster.lideranca", "roster.consistencia", "roster.mental",
@@ -101,6 +103,7 @@ export function askFrom(ask: SoloAsk): string {
   switch (ask.kind) {
     case "OFERTA": return ask.offer.clubName;
     case "DILEMA": return "";
+    case "CENA": return whoName(ask.scene);
     case "ENTREVISTA": return `${td(ask.interview.outlet)} · ${ask.interview.reporter}`;
     case "CELULAR": return td(ask.message.senderName);
   }
@@ -109,6 +112,7 @@ export function askTitle(ask: SoloAsk): string {
   switch (ask.kind) {
     case "OFERTA": return td(S.soloOfferPitch(ask.offer));
     case "DILEMA": return td(ask.event.title);
+    case "CENA": return t(sayKey(ask.scene.script, "title"));
     case "ENTREVISTA": return td(ask.interview.question);
     case "CELULAR": return td(ask.message.body);
   }
@@ -162,12 +166,20 @@ export function receiptText(r: S.SoloReceipt): { title: string; why?: string | n
     case "COMPRA": return { title: name };
     case "PARTIDA": return { title: t("solo.rc.match", params) };
     case "SEMANA": return { title: t("solo.rc.weekClosed", params) };
+    // Da vida fora do servidor o recibo guarda o roteiro e a resposta: a frase sai do catálogo.
+    case "CENA": return { title: t(sayKey(r.name!, "title")), why: t(sayKey(r.name!, `${r.note}.out`)) };
+    case "CONVERSA": return { title: t("rp.life.talked", params), why: t(`rp.room.tone.${r.note as S.SoloTone}`) };
+    case "COMBINADO": return { title: t(r.note === "CUMPRIU" ? "rp.life.done" : "rp.life.broke", { name: t(sayKey(r.name!, "title")) }) };
+    case "FUNCAO": return { title: t("rp.life.newRole", { name: td(ROLE_NAME[r.name as S.SoloPlayer["role"]]) }) };
   }
 }
 
-export function noteText({ code, name, value, read }: S.SoloReceiptNote): string {
+export function noteText({ code, name, value = 0, read, rating = 0 }: S.SoloReceiptNote): string {
+  if (code === "RELACAO") return t("rp.life.bond", { name: name ?? "", value: signedNumber(value) });
+  if (code === "COMBINADO") return pactText({ maps: value, rating });
+  if (code === "MEDIA") return closedText({ maps: value, rating });
   if (code === "POR_QUE") return read ? styleWhy(read) : "";
-  const params = { name: td(name ?? ""), value: value === undefined ? "" : code === "DEGRAU" ? formatNumber(value) : code === "BANCO" ? formatPercent(value / 100) : formatCurrency(value) };
+  const params = { name: td(name ?? ""), value: code === "DEGRAU" ? formatNumber(value) : code === "BANCO" ? formatPercent(value / 100) : formatCurrency(value) };
   return code === "FUNCAO" ? t("solo.n.FUNCAO", { name: roleText(name as S.SoloRolePromise) }) : t(`solo.n.${code}`, params);
 }
 
@@ -188,8 +200,8 @@ export const causeName = ({ key, value = 0, of, name }: S.SoloReceiptCause): str
     value: key === "MOMENTOS" ? value : key === "APRENDIZADO" ? formatDecimal(value, value < 0.095 ? 2 : 1) : formatDecimal(value, 2), of, name: td(name ?? ""),
   });
 
-/** Clutch, entrada, retake, eco, call, AWP, lurk e âncora. */
-const ALL_MOMENTS = 8;
+/** Clutch, entrada, retake, eco, call, AWP, lurk, âncora, pistol, match point e prorrogação. */
+const ALL_MOMENTS = 11;
 /** O que a habilidade faz, em etiquetas: pontos no atributo, pontos na chance de cada momento e as regras próprias. */
 export function perkEffects(perk: S.SoloPerk): string[] {
   const pts = (v: number) => `${v > 0 ? "+" : "−"}${formatNumber(Math.abs(v))}\u00a0${t("solo.pts.unit")}`,

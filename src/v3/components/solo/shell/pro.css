@@ -1,0 +1,46 @@
+/* A casca do Road to Pro. O desenho é o do Manager (.fm-shell); aqui fica só o que é do atleta. */
+
+/* Quem joga: o rosto no lugar do escudo, e o clube na linha de baixo. */
+.pro-face:not(.fm-compact-crest) { display: block; }
+.pro-face { overflow: hidden; width: 52px; height: 52px; border-radius: 6px; background: var(--raised); }
+.pro-face .portrait { display: block; width: 100%; height: 100%; margin: 0; border: 0; border-radius: 0; }
+.pro-who .pro-club { display: flex; align-items: center; gap: 6px; }
+.pro-club > span:first-child { display: grid; flex: none; place-items: center; min-width: 18px; height: 18px; }
+.pro-club .crest { width: 18px; height: 18px; border-radius: 2px; background: #f4f7fc; object-fit: contain; }
+.pro-club .crest[data-light] { background: #141b26; }
+.fm-compact-crest.pro-face { grid-template: 100% / 100%; overflow: hidden; width: 32px; height: 32px; border-radius: 4px; }
+/* No trilho só cabe o rosto. */
+@media (768px <= width < 1100px) {
+  .fm-sidebar .pro-face { width: 44px; height: 44px; }
+}
+
+/* A régua: cada casa diz o que é, e a feita ganha a marca. */
+.fm-shell .pro-ruler { flex: 0 1 500px; }
+.fm-shell .pro-ruler > li > a { min-width: 0; padding-inline: 2px; }
+.fm-shell .pro-ruler small { overflow: hidden; max-width: 100%; color: var(--gray); font-weight: 500; text-overflow: ellipsis; }
+.pro-ruler > li[data-day="done"] { border-color: var(--positive); }
+.pro-ruler > li[data-day="done"] > a > span::before { content: "✓"; content: "✓" / ""; margin-inline-end: 3px; color: var(--positive); }
+.pro-ruler > li[data-day="none"] { border-bottom-style: dotted; }
+.pro-ruler > li[data-day="left"] small { color: var(--text); }
+.fm-shell .pro-ruler > li[data-day="now"] small { color: inherit; font-weight: 700; }
+@media (width < 1280px) {
+  .fm-shell .pro-ruler { flex-basis: 430px; }
+}
+
+/* Na pergunta, a escolha é a resposta: neste canto só cabe adiar, sem a cor do principal. */
+.pro-shell .fm-topbar .fm-continue[data-wait], .pro-shell .fm-topbar .fm-continue[data-wait]:hover:enabled { border-inline-start: 1px solid var(--line); background: var(--raised); color: var(--text); font: 600 14px/18px var(--sans); text-transform: none; white-space: normal; }
+.pro-shell .fm-topbar .fm-continue[data-wait]:focus-visible { outline-color: var(--accent); outline-offset: -3px; }
+.pro-shell .fm-topbar .fm-continue { max-width: 300px; }
+.pro-shell .fm-continue[data-wait] > span { min-height: 0; padding: 0; border: 0; text-align: center; }
+@media (width < 768px) {
+  .pro-shell .fm-topbar .fm-continue, .pro-shell .fm-topbar .fm-continue:hover:enabled { min-width: 136px; max-width: 48vw; font-size: 17px; line-height: 18px; white-space: normal; }
+  /* O verbo chega a duas linhas; o assunto dele está logo abaixo, na página. */
+  .pro-shell .fm-continue .fm-subtitle { display: none; }
+  /* A régua é um fio: o feito, o de agora e o que falta continuam na cor. */
+  .fm-shell .pro-ruler > li { border-bottom-width: 3px; }
+}
+/* Entre o trilho e o menu inteiro só cabem os dias; o que é cada um continua no rótulo e na página. */
+@media (768px <= width < 1100px) {
+  .fm-shell .pro-ruler { flex-basis: 336px; }
+  .fm-shell .pro-ruler small { display: none; }
+}
