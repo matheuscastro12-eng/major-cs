@@ -26,7 +26,7 @@ export function RoundFeat({ feat, photo, kit, clubId, hold, onBad, onGone }: {
         if (e.animationName === "gotv-feat-out") onGone?.();
       }}
     >
-      <Face nick={feat.nick} url={photo} kit={kit} onBad={onBad} />
+      <Face nick={feat.nick} url={photo} kit={kit} clubId={clubId} onBad={onBad} />
       <NewShirt nick={feat.nick} clubId={clubId} club={kit} />
       <span>
         <b>{feat.nick}</b>

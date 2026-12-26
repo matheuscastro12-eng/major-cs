@@ -1,7 +1,7 @@
 import type { RealClub } from "../data/realTeams";
 import { getClubById } from "../data/realTeams";
 import { useI18n } from "../i18n";
-import { shirtClub, shirtColors, shirtInk } from "./jersey";
+import { shirtColors, shirtInk, wearsOld } from "./jersey";
 import { Logo } from "./PlayerJerseyPortrait";
 import "./clubShirt.css";
 
@@ -32,8 +32,7 @@ export default function ClubShirt({ nick, club, label }: { nick: string; club: B
 /** A camisa do clube de agora, só para quem a foto mostra em outro. `club`: o do save, quando quem joga criou o próprio. */
 export function NewShirt({ nick, clubId, club }: { nick: string; clubId?: string; club?: { id?: string } | null }) {
   const { t } = useI18n(),
-    from = shirtClub(nick),
     now = club?.id && club.id === clubId ? (club as RealClub) : clubId ? getClubById(clubId) : undefined;
-  if (!now || !from || from === now.id) return null;
+  if (!now || !wearsOld(nick, now.id)) return null;
   return <ClubShirt nick={nick} club={now} label={t("mesa.shirt", { club: now.name ?? now.tag, nick })} />;
 }

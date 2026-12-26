@@ -89,9 +89,44 @@
   bottom: 45%;
   width: min(12vw, 22dvh);
 }
+/* A foto dele ainda é com a camisa antiga: o quadro fecha no rosto (medida em data/photoFocus.json), na cor do clube de agora. */
+.gotv .gotv-face[data-close] {
+  container-type: size;
+  overflow: hidden;
+  background: linear-gradient(color-mix(in srgb, var(--club) 70%, #5b6675), var(--club));
+}
+.gotv .gotv-face[data-close] > img:not(.crest) {
+  --tall: calc(64cqh / var(--face));
+  inset: 53cqh auto auto 50%;
+  width: auto;
+  max-width: none;
+  height: var(--tall);
+  transform: translate(calc(var(--x) * -100%), calc(var(--y) * -100%));
+  transform-origin: 0 0;
+  animation: none;
+}
+.gotv .gotv-card > .gotv-face[data-close] {
+  z-index: 3;
+  height: 84px;
+  margin-top: -32px;
+  border-radius: 6px 6px 0 0;
+}
+.gotv .gotv-feat > .gotv-face[data-close] {
+  height: 156px;
+  margin-top: -52px;
+  border-radius: 8px 8px 0 0;
+}
 @media (max-width: 1000px), (max-height: 700px) {
   .gotv-card:has(> .club-shirt) {
     grid-template: "face shirt who streak ammo" 42px "hp hp hp hp hp" 22px / 66px 56px minmax(0, 1fr) auto auto;
+  }
+  .gotv .gotv-card > .gotv-face[data-close] {
+    height: 66px;
+    margin-top: -24px;
+  }
+  .gotv .gotv-feat > .gotv-face[data-close] {
+    height: 104px;
+    margin-top: -32px;
   }
   .gotv-card > .club-shirt {
     width: 56px;
