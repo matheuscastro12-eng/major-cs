@@ -13,7 +13,7 @@ import { openDemoReview, optionOnMap, readHeatmap, rehearsedOption, repeatedSite
 import { getActiveCounter, getHiddenVices, getRevealedVices, prepareCounter } from './depthMechanics.ts';
 import { getTeamworkBonus } from './depth/lockerRoom.ts';
 import { cheapValues, getMapPlaybook, hasStudied, ownerValues } from './depth/playbook.ts';
-import { canRunSchedule, getStaffAttributes, getWeeklySchedule } from './depth/staff.ts';
+import { canRunSchedule, getStaffAttributes, getWeeklySchedule, homeCarry } from './depth/staff.ts';
 import type { AntiEcoProtocol, PistolProtocol, TrainingBlock, TrainingBlockKind } from './depth/types.ts';
 import { firstDayOf, getDiary, trainedDays, withDiary } from './diary.ts';
 import { mapPlays, playCards } from './playCards.ts';
@@ -294,16 +294,20 @@ const DRILLS: { when: MatchTopic; side?: Side; level?: Fundamental; sharpened: s
   { when: 'TRADES', side: 'TR', sharpened: 'Trocas treinadas', steady: '', weak: '' },
 ];
 
-/** Dias de cada assunto já treinados nesta semana, fora os que o trabalho de domingo tomou, e o último deles. */
+/** Dias de cada assunto já treinados nesta semana, fora os que o trabalho de domingo tomou, com o sábado em casa da anterior, e o último deles. */
 function daysOf(state: FmCareerState): (topic: MatchTopic) => { days: number; last?: number } {
-  const { weekTraining } = getDiary(state);
-  if (weekTraining?.weekAbs !== absWeek(state)) return () => ({ days: 0 });
-  const monday = firstDayOf(weekTraining.weekAbs);
+  const home = homeCarry(state);
+  const now = absWeek(state), monday = firstDayOf(now);
+  const kept = getDiary(state).weekTraining;
+  if (kept?.weekAbs !== now && !home) return () => ({ days: 0 });
+  const weekTraining = kept?.weekAbs === now ? kept : { applied: [], doneMask: 0 };
   const dates = [0, 1, 2, 3, 4].filter((d) => weekTraining.doneMask & (1 << d));
   const plan = state.workPlan;
   const taken = plan?.answer === 'DRILL' && isPlanReady(state, plan) ? TOPIC_BLOCK[plan.topic] : null;
   let left = SHARP_FROM;
   const free = weekTraining.applied.map((b, i) => ({ kind: b.kind, solo: !!b.playerId, sharpens: sharpensOf(b), day: monday + (dates[i] ?? 0) })).filter((b) => b.kind !== taken || left-- <= 0);
+  // O último dia citado é o desta semana, quando houver.
+  if (home) free.unshift({ kind: home.kind, solo: false, sharpens: sharpensOf(home), day: monday - 2 });
   return (topic) => {
     const mine = free.flatMap((b) => b.sharpens.filter((x) => x.when === topic).map((x) => ({ day: b.day, share: x.share * (b.solo ? SOLO_SHARE : 1) })));
     return { days: mine.reduce((sum, b) => sum + b.share, 0), last: mine.at(-1)?.day };

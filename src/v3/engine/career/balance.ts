@@ -1,6 +1,6 @@
 // As contas que a tela mostra depois do jogo: a campanha num evento, o dinheiro da semana, a porta de cada evento, o corte do Major e o ano que acabou.
 // Só leitura: nada aqui muda o save.
-import { getCalendarWeek, getOpenEventsForWeek, MAJOR_FIELD, SEASON_CALENDAR, seriesOf } from '../../data/tournaments.ts';
+import { getCalendarWeek, getEntryEventsForWeek, MAJOR_FIELD, planFor, SEASON_CALENDAR, seriesOf } from '../../data/tournaments.ts';
 import type { Tournament } from '../../data/tournaments.ts';
 import { majorIdOf } from './competition.ts';
 import { prizeShare } from './formats.ts';
@@ -83,13 +83,20 @@ export function entryBar(state: FmCareerState, t: Tournament): EntryBar | null {
   return vrsRank >= t.minVrsRank || (t.tier === 3 && tier === 3) ? null : { why: 'ABOVE', rank: t.minVrsRank };
 }
 
-/** O evento que o clube jogaria naquela semana com o ranking de hoje e as vagas que já tem. */
-export function likelyEvent(state: FmCareerState, week: number): Tournament | null {
-  // O convite do corte vale mesmo que o ranking caia depois.
+/** O Major que começa naquela semana, quando o clube entra nele. O convite do corte vale mesmo que o ranking caia depois. */
+export function invitedMajor(state: FmCareerState, week: number): Tournament | null {
   const major = getCalendarWeek(week).tournaments.find((t) => t.kind === 'MAJOR' && t.majorStage !== 'LEGENDS');
-  if (major && entryBar(state, major) === null) return major;
-  return getOpenEventsForWeek(state, week)
-    .find((t) => t.kind !== 'PAUSA' && t.kind !== 'MAJOR' && !t.opensAt) ?? null;
+  return major && entryBar(state, major) === null ? major : null;
+}
+/** O evento que o calendário daria ao clube naquela semana, sem escolha nenhuma: o mais forte aberto a ele. */
+export const usualEvent = (state: FmCareerState, week: number): Tournament | null => invitedMajor(state, week) ?? getEntryEventsForWeek(state, week)[0] ?? null;
+
+/** O evento que o clube jogaria naquela semana com o ranking de hoje, as vagas que já tem e o que o técnico escolheu. null = semana sem jogo. */
+export function likelyEvent(state: FmCareerState, week: number): Tournament | null {
+  // Semana que já passou neste ano é a do ano que vem: a escolha antiga não vale para ela.
+  const plan = week >= state.week ? planFor(state, week) : undefined;
+  if (!plan || invitedMajor(state, week)) return usualEvent(state, week);
+  return plan.tournamentId === null ? null : getEntryEventsForWeek(state, week).find((t) => t.id === plan.tournamentId) ?? usualEvent(state, week);
 }
 
 /** A próxima posição do ranking que abre eventos novos, e quais são: a edição seguinte de cada um, da mais perto à mais longe. null para quem já entra em todos. */

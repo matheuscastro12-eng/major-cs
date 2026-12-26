@@ -4,7 +4,7 @@ import { SEASON_CALENDAR } from '../../data/tournaments.ts';
 import * as F from './fmCareer.ts';
 import type { FmCareerState } from './fmCareer.ts';
 import { CUP_RUNS, fileCupWeek, nodeLines } from './cupRun.ts';
-import { advance, atEvent, career, playSeries, playWeek, quiet } from './depth/testKit.ts';
+import { advance, atEvent, career, lastWithBench, onSunday, playSeries, playWeek, quiet, ranked } from './depth/testKit.ts';
 
 const arrived = atEvent('ESL Pro League') as FmCareerState;
 // O caminho até aqui já pode ter deixado outro balanço esperando.
@@ -21,7 +21,7 @@ function run(s: FmCareerState, won: boolean): FmCareerState {
   return next;
 }
 const id = idOf(start), champion = run(start, true), out = run(start, false);
-const mapsIn = (s: FmCareerState) => F.getCompetitionView(s, id)!.stages.flatMap((x) => x.nodes).filter((n) => n.winnerId && n.slots.every(Boolean))
+const mapsIn = (s: FmCareerState, event = id) => F.getCompetitionView(s, event)!.stages.flatMap((x) => x.nodes).filter((n) => n.winnerId && n.slots.every(Boolean))
   .reduce((sum, n) => sum + ((n.bestOf ?? 1) > 1 && n.score ? n.score[0] + n.score[1] : 1), 0);
 
 describe('a conta do campeonato', () => {
@@ -76,6 +76,33 @@ describe('a conta do campeonato', () => {
     const mine = Object.entries(r.rows).filter(([, x]) => x[1] === champion.userClubId);
     expect(Object.keys(r.best).sort()).toEqual(mine.map(([p]) => p).sort());
     for (const [p, row] of mine) expect(r.best[p].rating).toBeGreaterThanOrEqual(F.cupLine(p, row).rating - 0.011);
+  });
+});
+
+describe('dois campeonatos na mesma semana', () => {
+  const linesOf = (s: FmCareerState, event: string) => Object.entries(F.cupRunOf(s, event)!.rows).map(([p, r]) => F.cupLine(p, r));
+
+  it('a copa de domingo fecha a própria conta e não toma o lugar do balanço do sábado', () => {
+    const sunday = onSunday(lastWithBench()), main = idOf(sunday), entered = F.playSundayCup(sunday), cup = idOf(entered), over = F.delegateRestOfWeek(entered);
+    expect(cup).not.toBe(main);
+    for (const s of [sunday, entered, over, advance(over)]) expect(F.cupWaits(s)).toBe(main);
+    expect([F.cupRunOf(over, main)!.side, F.cupRunOf(over, cup)!.side, F.cupRunOf(over, cup)!.done]).toEqual([undefined, true, true]);
+    // Cada mapa na conta do seu evento, e a virada da semana não soma de novo em nenhum dos dois.
+    for (const s of [over, advance(over)]) for (const event of [main, cup]) expect(linesOf(s, event).reduce((sum, l) => sum + l.maps, 0)).toBe(mapsIn(s, event) * 10);
+    // Lido o do sábado, a copa não abre sozinha.
+    expect(F.cupWaits(F.seeCup(over, main))).toBeNull();
+    expect(F.cupWaits(F.seeCup(sunday, main))).toBeNull();
+  });
+
+  it('com o evento do sábado ainda aberto, a conta dele segue inteira até a taça', () => {
+    // Quem cai na primeira semana de um evento de duas pode jogar a copa antes de ele acabar.
+    const sunday = [24, 23, 22, 21, 20, 19, 18, 17].map((place) => onSunday(quiet(advance(quiet(career(ranked(place))), 1)))).find((s) => F.sundayCup(s) && !F.cupRunOf(s, idOf(s))?.done)!;
+    const main = idOf(sunday), over = F.delegateRestOfWeek(F.playSundayCup(sunday));
+    expect(F.cupWaits(over)).not.toBe(main);
+    let next = over;
+    for (let i = 0; i < 3 && !F.cupRunOf(next, main)?.done; i++) next = quiet(advance(next));
+    const run = F.cupRunOf(next, main)!;
+    expect([run.done, linesOf(next, main).reduce((sum, l) => sum + l.maps, 0)]).toEqual([true, mapsIn(next, main) * 10]);
   });
 });
 

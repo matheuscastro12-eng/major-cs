@@ -1,5 +1,6 @@
 // Os números de cada campeonato que o clube jogou: mapa a mapa os dele, e os dos outros jogos quando a semana fecha ou a taça sai.
 // É daqui que saem o balanço da campanha, o ranking do evento e o melhor jogador.
+import { isSundayCup } from '../../data/tournaments.ts';
 import type { MapId } from '../../types.ts';
 import { ACTIVE_DUTY_MAPS } from '../../data/maps.ts';
 import { reportLine, simulateStatLines } from '../hltv/hltvEngine.ts';
@@ -50,7 +51,7 @@ export function fileCupMap(state: FmCareerState, competitionId: string, opponent
   }
   // Save que atualizou no meio do evento: os jogos de antes não têm números para somar.
   const late = !old && state.matchHistory.some((m) => m.competitionId === competitionId);
-  return putRun(state, { id: competitionId, season: state.season, rows, best, ...((old?.partial || late) && { partial: true }) });
+  return putRun(state, { id: competitionId, season: state.season, rows, best, ...((old?.partial || late) && { partial: true }), ...(isSundayCup(state) && { side: true }) });
 }
 
 interface RivalMap { mapId: MapId; score: [number, number]; lines: HltvStatLine[] }
@@ -134,7 +135,7 @@ export function fileCupWeek(state: FmCareerState, only?: string): FmCareerState 
     }
     const mvp = mvpOf(edition, filed);
     next = putRun(next, { ...filed, done: true, ...(mvp && { mvpId: mvp.playerId }) });
-    next = { ...next, cupRuns: next.cupRuns!.map((r, i) => (i < WHOLE_RUNS ? r : slim(r, state.userClubId))) };
+    next = { ...next, cupRuns: next.cupRuns!.map((r, i) => (i < WHOLE_RUNS || !r.done ? r : slim(r, state.userClubId))) };
   }
   return next;
 }
@@ -178,9 +179,9 @@ function mvpOf(edition: FmCompetition, run: FmCupRun): CupLine | null {
 }
 
 export const cupRunOf = (state: FmCareerState, id: string): FmCupRun | null => runOf(state, id) ?? null;
-/** O balanço do último campeonato, enquanto ninguém o abriu. Os anteriores não fazem fila: ficam na página de cada torneio. */
+/** O balanço do último campeonato, enquanto ninguém o abriu. Os anteriores não fazem fila: ficam na página de cada torneio. A copa de domingo nunca abre sozinha nem passa na frente do evento da semana. */
 export function cupWaits(state: FmCareerState): string | null {
-  const last = state.liveMatch ? undefined : state.cupRuns?.find((r) => r.done);
+  const last = state.liveMatch ? undefined : state.cupRuns?.find((r) => r.done && !r.side);
   return last && !last.seen ? last.id : null;
 }
 /** Quem leu (ou pulou) não recebe de novo: ele fica na página do torneio. */

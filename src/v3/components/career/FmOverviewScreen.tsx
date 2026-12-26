@@ -63,10 +63,12 @@ function Tip({ s, w }: { s: F.FmCareerState; w: FmWeek }) {
 /** Início do Manager: onde o clube está, quem precisa de atenção e o que espera resposta. */
 export default function FmOverviewScreen({
   s,
+  set,
   w,
   world,
 }: {
   s: F.FmCareerState;
+  set: (n: F.FmCareerState) => void;
   w: FmWeek;
   world: PortalWorld;
 }) {
@@ -87,7 +89,7 @@ export default function FmOverviewScreen({
         </span>
       </div>
       <div className="fm-ov-grid">
-        <FmTournamentSummary s={s} w={w} />
+        <FmTournamentSummary s={s} set={set} w={w} />
         <FmPriorityInbox s={s} />
         <FmNews world={world} />
         <FmLineup s={s} w={w} />

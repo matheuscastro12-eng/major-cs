@@ -1,7 +1,7 @@
 // Quando o mercado existe. Quem está vivo num campeonato não negocia; do corte ao fim do Major, quem foi convidado não mexe no time titular.
 import { FREE_AGENT_CLUB_ID } from '../../../data/realTeams.ts';
 import type { RealPlayer } from '../../../data/realTeams.ts';
-import { getActiveTournamentForWeek, opensTwoWeeks, SEASON_CALENDAR } from '../../../data/tournaments.ts';
+import { getActiveTournamentForWeek, isSundayCup, opensTwoWeeks, SEASON_CALENDAR } from '../../../data/tournaments.ts';
 import { likelyEvent } from '../balance.ts';
 import { weekEvents } from '../competition.ts';
 import type { WeekEvent } from '../competition.ts';
@@ -51,12 +51,17 @@ const playsIn = ({ edition, second }: WeekEvent, clubId: string) =>
 
 /**
  * A regra: a mesa fecha no dia do primeiro jogo do clube no evento e abre no dia seguinte ao último. Os jogos são no
- * sábado, então um evento de uma semana fecha um dia, e um de duas fecha até o domingo dos playoffs para quem passou.
+ * sábado, então um evento de uma semana fecha um dia, e um de duas fecha até o domingo dos playoffs para quem passou. A
+ * copa de domingo fecha o domingo.
  */
 function lockIn(state: FmCareerState, event: WeekEvent, clubId: string, day: number): DeskLock | null {
   const { edition, tournament, second, continues } = event;
   if (!edition.field.some((f) => f.clubId === clubId)) return null;
   const alive = isAlive(edition, clubId);
+  if (isSundayCup(state) && tournament.id === state.entry!.tournamentId) {
+    const monday = firstDayOf(absWeek(state) + 1);
+    return day === CLOSING_DAY && playsIn(event, clubId) ? { eventId: edition.id, name: tournament.name, from: monday, until: monday } : null;
+  }
   // Antes do sábado, só a segunda semana está fechada; quem já caiu nela passou os dias anteriores em campo.
   if (!(day < MATCH_DAY ? second && playsIn(event, clubId) : day === MATCH_DAY ? playsIn(event, clubId) : continues && alive)) return null;
   const sunday = firstDayOf(absWeek(state)) + CLOSING_DAY;

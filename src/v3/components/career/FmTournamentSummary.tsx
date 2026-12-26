@@ -18,6 +18,9 @@ import { mapName, moneyK, saturdayPct } from "./fmWeek";
 import type { FmWeek } from "./fmWeek";
 import { nextEvent } from "./nextEvent";
 import { cardName } from "./prepText";
+import EntryNote from "./entry/EntryNote";
+import SundayCup from "./entry/SundayCup";
+import { winsText } from "./entry/entryText";
 import SpotNote from "./SpotNote";
 import { spotLines } from "./spotText";
 import { statusText } from "./statusText";
@@ -31,6 +34,7 @@ function CutNote({ s }: { s: F.FmCareerState }) {
       <a href={fmHref("torneio", cut.id)}>
         {t(cut.inside ? "cut.lineIn" : "cut.lineOut", { name: td(cut.name), week: cut.week, rank: cut.rank, points: cut.points, last: MAJOR_FIELD })}
       </a>
+      {!cut.inside && " " + winsText(s, cut.points)}
     </p>
   );
 }
@@ -217,12 +221,13 @@ function Ahead({ s }: { s: F.FmCareerState }) {
             <dd>{moneyK(F.clubPrizeK(event, [1, 1]))}</dd>
           </div>
         </dl>
-        <a className="cup-next-go" href={fmHref("calendario", String(week))}>{t("career.calendario")}</a>
+        <a className="cup-next-go" href={fmHref("calendario", String(week))}>{t(next.season === s.season && F.weekEntry(s, week) ? "entry.change" : "career.calendario")}</a>
       </div>
       {door && (
         <p className="fm-cup-cut">{t(door.points === 1 ? "entry.doorOne" : "entry.door", { rank: door.rank, points: door.points, events: firstNames(door.events) })}</p>
       )}
       <SpotNote lines={spotLines(s).slice(0, 1)} />
+      <EntryNote s={s} after={next.season === s.season ? week : undefined} />
       <CutNote s={s} />
     </section>
   );
@@ -251,7 +256,7 @@ function LastEvent({ s, v }: { s: F.FmCareerState; v: FmCompetitionView }) {
 }
 
 /** O torneio na Visão Geral. Com jogo na semana: o próximo jogo e a chave da fase. Sem jogo: o próximo evento e a chave do último. */
-export default function FmTournamentSummary({ s, w }: { s: F.FmCareerState; w: FmWeek }) {
+export default function FmTournamentSummary({ s, set, w }: { s: F.FmCareerState; set: (n: F.FmCareerState) => void; w: FmWeek }) {
   const { t } = useI18n();
   // Depois do jogo vale o registro: a queda no ranking já pode ter trocado o evento da semana.
   const id = w.context.record?.competitionId ?? F.currentCompetitionId(s),
@@ -259,10 +264,12 @@ export default function FmTournamentSummary({ s, w }: { s: F.FmCareerState; w: F
   if (v && w.context.fixture)
     return (
       <div className="fm-ov-cup">
+        <SundayCup s={s} set={set} />
         <CupEvent key={`${v.id}-${v.focusId}-${v.status}`} s={s} v={v} start={focusStage(v, s.userClubId)}>
           <ClubGame s={s} w={w} v={v} />
         </CupEvent>
         <SpotNote lines={spotLines(s).slice(0, 1)} />
+        <EntryNote s={s} />
         <CutNote s={s} />
       </div>
     );
