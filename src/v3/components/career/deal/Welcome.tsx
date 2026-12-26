@@ -5,6 +5,7 @@ import * as F from "../../../engine/career/fmCareer";
 import { ageText } from "../../../data/realTeams";
 import type { RealPlayer } from "../../../data/realTeams";
 import NumberShift from "../../motion/NumberShift";
+import ClubShirt from "../../ClubShirt";
 import Portrait, { Logo } from "../../PlayerJerseyPortrait";
 import { scribble } from "../../scribble";
 import { fmHref } from "../fmRoutes";
@@ -28,8 +29,14 @@ function useSkip(ref: RefObject<HTMLElement | null>, on: boolean) {
   }, [ref, on]);
 }
 
-function Hero({ s, player, clubId, kicker, meta, children }: { s: F.FmCareerState; player: RealPlayer; clubId: string; kicker: string; meta: string; children?: ReactNode }) {
-  const club = clubOf(s, clubId);
+function Hero({ s, player, clubId, kicker, meta, shirt, children }: {
+  s: F.FmCareerState; player: RealPlayer; clubId: string; kicker: string; meta: string;
+  /** Trocou de clube: a camisa nova entra ao lado dele. */
+  shirt?: boolean;
+  children?: ReactNode;
+}) {
+  const { t } = useI18n(),
+    club = clubOf(s, clubId);
   return (
     <div className="deal-hero">
       <span className="deal-slash" aria-hidden="true" />
@@ -42,6 +49,7 @@ function Hero({ s, player, clubId, kicker, meta, children }: { s: F.FmCareerStat
         <p>{meta}</p>
         {children}
       </div>
+      {shirt && club && <ClubShirt nick={player.nick} club={club} label={t("mesa.shirt", { club: club.name, nick: player.nick })} />}
     </div>
   );
 }
@@ -65,6 +73,7 @@ export function Welcome({ s, table, player, fresh, receipt }: { s: F.FmCareerSta
         s={s}
         player={player}
         clubId={user.id}
+        shirt={!renewal}
         kicker={t(renewal ? "mesa.signed.renewal" : loan ? "mesa.signed.loan" : "mesa.signed.new", { club: user.name })}
         meta={`${t("solo.anos", { role: td(ROLE[player.role]), age: ageText(player) })} · ${loan ? t("mesa.paper.weeks", { n: player.loan?.weeksLeft ?? F.LOAN_WEEKS }) : t("mesa.piece.months", { value: table.player.months })}`}
       >
@@ -123,7 +132,7 @@ export function Farewell({ s, table, player, fresh }: { s: F.FmCareerState; tabl
     balanceK = F.getUserClub(s).balanceK;
   return (
     <div className="deal-welcome" ref={root} data-fresh={fresh || undefined} data-out>
-      <Hero s={s} player={player} clubId={table.clubId} kicker={t("mesa.gone", { club: table.clubName })} meta={t("solo.anos", { role: td(ROLE[player.role]), age: ageText(player) })} />
+      <Hero shirt s={s} player={player} clubId={table.clubId} kicker={t("mesa.gone", { club: table.clubName })} meta={t("solo.anos", { role: td(ROLE[player.role]), age: ageText(player) })} />
       <ul className="deal-receipt">
         <li data-tone="up">
           <span>{t("career.caixa")}</span>

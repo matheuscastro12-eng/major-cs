@@ -1,5 +1,6 @@
 import { useId } from "react";
 import type { ClubInfo } from "../types";
+import { shirtColors } from "./jersey";
 
 /** Cabelo curto, cacheado, boné e comprido: o banco não vira cinco vezes o mesmo boneco. */
 const HAIR = [
@@ -25,8 +26,7 @@ const pick = (seed: string, from: number) => [...seed].reduce((h, c) => (h * 31 
  */
 export default function Bust({ nick, clubId, club, late }: { nick: string; clubId: string; club?: Pick<ClubInfo, "primaryColor" | "secondaryColor" | "accentColor">; late?: boolean }) {
   const id = useId(),
-    main = club?.primaryColor ?? "#3a4757",
-    second = club ? (club.secondaryColor === main ? club.accentColor : club.secondaryColor) : "#8a9bab",
+    [main, second] = club ? shirtColors(club) : ["#3a4757", "#8a9bab"],
     skin = `url(#${id}s)`;
   return (
     <svg className="drawn" data-late={late || undefined} viewBox="0 0 120 134" preserveAspectRatio="xMidYMax slice" aria-hidden="true">

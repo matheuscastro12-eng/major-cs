@@ -46,7 +46,9 @@ export default function ClubStep({ s }: { s: F.FmCareerState }) {
     club = F.getUserClub(s),
     goal = F.goalRank(s),
     // Pedido que cita o Major é conferido pelo Major: a primeira tela já diz isso, com a linha do convite.
-    { major } = F.yearAsk(s),
+    { major, lastSeason } = F.yearAsk(s),
+    // Quem chega no meio do ano pode ter até o fim do seguinte: vale o pedido como o conselho escreveu.
+    quoted = !!major || lastSeason > s.season,
     { confidence } = F.getBoardReport(s),
     { balanceK, monthly } = F.buildFinanceReport(s),
     squad = F.getSquadHierarchy(s),
@@ -72,7 +74,7 @@ export default function ClubStep({ s }: { s: F.FmCareerState }) {
           </ul>
         )}
         <p>
-          <b>{major ? t("chegada.pedido", { ask: td(s.board.expectation) }) : t("chegada.meta", { goal })}</b>{" "}
+          <b>{quoted ? t("chegada.pedido", { ask: td(s.board.expectation) }) : t("chegada.meta", { goal })}</b>{" "}
           {major ? t("chegada.corte", { rank: club.vrsRank, last: MAJOR_FIELD }) : placeLine(club.vrsRank, goal)}
         </p>
         {journey && <p>{t("chegada.jornada", { step: td(journey.label) })}</p>}

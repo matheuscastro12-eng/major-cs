@@ -52,10 +52,10 @@ export interface ClubOffer {
   difficulty: Difficulty;
 }
 /** Todos os clubes, na ordem do ranking. */
-export const clubOffers = (): ClubOffer[] =>
-  [...REAL_CLUBS].sort((a, b) => a.vrsRank - b.vrsRank).map((club) => {
+export const clubOffers = (clubs: readonly RealClub[] = REAL_CLUBS): ClubOffer[] =>
+  [...clubs].sort((a, b) => a.vrsRank - b.vrsRank).map((club) => {
     const goal = yearGoal(club.vrsRank);
-    const level = { ours: levelOf(startersOf(club)), asked: levelOf(lineupNear(REAL_CLUBS, goal, club.id)) };
+    const level = { ours: levelOf(startersOf(club)), asked: levelOf(lineupNear(clubs, goal, club.id)) };
     return { club, goal, room: level.ours - level.asked, difficulty: difficultyOf(level) };
   });
 /** A Jornada Brasil é a subida: clube daqui e de fora da elite. */
@@ -63,12 +63,13 @@ export const canJourney = (club: RealClub): boolean => club.region === 'BR/SA' &
 
 // ─── Entrada ─────────────────────────────────────────────────────────────────
 
-/** Carreira nova: a análise abre antes da Visão Geral. */
-export const openFirstDay = (state: FmCareerState): FmCareerState => withDepth(state, { firstDay: { day: null, calls: {}, starters: [], word: [], until: 0, scouted: [] } });
-/** A análise espera a pessoa? Só em carreira nova que ainda não passou por ela, e só até o primeiro jogo. */
+/** Carreira nova, ou clube novo: a análise abre antes da Visão Geral. */
+export const openFirstDay = (state: FmCareerState): FmCareerState =>
+  withDepth(state, { firstDay: { ...(absDay(state) && { from: absDay(state) }), day: null, calls: {}, starters: [], word: [], until: 0, scouted: [] } });
+/** A análise espera a pessoa? Só em quem acabou de chegar e ainda não passou por ela, e só até o primeiro jogo. */
 export function firstDayWaits(state: FmCareerState): boolean {
   const first = getDepth(state).firstDay;
-  return !!first && first.day === null && !first.skipped && absDay(state) < MATCH_DAY;
+  return !!first && first.day === null && !first.skipped && absDay(state) < (first.from ?? 0) + MATCH_DAY;
 }
 /** Sai sem decidir: nada muda, e a análise fica no Elenco. */
 export const skipFirstDay = (state: FmCareerState): FmCareerState =>

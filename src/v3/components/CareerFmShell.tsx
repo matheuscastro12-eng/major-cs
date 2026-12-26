@@ -18,7 +18,8 @@ import FmResultScreen from "./career/FmResultScreen";
 import FmTournamentScreen from "./career/FmTournamentScreen";
 import Arrival from "./career/arrival/Arrival";
 import Campaign from "./career/campaign/Campaign";
-import { arrivalStep, atStop, BASE_SUB, cupStepOf, fmHref, itemMissing, parseFmHash, PHONE } from "./career/fmRoutes";
+import Fired from "./career/job/Fired";
+import { arrivalStep, atStop, BASE_SUB, cupStepOf, fmHref, itemMissing, jobStepOf, parseFmHash, PHONE } from "./career/fmRoutes";
 import type { PageId } from "./career/fmRoutes";
 import CareerView from "./career/CareerView";
 import { PAGE_NAME, pageName } from "./career/pageName";
@@ -63,6 +64,8 @@ export default function Manager(props: Props) {
   const { s, set, tab, hash } = props;
   if (!s || ["novo", "brasil"].includes(tab))
     return <ClubPicker key={tab} s={s} set={set} brazil={tab === "brasil"} hash={hash} />;
+  // Sem clube, só há uma coisa a fazer: ver o que acabou e escolher o próximo.
+  if (s.fired) return <Fired s={s} fired={s.fired} set={set} {...jobStepOf(hash)} />;
   // Carreira nova passa pela análise do elenco antes da Visão Geral. Depois, só por este endereço.
   const { page, view } = parseFmHash(hash),
     step = arrivalStep(hash) ?? (page === "hub" && !view && F.firstDayWaits(s) ? "clube" : null);

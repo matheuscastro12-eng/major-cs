@@ -5,6 +5,7 @@ import type { KillFeedEvent, LiveUnit } from "../types";
 import { isEventPhoto } from "../data/playerPhotos";
 import type { ClubBadge } from "../engine/render3d/clubKit";
 import * as G from "./GearIcons";
+import { NewShirt } from "./ClubShirt";
 import NoPhoto from "./NoPhoto";
 import { useOwn } from "./ownFace";
 import { Logo } from "./PlayerJerseyPortrait";
@@ -145,11 +146,12 @@ export function Seat({ u, n, photo, kit, movedTo, onBad, on, you, target, tag, s
 }
 
 /** Quem está na câmera, embaixo e no meio: rosto, vida, pente e arma, e o que a câmera foi buscar nele. */
-export function Watched({ u, photo, kit, movedTo, onBad, rival, line, note, bullets, reserve, streak }: {
+export function Watched({ u, photo, kit, clubId, onBad, rival, line, note, bullets, reserve, streak }: {
   u: LiveUnit;
   photo?: string;
   kit?: ClubBadge;
-  movedTo?: string;
+  /** Quem veio de outro clube mostra a camisa deste. */
+  clubId?: string;
   onBad: (url: string) => void;
   /** É do outro time. */
   rival: boolean;
@@ -163,7 +165,8 @@ export function Watched({ u, photo, kit, movedTo, onBad, rival, line, note, bull
   const { t } = useI18n();
   return (
     <div className={"gotv-card " + u.side} role="group" aria-label={t("live.naCamera", { nick: u.nick })}>
-      <Face nick={u.nick} url={photo} kit={kit} movedTo={movedTo} onBad={onBad} />
+      <Face nick={u.nick} url={photo} kit={kit} onBad={onBad} />
+      <NewShirt nick={u.nick} clubId={clubId} club={kit} />
       <span className="gotv-who">
         <strong>{u.nick}{rival && <em>{t("live.rival")}</em>}</strong>
         <small title={note}>{line}</small>
