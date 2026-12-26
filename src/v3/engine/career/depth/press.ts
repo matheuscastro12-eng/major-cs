@@ -9,6 +9,7 @@ import { getBoardReport } from '../board.ts';
 import type { BoardReport } from '../board.ts';
 import { getDiary } from '../diary.ts';
 import { absWeek, getUserClub, mean, pushInbox, shiftBoard, shiftChemistry, updateUserPlayers } from '../shared.ts';
+import { momentOf, takesTheRoom } from '../story/aftermath.ts';
 import { personOf } from '../story/people.ts';
 import type { FmCareerState, FmMatchRecord, InboxChoice, SponsorGoal } from '../types.ts';
 import { getPersonalityTraits } from './scouting.ts';
@@ -184,8 +185,8 @@ export function sendPressConference(input: FmCareerState, last: FmMatchRecord, t
   const question = recall ? (recall.kept ? `Você disse “${recall.label}” e cumpriu. O que diz agora?` : `Você disse “${recall.label}” e o placar respondeu. Retira a frase?`)
     : classic ? (won ? `O clássico é de vocês. Algum recado para ${match.opponentName}?` : `Perder justo para ${match.opponentName}. Como fica o vestiário?`)
     : (match.topic && TOPIC_QUESTION[match.topic]?.(match.opponentName)) ?? (reached && (won ? `São ${run} vitórias seguidas. Até onde vai?` : `São ${run} derrotas seguidas. O que está faltando?`));
-  // Jogo sem assunto não abre a sala.
-  if (!question) return state;
+  // Jogo sem assunto não abre a sala, e a taça, a queda e a goleada têm conversa própria.
+  if (!question || (!recall && takesTheRoom(momentOf(state)))) return state;
   return openPress(state, { kind: 'POS_JOGO', ...(recall && { recall }), question: `${match.scoreUser}–${match.scoreOpponent} ${where}. ${title ? `Campeões do ${tournament.name}. Onde este time pode chegar?` : question}` }, won ? 'VITORIA' : 'DERROTA',
     { id: match.opponentId, name: match.opponentName }, tournament.name, won ? `Coletiva: vitória sobre ${match.opponentName}` : `Coletiva: derrota para ${match.opponentName}`);
 }

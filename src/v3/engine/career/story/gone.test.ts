@@ -52,7 +52,7 @@ describe('alguém da conversa vai embora', () => {
   const rival = starters(s0).find((p) => p.role === bench.role) ?? starters(s0)[0];
 
   it('nenhuma cena quebra sem o outro lado', () => {
-    expect(PAIRS).toEqual([['VAGA', 'ABRE'], ['VAGA', 'PROVA'], ['BRIGA', 'ABRE'], ['BRIGA', 'ULTIMATO']]);
+    expect(PAIRS).toEqual([['VAGA', 'ABRE'], ['VAGA', 'PROVA'], ['BRIGA', 'ABRE'], ['BRIGA', 'ULTIMATO'], ['TRETA', 'ABRE'], ['MESTRE', 'ABRE']]);
     for (const kind of Object.keys(ARCS) as ArcKind[]) for (const [scene, spec] of Object.entries(ARCS[kind].scenes)) {
       const s = stage(s0, kind, scene, kind === 'META' ? '' : rival.id);
       const arc = F.getDepth(s).arcs[0];

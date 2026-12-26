@@ -132,7 +132,7 @@ describe('a escolha', () => {
       }
       checked.push(`${kind}.${scene}`);
     }
-    expect(checked.length).toBe(16);
+    expect(checked.length).toBe(28);
   });
 
   it('a tela mostra antes o que o motor faz depois', () => {
