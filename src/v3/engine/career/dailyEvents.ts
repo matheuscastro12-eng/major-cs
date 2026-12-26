@@ -12,7 +12,7 @@ import { absDay, addNote, firstDayOf, getDiary, MATCH_DAY, onCooldown, openDecis
 import { sendFirstPress } from './firstDay.ts';
 import { tellWeekday } from './news.ts';
 import { absWeek, getUserClub } from './shared.ts';
-import { tellStory } from './story/story.ts';
+import { openAftermath, tellStory } from './story/story.ts';
 import type { DecisionRef, FmCareerState } from './types.ts';
 
 const STORY_GAP_DAYS = 3;
@@ -65,10 +65,12 @@ export function enterDay(state: FmCareerState): FmCareerState {
   return next;
 }
 
-/** Depois do apito: só a coletiva de clássico, de Major ou de derrota que já virou sequência pede atenção. */
+/** Depois do apito: primeiro a taça, a queda ou o recado do outro lado; sem eles, só a coletiva de clássico, de Major ou de derrota que já virou sequência pede atenção. */
 export function openPostMatchStory(state: FmCareerState): FmCareerState {
   const [match] = state.matchHistory;
   if (!match || state.lastMatchAbsWeek !== absWeek(state)) return state;
+  const told = openAftermath(state);
+  if (told !== state) return told;
   const losing = state.matchHistory.slice(0, LOSING_RUN);
   const major = getCalendarWeek(match.week).tournaments.some((t) => t.id === match.tournamentId && t.kind === 'MAJOR');
   const matters = major || rivalryHeat(state, match.opponentId) >= CLASSIC_HEAT || (losing.length === LOSING_RUN && losing.every((m) => m.result === 'D'));

@@ -39,6 +39,7 @@ export * from './window.ts';
 export { findPlayer, getDepth, hydrateDepth } from './state.ts';
 export * from '../story/effects.ts';
 export * from '../story/people.ts';
+export { fromOutside, voiceOfArc } from '../story/scenes.ts';
 export { activeArcs, answerStory, storyGone, storyOptions, voiceOf, WARNING, whoOf } from '../story/story.ts';
 export type { StoryOption } from '../story/story.ts';
 

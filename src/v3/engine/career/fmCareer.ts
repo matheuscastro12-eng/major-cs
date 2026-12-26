@@ -49,7 +49,7 @@ import { mapScore } from '../overtime.ts';
 import { zebraSpoils } from '../planRead.ts';
 import { advanceNews, openPostMatchStory } from './dailyEvents.ts';
 import { creditRatings, creditStoryRounds, storyShine } from './story/effects.ts';
-import { settleStories } from './story/story.ts';
+import { settleDuels, settleStories } from './story/story.ts';
 import { endsThisWeek, heldContract, WEEKS_PER_MONTH } from './depth/desk.ts';
 import { benchCalls, creditBenchCalls } from './depth/lockerRoom.ts';
 import { openShelf, shelfOf } from './depth/shelf.ts';
@@ -652,7 +652,7 @@ function recordMap(input: FmCareerState, tournament: Tournament, opponent: RealC
   next = trackArrivals(creditCalls(fileReceipts(reviewMatch(state, spreadFmMatch(state, next, tournament, opponent, maps, { ...(bestOf === 1 && match && { match }), last: !following }), maps), maps), maps));
   // A final do clube encerra o evento: os números dos outros jogos entram já, e o balanço abre com a taça.
   if (edition && edition.phase === 'CLOSED') next = fileCupWeek(next, edition.id);
-  next = syncDecisions(addNote(next, { code: next.matchHistory[0].result === 'V' ? 'MATCH_WON' : 'MATCH_LOST', refId: id }));
+  next = settleDuels(syncDecisions(addNote(next, { code: next.matchHistory[0].result === 'V' ? 'MATCH_WON' : 'MATCH_LOST', refId: id })));
   return following ? openFixture({ ...next, nextOpponentId: following.opponentId }) : openPostMatchStory(next);
 }
 

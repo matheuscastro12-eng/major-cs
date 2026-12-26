@@ -83,7 +83,8 @@ describe('eventos do dia', () => {
         weeks++;
       }
     }
-    expect(extra / weeks).toBeLessThan(2);
+    // Subiu de 2 para 2,5 quando entraram a taça, a queda, a provocação e o dia a dia do time.
+    expect(extra / weeks).toBeLessThan(2.5);
     console.info(`paradas extras por semana: ${(extra / weeks).toFixed(2)}, pior semana: ${worst}`);
   });
 });
