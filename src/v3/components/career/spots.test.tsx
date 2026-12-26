@@ -58,7 +58,7 @@ describe("as cartas da vaga", () => {
 
 /** Só o texto que se lê: sem marcação nem espaço que não quebra. */
 const read = (page: React.ReactNode) => renderToStaticMarkup(page).replace(/<[^>]*>/g, " ").replaceAll("&#x27;", "'").replaceAll("&amp;", "&").replace(/\s+/g, " ");
-const calendar = (s: F.FmCareerState, week: number) => <FmCalendarScreen s={s} focusWeek={week} />;
+const calendar = (s: F.FmCareerState, week: number) => <FmCalendarScreen s={s} set={() => {}} focusWeek={week} />;
 const cup = (s: F.FmCareerState, event: Tournament) => <FmTournamentScreen s={s} id={F.competitionIdOf(s.season, event)} />;
 
 describe("a vaga na tela", () => {

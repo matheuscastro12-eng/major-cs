@@ -9,6 +9,7 @@ import type { TrainingBlock, TrainingBlockKind } from './depth/types.ts';
 import { getDiary } from './diary.ts';
 import { absWeek, ageGrowthFactor, changeOverall } from './shared.ts';
 import { growthPull } from './story/effects.ts';
+import { playedSunday } from './sundayCup.ts';
 import type { FmCareerState, FmGrowth } from './types.ts';
 
 /** Chance semanal de qualquer profissional, só por jogar. É a dos rivais. */
@@ -53,7 +54,7 @@ const doneBlocks = (state: FmCareerState): readonly TrainingBlock[] | null => {
 /** A chance de um jogador do clube com estes treinos na semana. A tela mostra a mesma que decide. */
 export function growthOdds(state: FmCareerState, player: RealPlayer, blocks: readonly TrainingBlock[], extra = 0): GrowthOdds {
   if (player.overall >= player.potential) return { chance: 0, idle: 0, capped: true };
-  const pace = ageGrowthFactor(player.age) * (player.isStarter ? 1 : BENCH) * growthPull(state, player.id);
+  const pace = ageGrowthFactor(player.age) * (player.isStarter || playedSunday(state, player.id) ? 1 : BENCH) * growthPull(state, player.id);
   const base = PLAYING + (state.europeBootcamp.activeWeeks > 0 ? ABROAD : 0) + extra;
   const days = new Map<TrainingBlockKind, number>();
   const learned = new Map<string, { by: TrainingBlockKind; solo: boolean; sum: number }>();

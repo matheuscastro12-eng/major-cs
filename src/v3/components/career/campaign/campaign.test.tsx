@@ -1,7 +1,7 @@
 // O balanço do campeonato na tela: quando abre, o que cada etapa mostra e a mesma história em dez idiomas.
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { advance, atEvent, playWeek, quiet } from "../../../engine/career/depth/testKit";
+import { advance, atChoice, atEvent, lastWithBench, onSunday, playWeek, quiet } from "../../../engine/career/depth/testKit";
 import * as F from "../../../engine/career/fmCareer";
 import { getLocale, LOCALES, setLocale, t, td } from "../../../i18n";
 import Manager from "../../CareerFmShell";
@@ -42,6 +42,16 @@ describe("quando ele abre", () => {
     }
   });
 
+  it("depois da copa de domingo abre o do sábado; a copa fica na página dela", () => {
+    const sunday = onSunday(lastWithBench()), main = F.currentCompetitionId(sunday)!, entered = F.playSundayCup(sunday), cup = F.currentCompetitionId(entered)!;
+    const over = F.delegateRestOfWeek(entered), name = (event: string) => td(F.getCompetitionView(over, event)!.name);
+    expect(plain(at(over, fmHref("hub")))).toContain(name(main));
+    expect(at(over, fmHref("hub"))).toContain("arr-body");
+    expect(at(F.seeCup(over, main), fmHref("hub"))).not.toContain("arr-body");
+    expect(at(over, fmHref("torneio", cup))).toContain(`href="${cupStepHref(cup, "jogadores")}"`);
+    expect(plain(at(over, cupStepHref(cup)))).toContain(name(cup));
+  });
+
   it("endereço de campeonato sem números não prende ninguém numa tela vazia", () => {
     const old = { ...champion };
     delete old.cupRuns;
@@ -65,6 +75,17 @@ describe("as etapas", () => {
     expect(won).toContain(clubOf(champion, bestWin(view(champion), champion.userClubId)!.clubId)!.name);
     expect(lost).not.toContain(t("stage.champions"));
     expect(lost).toContain(t("balanco.taca", { club: clubOf(out, view(out).championId!)!.name }));
+  });
+
+  it("campeonato escolhido no lugar do padrão diz o que a troca rendeu; o do padrão não diz nada", () => {
+    const from = atChoice(), week = from.week + 1, { options } = F.weekEntry(from, week)!, other = options.find((o) => o.event && !o.usual)!.event!;
+    const ran = (s: F.FmCareerState) => {
+      const there = playWeek(quiet(advance(s)), true);
+      return plain(at(there, cupStepHref(F.currentCompetitionId(there)!)));
+    };
+    const line = t("entry.result.event").split("{usualPrize}")[0].split(". ")[1];
+    expect(ran(F.chooseEntry(from, week, other.id))).toContain(line);
+    expect(ran(from)).not.toContain(line);
   });
 
   it("os jogadores são os que entraram em campo, do melhor para o pior", () => {
