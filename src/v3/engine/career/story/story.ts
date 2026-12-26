@@ -4,7 +4,7 @@ import type { RealPlayer } from '../../../data/realTeams.ts';
 import { clamp } from '../../career.ts';
 import { shiftFans } from '../../hltv/hltvEngine.ts';
 import { addPledgedGoal, expectedRankNow, isSplitStart, splitDeadline, winsGoal } from '../board.ts';
-import { bringSaleOffer, isPaused, saleBlocker } from '../depth/deals.ts';
+import { bringSaleOffer, forgetPlayer, isPaused, saleBlocker } from '../depth/deals.ts';
 import type { SaleBlocker } from '../depth/deals.ts';
 import { retirePlayer } from '../depthMechanics.ts';
 import { activePromises, breakWord, getInfluence, getPairChemistry, growPairs, pledge, PROMISE_TOLL } from '../depth/lockerRoom.ts';
@@ -202,7 +202,7 @@ function applyDeed(state: FmCareerState, arc: StoryArc, deed: Deed): FmCareerSta
     case 'BOARD': return shiftBoard(state, deed.by);
     case 'FANS': return { ...state, hltv: shiftFans(state.hltv, deed.by) };
     case 'RIVAL': return shiftRivalry(state, String(arc.facts.clubId), deed.by, getDepth(state).clubRivalries[String(arc.facts.clubId)]?.reason ?? `${arc.facts.score} no ${arc.facts.event}.`);
-    case 'RETIRE': return who ? retirePlayer(state, who.id, deed.staff) : state;
+    case 'RETIRE': return who ? forgetPlayer(retirePlayer(state, who.id, deed.staff), who.id) : state;
     case 'ADAPT': return who ? easeMove(state, who.id, deed.weeks) : state;
     case 'MONEY': return arc.kind === 'MUDANCA' ? book(state, `Ajuda de custo: ${arc.facts.nick}`, deed.k, 'SEDE') : book(state, arc.kind === 'DESPEDIDA' ? 'Jogo de despedida' : `Campanha com ${arc.facts.nick}`, deed.k, 'TORCIDA');
     case 'RISK': case 'FORM': return state;

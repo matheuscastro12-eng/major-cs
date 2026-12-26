@@ -672,7 +672,9 @@ export function advanceTables(state: FmCareerState): FmCareerState {
   for (const seen of getDepth(state).tables) {
     if (seen.status === 'ASSINADA' || seen.status === 'PERDIDA') continue;
     const waits = isWaiting(seen);
-    if (waits && tableLock(next, seen)) {
+    // Quem já foi para outro clube não espera campeonato nenhum: a conversa acabou, e a carta sai hoje.
+    const moved = seen.kind !== 'VENDA' && (findPlayer(next, seen.playerId)?.club?.id ?? FREE_AGENT_CLUB_ID) !== seen.clubId;
+    if (waits && !moved && tableLock(next, seen)) {
       if (seen.heldSince === undefined) next = save(next, { ...seen, heldSince: today });
       continue;
     }

@@ -33,3 +33,26 @@ export function writeSave(key: string, value: unknown, storage = browserStorage(
     return false;
   }
 }
+
+/** Onde fica o save que não abriu. A tela de erro usa o mesmo nome. */
+export const asideKey = (key: string) => `${key}-guardado`;
+
+/** Há texto gravado que o jogo não conseguiu abrir: fica uma cópia ao lado, antes que uma carreira nova grave por cima. */
+export function keepUnread(key: string, storage = browserStorage()): void {
+  try {
+    const text = storage?.getItem(key);
+    if (text && text !== 'null' && storage!.getItem(asideKey(key)) !== text) storage!.setItem(asideKey(key), text);
+  } catch {
+    // Sem espaço para os dois: o original continua lá até a próxima gravação.
+  }
+}
+
+/** O save desta chave está gravado, e é o mesmo que não abriu. */
+export function isUnread(key: string, storage = browserStorage()): boolean {
+  try {
+    const text = storage?.getItem(key);
+    return !!text && storage!.getItem(asideKey(key)) === text;
+  } catch {
+    return false;
+  }
+}

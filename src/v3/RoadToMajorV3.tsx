@@ -86,7 +86,7 @@ function Game() {
   const { t } = useI18n();
   const hash = useScreen(ORDER, OVER),
     [p, profile] = useState(() => P.loadProfile()),
-    [save] = useState(() => new ManagerSave({ load: () => F.loadFmCareer(), save: (next) => makeRoom(() => F.saveFmCareer(next)) })),
+    [save] = useState(() => new ManagerSave({ load: () => F.openFmCareer(), save: (next) => makeRoom(() => F.saveFmCareer(next)) })),
     { state: f, status: saveStatus } = useManagerSave(save),
     [s, solo] = useState(() => S.loadSoloCareer()),
     [u, ut] = useState(() => U.loadUtState()),

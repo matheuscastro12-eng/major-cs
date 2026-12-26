@@ -23,7 +23,7 @@ export interface SaveIo {
 }
 export type SaveUpdate = State | ((old: State) => State);
 
-const DISK: SaveIo = { load: () => F.loadFmCareer(), save: (s) => F.saveFmCareer(s) };
+const DISK: SaveIo = { load: () => F.openFmCareer(), save: (s) => F.saveFmCareer(s) };
 
 export class ManagerSave {
   private readonly io: SaveIo;

@@ -4,6 +4,7 @@ import type { LoadTimes } from "../../engine/matchLoad";
 import { PROFILE_SAVE_KEY } from "../../engine/profile";
 import { SOLO_SAVE_KEY } from "../../engine/solo/soloCareer";
 import { UT_SAVE_KEY } from "../../engine/ut/utEngine";
+import { asideKey } from "../../engine/storage";
 import type { LiveMatchState } from "../../types";
 import type { Trouble } from "./trouble";
 
@@ -42,7 +43,7 @@ export function setSavesAside(): void {
     if (!text) continue;
     // Tira antes de guardar: os dois juntos podem não caber.
     localStorage.removeItem(key);
-    localStorage.setItem(`${key}-guardado`, text);
+    localStorage.setItem(asideKey(key), text);
   }
 }
 

@@ -168,7 +168,7 @@ function withStandIns(saved: CoreFmCareer): CoreFmCareer {
   };
 }
 
-const withCovers = (state: FmCareerState): FmCareerState => withImmersion(state, { hall: archiveCovers(state.immersion.hall, state.hltv.articles) });
+const withCovers = (state: FmCareerState): FmCareerState => withImmersion(state, { hall: archiveCovers(state.immersion.hall, state.hltv.articles.filter((a) => a.clubIds?.includes(state.userClubId))) });
 
 const majorNameOf = (cycle: Tournament['majorCycle']) =>
   SEASON_CALENDAR.flatMap((w) => w.tournaments).find((t) => t.kind === 'MAJOR' && t.majorCycle === cycle)?.name ?? 'Major';
