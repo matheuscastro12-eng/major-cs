@@ -1,0 +1,105 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { PLAY_ROLES, playById, playsOf } from '../data/plays.ts';
+import type { LiveMatchState, MapId, MapMeta, PrepCard } from '../types.ts';
+import { benchCalls } from './calls.ts';
+import { createCoach } from './coach.ts';
+import { advanceReel, climaxAhead } from './highlightReel.ts';
+import { applyCoachOrder, createLiveMatchFromLineups, startNextRound, tickLiveMatch } from './liveMatch.ts';
+import { nextPlays } from './nextPlay.ts';
+import { prepViews } from './prep.ts';
+import { parseSetup } from './tactics/demoPlaybooks.ts';
+
+const line = (p: string) => PLAY_ROLES.map((role, i) => ({ id: p + i, nick: p + i, role, skill: 85 }));
+const WEIGHTS = [1, 1.8, 0.7, 1.4, 1.2];
+/** Parado no intervalo do round 5, de TR, com cinco jogadas de cada lado no livro e dinheiro para rifle dos dois lados. */
+function paused(seed: number, more: Partial<LiveMatchState> = {}, money = 16_000): LiveMatchState {
+  const mapId: MapId = 'de_inferno';
+  const plays = (['TR', 'CT'] as const).flatMap((side) => playsOf(mapId, side).slice(0, 5).map((p, i) => ({ id: p.id, mastery: 'DRILLED' as const, weight: WEIGHTS[i] })));
+  const m = createLiveMatchFromLineups({
+    id: `p${seed}`, mapId, seed, stageLabel: '', userMorale: 70, user: line('u'), rival: line('r'), startRound: 1,
+    opponent: { id: 'x', name: 'X', tag: 'X' } as never, board: { plays }, coach: createCoach('x'),
+    prep: plays.map((p, i): PrepCard => ({ id: `play-${p.id}`, source: 'BOOK', when: 'PLAY', play: p.id, pp: 1 + i % 5, repeat: 0, label: p.id })),
+  });
+  return {
+    ...m, roundPhase: 'ended', round: 5, scoreTR: 3, scoreCT: 2, userSide: 'TR', roundLog: [],
+    units: m.units.map((u) => ({ ...u, side: u.id.startsWith('u') ? 'TR' : 'CT', money: u.id.startsWith('u') ? money : 16_000, alive: true, hp: 100 })), ...more,
+  };
+}
+const pick = (m: LiveMatchState, play: string | null) => applyCoachOrder(m, { play });
+
+describe('a próxima jogada, escolhida do banco', () => {
+  it('mostra as três que o técnico mais quer, na ordem do livro, e a média do IGL é a do sorteio dele', () => {
+    const tr = playsOf('de_inferno', 'TR');
+    const view = nextPlays(paused(1))!;
+    expect(view).toMatchObject({ side: 'TR', shut: false, picked: null, record: [0, 0] });
+    expect(view.rows.map((r) => r.id)).toEqual([tr[1].id, tr[3].id, tr[4].id]);
+    const drawn = Array.from({ length: 400 }, (_, seed) => { const m = startNextRound(paused(seed)); return prepViews(m).find((v) => v.play === m.play!.id)!.pp; });
+    expect(Math.abs(drawn.reduce((a, b) => a + b, 0) / drawn.length - view.igl)).toBeLessThan(0.25);
+  });
+
+  it('a escolhida sai no round seguinte, uma vez só, e conta como chamada do banco; voltar ao IGL devolve o sorteio dele', () => {
+    const m = paused(2), [, , { id }] = nextPlays(m)!.rows, asked = pick(m, id);
+    expect(nextPlays(asked)!.picked).toBe(id);
+    const live = startNextRound(asked);
+    expect(live.play).toMatchObject({ id, picked: true });
+    expect(live.coach!.play).toBeNull();
+    expect([benchCalls(asked), benchCalls(live)]).toEqual([0, 1]);
+    const [back, same] = [startNextRound(pick(asked, null)), startNextRound(m)];
+    expect([back.play, back.rngState, benchCalls(back)]).toEqual([same.play, same.rngState, 0]);
+  });
+
+  it('na eco a escolha espera o round de armas, no pistol não há o que escolher, e na troca de lado ela some', () => {
+    const [{ id }] = nextPlays(paused(3))!.rows;
+    const eco = startNextRound(pick(paused(3, {}, 900), id));
+    expect([eco.roundBuy!.TR, eco.play, eco.coach!.play]).toEqual(['eco', null, id]);
+    const half = pick(paused(3, { round: 12, scoreTR: 7, scoreCT: 5 }), id);
+    expect(nextPlays(half)).toMatchObject({ side: 'CT', shut: true, picked: null });
+    expect(startNextRound(half).coach!.play).toBeNull();
+  });
+
+  it('os pontos do bloco são os que entram no round, com a ficha do bomb que a jogada acende', () => {
+    const m = paused(4);
+    for (const { id, pp } of nextPlays(m)!.rows) expect(prepViews(startNextRound(pick(m, id))).find((v) => v.play === id)!.pp, id).toBe(pp);
+    const answer: PrepCard = { id: 'answer', source: 'STUDY', when: 'HIT_A', pp: 4.5, label: 'x' };
+    const lit = nextPlays({ ...m, prep: [...m.prep!, answer] })!.rows;
+    nextPlays(m)!.rows.forEach(({ id, pp }, i) => {
+      const { site, kind } = playById(id)!;
+      expect(lit[i].pp - pp, id).toBeCloseTo(site === 'A' && kind !== 'DEFAULT' ? 4.5 : 0, 5);
+    });
+  });
+
+  it('a chance de eles encherem o bomb é a do sorteio da defesa, e só quem estudou o rival a vê', () => {
+    const rivalLean = { attackA: 0.5, light: 'A' as const, force: 0, rush: 0 };
+    const facts = (more: Partial<LiveMatchState>) => nextPlays(paused(5, { rivalLean, ...more }))!.rows.map((r) => r.fact);
+    expect(facts({}).some((f) => f.key === 'live.nextPlay.men')).toBe(false);
+    const told = facts({ antiStratBonus: 1 }).filter((f) => f.key === 'live.nextPlay.men');
+    expect(told.length).toBeGreaterThan(0);
+    const setups = Array.from({ length: 600 }, (_, seed) => parseSetup(startNextRound(paused(seed, { rivalLean })).ctSetupLabel!));
+    for (const { params } of told) {
+      const { men, site, pct } = params as { men: number; site: 'A' | 'B'; pct: number };
+      expect(Math.abs((100 * setups.filter((c) => c[site] >= men).length) / setups.length - pct), site).toBeLessThan(6);
+    }
+  });
+
+  it('escolher no intervalo não apaga o lance do round que acabou: o replay dele ainda vem', () => {
+    const meta: MapMeta = JSON.parse(readFileSync('public/maps3d/de_mirage_meta.json', 'utf8'));
+    let m: LiveMatchState = {
+      ...createLiveMatchFromLineups({ id: 'u', mapId: 'de_mirage', seed: 4242, stageLabel: '', userMorale: 70, user: line('u'), rival: line('r'), opponent: { id: 'x', name: 'X', tag: 'X' } as never }), paused: false,
+    };
+    let seen = null;
+    for (let n = 0; n < 20_000 && !m.finished && !seen; n++) {
+      m = advanceReel(m, 1, (x, sec) => tickLiveMatch(x, sec / x.speed, meta));
+      seen = m.roundPhase === 'ended' ? climaxAhead(m) : null;
+    }
+    expect(seen).not.toBeNull();
+    expect(climaxAhead(pick({ ...m, coach: createCoach('x') }, null))).toEqual(seen);
+  }, 60_000);
+
+  it('sem técnico, no meio do round ou na correria o bloco não aparece', () => {
+    const m = paused(6);
+    expect(nextPlays({ ...m, coach: undefined })).toBeNull();
+    expect(nextPlays(startNextRound(m))).toBeNull();
+    expect(nextPlays({ ...m, plan: { path: 'CHAOS' } as never })).toBeNull();
+  });
+});

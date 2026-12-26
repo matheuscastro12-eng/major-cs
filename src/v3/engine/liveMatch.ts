@@ -34,7 +34,7 @@ import { benchLogit, cardLogit, closePrep, notePrep } from './prep.ts';
 import { isOffBook, MOVE_SHAPE, MOVE_TEMPO, planMove } from './underdog.ts';
 import { readRoundFacts } from './matchCauses.ts';
 import { sightLevel } from './sight.ts';
-import { classifyDemoBuy, EXECUTE_CLOCK_RANGE, ctHolds, ctRotationDelay, demoHeadshotRate, demoZoneOf, engineHeadStart, executeUtility, GUARDED_COST, guardedByCt, lightOn, oneMoreAt, pickCtSetup, pickTrStrat, postplantHolds, sampleFirstContact, sampleFirstZone, trHolds } from './tactics/demoPlaybooks.ts';
+import { classifyDemoBuy, EXECUTE_CLOCK_RANGE, ctHolds, ctRotationDelay, demoHeadshotRate, demoZoneOf, engineHeadStart, executeUtility, GUARDED_COST, guardedByCt, oneMoreAt, pickCtSetup, pickTrStrat, postplantHolds, rivalDefence, sampleFirstContact, sampleFirstZone, trHolds } from './tactics/demoPlaybooks.ts';
 import type { DemoBuy, TrShape, TrStrat, Zone } from './tactics/demoPlaybooks.ts';
 
 // ─── Regras ──────────────────────────────────────────────────────────────────
@@ -1809,12 +1809,14 @@ function startRound(m: LiveMatchState, rng: Rng, orders: RoundOrders = {}): void
   const move = userPlan ? null : planMove(m, drawn);
   if (m.plan) m.plan = { ...m.plan, move };
   m.play = isOffBook(m) ? null : drawn;
+  // A do banco vale uma vez. No pistol, na eco e no round da jogada escondida ela espera o próximo.
+  if (m.play?.picked) m.coach!.play = null;
   const [trPlay, ctPlay] = [livePlay(m, 'TR'), livePlay(m, 'CT')];
   // O combinado que não sai do livro mexe no round do jeito dele.
   const own = m.play ? null : move;
   const [attack, defence] = m.userSide === 'TR' ? [own, null] : [null, own];
   const stack = defence?.site ?? (m.userSide === 'CT' ? stackSite(m) : null);
-  const light = m.userSide === 'TR' && m.rivalLean ? lightOn(m.mapId, m.rivalLean.light) : () => 1;
+  const light = m.userSide === 'TR' ? rivalDefence(m) : () => 1;
   const usualSetup = pickCtSetup(m.mapId, m.roundBuy.CT, tacticsRng, (counts) => (stack ? stackWeight(counts[stack]) : 1) * light(counts));
   // Quem entra sempre no mesmo bomb é esperado: a defesa põe um a mais lá. De CT, com jogada no round, cada um fica no lugar da prancheta.
   const awaited = !m.board?.plays ? null : m.userSide === 'TR' ? awaitedAt(m, 'TR') : awaitingAt(m);
@@ -2041,7 +2043,10 @@ function swapSides(m: LiveMatchState): void {
 /** Metade nova: dinheiro e equipamento do zero, com troca de lado quando é a hora dela. */
 function openHalf(m: LiveMatchState): void {
   if (!opensHalf(m.round)) return;
-  if (swapsBy(m.round) > swapsBy(m.round - 1)) swapSides(m);
+  if (swapsBy(m.round) > swapsBy(m.round - 1)) {
+    swapSides(m);
+    if (m.coach?.play) m.coach.play = null;
+  }
   for (const u of m.units) {
     u.money = m.round > REGULATION_ROUNDS ? OVERTIME_MONEY : 800;
     stripGear(u);

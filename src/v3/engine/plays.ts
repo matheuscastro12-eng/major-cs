@@ -97,21 +97,28 @@ export function beat(m: LiveMatchState, step: PlayBeat): boolean {
 const FIELD: Record<Side, number> = { TR: 4, CT: 2 };
 export const fieldPp = ({ side }: Pick<Play, 'side'>): number => FIELD[side];
 
-/** A jogada que o IGL chama neste round. Pistol e eco não têm: ali não há arma nem granada para executar nada. */
+/** As jogadas do livro para este lado do mapa. */
+export const sideBook = (m: LiveMatchState, side: Side): BoardPlay[] =>
+  (m.board?.plays ?? []).filter(({ id }) => { const play = playById(id); return play?.mapId === m.mapId && play.side === side; });
+
+/** A jogada deste round: a que o banco escolheu no intervalo ou, sem escolha, a que o IGL sorteia. Pistol e eco não têm: ali não há arma nem granada para executar nada. */
 export function drawPlay(m: LiveMatchState): PlayCall | null {
   const side = m.userSide;
   const buy = m.roundBuy?.[side];
-  const book = (m.board?.plays ?? []).filter(({ id }) => { const play = playById(id); return play?.mapId === m.mapId && play.side === side; });
+  const book = sideBook(m, side);
   if (!book.length || buy === 'pistol' || buy === 'eco') return null;
-  const chances = book.map((p) => callOdds(m, p));
-  let left = habitRoll(m, 'play') * chances.reduce((a, b) => a + b, 0);
-  let k = 0;
-  while (k < book.length - 1 && left >= chances[k]) left -= chances[k++];
+  const picked = book.findIndex((p) => p.id === m.coach?.play);
+  let k = Math.max(0, picked);
+  if (picked < 0) {
+    const chances = book.map((p) => callOdds(m, p));
+    let left = habitRoll(m, 'play') * chances.reduce((a, b) => a + b, 0);
+    while (k < book.length - 1 && left >= chances[k]) left -= chances[k++];
+  }
   const { id, mastery, who } = book[k];
   const play = playById(id)!, address = addressOf(play);
   return {
     id, side, mastery, times: seenLately(m, id), men: castPlay(play, m.units.filter((u) => u.side === side), who, m.board?.anchors),
-    ...(address && awaitedAt(m, side) === address && { awaited: true }),
+    ...(address && awaitedAt(m, side) === address && { awaited: true }), ...(picked >= 0 && { picked: true }),
   };
 }
 

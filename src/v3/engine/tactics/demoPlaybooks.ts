@@ -6,7 +6,7 @@
 import type { Rng } from '../../../engine/rng.ts';
 import { weightedIndex } from '../../../engine/rng.ts';
 import { MAP_LANES } from '../../data/maps.ts';
-import type { MapId, Side, UtilityId } from '../../types.ts';
+import type { LiveMatchState, MapId, Side, UtilityId } from '../../types.ts';
 import rawData from './demoPlaybooks.data.json' with { type: 'json' };
 
 // ─── Tipos ───────────────────────────────────────────────────────────────────
@@ -263,6 +263,19 @@ export function lightOn(mapId: MapId, zone: Zone): SetupWeight {
   const usual = Math.round(averageSetup(mapId)[zone]);
   return (counts) => (counts[zone] < usual ? 3 : counts[zone] === usual ? 1 : 0.2);
 }
+
+/** Com que peso o CT deles escolhe cada setup contra o nosso ataque: o bomb que este rival costuma deixar leve. */
+export const rivalDefence = ({ mapId, rivalLean }: Pick<LiveMatchState, 'mapId' | 'rivalLean'>): SetupWeight => (rivalLean ? lightOn(mapId, rivalLean.light) : () => 1);
+
+/** De cada cem rounds de compra cheia, em quantos o CT põe pelo menos `men` neste bomb, com o peso que o time der a cada setup. */
+export function crowdOdds(mapId: MapId, site: Bomb, men: number, weigh: SetupWeight = () => 1): number {
+  const list = setupsFor(mapId, 'gun').map(({ k, share }) => { const counts = parseSetup(k); return { full: counts[site] >= men, weight: share * weigh(counts) }; });
+  return Math.round((100 * list.reduce((sum, s) => sum + (s.full ? s.weight : 0), 0)) / list.reduce((sum, s) => sum + s.weight, 0));
+}
+/** Parte dos rounds em que um bomb está cheio, para saber quantos fazem um cheio neste mapa. */
+const FULL_SHARE = 35;
+export const heavyAt = (mapId: MapId, site: Bomb): number =>
+  [2, 3, 4].reduce((a, n) => (Math.abs(crowdOdds(mapId, site, n) - FULL_SHARE) < Math.abs(crowdOdds(mapId, site, a) - FULL_SHARE) ? n : a));
 
 /** Sorteia o setup pela frequência real e um callout por CT, sem repetir enquanto a zona tiver opção. */
 export function pickCtSetup(mapId: MapId, buy: DemoBuy, rng: Rng, weigh: SetupWeight = () => 1): CtSetup {

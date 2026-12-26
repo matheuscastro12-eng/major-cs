@@ -349,6 +349,8 @@ export interface PlayCall {
   done?: Partial<Record<PlayBeat, true>>;
   /** O banco mandou outra coisa no meio do round. */
   dropped?: true;
+  /** Quem escolheu foi o banco, no intervalo. */
+  picked?: true;
 }
 
 /** O que o técnico preparou para um mapa e o time leva para dentro do servidor. */
@@ -441,6 +443,8 @@ export interface CoachState {
   rivalSince: number;
   /** Ordem de compra do próximo round. null = conforme a postura. */
   buy: BuyType | null;
+  /** Jogada do livro que o banco escolheu para o próximo round de armas. Sem ela, o IGL decide. */
+  play?: string | null;
   /** Pontos percentuais por round deixados pelas decisões. */
   boosts: { pp: number; from: number; until: number; choice?: CoachChoice }[];
   /** Rounds vencidos e perdidos com cada estilo. */
@@ -573,8 +577,9 @@ export interface RoundFacts {
   avenged: number;
   /** Lado que entrou de arma barata contra compra cheia, na eco ou no force. */
   eco?: Side;
-  /** A jogada que o time chamou. */
+  /** A jogada que o time chamou, e se quem escolheu foi o banco. */
   play?: string;
+  picked?: true;
   /** O bomb em que eles esperavam o nosso ataque com gente a mais, e quantos estavam lá. */
   waited?: { site: 'A' | 'B'; men: number };
 }

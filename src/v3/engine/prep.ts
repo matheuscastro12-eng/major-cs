@@ -1,5 +1,7 @@
 // O que a semana e o banco deixaram valendo na partida, em fichas: quanto cada uma vale, em que momento, e em quantos
 // rounds ela apareceu. A mesma conta serve para o duelo, para a tela e para o jogo que o assistente toca sozinho.
+import { playById } from '../data/plays.ts';
+import type { Play } from '../data/plays.ts';
 import type { CoachChoice, CoachTimeoutSpeech, LiveMatchState, LiveUnit, MatchTopic, PrepCard, PrepWhen, Side, TeamStyle } from '../types.ts';
 import { openCall } from './calls.ts';
 import { coachPp, matchupPp, rivalRead } from './coach.ts';
@@ -7,7 +9,7 @@ import { cheapSide } from './matchCauses.ts';
 import { nervesPp, rivalMood } from './nerves.ts';
 import type { Mood } from './nerves.ts';
 import { HALFTIME_AFTER_ROUND, isMapPoint, opensHalf } from './overtime.ts';
-import { playedPp } from './playMemory.ts';
+import { addressOf, AWAITED_PP, awaitedAt, playedPp, seenLately } from './playMemory.ts';
 
 /** A soma do banco num round não passa disto: nenhuma semana joga a partida sozinha. */
 export const MAX_BENCH_PP = 15;
@@ -119,6 +121,17 @@ function playbookPp(m: LiveMatchState): number {
 /** O valor da ficha neste round. O da jogada muda com o que eles já viram dela e do bomb em que ela entra. */
 const cardPp = (m: LiveMatchState, card: PrepCard): number =>
   (card.repeat !== undefined && m.play && m.play.id === card.play ? playedPp(card.pp - card.repeat, m.play.times, m.play.awaited === true) : ppNow(m, card));
+
+/** A ficha que só vale se o time entrar naquele bomb, ou daquele jeito: chamar a jogada é acender esta também. */
+const lights = ({ side, kind, site }: Play, when: PrepWhen): boolean =>
+  side === 'TR' && kind !== 'DEFAULT' && (when === `HIT_${site}` || (when === 'FAKE' && kind === 'FAKE') || (when === 'SPLIT' && kind === 'SPLIT'));
+/** Quanto a jogada vale se sair agora: a ficha dela, as que ela acende e o que eles tiram dela em campo onde já esperam. A que ninguém estudou só conta depois de aparecer. */
+export function playPp(m: LiveMatchState, id: string): number {
+  const play = playById(id)!, address = addressOf(play), awaited = !!address && awaitedAt(m, play.side) === address;
+  const cards = (m.prep ?? []).filter((c) => (c.play === id || lights(play, c.when)) && inForce(m, c) && (!c.secret || !!c.rounds?.length));
+  const worth = (c: PrepCard) => (c.play === id && c.repeat !== undefined ? playedPp(c.pp - c.repeat, seenLately(m, id), awaited) : ppNow(m, c));
+  return Math.round((cards.reduce((n, c) => n + worth(c), 0) - (awaited ? AWAITED_PP[play.side] : 0)) * 10) / 10;
+}
 
 /**
  * Vantagem do usuário em logit, por duelo: fichas, técnico, plano, fala e livro, com o teto do round. `foe` é o outro do

@@ -1,0 +1,57 @@
+/* Próxima jogada: entre um round e outro, no lugar das chamadas e com as teclas delas. O prefixo é mais forte que o do gotv.css, para valer em qualquer ordem do pacote. */
+.gotv .gotv-orders.gotv-nextplay > h3 { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 8px; margin: 0; padding: 4px 9px; border-radius: 4px; background: rgb(9 12 17 / 0.86); box-shadow: var(--edge); color: var(--text); font: 700 16px/20px var(--font-display); letter-spacing: 0; text-transform: none; }
+.gotv .gotv-orders.gotv-nextplay > h3 > small { color: #aebccd; font: 600 12px/16px var(--font-ui); font-variant-numeric: tabular-nums; }
+.gotv .gotv-orders.gotv-nextplay button > b { color: var(--text); font: 800 18px/20px var(--font-display); }
+.gotv .gotv-orders.gotv-nextplay button > b[data-bad] { color: var(--bad); }
+.gotv .gotv-orders.gotv-nextplay button[aria-pressed="true"]:hover:enabled { background: var(--side); }
+.gotv .gotv-orders.gotv-nextplay button[aria-pressed="true"]:is([data-tone], :not([data-tone])) :is(b, small) { color: var(--ink); }
+/* A linha marcada já tem cor: a risca do motivo sai de cima dela. */
+.gotv .gotv-orders.gotv-nextplay button[aria-pressed="true"][data-tone]:not([data-tone="flat"]):not(:disabled) { box-shadow: var(--edge); }
+
+/* Pistol: nada para escolher, e uma linha diz por quê. */
+.gotv .gotv-nextplay-shut { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0; padding: 7px 9px; border-radius: 4px; background: rgb(9 12 17 / 0.86); box-shadow: var(--edge); color: var(--text); font: 600 13px/16px var(--font-ui); }
+.gotv .gotv-nextplay-shut > small { color: #aebccd; font: 600 12px/16px var(--font-ui); }
+
+/* O caminho dos cinco, com o mesmo traço do plano do round. Os pontos do round que acabou ficam apagados embaixo. */
+.gotv-ahead { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; animation: gotv-ahead 200ms var(--m-out); }
+@keyframes gotv-ahead { from { opacity: 0; } }
+.gotv-ahead :is(polyline, path) { fill: none; stroke: var(--side); stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.gotv-ahead polyline { stroke-width: 1.8px; }
+.gotv-ahead polyline[data-fork] { stroke-width: 1.5px; stroke-dasharray: 3px 4px; }
+.gotv-ahead path { stroke-width: 6px; }
+.gotv-ahead g[data-star] path { stroke-width: 8px; }
+.gotv-ahead circle { fill: rgb(206 214 224 / 0.5); stroke: rgb(240 244 250 / 0.75); stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
+.gotv-ahead circle[data-kind="molotov"] { fill: rgb(240 120 40 / 0.42); stroke: rgb(255 170 90 / 0.9); }
+.gotv-radar-map:has(> .gotv-ahead) > canvas { opacity: 0.28; }
+.gotv-radar-map:has(> .gotv-ahead) > b { z-index: 1; }
+.gotv .gotv-radar-map > b[data-goal] { background: var(--side); box-shadow: 0 0 0 1.5px var(--ink); color: var(--ink); }
+
+/* Enquanto se escolhe, da coluna da esquerda só fica a ficha que acabou de contar: as jogadas estão na escolha. */
+.gotv:has(.gotv-nextplay) .gotv-prep li:not([data-result]) { display: none; }
+/* No replay do lance ela fica na tela: é a hora de escolher. Com uma jogada marcada, o minimapa volta com o caminho. */
+.gotv.gotv[data-cine] .gotv-orders.gotv-nextplay.gotv-nextplay,
+.gotv.gotv[data-cine] .gotv-mapbox.gotv-mapbox:has(.gotv-ahead) { opacity: 1; }
+
+/* Monitor grande e janela baixa: a lista de abates cede a linha mais velha, para as duas caberem. */
+@media (min-width: 1700px) and (min-height: 900px) and (max-height: 990px) {
+  .gotv:has(.gotv-nextplay) .gotv-kills li:nth-last-child(n + 5) { display: none; }
+}
+/* Celular: duas colunas, e a cartela de quem está na câmera cede o lugar, porque o round já acabou. */
+@media (max-width: 700px) {
+  .gotv .gotv-orders.gotv-nextplay > h3 { justify-self: start; padding: 2px 9px; font-size: 15px; line-height: 18px; }
+  .gotv .gotv-orders.gotv-nextplay .gotv-orders-grid { grid-auto-flow: row; grid-auto-columns: auto; grid-template-columns: 1fr 1fr; }
+  .gotv .gotv-orders.gotv-nextplay button { grid-template-columns: minmax(0, 1fr) auto; min-height: 48px; padding: 4px 8px; text-align: start; }
+  .gotv .gotv-orders.gotv-nextplay button :is(small, b) { display: block; }
+  .gotv .gotv-orders.gotv-nextplay button > b { grid-column: 2; }
+  .gotv .gotv-orders.gotv-nextplay button:not([data-tone="flat"])[data-tone] { box-shadow: var(--edge), inset 3px 0 var(--why); }
+  .gotv:has(.gotv-nextplay) .gotv-card { display: none; }
+  .gotv:has(.gotv-nextplay) .gotv-bottom .gotv-bar { margin-top: 176px; }
+}
+/* Telefone deitado: a faixa das chamadas, embaixo do placar, com o nome e o número de cada uma. */
+@media (min-width: 701px) and (max-height: 480px) {
+  .gotv .gotv-orders.gotv-nextplay > h3 { justify-self: center; padding: 1px 9px; font-size: 14px; line-height: 17px; }
+  .gotv .gotv-orders.gotv-nextplay button > b { display: block; grid-column: 1; font-size: 16px; line-height: 17px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gotv-ahead { animation: none; }
+}

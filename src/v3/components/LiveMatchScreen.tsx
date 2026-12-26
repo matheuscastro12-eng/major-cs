@@ -24,6 +24,8 @@ import { GotvRadar2D } from "./GotvRadar2D";
 import { MatchRadarStage } from "./MatchRadarStage";
 import { CoachPanel, CoachRecord } from "./CoachPanel";
 import { CallShout, CallsPanel, NextRound } from "./CallsPanel";
+import { NextPlay, OwnPlay } from "./NextPlay";
+import { pickOf } from "./nextPlayView";
 import { RoundPanel } from "./RoundPanel";
 import { ClubWipe } from "./ClubWipe";
 import { RoundFeat } from "./RoundFeat";
@@ -37,6 +39,8 @@ import NumberShift from "./motion/NumberShift";
 import { PrepStrip } from "./PrepStrip";
 import { prepRows } from "./prepRows";
 import { benchCalls, openCall } from "../engine/calls";
+import { nextPlays } from "../engine/nextPlay";
+import { playById } from "../data/plays";
 import { callTag } from "../engine/callStory";
 import CoachDecisionScene from "./CoachDecisionScene";
 import MomentScene from "./MomentScene";
@@ -96,6 +100,10 @@ export interface LiveLife {
   pledge?: { nick: string; limit: number };
 }
 const IDLE_MS = 3000;
+/** Segundos depois do fim do round em que a tecla ainda era para a chamada dele. */
+const PICK_AFTER = 0.4;
+/** Segundos de round em que ainda se diz que a jogada é a que o banco escolheu. */
+const OWN_PLAY_SEC = 6;
 /** Quem sobrou sozinho fica na tela antes de o mini-game abrir. */
 const BRACE_MS = 1700;
 const GRAPHICS = [
@@ -702,6 +710,14 @@ export default function Live({
   const timeouts = E.pausesLeft(live),
     prep = replay ? [] : prepRows(m),
     verdict = m.roundPhase === "ended" ? (m.roundLog[m.roundLog.length - 1]?.winner === "USER" ? "won" : "lost") : null;
+  // Entre um round e outro, o lugar das chamadas é da próxima jogada. Ela fica na tela durante o replay do lance.
+  const upNext = useMemo(
+      () => (online ? null : nextPlays(live)),
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- a partida muda 15x por segundo; no intervalo, só a escolha
+      [online, live.round, live.roundPhase, live.finished, live.coach?.play],
+    ),
+    choosing = fast || entering || (replay && !climax.encore) ? null : upNext,
+    marked = choosing?.picked ? { play: playById(choosing.picked)!, spots: live.board?.plays?.find((p) => p.id === choosing.picked)?.spots } : null;
   const called = benchCalls(live),
     orders = callsView(live, !!replay || entering || (still && !live.paused)),
     tags = m.units.map((u) => {
@@ -737,8 +753,19 @@ export default function Live({
     screenTo: pickScreen,
     graphicsTo: pickGraphics,
     tactic: () => (online ? online.client.requestTimeout() : timeouts > 0 && board(true)),
+    pick: (id: string | null) => {
+      audio.playRadio();
+      set((x) => E.applyCoachOrder(x, { play: id }));
+    },
     // Pela tecla ou pelo botão, a chamada é a que o painel mostra agora.
     call: (key: string) => {
+      if (choosing) {
+        const id = pickOf(choosing, key);
+        if (id === undefined) return false;
+        // Quem apertou no último segundo do round queria a chamada, e não a jogada do próximo.
+        if (live.paused || E.INTERMISSION_SECONDS - live.intermissionSec >= PICK_AFTER) act.current.pick(id);
+        return true;
+      }
       const o = orders.options.find((x) => x.key === key);
       if (!o?.ready) return false;
       audio.playRadio();
@@ -924,6 +951,7 @@ export default function Live({
           pov={onAir}
           viewport={viewport}
           replaying={replay !== null}
+          ahead={marked}
           big={flat}
         />
         <div className="gotv-map-foot" data-live={(!replay && !m.paused && !m.finished) || undefined}>
@@ -1084,13 +1112,20 @@ export default function Live({
           </>
         )}
       />
-      {!m.finished && !replay && (
+      {choosing && (
+        <Frozen
+          deps={[t, choosing, called, life?.pledge?.nick, life?.pledge?.limit]}
+          render={() => <NextPlay view={choosing} pledge={life?.pledge && { ...life.pledge, used: called }} onPick={(id) => act.current.pick(id)} />}
+        />
+      )}
+      {!choosing && !m.finished && !replay && (
         <Frozen
           deps={[t, m.userSide, JSON.stringify(orders), called, life?.pledge?.nick, life?.pledge?.limit]}
           render={() => <CallsPanel view={orders} side={m.userSide} pledge={life?.pledge && { ...life.pledge, used: called }} onCall={(key) => act.current.call(key)} />}
         />
       )}
       {!replay && !fast && !entering && <CallShout m={live} call={openCall(live, live.userSide)} />}
+      {!replay && !fast && live.play?.picked && live.roundPhase !== "ended" && live.roundElapsedSec < OWN_PLAY_SEC && !openCall(live, live.userSide) && <OwnPlay key={live.round} id={live.play.id} side={live.play.side} />}
       {!online && !m.finished && !replay && <NextRound m={live} busy={!!fast || entering} onNext={() => startSkip("ROUND")} />}
       {climax.encore && (
         <button className="gotv-next" aria-label={t("live.skipReplay")} aria-keyshortcuts="N" onClick={() => act.current.next()}>

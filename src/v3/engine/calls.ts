@@ -17,8 +17,9 @@ export function callInForce(m: LiveMatchState, side: Side): LiveQuickCall | null
   return call && !call.dropped ? call.call : null;
 }
 
-/** Só o que o técnico chamou neste mapa: jogada ensaiada que o time puxa sozinho não conta. */
-export const benchCalls = ({ calls }: Pick<LiveMatchState, 'calls'>): number => calls?.filter((c) => !c.rehearsed).length ?? 0;
+/** Só o que o técnico chamou neste mapa, no round ou escolhendo a jogada no intervalo: a que o time puxa sozinho não conta. */
+export const benchCalls = ({ calls, roundLog, play, roundPhase }: Partial<Pick<LiveMatchState, 'calls' | 'roundLog' | 'play' | 'roundPhase'>>): number =>
+  (calls?.filter((c) => !c.rehearsed).length ?? 0) + (roundLog?.filter((r) => r.facts?.picked).length ?? 0) + Number(roundPhase !== 'ended' && play?.picked === true);
 
 /** Segundos até o time aceitar outra chamada. */
 export function callWait(m: LiveMatchState, side: Side): number {
