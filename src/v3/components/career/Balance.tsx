@@ -5,6 +5,7 @@ import { td, useI18n } from "../../i18n";
 import { fmHref } from "./fmRoutes";
 import { placeText, signed } from "./fmText";
 import { moneyK } from "./fmWeek";
+import { MoraleWeek } from "./MoraleWeek";
 import { campaignSpotLines, cash } from "./spotText";
 import "./advance.css";
 import "./prep.css";
@@ -53,6 +54,8 @@ export function WeekBalance({ s }: { s: F.FmCareerState }) {
           </dl>
         </>
       )}
+      <h3>{t("morale.title")}</h3>
+      <MoraleWeek s={s} />
     </section>
   );
 }

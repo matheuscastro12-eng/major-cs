@@ -8,6 +8,7 @@ import type { RealPlayer } from "../../data/realTeams";
 import Portrait from "../PlayerJerseyPortrait";
 import { ROLE } from "./roles";
 import { toneOf } from "./deal/dealText";
+import { MoraleWeek } from "./MoraleWeek";
 import { Effect } from "./deal/Effect";
 import { Ledger, People } from "./story/People";
 import { pledgeText } from "./story/storyText";
@@ -236,6 +237,8 @@ export function LockerRoomPanel({ s, set, focusId = "" }: Props & { focusId?: st
       </div>
       <div className="dgrid">
         <section>
+          <h2>{t("morale.title")}</h2>
+          <MoraleWeek s={s} />
           <h2>{t("depth.gruposSociais")}</h2>
           {!r.groups.length && t("depth.semGruposFormados")}
           {r.groups.map((g) => (

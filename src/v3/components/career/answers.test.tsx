@@ -6,7 +6,7 @@ import * as F from "../../engine/career/fmCareer";
 import type { BoardNote } from "../../engine/career/types";
 import { getLocale, LOCALES, setLocale, t } from "../../i18n";
 import { findingText } from "./arrival/arrivalText";
-import { SeasonBalance } from "./Balance";
+import { SeasonBalance, WeekBalance } from "./Balance";
 import BoardFinancePanel from "./BoardFinancePanel";
 import { LockerRoomPanel } from "./Depth";
 import TableScene from "./deal/TableScene";
@@ -327,5 +327,24 @@ describe("meu veterano perdeu nível e ninguém avisou", () => {
   it("balanço de save antigo abre sem a lista", () => {
     const { levels: _, ...old } = s.seasonReview!;
     expect(text(<SeasonBalance s={s} r={old} />)).not.toContain(t("season.levels"));
+  });
+});
+
+describe("ganhamos tudo e a moral caiu no domingo: por quê?", () => {
+  const s0 = playWeek(quiet(setPlayers(career(), () => ({ morale: 90, contractMonths: 24 })))),
+    { now, games, routine } = F.moraleWeek(s0);
+  it("o Vestiário e o balanço da semana separam os jogos da rotina, em dez idiomas", () => {
+    expect([games === null, routine < 0]).toEqual([false, true]);
+    for (const { code } of LOCALES) {
+      setLocale(code);
+      for (const page of [text(<LockerRoomPanel s={s0} set={noop} />), text(<WeekBalance s={s0} />)]) {
+        expect([code, page.includes(`${t("morale.now")} ${now} ${t("morale.games")} ${signed(games!)} ${t("morale.routine")} ${signed(routine)}`)]).toEqual([code, true]);
+        expect(page).toContain(t("morale.why", { calm: 70 }));
+      }
+    }
+  });
+  it("jogo de save antigo não guardou a moral, e a tela abre", () => {
+    const old = { ...s0, matchHistory: s0.matchHistory.map(({ morale: _, ...m }) => m) };
+    expect(F.moraleWeek(old).games).toBe(0);
   });
 });

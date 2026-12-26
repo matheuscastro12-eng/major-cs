@@ -477,6 +477,8 @@ export interface FmMatchRecord {
   /** Quanto a confiança da diretoria e a torcida andaram com o jogo, quando andaram. Registro antigo não guarda. */
   board?: number;
   fans?: number;
+  /** O mesmo com a moral média dos titulares, na série inteira. */
+  morale?: number;
   /** false quando o assistente comandou porque a semana virou sem jogo. */
   playedLive: boolean;
   /** Registro antigo não tem o dia. */
@@ -725,6 +727,8 @@ export interface FmSeries {
   fixtureKey: string;
   bestOf: FmBestOf;
   maps: FmMapResult[];
+  /** A moral média dos titulares antes do primeiro mapa. */
+  moraleFrom?: number;
   /** No confronto, antes do primeiro mapa. */
   odds?: MatchOdds;
 }

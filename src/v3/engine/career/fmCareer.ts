@@ -628,7 +628,7 @@ function reachMatchDay(state: FmCareerState): FmCareerState {
 }
 
 /** Depois de um mapa: a série continua, ou o resultado vai para a chave, o caixa, o ranking e o resto do mundo. */
-function recordMap(input: FmCareerState, tournament: Tournament, opponent: RealClub, fixture: FixtureNode | null, series: FmSeries, map: FmMapResult, match?: LiveMatchState): FmCareerState {
+function recordMap(input: FmCareerState, tournament: Tournament, opponent: RealClub, fixture: FixtureNode | null, series: FmSeries, map: FmMapResult, match?: LiveMatchState, moraleBefore = starterMorale(input)): FmCareerState {
   const credited = creditRatings(creditStoryRounds(input, map.scoreUser, map.scoreOpponent), map.lines ?? []);
   const state = fixture ? fileCupMap(credited, fixture.edition.id, opponent.id, map) : credited;
   const maps = [...series.maps, map];
@@ -636,7 +636,7 @@ function recordMap(input: FmCareerState, tournament: Tournament, opponent: RealC
   const user = maps.filter((m) => m.scoreUser > m.scoreOpponent).length;
   const need = winsNeeded(bestOf);
   if (user < need && maps.length - user < need) {
-    const next: FmCareerState = { ...state, liveMatch: null, series: { ...series, maps } };
+    const next: FmCareerState = { ...state, liveMatch: null, series: { ...series, maps, moraleFrom: series.moraleFrom ?? moraleBefore } };
     const mapId = next.veto.pickedMaps[maps.length];
     return openDemoReview({ ...next, selectedMapId: mapId });
   }
@@ -655,7 +655,8 @@ function recordMap(input: FmCareerState, tournament: Tournament, opponent: RealC
   // O total do jogo, com o que ele puxou junto: a meta que fechou, o clássico, o ultimato vencido.
   const board = next.board.confidence - state.board.confidence;
   const fans = next.hltv.fanSupport - state.hltv.fanSupport;
-  next = { ...next, matchHistory: next.matchHistory.map((m) => (m.id === id ? { ...m, ...(board && { board }), ...(fans && { fans }) } : m)) };
+  const morale = Math.round((starterMorale(next) - (series.moraleFrom ?? moraleBefore)) * 10) / 10;
+  next = { ...next, matchHistory: next.matchHistory.map((m) => (m.id === id ? { ...m, ...(board && { board }), ...(fans && { fans }), ...(morale && { morale }) } : m)) };
   // A final do clube encerra o evento: os números dos outros jogos entram já, e o balanço abre com a taça.
   if (edition && edition.phase === 'CLOSED') next = fileCupWeek(next, edition.id);
   next = syncDecisions(addNote(next, { code: next.matchHistory[0].result === 'V' ? 'MATCH_WON' : 'MATCH_LOST', refId: id }));
@@ -697,7 +698,7 @@ export function finishFmCareerMatch(state: FmCareerState, match: LiveMatchState)
       playerId: p.id, rating: p.rating, adr: p.adr, kast: p.kast, impact: p.impact, clutches: p.clutchesWon,
       kills: p.kills, assists: p.assists, deaths: p.deaths, hs: p.hsPercent,
     })),
-  }, match);
+  }, match, starterMorale(state));
 }
 
 /** A chance da partida da semana aberta em parcelas. null sem adversário. */
@@ -868,13 +869,25 @@ function sendMajorInvites(state: FmCareerState): FmCareerState {
 
 // O que a semana desfaz sozinha. Tudo puxa para o meio: sem isso, quem ganha gruda no teto e quem perde não levanta mais.
 const REST = { base: 2, share: 0.2 };
-const CALM_MORALE = 70;
+export const CALM_MORALE = 70;
 const MORALE_PULL = 0.15;
 /** Fundamento que passa do básico enferruja sem treino: a agenda decide qual fica afiado. */
 const RUST = 0.07;
 const BASIC_SKILL = 50;
 
-const settleMorale = (morale: number) => morale + Math.round((CALM_MORALE - morale) * MORALE_PULL);
+const settleMorale = (state: FmCareerState, morale: number) =>
+  clamp(morale + Math.round((CALM_MORALE - morale) * MORALE_PULL) + Math.ceil(staffLevel(state, 'PSICOLOGO') / 2), 0, 100);
+const starterMorale = (state: FmCareerState, of = (morale: number) => morale) => mean(startersOf(getUserClub(state)).map((p) => of(p.morale)));
+
+/** A moral média dos titulares: a de hoje, o que os jogos da semana deram e o que a virada da semana vai mexer. */
+export function moraleWeek(state: FmCareerState): { now: number; games: number | null; routine: number } {
+  const played = state.matchHistory.filter((m) => m.season === state.season && m.week === state.week);
+  const now = Math.round(starterMorale(state));
+  return {
+    now, games: played.length ? Math.round(played.reduce((n, m) => n + (m.morale ?? 0), 0)) : null,
+    routine: Math.round(starterMorale(state, (m) => settleMorale(state, m))) - now,
+  };
+}
 const rust = (level: number) => level - Math.max(0, level - BASIC_SKILL) * RUST;
 
 /** Sozinho, o grupo chega ao normal do circuito. Dali em diante é trabalho: o assistente, as conversas e as vitórias. */
@@ -902,11 +915,10 @@ function settleMaps(state: FmCareerState): FmCareerState {
 /** O corpo e a cabeça voltam ao normal, o fundamento enferruja, e cada um pode ganhar um ponto de overall. */
 function developPlayers(state: FmCareerState): FmCareerState {
   const rng = rngFor(state, 'evolucao');
-  const psychologist = staffLevel(state, 'PSICOLOGO');
   const { proficiency } = state.weeklyPlan;
   const grown: FmGrowth[] = [];
   const settle = (p: RealPlayer): RealPlayer => ({
-    ...p, fatigue: clamp(Math.round(p.fatigue * (1 - REST.share)) - REST.base, 0, 100), morale: clamp(settleMorale(p.morale) + Math.ceil(psychologist / 2), 0, 100),
+    ...p, fatigue: clamp(Math.round(p.fatigue * (1 - REST.share)) - REST.base, 0, 100), morale: settleMorale(state, p.morale),
   });
   const mine = (p: RealPlayer): RealPlayer => {
     const { player, growth } = growPlayer(state, p, rng);
