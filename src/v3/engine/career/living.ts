@@ -388,7 +388,7 @@ export function spreadCircuitRound(state: FmCareerState, pairings: RivalPairing[
     ...brackets.map((game) => nodeBoard(state, game)),
     ...loose.slice(0, Math.max(0, SHOWN_RESULTS - from)).map((r, i) => looseBoard(state, looseId(absWeek(state), from + i), [r.aId, r.bId], [r.scoreA, r.scoreB], pairLines[i])),
   ];
-  return tellChampions({ ...fileCupWeek(state), hltv: publishCircuitRound(keepBoards(tallyStatLines(state.hltv, lines), boards), { season: state.season, week: state.week, day: CLOSING_DAY }, results, state.clubs) });
+  return tellChampions({ ...fileCupWeek(state), hltv: publishCircuitRound(keepBoards(tallyStatLines(state.hltv, lines), boards), { season: state.season, week: state.week, day: CLOSING_DAY }, results, state.clubs, state.userClubId) });
 }
 
 /** O que o Pick'Em do Major lê da carreira. */

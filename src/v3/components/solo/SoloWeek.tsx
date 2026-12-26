@@ -1,6 +1,6 @@
 // A semana do atleta: contra quem é, qual a chance e por quê, e uma coisa a fazer por vez. O botão principal não sai do lugar.
 import { useLayoutEffect, useRef, useState } from "react";
-import type { Ref } from "react";
+import type { ReactNode, Ref } from "react";
 import { getUserScore, getOpponentScore } from "../../engine/liveMatch";
 import type { VetoSides } from "../../engine/mapVeto";
 import type { SoloAsk, SoloAskOption } from "../../engine/solo/asks";
@@ -23,7 +23,7 @@ import type { SoloTold } from "./SoloMoment";
 import { SoloRoutine } from "./SoloPick";
 import { MatchCauses, MatchSheet, ReceiptList } from "./SoloReceipts";
 import SoloSkills from "./SoloSkills";
-import { askFrom, chanceText } from "./soloText";
+import { arenaText, askFrom, chanceText } from "./soloText";
 import SoloTurn from "./SoloTurn";
 import { leaveForLater, putOff, weekBeat, weekSteps } from "./weekBeat";
 import type { WeekStep, WeekView } from "./weekBeat";
@@ -50,7 +50,7 @@ function Head({ s, mapId, title }: { s: S.SoloCareerState; mapId: MapId | null; 
           {m ? t(m.result === "V" ? "solo.rc.won" : "solo.rc.lost", { us: m.scoreUser, them: m.scoreOpponent, name: td(m.fixture.opponentName) })
             : fixture ? t("solo.contra", { opponentName: td(fixture.opponentName), value: "" }) : t("hub.semanaSemPartida")}
         </h1>
-        {!m && <p>{!fixture ? t("solo.chance.none") : fixture.duel ? t("solo.wk.duel", { name: s.nemesis.nick }) : crowd && t("solo.wk.crowd", { pct: formatPercent(crowd.userPct / 100) })}</p>}
+        {!m && <p>{!fixture ? t("solo.chance.none") : fixture.duel ? t("solo.wk.duel", { name: s.nemesis.nick }) : arenaText(s.player, fixture) ?? (crowd && t("solo.wk.crowd", { pct: formatPercent(crowd.userPct / 100) }))}</p>}
       </div>
       {m ? <b>{formatDecimal(m.rating, 2)} <small>{t("solo.rc.rating")}</small></b>
         : map && <img className="solo-map" src={`/maps/mini/${map}.webp`} alt="" />}
@@ -72,7 +72,8 @@ function Side({ s, mapId }: { s: S.SoloCareerState; mapId: MapId | null }) {
   ) : <SoloSkills s={s} />;
 }
 
-export default function SoloWeek({ s, set }: SoloPanel) {
+/** children: o que fecha a página, dentro da semana. No celular o botão principal fica preso embaixo até o fim dela. */
+export default function SoloWeek({ s, set, children }: SoloPanel & { children?: ReactNode }) {
   const { t } = useI18n();
   // O veto vale para jogar e para simular: quem decidiu o mapa e avançou joga nele.
   const week = `solo-${s.seed}-${S.soloAbsWeek(s)}`,
@@ -209,6 +210,7 @@ export default function SoloWeek({ s, set }: SoloPanel) {
         <Side s={s} mapId={mapId} />
       </div>
       <SoloLines s={s} showing={ask?.id} open={open} />
+      {children}
     </div>
   );
 }

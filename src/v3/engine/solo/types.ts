@@ -12,9 +12,11 @@ import type { StyleRead } from '../teamStyle.ts';
 
 export type SoloArchetype = 'FRIO_CLUTCH' | 'AGRO_ENTRY' | 'AWP_IMPACTO' | 'CEREBRO_IGL' | 'ANCORA_MURO';
 
-export type SkinTone = 'CLARA' | 'MEDIA' | 'MORENA' | 'PARDA' | 'NEGRA';
-export type HairStyle = 'CURTO' | 'DEGRADE' | 'CACHEADO' | 'LONGO' | 'COQUE' | 'RASPADO' | 'BONE';
-export type HairColor = 'PRETO' | 'CASTANHO' | 'LOIRO' | 'RUIVO' | 'PLATINADO' | 'AZUL';
+export type SkinTone = 'CLARA' | 'ROSADA' | 'MEDIA' | 'DOURADA' | 'MORENA' | 'PARDA' | 'ESCURA' | 'NEGRA';
+export type HairStyle =
+  | 'RASPADO' | 'CURTO' | 'TOPETE' | 'FRANJA' | 'CACHEADO' | 'MOICANO' | 'LONGO' | 'DEGRADE' | 'ESPETADO' | 'PENTEADO' | 'REPARTIDO' | 'CRESPO'
+  | 'COQUE' | 'BONE';
+export type HairColor = 'PRETO' | 'CASTANHO' | 'CASTANHO_CLARO' | 'LOIRO' | 'RUIVO' | 'PLATINADO' | 'AZUL';
 export type FacialHair = 'NENHUM' | 'BIGODE' | 'CAVANHAQUE' | 'BARBA_CURTA' | 'BARBA_CHEIA';
 export type HeadsetStyle = 'CLASSICO' | 'ESTUDIO' | 'NEON' | 'PALCO' | 'SEM_HEADSET';
 
@@ -25,6 +27,8 @@ export interface SoloAppearance {
   hairColor: HairColor;
   facialHair: FacialHair;
   headsetStyle: HeadsetStyle;
+  /** O rosto escolhido na criação, de 0 a FACE_COUNT - 1. Sem ele, ninguém escolheu aparência: o retrato continua saindo do nick. */
+  face?: number;
 }
 
 export type SoloPerkId =
@@ -38,7 +42,8 @@ export interface SoloPlayer {
   age: number;
   /** ISO de duas letras. */
   nationality: string;
-  city: string;
+  /** Só em save antigo, que a pedia na criação. */
+  city?: string;
   region: RegionId;
   role: PlayerRole;
   archetype: SoloArchetype;
@@ -59,7 +64,7 @@ export interface CreateSoloInput {
   /** 16..19. */
   age: number;
   nationality?: string;
-  city: string;
+  city?: string;
   role: PlayerRole;
   archetype: SoloArchetype;
   appearance?: Partial<SoloAppearance>;
@@ -201,7 +206,8 @@ export interface SoloReceiptRow {
 /** O que aconteceu junto e não é medidor. */
 export interface SoloReceiptNote {
   code: 'PROPOSTA' | 'RENOVACAO' | 'VENCEU' | 'PROMOVIDO' | 'FIM_CONTRATO' | 'PATROCINIO' | 'DEGRAU' | 'PREMIO' | 'VAGA_MAJOR' | 'SALARIO' | 'PATROCINIOS' | 'FUNCAO' | 'JOGA' | 'BANCO'
-    | 'SEM_MAJOR' | 'FORA_MAJOR' | 'MAJOR_JUNTO' | 'LEU_AGRESSIVO' | 'LEU_LENTO' | 'LEU_ANTI_STRAT' | 'LEU_PADRAO' | 'POR_QUE' | 'EQUIPAMENTO_VENCEU' | 'PALAVRA';
+    | 'SEM_MAJOR' | 'FORA_MAJOR' | 'MAJOR_JUNTO' | 'LEU_AGRESSIVO' | 'LEU_LENTO' | 'LEU_ANTI_STRAT' | 'LEU_PADRAO' | 'POR_QUE' | 'EQUIPAMENTO_VENCEU' | 'PALAVRA'
+    | 'JOGO_OFICIAL' | 'JOGO_BASE' | 'JOGO_NENHUM';
   name?: string;
   value?: number;
   /** De onde saiu a leitura do adversário. */

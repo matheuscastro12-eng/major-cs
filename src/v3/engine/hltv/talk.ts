@@ -7,7 +7,7 @@ import type { HltvArticle, HltvArticleKind } from './hltvEngine.ts';
 /** O que cada tipo junta no maior clube do mundo: nota, destaque e capa. O que não está aqui é partida. */
 const FACT_SIZE: Partial<Record<HltvArticleKind, readonly [number, number, number]>> = {
   MERCADO: [260, 420, 620], CIRCUITO: [260, 380, 900], TITULO: [380, 600, 900], RANKING: [70, 160, 300], ENTREVISTA: [160, 220, 300],
-  META: [420, 420, 420], EDITORIAL: [60, 120, 300],
+  META: [420, 420, 420], EDITORIAL: [60, 120, 300], CURTAS: [60, 60, 60],
 };
 const MATCH_SIZE = [160, 260, 480] as const;
 /** No boato todo mundo tem um palpite. */

@@ -46,7 +46,7 @@ export default function TeamPage({ world, base, id }: { world: PortalWorld; base
             {results.map((m) => <RivalRow key={m.id} m={m} world={world} base={base} />)}
           </Block>
         )}
-        {news.length > 0 && <Block title={t("hltv.noticias")}><StoryList list={news} world={world} base={base} /></Block>}
+        {news.length > 0 && <Block title={t("hltv.noticias")}><StoryList list={news} about={[id]} world={world} base={base} /></Block>}
         {deals.length + bench.length > 0 && (
           <div className="hl-aside">
             {deals.length > 0 && <Block title={t("hltv.transfers")}><ol className="hl-deals">{deals.map((d) => <DealRow key={d.id} d={d} world={world} base={base} />)}</ol></Block>}

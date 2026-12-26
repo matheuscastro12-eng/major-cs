@@ -4,7 +4,7 @@ import type { SoloAskOption } from "../../engine/solo/asks";
 import * as S from "../../engine/solo/soloCareer";
 import { formatPercent, td, useI18n } from "../../i18n";
 import { SoloEffects } from "./SoloReceipts";
-import { boldText, byText, gaugeName, nextPoint, pointsText, signedPoints, skillName } from "./soloText";
+import { boldText, byText, gaugeName, nextPoint, noteText, pointsText, signedPoints, skillName } from "./soloText";
 import "./solo.css";
 
 function Points({ value }: { value: number }) {
@@ -36,7 +36,10 @@ function Session({ s, action, asked, disabled, choose }: {
   const { t } = useI18n();
   const { label, description } = S.SOLO_ACTIONS[action],
     rows = S.previewSoloAction(s, action),
-    points = disabled ? 0 : S.soloActionPoints(s, action),
+    after = disabled ? s : S.chooseSoloAction(s, action),
+    points = S.soloPoints(s, after),
+    /** Com esta sessão a vaga muda, e o jogo da semana passa a ser outro. */
+    swap = S.soloGameSwap(s, after),
     done = (s.receipts ?? []).filter((r) => r.action === action && S.soloAbsWeek(r) === S.soloAbsWeek(s));
   return (
     // Clique duplo escolhe uma vez: repetir a sessão é outra decisão, e rende menos.
@@ -53,7 +56,7 @@ function Session({ s, action, asked, disabled, choose }: {
       ) : (
         <>
           {asked && <em>{t(s.contract ? "solo.wk.asked" : "solo.wk.hint")}</em>}
-          <small>{td(description)}</small>
+          <small>{swap ? noteText(swap) : td(description)}</small>
           <Climb rows={rows} />
         </>
       )}
@@ -93,12 +96,14 @@ export function SoloOption({ s, option, choose }: { s: S.SoloCareerState; option
   const { t } = useI18n();
   const receipt = option.after.receipts?.[0],
     rows = receipt?.rows ?? [],
-    points = S.soloPoints(s, option.after);
+    points = S.soloPoints(s, option.after),
+    swap = S.soloGameSwap(s, option.after);
   return (
     <button className="solo-pick" data-option onClick={choose}>
       <strong>{td(option.label)}</strong>
       <Points value={points} />
       {rows.length || points ? <SoloEffects rows={rows} /> : <small>{t("backstage.nadaMuda")}</small>}
+      {swap && <small className="solo-bold">{noteText(swap)}</small>}
       {option.bold && <small className="solo-bold">{boldText(s)}</small>}
     </button>
   );

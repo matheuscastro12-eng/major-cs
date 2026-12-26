@@ -8,21 +8,24 @@ import type { Tournament, VenueThemeId } from '../../data/tournaments.ts';
 import { getCalendarWeek, SEASON_CALENDAR, SEASON_WEEKS, seriesOf, VENUE_THEMES } from '../../data/tournaments.ts';
 import type { FormResult, LiveMatchState, MapId, PlayerStats, RoundResult } from '../../types.ts';
 import { ATTR, clamp, formatMoneyK, hashSeed, mapDisplayName } from '../career.ts';
-import { MATCH_DAY } from '../career/diary.ts';
+import { firstDayOf, MATCH_DAY } from '../career/diary.ts';
 import { FORMATS } from '../career/formats.ts';
+import { ROUNDS_TO_WIN } from '../overtime.ts';
 import { angleOf, bodyOf, gapTo, leadOf, scoreText, standingText, theEvent, UPSET_GAP } from './newsroom.ts';
 import type { MatchTable } from './newsroom.ts';
 import { openingNews } from './opening.ts';
 import type { OpeningWorld } from './opening.ts';
+import { noteDown, rankShorts, shortsOf, smallClubs } from './shorts.ts';
+import type { HltvShort } from './shorts.ts';
 import { talkOf } from './talk.ts';
 import { nextVersion, plainTitle, says } from './tale.ts';
-import type { HltvTale, HltvTrust } from './tale.ts';
+import type { HltvTale, HltvTrust, TaleWords } from './tale.ts';
 
 // ─── Contrato ────────────────────────────────────────────────────────────────
 
 export type HltvArticleKind =
   | 'VIRADA' | 'COLAPSO' | 'CLUTCH' | 'ACE' | 'MVP' | 'ZEBRA' | 'ATROPELO' | 'RESULTADO' | 'TITULO' | 'RANKING'
-  | 'CIRCUITO' | 'MERCADO' | 'ENTREVISTA' | 'META' | 'EDITORIAL';
+  | 'CIRCUITO' | 'MERCADO' | 'ENTREVISTA' | 'META' | 'EDITORIAL' | 'CURTAS';
 
 export interface HltvComment {
   user: string;
@@ -74,6 +77,8 @@ export interface HltvArticle {
   fact?: HltvFact;
   /** De quem é a foto. */
   star?: { nick: string; clubId: string | null };
+  /** As notas de uma edição das curtas, da mais nova à mais velha. */
+  shorts?: HltvShort[];
 }
 
 /** [jogador, nick, é do primeiro lado (na partida do usuário, o dele), abates, assistências, mortes, adr, kast, rating, % de tiro na cabeça] */
@@ -161,6 +166,8 @@ export interface HltvPortal {
   closedWeek?: number;
   /** Mais recente primeiro. Só as últimas: cada tabela pesa perto de 1 KB no save. */
   reports?: HltvReport[];
+  /** O caderno: o que clube pequeno fez desde as últimas curtas e sai nas próximas. */
+  shorts?: HltvShort[];
   /** Placares dos outros jogos, do mais novo ao mais antigo. */
   boards?: HltvBoard[];
   nextId: number;
@@ -168,6 +175,8 @@ export interface HltvPortal {
 
 const ARTICLE_LIMIT = 60;
 const REPORT_LIMIT = 12;
+/** A edição da semana e as três de antes. */
+const SHORTS_LIMIT = 4;
 /** Umas duas semanas de circuito, ou um Major inteiro. */
 const BOARD_LIMIT = 56;
 /** Quantos resultados da semana o portal guarda. */
@@ -184,7 +193,7 @@ type When = { season: number; week: number; /** Dia da semana, quando a carreira
 type Written = { headline: string; lead: string; paragraphs: string[]; /** Outras manchetes para a mesma notícia, usadas quando a primeira já está na lista. */ others?: string[] };
 /** Com v, a versão do título já vem escolhida. Sem ele, sai a seguinte à última. */
 type Fact = { tale: Omit<HltvTale, 'v'> & Partial<Pick<HltvTale, 'v'>> } & Partial<Pick<Written, 'lead' | 'paragraphs'>>;
-type Draft = Pick<HltvArticle, 'kind' | 'weight' | 'clubIds' | 'matchId' | 'fact' | 'star' | 'trust'> & (Written | Fact);
+type Draft = Pick<HltvArticle, 'kind' | 'weight' | 'clubIds' | 'matchId' | 'fact' | 'star' | 'trust' | 'shorts'> & (Written | Fact);
 
 const CROWD = ['xerife_do_mid', 'pixel_perdido', 'eco_eterna', 'smoke_torta', 'nvg_enjoyer', 'tr_de_natal', 'banana_king', 'coach_de_sofa'];
 const COMMENTS: Record<'BOM' | 'RUIM' | 'NEUTRO' | 'MERCADO', string[]> = {
@@ -195,6 +204,8 @@ const COMMENTS: Record<'BOM' | 'RUIM' | 'NEUTRO' | 'MERCADO', string[]> = {
 };
 
 const absOf = ({ season, week }: When) => (season - 1) * SEASON_WEEKS + week;
+/** O dia, contado do começo da carreira, onde ela anda por dia. */
+const dayAt = (when: When) => (when.day === undefined ? undefined : firstDayOf(absOf(when)) + when.day);
 /** Semana em que a matéria chega ao leitor. */
 export const editionOf = (a: HltvArticle) => absOf(a) + Number(!!a.late);
 
@@ -212,9 +223,9 @@ export function publishArticle(portal: HltvPortal, when: When, draft: Draft, moo
   const first = Math.floor(rng() * CROWD.length);
   const lines = COMMENTS[draft.kind === 'MERCADO' ? 'MERCADO' : mood];
   const line = Math.floor(rng() * lines.length);
-  const { kind, weight, clubIds, matchId, fact, star, trust } = draft;
+  const { kind, weight, clubIds, matchId, fact, star, trust, shorts } = draft;
   const article: HltvArticle = {
-    id, season: when.season, week: when.week, ...(when.date ? { date: when.date } : when.day !== undefined && { day: when.day }), kind, weight, clubIds, ...(matchId && { matchId }), ...(fact && { fact }), ...(star && { star }), ...(trust && { trust }),
+    id, season: when.season, week: when.week, ...(when.date ? { date: when.date } : when.day !== undefined && { day: when.day }), kind, weight, clubIds, ...(matchId && { matchId }), ...(fact && { fact }), ...(star && { star }), ...(trust && { trust }), ...(shorts && { shorts }),
     ...('tale' in draft ? { tale: { ...draft.tale, v: nextVersion(portal.articles, draft.tale, Math.floor(rng() * 12)) } }
       : { headline: freshHeadline(portal.articles.map(plainTitle), [draft.headline, ...(draft.others ?? [])], when.week) }),
     ...(draft.lead && { lead: draft.lead, paragraphs: draft.paragraphs }),
@@ -265,7 +276,9 @@ export const isWeekendNews = (a: HltvArticle) => a.weight === 3 && a.day !== und
  * a capa para o rumor de segunda. Sem edição nova (save antigo, categoria parada), vale a mais forte da lista, com um ponto a
  * menos por semana que passou.
  */
-export function pickCover(articles: HltvArticle[], absWeek: number): HltvArticle | null {
+export function pickCover(all: HltvArticle[], absWeek: number): HltvArticle | null {
+  // As curtas nunca são a manchete.
+  const articles = all.filter((a) => a.kind !== 'CURTAS');
   const pull = (a: HltvArticle) => a.weight - (absWeek - editionOf(a)) + (a.matchId ? 1.5 : a.kind === 'META' ? -1.5 : 0);
   const edition = weekArticles(articles, absWeek);
   // A que saiu com a semana já fechada é da edição de agora, e a semana dela passou.
@@ -356,7 +369,10 @@ export function rollRankingWeek(portal: HltvPortal, when: When, clubs: RealClub[
     }, crossed ? 'BOM' : 'RUIM');
   }
   const daily = when.day !== undefined;
-  const climber = daily ? null : climberNews(next, when, rows);
+  const small = smallClubs(clubs, userClubId);
+  next = noteDown(next, rankShorts(next, rows, small, dayAt(when)));
+  if (!daily) next = publishShorts(next, when, clubs, userClubId);
+  const climber = daily ? null : climberNews(next, when, rows, small);
   if (climber) next = publishArticle(next, when, climber);
   const agenda = weekAgenda(next, when, rows, reigningOf);
   return agenda && !(daily && isPreview(agenda)) ? publishArticle(next, when, agenda) : next;
@@ -366,9 +382,9 @@ export function rollRankingWeek(portal: HltvPortal, when: When, clubs: RealClub[
 const BIG_FALL = 3;
 const BIG_CLIMB = 3;
 
-/** Quem mais subiu na semana, quando o salto é de notícia. Quem já ganhou uma do ranking não ganha outra pela mesma subida. */
-function climberNews(portal: HltvPortal, when: When, rows: HltvRankingRow[]): Draft | null {
-  const [climber] = [...rows].sort((a, b) => b.move - a.move || a.rank - b.rank);
+/** Quem mais subiu na semana, quando o salto é de notícia. Quem já ganhou uma do ranking não ganha outra pela mesma subida, e o de clube pequeno sai nas curtas. */
+function climberNews(portal: HltvPortal, when: When, rows: HltvRankingRow[], small: ReadonlySet<string>): Draft | null {
+  const [climber] = rows.filter((r) => !small.has(r.clubId)).sort((a, b) => b.move - a.move || a.rank - b.rank);
   if (!climber || climber.move < BIG_CLIMB || weekArticles(portal.articles, absOf(when)).some((a) => a.kind === 'RANKING' && a.clubIds[0] === climber.clubId)) return null;
   const wins = winsIn(climber.form);
   // Quem perdeu mais do que ganhou subiu por outro motivo.
@@ -385,16 +401,29 @@ function climberNews(portal: HltvPortal, when: When, rows: HltvRankingRow[]): Dr
 
 /** O campeonato comum que começa é assunto da véspera. Major, decisão e semana parada mandam na semana inteira. */
 const isPreview = (d: Draft) => d.weight === 1 && d.fact?.kind === 'EVENTO';
-const [TUESDAY, FRIDAY] = [1, 4];
+const [TUESDAY, THURSDAY, FRIDAY] = [1, 3, 4];
 
-/** A pauta que não é de segunda: na terça, quem mais subiu; na sexta, o campeonato que começa. Antes da primeira semana fechada não há subida. */
+/** A pauta que não é de segunda: na terça, quem mais subiu; na quinta, as curtas; na sexta, o campeonato que começa. Antes da primeira semana fechada não há subida. */
 export function publishWeekday(portal: HltvPortal, when: When, clubs: RealClub[], userClubId: string | null, reigningOf?: ReigningOf): HltvPortal {
+  if (when.day === THURSDAY) return publishShorts(portal, when, clubs, userClubId);
   if (when.day !== TUESDAY && when.day !== FRIDAY) return portal;
   const rows = buildWorldRanking(portal, clubs, userClubId);
-  const draft = when.day === FRIDAY ? weekAgenda(portal, when, rows, reigningOf) : portal.closedWeek ? climberNews(portal, when, rows) : null;
+  const draft = when.day === FRIDAY ? weekAgenda(portal, when, rows, reigningOf) : portal.closedWeek ? climberNews(portal, when, rows, smallClubs(clubs, userClubId)) : null;
   // O que é da semana inteira já saiu na segunda, e num save antigo saiu tudo nela.
   const told = (a: HltvArticle) => a.kind === draft?.kind && a.weight === draft.weight;
   return draft && !weekArticles(portal.articles, absOf(when)).some(told) ? publishArticle(portal, when, draft) : portal;
+}
+
+/** Fecha as curtas da semana e abre o caderno da próxima. O portal guarda só as últimas edições: cada uma pesa perto de 2 KB no save. */
+function publishShorts(portal: HltvPortal, when: When, clubs: RealClub[], userClubId: string | null): HltvPortal {
+  if (weekArticles(portal.articles, absOf(when)).some((a) => a.kind === 'CURTAS')) return portal;
+  const draft = shortsOf(portal, when.week, clubs, userClubId);
+  if (!draft && !portal.shorts?.length) return portal;
+  const next = { ...portal, shorts: [] };
+  if (!draft) return next;
+  const told = publishArticle(next, when, draft);
+  const old = told.articles.filter((a) => a.kind === 'CURTAS').slice(SHORTS_LIMIT);
+  return { ...told, articles: told.articles.filter((a) => !old.includes(a)) };
 }
 
 /** Quem está logo acima e quantos pontos faltam para passar. Com a diferença no fim, não há o que contar. */
@@ -735,24 +764,42 @@ export function publishMatch(portal: HltvPortal, story: MatchStory): HltvPortal 
   return publishArticle(next, story, mainArticle(story, drama, rng), mood);
 }
 
-/** Maior zebra da rodada do circuito. */
-export function publishCircuitRound(portal: HltvPortal, when: When, results: HltvResult[], clubs: RealClub[]): HltvPortal {
-  const next = { ...portal, lastResults: results.slice(0, SHOWN_RESULTS), closedWeek: absOf(when) };
+/** Quantas zebras de clube pequeno entram nas curtas, e a partir de quantas posições de diferença. */
+const SHORT_UPSETS = 4;
+const SHORT_UPSET_GAP = 10;
+/** Quem perde um mapa com até tantos rounds foi atropelado. */
+const ROUTED = 5;
+
+/** A rodada do circuito: a maior zebra com alguém que a capa acompanha vira matéria. As dos clubes pequenos e o placar mais largo entre eles vão para as curtas. */
+export function publishCircuitRound(portal: HltvPortal, when: When, results: HltvResult[], clubs: RealClub[], userClubId: string | null = null): HltvPortal {
   const club = (id: string) => clubs.find((c) => c.id === id);
-  const [shock] = results.filter((r) => !r.mine).flatMap((r) => {
+  const small = smallClubs(clubs, userClubId);
+  const games = results.filter((r) => !r.mine).flatMap((r) => {
     const [w, l] = r.scoreA > r.scoreB ? [r.aId, r.bId] : [r.bId, r.aId];
     const [winner, loser] = [club(w), club(l)];
     // Ranking de antes da rodada: é dele que a zebra saiu.
     const ranks: [number, number] = [portal.weekRanks[w] ?? 0, portal.weekRanks[l] ?? 0];
-    const gap = ranks[0] - ranks[1];
-    return winner && loser && gap >= UPSET_GAP ? [{ r, winner, loser, ranks, gap }] : [];
+    return winner && loser && ranks[0] ? [{ r, winner, loser, ranks, gap: ranks[0] - ranks[1], lost: Math.min(r.scoreA, r.scoreB) }] : [];
   }).sort((a, b) => b.gap - a.gap || a.winner.id.localeCompare(b.winner.id));
+  type Game = (typeof games)[number];
+  const upsets = games.filter((g) => g.gap >= UPSET_GAP);
+  const wordsFor = ({ r, winner, loser, ranks, gap }: Game) => ({ club: winner.name, rival: loser.name, rank: ranks[0], rivalRank: ranks[1], gap, score: scoreText(r.scoreA, r.scoreB) });
+  const shock = upsets.find(({ winner, loser }) => !small.has(winner.id) || !small.has(loser.id));
+  const minor = upsets.filter((u) => u !== shock && small.has(u.winner.id) && u.gap >= SHORT_UPSET_GAP).slice(0, SHORT_UPSETS);
+  // Num mapa só: em série o placar é de mapas.
+  const [rout] = games.filter((g) => !minor.includes(g) && small.has(g.winner.id) && small.has(g.loser.id) && g.lost <= ROUTED && g.r.scoreA + g.r.scoreB - g.lost >= ROUNDS_TO_WIN).sort((a, b) => a.lost - b.lost);
+  const at = dayAt(when);
+  const noteFor = (code: 'ZEBRA' | 'LARGO', g: Game, w: TaleWords): HltvShort => ({ code, ...(at !== undefined && { at }), clubIds: [g.winner.id, g.loser.id], w });
+  const next = noteDown({ ...portal, lastResults: results.slice(0, SHOWN_RESULTS), closedWeek: absOf(when) }, [
+    ...minor.map((u) => noteFor('ZEBRA', u, wordsFor(u))),
+    ...(rout ? [noteFor('LARGO', rout, { club: rout.winner.name, rival: rout.loser.name, rank: rout.ranks[0], score: scoreText(rout.r.scoreA, rout.r.scoreB), lost: rout.lost })] : []),
+  ]);
   if (!shock) return next;
-  const { r, winner, loser, ranks, gap } = shock;
+  const { r, winner, loser, ranks } = shock;
   return publishArticle(next, when, {
     kind: 'CIRCUITO', weight: 1, clubIds: [winner.id, loser.id],
     fact: { kind: 'PLACAR', clubIds: [winner.id, loser.id], score: [Math.max(r.scoreA, r.scoreB), Math.min(r.scoreA, r.scoreB)], ranks },
-    tale: { code: 'ZEBRA', say: says(['zebra']), w: { club: winner.name, rival: loser.name, rank: ranks[0], rivalRank: ranks[1], gap, score: scoreText(r.scoreA, r.scoreB), event: r.eventName } },
+    tale: { code: 'ZEBRA', say: says(['zebra']), w: { ...wordsFor(shock), event: r.eventName } },
   });
 }
 

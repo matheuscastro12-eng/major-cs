@@ -1,27 +1,60 @@
 // Conteúdo da carreira solo: arquétipos, aparência, rotina, perks, patrocínios e dilemas.
 import type { ClubTier } from '../../data/realTeams.ts';
 import type { PlayerAttributes, PlayerRole } from '../../types.ts';
+import { pick, weightedIndex } from '../../../engine/rng.ts';
+import type { Rng } from '../../../engine/rng.ts';
 import { ATTR } from '../career.ts';
 import type {
   FacialHair, HairColor, HairStyle, HeadsetStyle, SkinTone, SoloAction, SoloAppearance, SoloArchetype, SoloBuyId, SoloCareerState,
   SoloEffects, SoloLifeEvent, SoloMomentKind, SoloPerkId, SoloSponsor,
 } from './types.ts';
 
-export const SOLO_CITIES: Record<string, string[]> = {
-  BR: ['São Paulo', 'Rio de Janeiro', 'Belo Horizonte', 'Curitiba', 'Porto Alegre', 'Recife', 'Salvador', 'Fortaleza', 'Brasília', 'Goiânia', 'Manaus'],
-  AR: ['Buenos Aires', 'Córdoba'], UY: ['Montevidéu'], CL: ['Santiago'], PT: ['Lisboa', 'Porto'],
-  SE: ['Stockholm', 'Göteborg'], DK: ['København'], FR: ['Paris', 'Lyon'], PL: ['Kraków', 'Warszawa'],
-  DE: ['Berlin', 'Köln'], UA: ['Kyiv'], US: ['Los Angeles', 'New York'], CA: ['Toronto'], MN: ['Ulaanbaatar'],
-};
+/** A moral de quem começa a carreira. */
+export const START_MORALE = 78;
 
-export const SKIN_TONES: SkinTone[] = ['CLARA', 'MEDIA', 'MORENA', 'PARDA', 'NEGRA'];
-export const HAIR_STYLES: HairStyle[] = ['CURTO', 'DEGRADE', 'CACHEADO', 'LONGO', 'COQUE', 'RASPADO', 'BONE'];
-export const HAIR_COLORS: HairColor[] = ['PRETO', 'CASTANHO', 'LOIRO', 'RUIVO', 'PLATINADO', 'AZUL'];
+/** Os países da criação, pela região em que cada um joga (regionOfNation). */
+export const SOLO_COUNTRIES: readonly string[] = [
+  // América do Sul
+  'BR', 'AR', 'UY', 'CL', 'PE', 'CO', 'PY', 'BO', 'EC', 'VE', 'GT',
+  // CIS
+  'RU', 'UA', 'KZ', 'BY', 'UZ', 'AM', 'AZ', 'KG', 'GE',
+  // América do Norte
+  'US', 'CA', 'MX',
+  // Ásia e Oceania
+  'CN', 'MN', 'JP', 'KR', 'AU', 'NZ', 'IN', 'ID', 'MY', 'PK', 'JO', 'LB', 'SA', 'IQ', 'PS',
+  // Europa, e África, que joga o circuito europeu
+  'PT', 'ES', 'FR', 'DE', 'GB', 'IE', 'NL', 'BE', 'LU', 'CH', 'AT', 'IT', 'DK', 'SE', 'NO', 'FI', 'IS', 'PL', 'CZ', 'SK', 'HU', 'RO', 'MD', 'BG',
+  'GR', 'TR', 'RS', 'HR', 'SI', 'BA', 'MK', 'ME', 'AL', 'XK', 'LT', 'LV', 'EE', 'IL', 'ZA', 'AO', 'MZ', 'CV', 'MA', 'DZ', 'TN', 'EG', 'NG',
+];
+
+/** Do mais claro ao mais escuro. */
+export const SKIN_TONES: SkinTone[] = ['CLARA', 'ROSADA', 'MEDIA', 'DOURADA', 'MORENA', 'PARDA', 'ESCURA', 'NEGRA'];
+export const HAIR_STYLES: HairStyle[] = [
+  'RASPADO', 'CURTO', 'DEGRADE', 'TOPETE', 'FRANJA', 'ESPETADO', 'MOICANO', 'PENTEADO', 'REPARTIDO', 'CACHEADO', 'CRESPO', 'LONGO', 'COQUE', 'BONE',
+];
+export const HAIR_COLORS: HairColor[] = ['PRETO', 'CASTANHO', 'CASTANHO_CLARO', 'LOIRO', 'RUIVO', 'PLATINADO', 'AZUL'];
 export const FACIAL_HAIRS: FacialHair[] = ['NENHUM', 'BIGODE', 'CAVANHAQUE', 'BARBA_CURTA', 'BARBA_CHEIA'];
 export const HEADSET_STYLES: HeadsetStyle[] = ['CLASSICO', 'ESTUDIO', 'NEON', 'PALCO', 'SEM_HEADSET'];
 export const DEFAULT_APPEARANCE: SoloAppearance = {
   skinTone: 'PARDA', hairStyle: 'DEGRADE', hairColor: 'PRETO', facialHair: 'NENHUM', headsetStyle: 'CLASSICO',
 };
+/** Quantos rostos a criação oferece: formato, sobrancelha, olhos e boca. */
+export const FACE_COUNT = 8;
+
+/** O que sai mais no sorteio. Quem tem 16 anos raramente tem barba cheia, e cabelo azul é escolha, não acaso. */
+const DRAW = {
+  hairColor: { PRETO: 34, CASTANHO: 28, CASTANHO_CLARO: 16, LOIRO: 12, RUIVO: 5, PLATINADO: 3, AZUL: 2 },
+  facialHair: { NENHUM: 66, BARBA_CURTA: 18, BIGODE: 9, CAVANHAQUE: 6, BARBA_CHEIA: 1 },
+  headsetStyle: { CLASSICO: 34, PALCO: 24, ESTUDIO: 22, NEON: 14, SEM_HEADSET: 6 },
+} as const;
+/** Uma aparência inteira sorteada: ninguém começa com a cara do vizinho. */
+export function drawAppearance(rng: Rng): SoloAppearance {
+  const odds = <K extends string>(table: Readonly<Record<K, number>>) => (Object.keys(table) as K[])[weightedIndex(rng, Object.values<number>(table))];
+  return {
+    skinTone: pick(rng, SKIN_TONES), hairStyle: pick(rng, HAIR_STYLES), hairColor: odds<HairColor>(DRAW.hairColor),
+    facialHair: odds<FacialHair>(DRAW.facialHair), headsetStyle: odds<HeadsetStyle>(DRAW.headsetStyle), face: Math.floor(rng() * FACE_COUNT),
+  };
+}
 
 export interface ArchetypeInfo {
   label: string;
@@ -38,6 +71,18 @@ export const SOLO_ARCHETYPES: Record<SoloArchetype, ArchetypeInfo> = {
   AWP_IMPACTO: { label: 'AWP de impacto', description: 'Um pick muda o mapa inteiro.', bonus: [7, 5, 2, 0, 2, 0, 0, 0, 1], bestRole: 'AWP' },
   CEREBRO_IGL: { label: 'Cérebro do time', description: 'Lê o round antes de ele acontecer.', bonus: [0, 0, 3, 4, 0, 5, 7, 0, 1], bestRole: 'IGL' },
   ANCORA_MURO: { label: 'Âncora de concreto', description: 'O bomb é dele até o último segundo.', bonus: [1, 0, 6, 4, 2, 1, 0, 4, 2], bestRole: 'ANCHOR' },
+};
+
+/**
+ * Quantas vezes cada momento aparece por mapa em cada função, medido em 560 mapas jogados pela engine. Na frente, o que
+ * só aquela função vive ou vive muito mais que as outras; o resto, do mais comum ao mais raro.
+ */
+export const ROLE_MOMENTS: Record<PlayerRole, readonly (readonly [kind: SoloMomentKind, perMap: number])[]> = {
+  IGL: [['CALL_IGL', 3.1], ['CLUTCH', 1.2], ['ECO_DEAGLE', 1], ['ENTRY', 0.9]],
+  AWP: [['PICK_AWP', 1.4], ['ECO_DEAGLE', 1.5], ['CLUTCH', 1.2], ['ENTRY', 0.8]],
+  ENTRY: [['ENTRY', 1.7], ['ECO_DEAGLE', 1.4], ['CLUTCH', 1.3], ['ANCORA', 0.5]],
+  LURKER: [['LURK', 1.6], ['CLUTCH', 2], ['ECO_DEAGLE', 1.3], ['ANCORA', 0.4]],
+  ANCHOR: [['ANCORA', 1.1], ['CLUTCH', 1.8], ['ECO_DEAGLE', 1.2], ['ENTRY', 1.1]],
 };
 
 // ─── Rotina ──────────────────────────────────────────────────────────────────
