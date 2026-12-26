@@ -48,6 +48,8 @@ export function troubleOf(doing: Doing, error: unknown): Trouble {
   // Conta que existe e não está paga (cobrança devolvida, por exemplo): só ela recebe o link de pagamento pronto.
   if ((doing === "login" || doing === "back") && status === 403 && typeof data.url === "string") return { ...SAID.login[403], pay: data.url };
   if (doing === "buy" && data.login) return { text: tk("account.hasAccount"), field: "email", way: "enter" };
+  // E-mail já pago e sem conta: a conta nasce pelo código no e-mail (ou pelo suporte), nunca por um cadastro novo.
+  if (doing === "buy" && data.reset) return { text: tk("account.hasAccount"), field: "email", way: "reset" };
   // Criar a senha também recebe o nick.
   if (doing === "password" && data.field === "nick" && status in SAID.nick) return SAID.nick[status];
   return SAID[doing][status] ?? (status === 429 ? { text: tk("account.slowDown") } : DOWN);
