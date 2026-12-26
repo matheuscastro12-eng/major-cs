@@ -17,6 +17,7 @@ import {
   cloneCoach, COACH_CHOICES, coachAfterRound, coachIntermission, forceChance, giveOrder, planTells, resolveDecision, STYLE_TEMPO, styleOf, takeBuyOrder,
 } from './coach.ts';
 import type { CoachOrder } from './coach.ts';
+import { blastDamage, refugeOf } from './cs/blast.ts';
 import { bombMetres, bombNote, ENGINE_STEP, facesDanger, grip, inDanger, onBomb, openRound, plantAt, postedAt, stepEngine } from './cs/match.ts';
 import type { MatchHooks } from './cs/match.ts';
 import { atDoor, cloneSim } from './cs/state.ts';
@@ -1789,6 +1790,7 @@ function startRound(m: LiveMatchState, rng: Rng, orders: RoundOrders = {}): void
     u.alive = true;
     u.hp = 100;
     u.hasC4 = false;
+    delete u.fleeing;
     const order = buys?.[u.side];
     if (order) buyByOrder(m, u, order, rng);
   }
@@ -2463,6 +2465,71 @@ function runEngine(m: LiveMatchState, meta: MapMeta, waiting: LiveUnit[], rng: R
 
 // ─── C4 ──────────────────────────────────────────────────────────────────────
 
+/** Segundos que cada um guarda, além do caminho, para sair do alcance da C4. Um sai antes, outro confia mais. */
+const FLEE_SPARE = { min: 3, spread: 4 };
+/** Correndo de costas para uma briga ninguém faz o caminho na velocidade do cronômetro. */
+const FLEE_PACE = 1.15;
+
+/** Ainda dá para alguém do CT desarmar? Então o TR segura a bomba, e o CT não vai embora. */
+function defuseAlive(m: LiveMatchState, meta: MapMeta): boolean {
+  const site = siteLandmark(m.mapId, m.c4Site!);
+  if (m.defuserId && m.defuseProgressSec > 0) {
+    const on = m.units.find((u) => u.id === m.defuserId && u.alive);
+    if (on && defuseTime(on) - m.defuseProgressSec <= m.c4TimerSec) return true;
+  }
+  if (isSaving(m, 'CT')) return false;
+  const hide = hideout(m);
+  return alive(m, 'CT').some((u) => (u.route.at(-1) ?? nodeOf(u)) !== hide && defuseSpare(m, u, site, meta) > 0);
+}
+
+/** A bomba vai explodir e nada mais muda isso: cada um larga o posto a tempo de sair do alcance dela, como nas demos. */
+function fleeBlast(m: LiveMatchState, meta: MapMeta): void {
+  if (!m.sim?.bomb || m.c4State !== 'planted') return;
+  if (defuseAlive(m, meta)) {
+    for (const u of m.units) delete u.fleeing;
+    return;
+  }
+  m.units.forEach((u, i) => {
+    if (!u.alive) return;
+    if (u.fleeing) {
+      // Outra ordem do round não tira ninguém da corrida.
+      if ((u.route.at(-1) ?? nodeOf(u)) !== u.fleeing) setRoute(u, m.mapId, [u.fleeing]);
+      return;
+    }
+    const spare = FLEE_SPARE.min + (hashSeed(`${m.id}-${m.round}-${u.id}-c4`) % 100) / 100 * FLEE_SPARE.spread;
+    // Do canto mais longe do bomb até lá fora são uns 12 s: antes disso a conta nem precisa ser feita.
+    if (m.c4TimerSec > 16) return;
+    const refuge = refugeOf(meta.stage!, m.sim!, meta, m.sim!.bots[i]);
+    if (!refuge || m.c4TimerSec > (refuge.metres / RUN_SPEED) * FLEE_PACE + spare) return;
+    u.fleeing = refuge.name;
+    setRoute(u, m.mapId, [refuge.name]);
+  });
+}
+
+/** A C4 explode: tira vida de quem está perto, dos dois lados, e ninguém leva o abate. Arma de quem cai fica para trás. */
+function explode(m: LiveMatchState, meta: MapMeta): void {
+  const { sim } = m;
+  if (!sim?.bomb || !meta.stage) return;
+  bombNote(sim, 'explode', -1);
+  for (const [i, u] of m.units.entries()) {
+    if (!u.alive) continue;
+    const b = sim.bots[i];
+    u.hp = Math.max(0, u.hp - blastDamage(meta.stage, sim.bomb, b));
+    if (u.hp > 0) {
+      b.hp = u.hp;
+      continue;
+    }
+    u.alive = false;
+    u.deaths++;
+    u.route = [];
+    m.killFeed.unshift({
+      id: `${m.id}-r${m.round}-${u.id}`, round: m.round, clock: matchClock(m), killer: 'C4', killerSide: 'TR', victim: u.nick, victimSide: u.side,
+      weapon: u.weapon, bomb: true, headshot: false, wallbang: false, throughSmoke: false,
+    });
+  }
+  m.killFeed.length = Math.min(m.killFeed.length, 30);
+}
+
 /** Quem está plantando ou defusando agora. */
 function handsOnBomb(m: LiveMatchState): LiveUnit | undefined {
   if (m.c4State === 'carried') return m.plantProgressSec > 0 ? m.units.find((u) => u.alive && u.hasC4) : undefined;
@@ -2801,10 +2868,11 @@ function step(m: LiveMatchState, dt: number, meta: MapMeta, rng: Rng): void {
   }
   updateObjective(m, dt, meta, rng);
   for (const side of ['TR', 'CT'] as const) followCall(m, openCall(m, side));
+  fleeBlast(m, meta);
   notePrep(m);
   const outcome = roundOutcome(m);
   if (!outcome) return;
-  if (m.sim && outcome[1] === 'BOMBA') bombNote(m.sim, 'explode', -1);
+  if (outcome[1] === 'BOMBA') explode(m, meta);
   if (m.sim && outcome[1] === 'DEFUSE') bombNote(m.sim, 'defused', m.units.findIndex((u) => u.id === m.defuserId));
   endRound(m, ...outcome);
 }

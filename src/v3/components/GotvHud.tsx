@@ -54,8 +54,8 @@ function KillLine({ k, still, you, onGone }: { k: KillFeedEvent; still: boolean;
   }, [k.id, old, onGone, still]);
   return (
     <li data-old={old || undefined} data-you={you || undefined}>
-      <b className={k.killerSide}>{k.killer}</b>
-      {k.nade ? <G.UtilityIcon type={k.nade} size={18} /> : <G.WeaponIcon weapon={k.weapon} scale={0.46} />}
+      {!k.bomb && <b className={k.killerSide}>{k.killer}</b>}
+      {k.bomb ? <G.C4Icon size={18} /> : k.nade ? <G.UtilityIcon type={k.nade} size={18} /> : <G.WeaponIcon weapon={k.weapon} scale={0.46} />}
       {k.throughSmoke && <G.Mark name="smoke" />}
       {k.wallbang && <G.Mark name="wall" />}
       {k.headshot && <G.Mark name="head" />}
