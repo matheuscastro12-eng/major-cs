@@ -1,19 +1,19 @@
 // Peças da vida fora do servidor: o rosto de quem fala e o que um combinado paga ou cobra.
 import * as S from "../../../engine/solo/soloCareer";
 import { useI18n } from "../../../i18n";
-import Portrait from "../../PlayerJerseyPortrait";
+import Portrait, { Logo } from "../../PlayerJerseyPortrait";
 import { SoloEffects } from "../SoloReceipts";
 import { signedNumber, whoName } from "./lifeText";
 import "./life.css";
 
 const initials = (name: string) => name.replace(/[@("“]/g, "").split(/\s+/).slice(0, 2).map((x) => [...x][0] ?? "").join("");
 
-/** Quem joga tem retrato. Coach, agente e família são gente inventada: ficam com as iniciais. */
-export function Face({ name, playerId, clubId, size = "sm" }: { name: string; playerId?: string; clubId?: string | null; size?: "sm" | "lg" }) {
+/** Quem joga tem retrato, e torcida tem o escudo do time. Coach, agente e família são gente inventada: ficam com as iniciais. */
+export function Face({ name, playerId, clubId, crest, size = "sm" }: { name: string; crest?: string; playerId?: string; clubId?: string | null; size?: "sm" | "lg" }) {
   const drawn = playerId && !playerId.startsWith("coach-") && playerId !== "amigo-lan";
   return (
     <span className="rp-face" data-size={size} aria-hidden="true">
-      {drawn ? <Portrait size={size === "lg" ? "md" : "sm"} nick={name} playerId={playerId} displayClubId={clubId ?? ""} /> : initials(name)}
+      {crest ? <Logo id={crest} /> : drawn ? <Portrait size={size === "lg" ? "md" : "sm"} nick={name} playerId={playerId} displayClubId={clubId ?? ""} /> : initials(name)}
     </span>
   );
 }

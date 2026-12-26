@@ -1,6 +1,7 @@
 /* A vida fora do servidor: a cena da semana, o vestiário e o celular. Só composição: cor, fonte e botão são os da Cabine. */
 .rp-face { display: grid; place-items: center; flex: none; overflow: hidden; width: 44px; height: 44px; border-radius: 50%; background: var(--raised); color: var(--white); font: 700 17px/1 var(--display); text-transform: uppercase; }
 .rp-face .portrait { width: 100%; height: 100%; margin: 0; border: 0; }
+.rp-face .crest { width: 72%; height: 72%; object-fit: contain; }
 .rp-face:has(.portrait) { border-radius: 6px; }
 .rp-face[data-size="lg"] { width: 72px; height: 72px; font-size: 28px; }
 
@@ -46,11 +47,13 @@
 .soloShell .rp-room .rp-lead { margin-bottom: 20px; font-size: 16px; line-height: 24px; }
 .soloShell .rp-room .rp-once { color: var(--text); font-weight: 600; }
 :is(.rp-people, .rp-pacts, .rp-notes) { margin: 0; padding: 0; list-style: none; }
-.rp-person { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto auto; align-items: center; gap: 6px 16px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.rp-person { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; align-items: start; gap: 6px 16px; padding: 14px 0; border-bottom: 1px solid var(--line); }
 .rp-person > .rp-face { align-self: start; width: 56px; height: 56px; }
 .soloShell .rp-name h3 { display: inline; margin: 0 6px 0 0; color: var(--white); font: 700 20px/24px var(--display); text-transform: none; letter-spacing: 0; }
 .soloShell .rp-name .rp-wants { color: var(--text); }
 .soloShell .rp-person > .fm-outline { min-height: 44px; margin: 0; }
+.rp-person > .st-bond { grid-row: 2; grid-column: 2; justify-self: start; }
+.rp-person > .fm-outline { grid-row: 1; grid-column: 3; }
 .rp-person > :is(.rp-tones, .rp-heard) { grid-column: 2 / -1; }
 .rp-tones { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
 .soloShell .rp-heard > p { color: var(--white); font-size: 16px; line-height: 24px; }
@@ -103,7 +106,7 @@
   .soloShell .rp-scene[data-place="SALA_COACH"] p.rp-say { font-size: 19px; line-height: 28px; }
   .rp-person { grid-template-columns: 48px minmax(0, 1fr); }
   .rp-person > .rp-face { width: 48px; height: 48px; }
-  .rp-person > :is(.st-bond, .fm-outline) { grid-column: 2; justify-self: start; }
+  .rp-person > .fm-outline { grid-row: 3; grid-column: 2; justify-self: start; }
   .rp-person > :is(.rp-tones, .rp-heard) { grid-column: 1 / -1; }
   .rp-tones, .rp-feed ul, .rp-mood, .rp-inbox { grid-template-columns: minmax(0, 1fr); }
   /* Uma coisa por vez: a lista, e a conversa no lugar dela. */

@@ -1,6 +1,7 @@
 // O celular: uma conversa por pessoa, com o que ela já disse e o que ele respondeu, e a rede embaixo.
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { REAL_CLUBS } from "../../../data/realTeams";
 import { SEASON_WEEKS } from "../../../data/tournaments";
 import { getSoloAsks, soloAskOptions } from "../../../engine/solo/asks";
 import * as S from "../../../engine/solo/soloCareer";
@@ -18,12 +19,18 @@ import "./life.css";
 
 type Message = S.SoloCareerState["immersion"]["phone"]["messages"][number];
 type Item = { key: string; at: number; message?: Message; note?: S.SoloLifeNote };
-type Thread = { name: string; items: Item[]; waits: boolean; unread: boolean };
+type Thread = { name: string; clubId?: string; items: Item[]; waits: boolean; unread: boolean };
 const SHOWN = 8;
 const POSTS = 8;
 
 /** O cargo depois da vírgula não faz outra pessoa: "Otávio Prado, agente" é quem liga nas cenas. */
 const nameOf = (sender: string) => td(sender).split(",")[0];
+
+/** A torcida de um clube, pelo nome com que ela assina. */
+const fansOf = (list: Item[]) => {
+  const from = list.find(({ message: m }) => m?.from === "RIVAL")?.message?.senderName;
+  return from && REAL_CLUBS.find((c) => from.endsWith(` ${c.name}`))?.id;
+};
 
 /** Uma conversa por pessoa, a de assunto mais novo na frente. Ligação atendida e papo de rede ficam na mesma lista. */
 function threadsOf(s: S.SoloCareerState): Thread[] {
@@ -34,7 +41,7 @@ function threadsOf(s: S.SoloCareerState): Thread[] {
   const by = new Map<string, Item[]>();
   for (const { name, ...item } of items) by.set(name, [...(by.get(name) ?? []), item]);
   return [...by].map(([name, list]) => ({
-    name, items: list, waits: list.some(({ message: m }) => m && !m.answeredId && m.replies.length > 0), unread: list.some(({ message: m }) => m && !m.read),
+    name, clubId: fansOf(list), items: list, waits: list.some(({ message: m }) => m && !m.answeredId && m.replies.length > 0), unread: list.some(({ message: m }) => m && !m.read),
   }));
 }
 
@@ -99,7 +106,7 @@ export default function PhoneScreen({ s, set }: SoloPanel) {
             {threads.map((x) => (
               <li key={x.name}>
                 <button aria-current={x === now || undefined} data-unread={x.unread || undefined} onClick={() => open(x)}>
-                  <Face name={x.name} />
+                  <Face name={x.name} crest={x.clubId} />
                   <b>{x.name}</b>
                   <span>{lineOf(x.items[0])}</span>
                   {x.waits && <em>{t("rp.phone.waits")}</em>}

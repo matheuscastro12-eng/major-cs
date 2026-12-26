@@ -60,6 +60,10 @@ function Race({ rows }: { rows: ReturnType<typeof S.computeMajorMvpRace> }) {
   );
 }
 
+/** A taça e a medalha do mesmo campeonato têm o mesmo nome: a medalha diz qual é. */
+const awardText = ({ kind, label }: S.SoloCareerState["awards"][number]) =>
+  (kind === "MVP_EVENTO" || kind === "MVP_MAJOR" ? "MVP · " : kind === "EVP_EVENTO" ? "EVP · " : "") + td(label);
+
 export default function SoloGrowth({ s, set }: SoloPanel) {
   const { t } = useI18n(),
     race = S.computeHltvRace(s),
@@ -82,7 +86,7 @@ export default function SoloGrowth({ s, set }: SoloPanel) {
           <div className="fm-ov-head"><h2 id="solo-shelf">{t("solo.estante")}</h2><a href="#solo/trofeus">{t("rp.shell.trophies")}</a></div>
           {!s.awards.length && <p>{t("solo.nenhumPremioAinda")}</p>}
           <ul>
-            {s.awards.map((a, i) => <li key={i}><b>{td(a.label)}</b> <small>{t("solo.sSemana", { season: a.season, week: a.week }).replace(/^· /, "")}</small></li>)}
+            {s.awards.map((a, i) => <li key={i}><b>{awardText(a)}</b> <small>{t("solo.sSemana", { season: a.season, week: a.week }).replace(/^· /, "")}</small></li>)}
           </ul>
         </section>
       </div>
