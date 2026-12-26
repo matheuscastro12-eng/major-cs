@@ -27,8 +27,6 @@
   place-items: center;
   overflow: hidden;
   background: radial-gradient(120% 90% at 50% 110%, color-mix(in srgb, var(--side) 52%, #10161f), #10161f 88%);
-  color: var(--side);
-  font: 800 22px/1 var(--font-display);
 }
 /* O recorte tem ar em cima e os ombros largos: aproxima até o rosto encher o quadro. */
 .gotv-face > img:not(.crest) {
@@ -42,6 +40,8 @@
   transform-origin: 50% 10%;
 }
 .gotv-face[data-event] > img:not(.crest) { transform: scale(1.12); }
+/* Retrato de quem não tem foto: começa pela cabeça, e o que sobra embaixo é camisa. */
+.gotv-face > .drawn { position: absolute; inset: 0 0 auto; width: 100%; height: auto; min-height: 100%; }
 /* Quem chegou de outro clube: a foto ainda é a de antes, o escudo diz onde ele joga hoje. */
 .gotv-face > .crest { position: absolute; z-index: 1; right: 2px; bottom: 2px; width: 18px; height: 18px; padding: 2px; border-radius: 4px; background: #f8faff; object-fit: contain; }
 
@@ -502,7 +502,7 @@
 .gotv[data-idle] .gotv-bottom:not(:has(.gotv-bar [open], .gotv-bar :focus-visible)) { translate: -50% 52px; }
 .gotv-caption { max-width: min(520px, 100%); }
 /* O recorte da foto passa da borda de cima do quadro: a legenda sobe para não ficar atrás dele. */
-.gotv-caption:has(+ .gotv-card > .gotv-face:not([data-event]) > img:not(.crest)) { margin-bottom: 26px; }
+.gotv-caption:has(+ .gotv-card > .gotv-face:not([data-event]) > :is(img:not(.crest), .drawn)) { margin-bottom: 26px; }
 .gotv-caption b,
 .gotv-chat b { color: #9fc6ff; }
 .gotv-chat { display: grid; gap: 2px; width: min(360px, 100%); }
@@ -522,11 +522,12 @@
   isolation: isolate;
 }
 .gotv-card::before { content: ""; position: absolute; z-index: 2; inset: 0; border-radius: inherit; box-shadow: var(--edge); }
-/* O recorte passa da borda de cima; foto com fundo e inicial ficam no quadro. */
-.gotv-card > .gotv-face { grid-area: face; align-self: end; height: 52px; border-radius: 6px 0 0; font-size: 34px; }
-.gotv-card > .gotv-face:has(img:not(.crest)):not([data-event]) { height: 84px; margin-top: -32px; background: none; overflow: visible; }
+/* O recorte e o retrato passam da borda de cima; foto com fundo fica no quadro. */
+.gotv-card > .gotv-face { grid-area: face; align-self: end; height: 52px; border-radius: 6px 0 0; }
+.gotv-card > .gotv-face:not([data-event]) { height: 84px; margin-top: -32px; background: none; overflow: visible; }
 .gotv-card > .gotv-face > .crest { width: 26px; height: 26px; }
 .gotv-card > .gotv-face:not([data-event]) > img:not(.crest) { object-fit: contain; object-position: 50% 100%; transform: none; }
+:is(.gotv-card, .gotv-feat) > .gotv-face > .drawn { inset: auto 0 0; width: auto; height: 100%; margin-inline: auto; }
 .gotv-who { grid-area: who; min-width: 0; }
 .gotv-who > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gotv-who strong { font: 700 25px/27px var(--font-display); }
@@ -572,9 +573,9 @@
   animation: gotv-feat-in 340ms var(--m-out), gotv-feat-out 260ms ease-in 2.7s forwards;
 }
 .gotv-feat[data-hold] { animation: gotv-feat-in 340ms var(--m-out); }
-.gotv-feat > .gotv-face { align-self: end; height: 104px; border-radius: 8px 0 0 8px; background: none; font-size: 64px; }
-.gotv-feat > .gotv-face:has(img) { height: 156px; margin-top: -52px; overflow: visible; }
-.gotv-feat > .gotv-face > img:not(.crest) { object-fit: contain; object-position: 50% 100%; transform: none; animation: gotv-feat-face 460ms var(--m-out); }
+.gotv-feat > .gotv-face { align-self: end; border-radius: 8px 0 0 8px; background: none; height: 156px; margin-top: -52px; overflow: visible; }
+.gotv-feat > .gotv-face > img:not(.crest) { object-fit: contain; object-position: 50% 100%; transform: none; }
+.gotv-feat > .gotv-face > :is(img:not(.crest), .drawn) { animation: gotv-feat-face 460ms var(--m-out); }
 .gotv-feat > .gotv-face[data-event] { height: 104px; margin-top: 0; overflow: hidden; }
 .gotv-feat > .gotv-face[data-event] > img { object-fit: cover; object-position: 50% 0; }
 .gotv-feat > span { min-width: 0; }
@@ -722,7 +723,7 @@
   .gotv-shout strong { font-size: 26px; line-height: 30px; }
   .gotv-card { grid-template: "face who streak ammo" 42px "hp hp hp hp" 22px / 72px minmax(0, 1fr) auto auto; width: 348px; column-gap: 10px; }
   .gotv-card > .gotv-face { height: 42px; }
-  .gotv-card > .gotv-face:has(img:not(.crest)):not([data-event]) { height: 66px; margin-top: -24px; }
+  .gotv-card > .gotv-face:not([data-event]) { height: 66px; margin-top: -24px; }
   .gotv-who strong { font-size: 20px; line-height: 22px; }
   .gotv-ammo { padding-right: 10px; }
   .gotv-ammo b { font-size: 26px; line-height: 28px; }
@@ -730,8 +731,8 @@
   .gotv-card .gotv-hp b { font-size: 18px; line-height: 22px; }
   .gotv-pause { max-width: 340px; }
   .gotv-feat { grid-template-columns: 96px auto auto; column-gap: 12px; height: 72px; padding-right: 16px; }
-  .gotv-feat > .gotv-face, .gotv-feat > .gotv-face[data-event] { height: 72px; font-size: 44px; }
-  .gotv-feat > .gotv-face:has(img) { height: 104px; margin-top: -32px; }
+  .gotv-feat > .gotv-face { height: 104px; margin-top: -32px; }
+  .gotv-feat > .gotv-face[data-event] { height: 72px; margin-top: 0; }
   .gotv-feat b { font-size: 23px; line-height: 25px; }
   .gotv .gotv-feat small { font-size: 12px; line-height: 16px; }
   .gotv-feat > strong { font-size: 60px; line-height: 58px; }
@@ -865,7 +866,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .gotv-feat { animation: gotv-feat-out 1ms 2.7s forwards; }
-  .gotv-feat[data-hold], .gotv-feat :is(strong, img) { animation: none; }
+  .gotv-feat[data-hold], .gotv-feat :is(strong, img, .drawn) { animation: none; }
   .gotv-bars, .gotv-bars::before, .gotv-bars::after { transition: none; }
   .gotv-wipe { display: none; }
   .gotv :is(.gotv-streak, .gotv-tag, .gotv-shout, .gotv-read strong, .gotv-kills li, .gotv-leap) { animation: none; }

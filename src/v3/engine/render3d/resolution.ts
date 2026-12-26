@@ -10,9 +10,9 @@ const STEPS = [1, 0.86, 0.74, 0.64, 0.55] as const;
 const WINDOW = 60;
 const WINDOW_MS = 1200;
 const BEAT_MS = 1000 / 60;
-/** Abaixo de uns 52 quadros por segundo a cena perde resolução. Na média: um quadro atrasado em cada sete já passa. */
-const SLOW_MS = 19;
-const FAST_MS = 17.6;
+/** Um quadro atrasado em cada doze já é tranco numa tela de 60, e a cena perde resolução. Em dia é um em trinta. */
+const SLOW_MS = 18;
+const FAST_MS = 17.2;
 /** Um engasgo sozinho pesa no máximo tantos quadros na média. */
 const HITCH = 2.5;
 /** Atrás da tela de carregamento, um quadro que ocupa a placa por mais que isto já abre a partida em tamanho menor. */
@@ -24,15 +24,20 @@ const START_MS = 24;
 const RAISE_AFTER_SEC = 8;
 const PATIENCE = 16;
 
-/** Perder pixels tem que encurtar o quadro pelo menos isto; senão o limite é outro (processador, bateria, monitor). */
+/** Do tamanho de onde saiu até o chão, o quadro tem que encurtar pelo menos isto; senão o limite é outro (processador, bateria, monitor). */
 const WORTH = 0.92;
+/** Folga na conta de até onde descer: o que não depende dos pixels não encolhe junto. */
+const NEAR = 1.02;
+/** Uma medida só não derruba a imagem inteira de uma vez. */
+const LEAP = 2;
 /** Precisar abrir abaixo desta escala diz que a placa não é para esta qualidade: uns 17 quadros por segundo no tamanho inteiro. */
 const HEAVY_SCALE = 0.64;
 /** Menos de 30 quadros por segundo em tantas medidas seguidas, já sem ter o que baixar: a máquina não aguenta esta qualidade. */
 const DROWN_MS = 33;
 const DROWN_AFTER = 8;
-/** Depois de uma queda inútil, quanto tempo sem tentar de novo. Na segunda queda inútil o governador desiste da partida. */
-const GIVE_UP_SEC = 30;
+/** Depois de ir até o chão sem ganhar nada, quanto tempo sem tentar de novo; antes disso, só se o quadro piorar tanto assim. */
+const GIVE_UP_SEC = 600;
+const WORSE = 1.25;
 
 const median = (list: readonly number[]): number => [...list].sort((a, b) => a - b)[list.length >> 1];
 
@@ -54,10 +59,11 @@ export class ResolutionGovernor {
   private calm = 0;
   private wait = RAISE_AFTER_SEC;
   private raised = false;
-  /** Média de antes da última descida, à espera da prova de que ela valeu. */
-  private before: number | null = null;
+  /** De onde a descida em curso saiu, e quanto o quadro levava ali. */
+  private from: { step: number; cost: number } | null = null;
   private rest = 0;
-  private useless = 0;
+  /** O quadro de quando descer não adiantou. */
+  private stuck = Infinity;
   private under = 0;
   private hopeless = false;
   /** Da última medida fechada. */
@@ -79,7 +85,7 @@ export class ResolutionGovernor {
 
   /**
    * Quanto um quadro inteiro ocupou a placa atrás da tela de carregamento, em ms. Placa fraca abre no tamanho dela, sem segundos de
-   * engasgo: o custo cai junto com a área. Em jogo é um degrau por vez, porque um engasgo passageiro não justifica um salto.
+   * engasgo: o custo cai junto com a área. Em jogo a descida é de no máximo dois degraus por medida, e continua enquanto o quadro atrasar.
    * `seen` = a aba esteve na frente: escondida, o navegador segura o relógio em um segundo, e a espera não diz nada sobre a placa.
    */
   start(ms: number, seen = true): void {
@@ -110,31 +116,48 @@ export class ResolutionGovernor {
     this.span = 0;
     this.rest = Math.max(0, this.rest - span);
     this.under = cost > DROWN_MS ? this.under + 1 : 0;
-    if (this.before !== null) {
-      const helped = cost <= SLOW_MS || cost < this.before * WORTH;
-      this.before = null;
-      if (!helped) {
-        this.rest = this.useless++ ? Infinity : GIVE_UP_SEC;
-        this.step--;
-        return true;
-      }
-    }
     if (cost > SLOW_MS) {
       this.calm = 0;
-      if (this.rest > 0) return false;
       // Com o tempo indo embora em JavaScript, menos pixels não resolvem nada.
-      if (work > gap * 0.6 || this.step === STEPS.length - 1) return false;
-      if (this.raised) this.wait *= PATIENCE;
-      this.raised = false;
-      this.before = cost;
-      this.step++;
+      if (work > gap * 0.6 || (this.rest > 0 && cost < this.stuck * WORSE)) return false;
+      if (this.raised) {
+        // A subida não se sustentou: volta para o tamanho que já dava certo.
+        this.raised = false;
+        this.wait *= PATIENCE;
+        this.step++;
+        return true;
+      }
+      if (this.step === STEPS.length - 1) return this.settle(cost);
+      this.from ??= { step: this.step, cost };
+      // Um degrau sem ganho não prova nada: na tela de 60 o quadro de 18 ms espera tanto quanto o de 30, e o calor ou outro programa na
+      // placa encarecem o quadro enquanto ele encolhe. A descida segue.
+      const want = this.scale * Math.sqrt(FAST_MS / cost) * NEAR;
+      const fits = STEPS.findIndex((x, i) => i > this.step && x <= want);
+      this.step = Math.min(fits < 0 ? STEPS.length - 1 : fits, this.step + LEAP);
       return true;
     }
+    this.from = null;
     this.calm = cost <= FAST_MS ? this.calm + span : 0;
+    if (this.raised && this.calm >= RAISE_AFTER_SEC) {
+      // A subida se sustentou: a placa voltou a ter folga, e as próximas não esperam tanto.
+      this.raised = false;
+      this.wait = Math.max(RAISE_AFTER_SEC, this.wait / PATIENCE);
+    }
     if (this.step === 0 || this.calm < this.wait) return false;
     this.calm = 0;
     this.raised = true;
     this.step--;
+    return true;
+  }
+
+  /** No chão e ainda atrasado. Se a descida inteira não encurtou o quadro, o limite não são os pixels: a imagem volta. */
+  private settle(cost: number): boolean {
+    const { from } = this;
+    this.from = null;
+    if (!from || cost < from.cost * WORTH) return false;
+    this.step = from.step;
+    this.rest = GIVE_UP_SEC;
+    this.stuck = cost;
     return true;
   }
 }

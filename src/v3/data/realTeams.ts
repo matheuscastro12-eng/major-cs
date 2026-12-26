@@ -313,7 +313,7 @@ const CLUB_ROWS: ClubRow[] = [
   ['legacy', 'Legacy', 'Legacy', 'LGC', 1, 'BR/SA', 'BR', 'legacy.png', ['#D9A441', '#15100A', '#FFFFFF'], ['nogz', 'BR', 'LURKER']],
 
   ['astralis', 'Astralis', 'Astralis', 'AST', 2, 'EU', 'DK', 'astralis.png', ['#F4002D', '#17060A', '#FFFFFF'], ['fjordm', 'DK', 'LURKER']],
-  ['100thieves', '100 Thieves', '100 Thieves', '100T', 2, 'EU', 'US', null, ['#EE2737', '#14080A', '#FFFFFF'], ['bjarkn', 'DK', 'ENTRY']],
+  ['100thieves', '100 Thieves', '100 Thieves', '100T', 2, 'EU', 'US', '100thieves.webp', ['#EE2737', '#14080A', '#FFFFFF'], ['bjarkn', 'DK', 'ENTRY']],
   ['liquid', 'Liquid', 'Team Liquid', 'TL', 2, 'NA', 'US', 'liquid.png', ['#1F5FBF', '#0A1526', '#FFFFFF'], ['redwd', 'US', 'ENTRY']],
   ['big', 'BIG', 'BIG', 'BIG', 2, 'EU', 'DE', 'big.jpg', ['#E6E6E6', '#101010', '#D7263D'], ['rheinx', 'DE', 'LURKER']],
   ['mibr', 'MIBR', 'MIBR', 'MIBR', 2, 'BR/SA', 'BR', 'mibr.png', ['#1B1B1B', '#D8D8D8', '#C9A24B'], ['ventu', 'BR', 'LURKER']],
@@ -321,7 +321,7 @@ const CLUB_ROWS: ClubRow[] = [
   ['b8', 'B8', 'B8', 'B8', 2, 'CIS', 'UA', 'b8.webp', ['#F5C518', '#14110A', '#FFFFFF'], ['dnipr0', 'UA', 'LURKER']],
   ['heroic', 'HEROIC', 'HEROIC', 'HERO', 2, 'EU', 'DK', 'heroic.png', ['#D9B26A', '#15110A', '#FFFFFF'], ['skarnn', 'DK', 'ANCHOR']],
   ['flyquest', 'FlyQuest', 'FlyQuest', 'FLY', 2, 'ASIA', 'AU', 'flyquest.webp', ['#1E9E5A', '#07150D', '#E8D36A'], ['uluru', 'AU', 'ENTRY']],
-  ['eternalfire', 'Eternal Fire', 'Eternal Fire', 'EF', 2, 'EU', 'TR', null, ['#E04A2F', '#160A08', '#FFFFFF'], ['atesh7', 'TR', 'ENTRY']],
+  ['eternalfire', 'Eternal Fire', 'Eternal Fire', 'EF', 2, 'EU', 'TR', 'eternalfire.webp', ['#E04A2F', '#160A08', '#FFFFFF'], ['atesh7', 'TR', 'ENTRY']],
   ['hotu', 'HOTU', 'HOTU', 'HOTU', 2, 'CIS', 'RU', 'hotu.webp', ['#BFC5CE', '#0F1115', '#6C7480'], ['severny', 'RU', 'AWP']],
   ['m80', 'M80', 'M80', 'M80', 2, 'NA', 'US', 'm80.webp', ['#7BE04A', '#0D150A', '#FFFFFF'], ['tahoex', 'US', 'LURKER']],
   ['sinners', 'SINNERS', 'SINNERS', 'SIN', 2, 'EU', 'CZ', 'sinners.webp', ['#E4474F', '#130E10', '#D9DBDF'], ['praguez', 'CZ', 'ENTRY']],
@@ -346,7 +346,7 @@ const CLUB_ROWS: ClubRow[] = [
   ['nrg', 'NRG', 'NRG', 'NRG', 3, 'NA', 'US', 'nrg.webp', ['#FF4E1F', '#170B06', '#FFFFFF'], ['sandiez', 'US', 'ENTRY']],
   ['pain', 'paiN', 'paiN Gaming', 'PAIN', 3, 'BR/SA', 'BR', 'pain.png', ['#E10600', '#120404', '#FFFFFF'], ['caiqx', 'BR', 'AWP']],
   ['tyloo', 'TYLOO', 'TYLOO', 'TYL', 3, 'ASIA', 'CN', 'tyloo.png', ['#D7263D', '#17080B', '#FFFFFF'], ['haoran', 'CN', 'ENTRY']],
-  ['galorys', 'Galorys', 'Galorys', 'GLR', 3, 'BR/SA', 'BR', null, ['#E23B2E', '#150908', '#FFFFFF'], ['galinho9', 'BR', 'ENTRY']],
+  ['galorys', 'Galorys', 'Galorys', 'GLR', 3, 'BR/SA', 'BR', 'galorys.webp', ['#E23B2E', '#150908', '#FFFFFF'], ['galinho9', 'BR', 'ENTRY']],
   ['shinden', 'ShindeN', 'ShindeN', 'SHN', 3, 'BR/SA', 'AR', 'shinden.webp', ['#E8E8EA', '#0E0F12', '#8E939C'], ['pampaz', 'AR', 'LURKER']],
   ['bountyhunters', null, 'Bounty Hunters', 'BHE', 3, 'BR/SA', 'BR', 'bountyhunters.webp', ['#F5D300', '#14120A', '#FFFFFF'], ['matrero', 'AR', 'ENTRY']],
 ];
@@ -645,6 +645,12 @@ export function getClubById(id: string, clubs: RealClub[] = ALL_CLUBS): RealClub
 export function getAllRealPlayers(): RealPlayer[] {
   return [...REAL_CLUBS.flatMap((c) => c.players), ...FREE_AGENTS];
 }
+
+/** No lugar de titular menor de idade: os de UNDER_18 e o da Sangal. */
+const INVENTED = new Set(['bozdag', ...Object.values(UNDER_18).map((p) => p.nick)]);
+const PEOPLE = new Set([...getAllRealPlayers(), ...FORMER_PLAYERS].filter((p) => !p.academy && !INVENTED.has(p.nick)).map((p) => p.nick.toLowerCase()));
+/** O nick é de alguém que existe. Jovem da base e quem entra no lugar de menor de idade são criação do jogo. */
+export const isRealPlayer = (nick: string): boolean => PEOPLE.has(nick.trim().toLowerCase());
 
 // ─── Clube próprio ───────────────────────────────────────────────────────────
 
