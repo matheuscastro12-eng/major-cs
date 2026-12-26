@@ -1,13 +1,20 @@
+import { useState } from "react";
+import { flushSync } from "react-dom";
 import * as S from "../engine/solo/soloCareer";
 import { td, tk, useI18n } from "../i18n";
 import { BackstageButton } from "./BackstageOverlays";
+import FmNews from "./career/FmNews";
+import Flag from "./Flag";
 import HltvPortalPanel from "./HltvPortalPanel";
+import { arrive, travel } from "./motion/screen";
+import { titleOf } from "./motion/title";
 import WayBack from "./motion/WayBack";
 import { Logo } from "./PlayerJerseyPortrait";
 import { portalNameAt } from "./portal/portalName";
 import { soloWorld } from "./portal/worlds";
+import Creation from "./solo/create/Creation";
+import Signing from "./solo/create/Signing";
 import SoloAthlete from "./solo/SoloAthlete";
-import SoloCreation from "./solo/SoloCreation";
 import SoloGrowth from "./solo/SoloGrowth";
 import SoloJourney from "./solo/SoloJourney";
 import SoloMoney from "./solo/SoloMoney";
@@ -22,6 +29,18 @@ const STATUS: Record<S.SoloSquadStatus, string> = {
   TITULAR: tk("solo.titular"),
   ESTRELA: tk("solo.estrela"),
 };
+
+/** Do contrato para a primeira semana: o escudo sobe para o cabeçalho, e a semana entra em ordem. */
+function enterWeek(change: () => void) {
+  const main = () => document.querySelector("main");
+  travel(main(), main, () => {
+    flushSync(change);
+    window.scrollTo(0, 0);
+    const week = document.querySelector("[data-screen-in]");
+    arrive(week, "in");
+    titleOf(week)?.focus({ preventScroll: true });
+  });
+}
 
 export default function Solo({
   s,
@@ -39,8 +58,11 @@ export default function Solo({
   sub: string;
   item?: string;
 }) {
-  const { t } = useI18n();
-  if (!s) return <SoloCreation nick={nick} set={set} />;
+  const { t } = useI18n(),
+    /** A carreira que acabou de nascer: já está gravada, e a tela mostra o contrato até a pessoa começar. */
+    [signing, hold] = useState<number | null>(null);
+  if (!s) return <Creation nick={nick} sign={(born) => { hold(born.seed); set(born); }} />;
+  if (signing === s.seed) return <Signing s={s} begin={() => enterWeek(() => hold(null))} />;
   const world = soloWorld(s, set),
     c = S.getSoloClub(s),
     tabs = [
@@ -59,7 +81,7 @@ export default function Solo({
   return (
     <main className="soloShell" data-shell-in>
       <ShellHead
-        mark={c ? <Logo id={c.id} /> : s.player.nationality}
+        mark={c ? <Logo id={c.id} /> : <Flag code={s.player.nationality} />}
         label={`${c?.name ?? t("solo.mix")} · ${td(STATUS[S.getSoloSquadStatus(s)])}`}
         title={s.player.nick}
         stats={[
@@ -86,7 +108,9 @@ export default function Solo({
         ) : tab === "hltv" ? (
           <HltvPortalPanel world={world} base="#solo/hltv/" section={sub} itemId={item} />
         ) : (
-          <SoloWeek s={s} set={set} />
+          <SoloWeek s={s} set={set}>
+            <FmNews world={world} />
+          </SoloWeek>
         )}
       </div>
     </main>

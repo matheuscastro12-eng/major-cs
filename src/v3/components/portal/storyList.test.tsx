@@ -3,10 +3,12 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { advance, career, pass, quiet } from "../../engine/career/depth/testKit";
 import { byAge, frontPage, talkNow } from "../../engine/hltv/desk";
+import { isWatch, shortOn } from "../../engine/hltv/shorts";
 import { formatNumber, LOCALES, setLocale } from "../../i18n";
+import ArticlePage from "./ArticlePage";
 import Front from "./Front";
 import { StoryDays, StoryList } from "./StoryList";
-import { headlineOf } from "./tale";
+import { headlineOf, shortText } from "./tale";
 import { ageName, newsWhen } from "./text";
 import { fmWorld, previewWorld } from "./worlds";
 
@@ -60,5 +62,37 @@ describe("a lista da capa", () => {
       expect([code, new Set((["HOJE", "ONTEM", "ANTES"] as const).flatMap((age) => [ageName(age, today), ageName(age, { absWeek: 5 })])).size]).toEqual([code, 5]);
     }
     await setLocale("pt-BR");
+  });
+});
+
+describe("as curtas da semana", () => {
+  const s = advance(monday, 4),
+    world = worldOf(s),
+    [now, ...older] = s.hltv.articles.filter((a) => a.shorts),
+    open = (a: typeof now) => renderToStaticMarkup(<ArticlePage world={world} base="#x/" id={a.id} />),
+    who = (n: NonNullable<typeof now.shorts>[number]) => String(n.w.nick ?? n.w.club);
+
+  it("cada nota é uma linha que leva a quem ela cita, com o nome em destaque, e as outras semanas ficam ao lado", () => {
+    const html = open(now),
+      notes = now.shorts!;
+    expect(older.length).toBeGreaterThan(0);
+    for (const n of notes) {
+      expect(read(html).replaceAll(" ", "")).toContain(read(shortText(now, n)).replaceAll(" ", ""));
+      expect(html).toContain(`href="#x/${n.playerId ? `jogador/${encodeURIComponent(n.playerId)}` : `time/${n.clubIds[0]}`}"`);
+      expect(html).toContain(`<b>${who(n).replaceAll("&", "&amp;").replaceAll("'", "&#x27;")}</b>`);
+    }
+    // Um título por dia, uma vez só, e nenhuma foto grande.
+    expect(html.match(/<div class="hl-noted">/g)).toHaveLength(new Set(notes.filter((n) => !isWatch(n)).map((n) => n.at)).size);
+    expect(html).not.toContain("hl-field");
+    for (const a of older) expect(read(html)).toContain(read(headlineOf(a)));
+  });
+
+  it("na lista de alguém aparece a nota sobre ele, e na capa o título da peça", () => {
+    const [n] = now.shorts!,
+      id = n.playerId ?? n.clubIds[0],
+      list = (about?: string[]) => read(renderToStaticMarkup(<StoryList list={[now]} about={about} world={world} base="#x/" />));
+    expect(shortOn(now, id)).toBe(n);
+    expect([list([id]).includes(read(shortText(now, n))), list([id]).includes(headlineOf(now))]).toEqual([true, false]);
+    expect(list()).toContain(headlineOf(now));
   });
 });

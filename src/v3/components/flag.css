@@ -1,0 +1,2 @@
+/* A bandeira de um país. O fio em volta a separa do fundo nos dois temas. */
+.flag { flex: none; width: 24px; height: 16px; border-radius: 2px; box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 22%, transparent); }

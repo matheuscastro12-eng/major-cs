@@ -3,6 +3,7 @@ import { framing, isEventPhoto, isWholePhoto, playerPhoto } from "../data/player
 import { ClubCrest } from "./CsIcons";
 import NoPhoto from "./NoPhoto";
 import { keepsOwnPhoto, shirtClub, shirtPhoto } from "./jersey";
+import { useOwn } from "./ownFace";
 import { getClubById } from "../data/realTeams";
 import type { RealClub } from "../data/realTeams";
 /** Escudos brancos: num quadro claro eles somem, então o quadro escurece. */
@@ -44,7 +45,9 @@ export function PlayerJerseyPortrait({
     [soft, soften] = useState(false),
     [ratio, measure] = useState(1);
   const club = getClubById(displayClubId, clubs) ?? getClubById(displayClubId),
-    own = playerPhoto(nick, bad),
+    // Quem a pessoa criou tem o rosto que ela escolheu, mesmo com o nick de um profissional.
+    mine = useOwn(nick, playerId),
+    own = mine ? undefined : playerPhoto(nick, bad),
     donor = ut ? undefined : shirtPhoto(displayClubId, bad);
   const full =
     own &&
@@ -90,7 +93,7 @@ export function PlayerJerseyPortrait({
       style={ut && own ? framing(own, ratio) : undefined}
     >
       {!shown && (
-        <NoPhoto nick={nick} playerId={playerId} club={club} clubId={displayClubId} small={size === "sm"} late={layers.length > 0} faceless={ut || layers.length > 0 || undefined} />
+        <NoPhoto nick={nick} playerId={playerId} club={club} clubId={displayClubId} look={mine?.look} small={size === "sm"} late={layers.length > 0} faceless={mine ? false : ut || layers.length > 0 || undefined} />
       )}
       {full
         ? layer(own!, !ut && isEventPhoto(own!) ? "event" : "")

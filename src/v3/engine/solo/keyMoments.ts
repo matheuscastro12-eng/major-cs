@@ -11,7 +11,8 @@ import {
 import type {
   FlickChallenge, HoldChallenge, MinigameKind, MinigameResult, PointerKind, SprayChallenge,
 } from '../minigames/matchMinigames.ts';
-import { SOLO_PERKS } from './content.ts';
+import { SOLO_PERKS, START_MORALE } from './content.ts';
+import { stagePoints } from './home.ts';
 import type {
   SoloCareerState, SoloKeyMoment, SoloMomentChoice, SoloMomentKind, SoloMomentResult, SoloPlayer, SoloRisk,
 } from './types.ts';
@@ -159,21 +160,23 @@ export function momentOutcomes(match: LiveMatchState, moment: SoloKeyMoment, cho
   return spec ? { win: real(spec.win), lose: real(spec.lose) } : null;
 }
 
-/** Pontos de chance que a arena tira. Com Pulso de Palco, metade disso vira empurrão. */
-export const STAGE_PRESSURE = { BAIXA: 0, MEDIA: 1, ALTA: 4, MAXIMA: 7 };
-export const STAGE_PUSH = 0.5;
-
 /** A chance da jogada depois do mini-game: de 0 (errou tudo) a 1 (gesto perfeito). */
 export const gestureChance = (successPct: number, quality: number): number => clamp(successPct + (quality - 0.5) * GESTURE_SWING_PCT, 2, 98);
 
+/** A parte da chance que vem das habilidades e da moral. */
+const personChance = (spec: ChoiceSpec, attributes: PlayerAttributes, morale: number): number =>
+  spec.base + (spec.attributes.reduce((s, at) => s + attributes[at], 0) / spec.attributes.length - 72) * 0.9 + (morale - 70) * 0.06;
+
+/** O acerto médio das três jogadas de um momento para quem estreia com estas habilidades: mano a mano, descansado e sem arena cheia. */
+export function momentOdds(kind: SoloMomentKind, attributes: PlayerAttributes): number {
+  const specs = MOMENT_CHOICES[kind]({ c4State: 'carried', userSide: 'TR' } as LiveMatchState);
+  return specs.reduce((s, spec) => s + personChance(spec, attributes, START_MORALE), 0) / specs.length;
+}
+
 function successChance(spec: ChoiceSpec, kind: SoloMomentKind, m: LiveMatchState, unit: LiveUnit, player: SoloPlayer, enemies: number): number {
-  const attributes = getSoloAttributes(player);
-  const skill = spec.attributes.reduce((s, at) => s + attributes[at], 0) / spec.attributes.length;
   const perks = SOLO_PERKS.reduce((s, p) => s + (player.perks.includes(p.id) ? p.moments[kind] ?? 0 : 0), 0);
-  const pressure = STAGE_PRESSURE[m.venueContext?.pressure ?? 'BAIXA'];
-  const stage = player.perks.includes('PULSO_PALCO') ? pressure * STAGE_PUSH : -pressure;
   return Math.round(clamp(
-    spec.base + (skill - 72) * 0.9 + perks + stage + unit.tilt * 0.06 + (player.morale - 70) * 0.06
+    personChance(spec, getSoloAttributes(player), player.morale) + perks + stagePoints(player, m.venueContext) + unit.tilt * 0.06
       - Math.max(0, player.fatigue - 45) * 0.18 - (spec.perEnemy ?? 0) * Math.max(0, enemies - 1),
     5, 95,
   ));

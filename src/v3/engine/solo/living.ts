@@ -4,11 +4,11 @@ import type { RealClub } from '../../data/realTeams.ts';
 import { getActiveTournamentForWeek, getCalendarWeek, SEASON_CALENDAR } from '../../data/tournaments.ts';
 import type { LiveMatchState } from '../../types.ts';
 import { makeRng } from '../../../engine/rng.ts';
-import { clamp, decimalText, hashSeed } from '../career.ts';
+import { clamp, hashSeed } from '../career.ts';
 import { lineupStrength, vrsExpectation, winProbability } from '../career/shared.ts';
 import {
   answerInterview, buildCoverage, buildWorldRanking, createHltvPortal, expireInterviews, getStatLeaders, getStatTable, interviewTopicFor, isInField,
-  openInterview, publishArticle, publishCircuitRound, publishMatch, readMatchDrama, resetSeasonTallies, rollRankingWeek, shiftFans,
+  openInterview, publishCircuitRound, publishMatch, readMatchDrama, resetSeasonTallies, rollRankingWeek, shiftFans,
   simulateStatLines, tallyStatLines,
 } from '../hltv/hltvEngine.ts';
 import type {
@@ -30,6 +30,7 @@ import type { MatchPickem } from '../immersion/pickemArena.ts';
 import { equipSticker, unlockMajorStickers } from '../immersion/stickers.ts';
 import type { StickerSlot } from '../immersion/stickers.ts';
 import { computeHltvPostMatchSummary } from '../liveMatch.ts';
+import { tellAmateurMatch } from './papers.ts';
 import type { SoloCareerState, SoloEffects, SoloFixture } from './types.ts';
 
 const weekOf = (s: Pick<SoloCareerState, 'season' | 'week'>) => (s.season - 1) * SEASON_CALENDAR.length + s.week;
@@ -163,7 +164,8 @@ export function spreadSoloMatch(before: SoloCareerState, next: SoloCareerState, 
       ...(match ? { roundLog: match.roundLog } : {}),
       ...(record.mvp ? { mvp: { nick: player.nick, rating: record.rating, mine: true, kills: record.kills, deaths: record.deaths, adr: record.adr } }
         : summary ? { mvp: { nick: summary.mvp.nick, rating: summary.mvp.rating, mine: false, kills: summary.mvp.kills, deaths: summary.mvp.deaths, adr: summary.mvp.adr } } : {}),
-      athlete: { nick: player.nick, rating: record.rating }, ...(before.word && { said: { by: player.nick, quote: before.word.replace(/[“”]/g, '') } }),
+      // A carreira é dele: a foto do jogo também.
+      star: { nick: player.nick, clubId: club.id }, athlete: { nick: player.nick, rating: record.rating }, ...(before.word && { said: { by: player.nick, quote: before.word.replace(/[“”]/g, '') } }),
       table: {
         ...(fixture.phase === 'FINAL' && { round: 'F' as const }), vrsDelta: (after?.vrsPoints ?? club.vrsPoints) - club.vrsPoints, rankTo: after?.vrsRank ?? club.vrsRank, rerun: rerunOf(next),
       },
@@ -176,12 +178,8 @@ export function spreadSoloMatch(before: SoloCareerState, next: SoloCareerState, 
     hltv = publishMatch(tallyStatLines(hltv, lines), story);
     hltv = shiftFans(hltv, (won ? 1 : -1) + clamp(Math.round((record.rating - 1) * 8), -4, 6) + (record.trophy ? 10 : 0));
     hltv = openInterview(hltv, { ...when, absWeek: weekOf(before), topic: interviewTopicFor(story), teamName: club.name, rivalName: rival.name, score });
-  } else if (record.rating >= 1.3) {
-    hltv = publishArticle(hltv, when, {
-      kind: 'EDITORIAL', weight: 1, clubIds: [], matchId: record.id, headline: `Anote o nome: ${player.nick}`,
-      others: [`${player.nick} pede passagem: rating ${decimalText(record.rating)}`],
-      lead: `Rating ${decimalText(record.rating)} em ${fixture.tournamentName}. ${player.age} anos, ${player.city}.`, paragraphs: [],
-    }, 'BOM');
+  } else {
+    hltv = tellAmateurMatch(next, record).hltv;
   }
 
   const { immersion } = next;
@@ -220,7 +218,7 @@ export function spreadSoloCircuit(state: SoloCareerState, pairings: SoloPairing[
   });
   const lines = pairings.flatMap(({ aId, bId, aWon }) => [[aId, aWon], [bId, !aWon]] as const)
     .flatMap(([id, won]) => simulateStatLines(club(id).players.filter((p) => p.isStarter), won, rng));
-  return { ...state, hltv: publishCircuitRound(tallyStatLines(state.hltv, lines), state, results, clubs) };
+  return { ...state, hltv: publishCircuitRound(tallyStatLines(state.hltv, lines), state, results, clubs, state.contract?.clubId ?? null) };
 }
 
 /** O que o Pick'Em do Major lê da carreira. */
@@ -267,8 +265,11 @@ export const isBoldAnswer = (answerId: string): boolean => BOLD.includes(answerI
 export function answerInterviewWith(state: SoloCareerState, interviewId: string, optionId: string, apply: ApplyEffects): SoloCareerState {
   const { portal, effects } = answerInterview(state.hltv, state, interviewId, optionId);
   if (!effects) return state;
+  // Na solo quem fala é o atleta: a foto da entrevista é dele.
+  const [said, ...older] = portal.articles;
+  const hltv = { ...portal, articles: [{ ...said, star: { nick: state.player.nick, clubId: state.contract?.clubId ?? null } }, ...older] };
   const quote = state.hltv.interviews.find((i) => i.id === interviewId)?.options.find((o) => o.id === optionId)?.quote;
-  return apply({ ...state, hltv: portal, ...(isBoldAnswer(optionId) && { word: `“${quote}”` }) }, {
+  return apply({ ...state, hltv, ...(isBoldAnswer(optionId) && { word: `“${quote}”` }) }, {
     morale: effects.morale, chemistry: state.contract ? effects.morale : 0, coachTrust: effects.board, followers: Math.round(effects.fans * (10 + state.followers * 0.002)),
   });
 }
