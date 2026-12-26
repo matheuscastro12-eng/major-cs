@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
+import { withLink } from "../../state/invite";
 import { playerPhoto } from "../data/playerPhotos";
 import { getClubById } from "../data/realTeams";
 import type { RealClub } from "../data/realTeams";
@@ -21,7 +22,8 @@ import BoardPick from "./BoardPick";
 import ScoreTable from "./ScoreTable";
 import { readTab, saveTab } from "./viewPrefs";
 import { useHeadline } from "./matchHeadline";
-import { drawMatchCard, saveBlob } from "./shareCard";
+import { useSendCard } from "./sendCard";
+import { drawMatchCard } from "./shareCard";
 
 export interface FinaleLine {
   id: string;
@@ -124,13 +126,12 @@ export function StoryNotes({ story, tags, children }: { story: MatchStoryline; t
 /** Baixa o card da partida ou abre o post já escrito. */
 export function ShareMatch({ m }: { m: FinaleMatch }) {
   const { t } = useI18n();
-  const headline = useHeadline(m.story, m.zebra),
-    [state, setState] = useState<"" | "BUSY" | "SAVED" | "FAILED">("");
+  const headline = useHeadline(m.story, m.zebra);
   const mvp = m.lines.find((l) => l.id === m.mvpId) ?? m.lines[0],
     end = m.story.rounds[m.story.rounds.length - 1],
     tags = m.sides.map((s) => s.tag) as [string, string],
     map = mapDisplayName(m.mapId),
-    text = t("finale.post", { a: tags[0], x: end.scoreUser, y: end.scoreOpponent, b: tags[1], map, nick: mvp.nick, rating: num(mvp.rating, 2) }),
+    text = withLink(t("finale.post", { a: tags[0], x: end.scoreUser, y: end.scoreOpponent, b: tags[1], map, nick: mvp.nick, rating: num(mvp.rating, 2) })),
     mine = useOwn(mvp.nick, mvp.id);
   const card = () =>
     drawMatchCard({
@@ -140,23 +141,7 @@ export function ShareMatch({ m }: { m: FinaleMatch }) {
       word: t(m.story.won ? "ut.vitoria" : "ut.derrota"), where: `${map} · ${m.event}`,
       mvp: mvp.nick, mvpStats: [kdOf(mvp), `${num(mvp.adr, 0)} ADR`, `${num(mvp.rating, 2)} rating`].filter(Boolean).join(" · "), story: m.story,
     });
-  const run = async (post: boolean) => {
-    // A aba nova tem de nascer dentro do clique, senão o navegador bloqueia.
-    const phone = post && window.matchMedia("(pointer: coarse)").matches && !!navigator.canShare;
-    if (post && !phone) window.open(`https://x.com/intent/post?text=${encodeURIComponent(text)}`, "_blank", "noopener");
-    setState("BUSY");
-    try {
-      const file = new File([await card()], `road-to-major-${tags.join("-").toLowerCase().replace(/[^a-z0-9-]+/g, "")}.png`, { type: "image/png" });
-      if (phone && navigator.canShare({ files: [file] })) {
-        await navigator.share({ files: [file], text });
-        return setState("");
-      }
-      saveBlob(file, file.name);
-      setState("SAVED");
-    } catch (error) {
-      setState((error as Error).name === "AbortError" ? "" : "FAILED");
-    }
-  };
+  const [state, run] = useSendCard({ kind: "card-partida", name: tags.join("-"), text, draw: card });
   return (
     <div className="finale-share">
       <button disabled={state === "BUSY"} onClick={() => void run(true)}>{t("finale.toX")}</button>

@@ -18,6 +18,7 @@ import { mergeWeekendEvent, serverWeekendCatalog } from '../server/weekendEvent.
 import { authorizeAdmin } from '../server/admin-auth.js';
 import { readPaywallGate } from '../server/paywall-gate.js';
 import { parseJsonBody } from '../server/http.js';
+import { readSupportTweet } from '../server/support-post.js';
 import { internalError } from '../server/internalError.js';
 import type { RateSql } from '../server/rate-limit.js';
 
@@ -96,6 +97,7 @@ async function route(
     res.status(200).json({
       flags: { paywallGate },
       items: rows.map((r) => ({ id: r.id, kind: r.kind, payload: r.payload, startsAt: r.startsAt, endsAt: r.endsAt })),
+      supportTweet: await readSupportTweet(sql as never),
     });
     return;
   }

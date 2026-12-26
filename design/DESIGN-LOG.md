@@ -54,3 +54,9 @@
 - `/unslop`: ok. Exceções do sistema: títulos em caixa alta e peso 800.
 - Não testado: celular e leitor de tela reais, zoom de 200%.
 - Barra lateral (pedido do Matheus na mesma sessão, feita pelo Opus porque os créditos do Astra acabaram): 13 destinos em quatro grupos (semana, Time, Clube, Mundo), clube em bloco compacto, sede, tema, som, idioma e perfil numa linha de ícones, Novo Save no menu do logo. Em 1280×800 tudo aparece sem rolar; antes a lista cortava no oitavo item em 1440×900.
+
+## 26/12/2026: Convite de amigos, card de campeão e apoio no X (modo autônomo)
+- Direção: pedido do Matheus. Tokens, fontes, componentes e temas por sede continuam os mesmos; não houve novas direções nem mockups.
+- Trava da segunda temporada: comprar continua sendo a ação principal. "Ou chame 2 amigos" vem abaixo, separado por uma linha, com contagem "0 de 2", duas barras e o link da pessoa. O mesmo painel serve à tela `#convite` e a Sua conta.
+- Card de campeão: 1600×900, foto da arena em corte diagonal, troféu do circuito, clube, evento, temporada e o link. Sai no tema da tela, claro ou escuro, e aparece pronto no passo do título.
+- Apoio no X: faixa dentro da Visão Geral, só depois de zebra ou semifinal vencida. Nunca abre por cima, nunca aparece no título (ali o pedido é o card), em derrota, na partida ou na trava. Diz que não dá prêmio.

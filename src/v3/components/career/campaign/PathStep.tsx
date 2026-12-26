@@ -13,6 +13,7 @@ import { clubOf, placeText, signed, tagOf } from "../fmText";
 import { mapName, moneyK } from "../fmWeek";
 import { bestWin, mapRecord, runSteps } from "./campaignText";
 import type { RunStep } from "./campaignText";
+import ShareTitle from "./ShareTitle";
 
 function Series({ s, x, last }: { s: F.FmCareerState; x: RunStep; last: boolean }) {
   const body = (
@@ -75,6 +76,7 @@ export default function PathStep({ s, v }: { s: F.FmCareerState; v: FmCompetitio
         <ol className="run-path" data-long={steps.length > 8 || undefined}>
           {steps.map((x, i) => <Series key={x.key} s={s} x={x} last={i === steps.length - 1} />)}
         </ol>
+        {title && <ShareTitle s={s} v={v} />}
       </div>
       <dl className="arr-facts">
         <Fact label={t("balanco.series")} note={t("balanco.emMapas", { record: `${won}–${lost}` })}>{run ? `${run.wins}–${run.series - run.wins}` : "—"}</Fact>

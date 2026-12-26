@@ -1,5 +1,6 @@
 // O único lugar do jogo que diz "isto pede conta vitalícia".
 import { useAccount } from "../../../state/account";
+import { useExtraSeasons } from "../../../state/invite";
 import { usePaywallGate } from "../../../state/paywallGate";
 import { useOffer } from "./offer";
 
@@ -21,6 +22,9 @@ const STOPS: Record<GateAt, (at: Whereabouts) => boolean> = {
 /** Nunca no meio de uma partida: ela termina antes. */
 export const stopsAt = (gate: GateAt | null, at: Whereabouts): boolean => !!gate && at.tab !== "partida" && STOPS[gate](at);
 
+/** Os amigos que compraram abriram esta temporada: a carreira anda até onde eles liberaram. */
+export const friendsOpened = (gate: GateAt | null, at: Whereabouts, extra: number): boolean => gate === "temporada-2" && !!at.manager && at.manager.season <= 1 + extra;
+
 /** ?pwat=temporada-2 mostra a trava de um lugar que ainda não foi escolhido, nesta aba. */
 function place(): GateAt | null {
   try {
@@ -38,6 +42,7 @@ export function useGate(at: Whereabouts): GateAt | null {
   const gate = place(),
     on = usePaywallGate(!!gate),
     { account, ready } = useAccount(),
-    up = useOffer((o) => o.up);
-  return on && up && ready && !account?.paid && stopsAt(gate, at) ? gate : null;
+    up = useOffer((o) => o.up),
+    extra = useExtraSeasons();
+  return on && up && ready && !account?.paid && stopsAt(gate, at) && !friendsOpened(gate, at, extra) ? gate : null;
 }

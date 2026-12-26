@@ -162,6 +162,12 @@ export interface IntegrityData {
   conflicts: ConflictMatch[];
   offenders: IntegrityOffender[];
 }
+/** Indicação: quem mais traz pagantes. reviewAt: passou do limite que pede conferência à mão. */
+export interface ReferralCode { code: string; email: string; invited: number; paid: number; gifts: number; rewardedAt: string | null; reviewAt: string | null; }
+export interface ReferralData { off: boolean; reviewAt: number; codes: ReferralCode[]; }
+export async function getReferrals(password: string): Promise<ReferralData | null> {
+  try { return (await post({ action: 'referrals', password })) as unknown as ReferralData; } catch { return null; }
+}
 export async function getRankingIntegrity(password: string): Promise<IntegrityData | null> {
   try { return (await post({ action: 'integrity', password })) as unknown as IntegrityData; } catch { return null; }
 }
