@@ -3,6 +3,7 @@ import { makeRng, pick } from '../../../engine/rng.ts';
 import type { Rng } from '../../../engine/rng.ts';
 import { SEASON_WEEKS } from '../../data/tournaments.ts';
 import { clamp, hashSeed } from '../career.ts';
+import type { PhoneStory } from '../career/phone/types.ts';
 
 export type PhoneSender = 'AGENTE' | 'INSIDER' | 'RIVAL' | 'AMIGO';
 
@@ -67,6 +68,8 @@ export interface BackstagePhone {
   /** 0..100: quanto isso pesa no vestiário. */
   pressure: number;
   nextId: number;
+  /** Ligações, comentários e quem lembra. Só a carreira de técnico tem, e save antigo ganha na primeira vez que o celular toca. */
+  story?: PhoneStory;
 }
 
 const MESSAGE_LIMIT = 40;
@@ -97,6 +100,8 @@ export interface PhoneContext {
   rival: { name: string; star: string } | null;
   facts: PhoneFact[];
   seed: string;
+  /** Frase que já saiu demais nesta temporada. Só a carreira de técnico conta. */
+  stale?: (text: string) => boolean;
 }
 
 const HANDLES: Record<SocialPostKind, string[]> = {
@@ -194,16 +199,22 @@ const TAUNTS = [
   'Separem a pipoca. E o lenço.', 'A gente nem abriu a demo de vocês. Precisa?', 'Vai de default mesmo ou vão tentar ganhar?', 'Prometo que o segundo tempo começa mais cedo.',
 ];
 
+const TAUNT_REPLY = 'Printado. A gente se vê no servidor';
+
 /** Provocação da véspera. Responder na mesma moeda dá hype e cobra em pressão. */
 function trashTalk(phone: BackstagePhone, ctx: PhoneContext, rng: Rng): BackstagePhone {
   if (!ctx.rival) return phone;
   const heard = phone.messages.filter((m) => m.from === 'RIVAL').slice(0, TAUNTS.length - 1).map((m) => m.body);
-  const taunt = pick(rng, TAUNTS.filter((x) => !heard.includes(x)));
+  const left = TAUNTS.filter((x) => !heard.includes(x) && !ctx.stale?.(x));
+  if (!left.length) return phone;
+  const taunt = pick(rng, left);
   const next = post(phone, ctx, 'TRETA', `Fã-clube de ${ctx.rival.name} já marcou ${ctx.protagonist}: “${taunt}”`, rng);
+  // A mesma conversa cansa: na carreira, o resto da provocação corre nos comentários.
+  if (ctx.stale?.(TAUNT_REPLY)) return next;
   return dm(next, ctx, {
     from: 'RIVAL', senderName: `Torcida de ${ctx.rival.name}`, body: taunt,
     replies: [
-      reply('responder', 'Printado. A gente se vê no servidor', [3, 7, 9], 'O print passou de mil curtidas antes do almoço.'),
+      reply('responder', TAUNT_REPLY, [3, 7, 9], 'O print passou de mil curtidas antes do almoço.'),
       reply('classe', 'Bom jogo para vocês', [1, -4, 1], 'Classe também rende manchete, só que menor.'),
       reply('silenciar', 'Silenciar a conversa', [0, -6, -2], 'Celular no armário até o fim do mapa.'),
     ],
@@ -234,8 +245,8 @@ export function advancePhoneWeek(phone: BackstagePhone, ctx: PhoneContext): Back
   let next = shiftPhone(phone, (NEUTRAL_PRESSURE - phone.pressure) * 0.2, (NEUTRAL_HYPE - phone.hype) * 0.1);
   // O mesmo boato e a mesma pergunta só voltam depois de um tempo.
   const heard = new Set([...phone.posts, ...phone.messages].filter((x) => weekOf(ctx) - weekOf(x) < ECHO_WEEKS).map((x) => x.body));
-  const rumors = ctx.facts.map((f) => rumorText(f, ctx.protagonist)).filter((x) => !heard.has(x));
-  const talks = ctx.facts.filter(isForAgent).map(agentMessage).filter((x) => !heard.has(x.body));
+  const rumors = ctx.facts.map((f) => rumorText(f, ctx.protagonist)).filter((x) => !heard.has(x) && !ctx.stale?.(x));
+  const talks = ctx.facts.filter(isForAgent).map(agentMessage).filter((x) => !heard.has(x.body) && !ctx.stale?.(x.replies[0].label));
   if (rumors.length && rng() < 0.45) next = post(next, ctx, 'RUMOR', pick(rng, rumors), rng);
   if (talks.length && rng() < 0.35) next = dm(next, ctx, pick(rng, talks));
   if (rng() < 0.5) next = trashTalk(next, ctx, rng);
@@ -282,15 +293,17 @@ function fanLines({ protagonist: us, opponentName: them, ...m }: PhoneMatch): st
 const FAN_ECHO = 6;
 
 /** A rede depois do jogo. */
-export function reactToMatch(phone: BackstagePhone, m: PhoneMatch, seed: string): BackstagePhone {
+export function reactToMatch(phone: BackstagePhone, m: PhoneMatch, seed: string, stale?: (text: string) => boolean): BackstagePhone {
   const rng = makeRng(hashSeed(`${seed}-rede`));
   const lines = fanLines(m);
   const said = phone.posts.filter((p) => p.kind === 'TORCIDA').slice(0, FAN_ECHO).map((p) => p.body);
-  const fresh = lines.filter((x) => !said.includes(x));
-  const text = pick(rng, fresh.length ? fresh : lines);
+  const live = stale ? lines.filter((x) => !stale(x)) : lines;
+  const fresh = live.filter((x) => !said.includes(x));
+  // Tudo o que a torcida diria já foi dito demais: ela só curte.
+  const next = live.length ? post(phone, m, 'TORCIDA', pick(rng, fresh.length ? fresh : live), rng) : phone;
   const weight = m.major ? 2 : 1;
   return shiftPhone(
-    post(phone, m, 'TORCIDA', text, rng),
+    next,
     (m.won ? (m.upset ? -5 : -2) : m.upset ? 9 : 4) * weight, (m.won ? (m.upset || m.comeback ? 9 : 3) : m.upset ? 2 : -3) * weight,
   );
 }

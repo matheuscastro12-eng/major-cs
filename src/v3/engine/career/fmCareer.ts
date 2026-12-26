@@ -46,6 +46,7 @@ import { placeOf, winsNeeded } from './formats.ts';
 import { tellNewJob, tellShelf } from './news.ts';
 import { currentStint, jobOffers } from './job.ts';
 import { openFirstDay } from './firstDay.ts';
+import { carryStory } from './phone/phone.ts';
 import { wearJersey } from '../immersion/fragmovie.ts';
 import { shiftRivalry } from './depth/press.ts';
 import { arriveBySpot, awardSpots, takeSpot, tellSpots } from './spots.ts';
@@ -162,6 +163,9 @@ export { fixtureKeyOf, getAdvanceStops, getDayContext, getDecisionChoices, getDe
 export type { DecisionChoice, DecisionResult, FmDayContext, FmFixture, FmPhase, FmStop, FmStopKind } from './decisions.ts';
 export { absDay, CLOSING_DAY, DAYS_PER_WEEK, findDecision, getDiary, isPending, MATCH_DAY, trainedDays } from './diary.ts';
 export type { DayStep } from './day.ts';
+export { answerCall, callChoices, commentSide, declineCall, findCall, HANDLES, missCost, netChoices, openComments, OPEN_DAYS, replyCall, replyNet, risingNow, setQuiet, sideOf, storyOf, waitingCalls } from './phone/phone.ts';
+export { choicesAfter, lineAt } from './phone/scripts.ts';
+export type { NetComment, NetThread, NetTone, PhoneCall, PhoneStory, StoryFacts, StoryFx } from './phone/types.ts';
 export { competitionIdOf, currentCompetitionId, currentFixtureNode, fixturePoints, fixtureStakes, getCompetitionView, isMajorId, majorIdOf, majorInvites } from './competition.ts';
 export type { FixtureNode, FmCampaignStatus, FmCompetitionView, FmStageView } from './competition.ts';
 export { cupLine, cupRunOf, cupWaits, leadersOf, seeCup } from './cupRun.ts';
@@ -312,7 +316,7 @@ export function takeJob(state: FmCareerState, clubId: string): FmCareerState {
   let next = openBoardJob(migrateFmCareer(prepareWeek(syncFinances(base as FmCareerState))));
   next = withDepth(next, { shelf, moves, knowledge, former, ...(bondLog && { bondLog: Object.fromEntries(Object.entries(bondLog).filter(([id]) => id in former)) }) });
   // O celular do clube novo já abre sabendo quem quer vir junto.
-  next = { ...next, immersion: { ...freshPhone(next).immersion, graffiti, stickers, pickem, hall: wearJersey(hall, club, state.season) } };
+  next = { ...next, immersion: { ...carryStory(state, freshPhone(next)).immersion, graffiti, stickers, pickem, hall: wearJersey(hall, club, state.season) } };
   next = shiftRivalry(tellNewJob(sendWelcomeInbox(next), old), old.id, GRUDGE, `${old.name} demitiu o técnico que hoje está em ${club.name}.`);
   return openFirstDay({ ...next, diary: createDiary(next) });
 }
@@ -1139,7 +1143,11 @@ function closeSettledWeek(state: FmCareerState): FmCareerState {
   const tournament = getActiveTournamentForWeek(next);
   // A vaga já rende stickers: o dinheiro entra na semana em que o Major começa.
   if (tournament?.kind === 'MAJOR') next = reachMajorStage(next, tournament, 'CHALLENGERS');
-  return openDepthWeek(advanceFmWorld(next, { season, week }, isNewMonth), isNewMonth);
+  next = openDepthWeek(advanceFmWorld(next, { season, week }, isNewMonth), isNewMonth);
+  // O que saiu enquanto a semana fechava, como a conversa que venceu calada, só se lê na segunda: é da edição que abre.
+  const read = new Set(state.hltv.articles.map((a) => a.id));
+  const articles = next.hltv.articles.map((a) => (!a.late && !read.has(a.id) && a.season === season && a.week === week ? { ...a, late: true as const } : a));
+  return { ...next, hltv: { ...next.hltv, articles } };
 }
 
 /** Avança zero ou um dia. A parada, quando há, diz o que falta resolver. É o relógio da gestão. */

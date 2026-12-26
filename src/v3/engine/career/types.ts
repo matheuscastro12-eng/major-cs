@@ -214,9 +214,9 @@ export type YearVerdict = 'CUMPRIU' | 'EM_PARTE' | 'NAO' | 'CORRE';
 /** O que pesou na avaliação do mês. */
 export type BoardWeight = 'POSICAO' | 'VITORIAS' | 'CAIXA';
 
-/** Uma linha da conta da confiança: a avaliação do mês, o corte do Major, o mês fechado no vermelho, a meta de patrocínio e o pedido do ano. */
+/** Uma linha da conta da confiança: a avaliação do mês, o corte do Major, o mês fechado no vermelho, a meta de patrocínio, o que se disse pelo celular e o pedido do ano. */
 export interface BoardNote {
-  kind: 'MES' | 'VAGA' | 'CORTE' | 'VERMELHO' | 'CEDO' | 'META' | 'META_NAO' | Exclude<YearVerdict, 'CORRE'>;
+  kind: 'MES' | 'VAGA' | 'CORTE' | 'VERMELHO' | 'CEDO' | 'META' | 'META_NAO' | 'CELULAR' | Exclude<YearVerdict, 'CORRE'>;
   abs: number;
   /** Quanto a confiança andou de verdade: no teto e no chão ela anda menos do que a conta manda. */
   delta: number;

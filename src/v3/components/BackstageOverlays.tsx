@@ -1,12 +1,15 @@
 import { useI18n, td, tk, formatNumber } from "../i18n";
-import { useEffect, useRef, useState } from "react";
-import type { PhoneEffects, PhoneSender } from "../engine/immersion/backstagePhone";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import type { PhoneEffects, PhoneMessage, PhoneSender } from "../engine/immersion/backstagePhone";
 import type { PortalLife } from "./portal/worlds";
 import type { EffectTag } from "./solo/soloText";
 import { Icon } from "./CsIcons";
 import { afterExit } from "./motion/afterExit";
 import { Bar } from "./ui";
 import "./portal/portal.css";
+
+/** O celular da Carreira tem ligações e comentários. O do Solo segue como é. */
+const StoryPhone = lazy(() => import("./phone/StoryPhone"));
 
 const FROM: Record<PhoneSender, string> = {
   AGENTE: tk("backstage.agente"),
@@ -40,6 +43,45 @@ function Moves({ moves, none, first = [] }: { moves: PhoneEffects; none: string;
     </span>
   );
 }
+/** Uma conversa por mensagem: o que chegou, o que você disse e o que isso mexeu. */
+export function Chat({ life, chat, onAct }: { life: PortalLife; chat: PhoneMessage; onAct: (id: string) => void }) {
+  const { t } = useI18n();
+  const answer = chat.replies.find((r) => r.id === chat.answeredId);
+  return (
+    <div className="chat">
+      <small>{t("backstage.semana", { senderName: td(chat.senderName), from: td(FROM[chat.from]), week: chat.week })}</small>
+      <p className="bubble">{td(chat.body)}</p>
+      {answer ? (
+        <>
+          <p className="bubble mineSide">{td(answer.label)}</p>
+          <p>{td(answer.outcome)}</p>
+          {chat.moved && <Moves moves={chat.moved} none={t("backstage.nadaMudou")} />}
+        </>
+      ) : chat.replies.length ? (
+        <div className="choices">
+          {chat.replies.map((r) => {
+            const weight = life.answerWeight?.(chat.id, r.id);
+            return (
+              <button
+                key={r.id}
+                onClick={() => {
+                  onAct(chat.id);
+                  life.answerPhone(chat.id, r.id);
+                }}
+              >
+                {td(r.label)}
+                <Moves moves={life.phoneMoves(chat.id, r)} first={weight?.tags} none={t("backstage.nadaMuda")} />
+                {weight?.atStake && <small>{weight.atStake}</small>}
+              </button>
+            );
+          })}
+        </div>
+      ) : (
+        <small>{t("backstage.soParaVoceSaberNaoPede")}</small>
+      )}
+    </div>
+  );
+}
 /** Celular de bastidor: conversas de um lado, a rede do outro. */
 export function PhonePanel({ life, focusId }: { life: PortalLife; focusId?: string }) {
   const { t } = useI18n();
@@ -49,7 +91,7 @@ export function PhonePanel({ life, focusId }: { life: PortalLife; focusId?: stri
       phone.messages.find((m) => m.id === picked) ??
       phone.messages.find((m) => !m.read) ??
       phone.messages[0],
-    answer = chat?.replies.find((r) => r.id === chat.answeredId);
+    career = life.career;
   return (
     <>
       <div className="split">
@@ -63,6 +105,11 @@ export function PhonePanel({ life, focusId }: { life: PortalLife; focusId?: stri
           <small className="bar-note">{life.pressureNote}</small>
         </div>
       </div>
+      {career ? (
+        <Suspense fallback={<div className="chat" aria-busy="true" />}>
+          <StoryPhone key={career.s.userClubId} life={life} s={career.s} set={career.set} focusId={focusId} />
+        </Suspense>
+      ) : (
       <div className="split backstage">
         <section className="phone" aria-label={t("backstage.mensagens")}>
           <div className="phoneTop" aria-hidden="true">
@@ -88,38 +135,7 @@ export function PhonePanel({ life, focusId }: { life: PortalLife; focusId?: stri
             ))}
           </div>
           {chat && (
-            <div className="chat">
-              <small>{t("backstage.semana", { senderName: td(chat.senderName), from: td(FROM[chat.from]), week: chat.week })}</small>
-              <p className="bubble">{td(chat.body)}</p>
-              {answer ? (
-                <>
-                  <p className="bubble mineSide">{td(answer.label)}</p>
-                  <p>{td(answer.outcome)}</p>
-                  {chat.moved && <Moves moves={chat.moved} none={t("backstage.nadaMudou")} />}
-                </>
-              ) : chat.replies.length ? (
-                <div className="choices">
-                  {chat.replies.map((r) => {
-                    const weight = life.answerWeight?.(chat.id, r.id);
-                    return (
-                      <button
-                        key={r.id}
-                        onClick={() => {
-                          open(chat.id);
-                          life.answerPhone(chat.id, r.id);
-                        }}
-                      >
-                        {td(r.label)}
-                        <Moves moves={life.phoneMoves(chat.id, r)} first={weight?.tags} none={t("backstage.nadaMuda")} />
-                        {weight?.atStake && <small>{weight.atStake}</small>}
-                      </button>
-                    );
-                  })}
-                </div>
-              ) : (
-                <small>{t("backstage.soParaVoceSaberNaoPede")}</small>
-              )}
-            </div>
+            <Chat life={life} chat={chat} onAct={open} />
           )}
         </section>
         <section className="feed" aria-label={t("backstage.feedX")}>
@@ -141,6 +157,7 @@ export function PhonePanel({ life, focusId }: { life: PortalLife; focusId?: stri
           ))}
         </section>
       </div>
+      )}
     </>
   );
 }
