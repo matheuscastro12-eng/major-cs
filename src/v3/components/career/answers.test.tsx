@@ -7,6 +7,7 @@ import type { BoardNote } from "../../engine/career/types";
 import { getLocale, LOCALES, setLocale, t } from "../../i18n";
 import { findingText } from "./arrival/arrivalText";
 import BoardFinancePanel from "./BoardFinancePanel";
+import { LockerRoomPanel } from "./Depth";
 import TableScene from "./deal/TableScene";
 import FmResultScreen from "./FmResultScreen";
 import FmSaleDecision, { SaleTerms } from "./FmSaleDecision";
@@ -14,6 +15,7 @@ import { opensText, signed, untilText } from "./fmText";
 import { moneyK } from "./fmWeek";
 import type { SaleDecision } from "./overview";
 import PlayerFile from "./PlayerFile";
+import { pledgeText } from "./story/storyText";
 
 const noop = () => {};
 vi.stubGlobal("innerWidth", 1280);
@@ -218,5 +220,36 @@ describe("fui campeão: o que isso me deu com a diretoria e a torcida?", () => {
       html = page({ ...lost, matchHistory: [old] }, m.id);
     expect(html).toContain("VRS");
     expect(html).not.toMatch(new RegExp(`${t("mesa.close.fans")}|NaN|undefined`));
+  });
+});
+
+describe("se eu prometer a vaga e não cumprir, o que acontece?", () => {
+  const s0 = career(),
+    [one] = F.getUserClub(s0).players,
+    room = (s: F.FmCareerState) => text(<LockerRoomPanel s={s} set={noop} focusId={one.id} />),
+    moraleOf = (s: F.FmCareerState, id: string) => F.getUserClub(s).players.find((p) => p.id === id)!.morale;
+  it("as três contas ficam ao lado do botão, e são as que o jogo cobra", () => {
+    const { hope, group, promise } = F.promiseStakes(s0, one.id, "TITULAR_FIXO")!,
+      { CUMPRIDA: kept, QUEBRADA: broken } = F.PROMISE_TOLL;
+    for (const { code } of LOCALES) {
+      setLocale(code);
+      const said = room(s0),
+        morale = (n: number) => t("mesa.close.morale", { value: signed(n) });
+      for (const line of [
+        `${t("depth.promNow")} ${morale(hope)}`,
+        `${t("depth.promIfKept")} ${morale(kept.morale)} ${pledgeText("TITULAR_FIXO", one.nick, promise.weeks, promise.target)}`,
+        `${t("depth.promIfBroken")} ${morale(broken.morale)} ${t("depth.promToll", { bond: signed(broken.bond), chemistry: signed(group.chemistry) })}`,
+      ]) expect([code, line, said.includes(line)]).toEqual([code, line, true]);
+    }
+    // Quebrada, a promessa tira de cada um o que a tela disse: do resto do time, entre os dois números.
+    const made = F.makePlayerPromise(s0, one.id, "TITULAR_FIXO"),
+      after = F.breakWord(made, one.id, "TITULAR_FIXO", "teste"),
+      lost = F.getUserClub(made).players.filter((p) => p.id !== one.id).map((p) => moraleOf(after, p.id) - p.morale);
+    expect([moraleOf(made, one.id) - one.morale, moraleOf(after, one.id) - moraleOf(made, one.id), after.chemistry - made.chemistry]).toEqual([hope, broken.morale, group.chemistry]);
+    expect([Math.max(...lost), Math.min(...lost)]).toEqual([group.morale, group.worst]);
+  });
+  it("com a promessa feita, a conta sai do botão e vira o que se deve", () => {
+    const said = room(F.makePlayerPromise(s0, one.id, "TITULAR_FIXO"));
+    expect([said.includes(t("depth.promIfKept")), said.includes(pledgeText("TITULAR_FIXO", one.nick, 8))]).toEqual([false, true]);
   });
 });

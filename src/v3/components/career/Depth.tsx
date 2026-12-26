@@ -1,5 +1,5 @@
 import { useI18n, td, tk, formatNumber } from "../../i18n";
-import { keys } from "./fmText";
+import { keys, signed } from "./fmText";
 import { moneyK } from "./fmWeek";
 import { useState } from "react";
 import * as F from "../../engine/career/fmCareer";
@@ -7,7 +7,10 @@ import { ageText } from "../../data/realTeams";
 import type { RealPlayer } from "../../data/realTeams";
 import Portrait from "../PlayerJerseyPortrait";
 import { ROLE } from "./roles";
+import { toneOf } from "./deal/dealText";
+import { Effect } from "./deal/Effect";
 import { Ledger, People } from "./story/People";
+import { pledgeText } from "./story/storyText";
 import "./depth.css";
 export type Props = {
   s: F.FmCareerState;
@@ -182,6 +185,36 @@ export function ScoutingPanel({ s, set }: Props) {
     </div>
   );
 }
+/** O que a promessa dá na hora, o que conta como cumprir e o que custa quebrar. */
+function PromiseStakes({ s, id, kind }: { s: F.FmCareerState; id: string; kind: F.PlayerPromiseKind }) {
+  const { t } = useI18n(),
+    stakes = F.promiseStakes(s, id, kind);
+  if (!stakes) return null;
+  const { promise: p, hope, group } = stakes,
+    { CUMPRIDA: kept, QUEBRADA: broken } = F.PROMISE_TOLL,
+    morale = (n: number) => t("mesa.close.morale", { value: signed(n) }),
+    toll = (bond: number, chemistry: number) => t("depth.promToll", { bond: signed(bond), chemistry: signed(chemistry) }),
+    // O aumento diz de quanto para quanto; as outras, o que precisa acontecer e em quanto tempo.
+    asks = kind === "AUMENTO_SALARIAL" ? td(F.describePromise(p)) : pledgeText(kind, p.playerNick, p.weeks, p.target),
+    [from, to] = [-group.morale, -group.worst];
+  return (
+    <ul className="deal-effects" id="promise-stakes">
+      <Effect label={t("depth.promNow")} value={morale(hope)} tone={toneOf(hope)} />
+      <Effect
+        label={t("depth.promIfKept")}
+        value={morale(kept.morale)}
+        tone="up"
+        note={<>{asks}<br />{toll(kept.bond, kept.chemistry)}</>}
+      />
+      <Effect
+        label={t("depth.promIfBroken")}
+        value={morale(broken.morale)}
+        tone="down"
+        note={<>{toll(broken.bond, group.chemistry)}<br />{from === to ? t("depth.promGroup", { from }) : t("depth.promGroupRange", { from, to })}</>}
+      />
+    </ul>
+  );
+}
 export function LockerRoomPanel({ s, set, focusId = "" }: Props & { focusId?: string }) {
   const { t } = useI18n();
   const r = F.getLockerRoomSnapshot(s),
@@ -192,7 +225,8 @@ export function LockerRoomPanel({ s, set, focusId = "" }: Props & { focusId?: st
     [kind, pick] = useState<(typeof F.OPEN_PROMISES)[number]>("TITULAR_FIXO"),
     active = r.promises.filter((p) => p.status === "ATIVA"),
     closed = r.promises.filter((p) => p.status === "CUMPRIDA" || p.status === "QUEBRADA").slice(0, 6),
-    broken = F.brokenPromises(s, id);
+    broken = F.brokenPromises(s, id),
+    made = F.makePlayerPromise(s, id, kind);
   return (
     <div className="depth">
       <h1>{t("depth.vestiario", { mood: td(r.mood) })}</h1>
@@ -249,10 +283,12 @@ export function LockerRoomPanel({ s, set, focusId = "" }: Props & { focusId?: st
               ))}
             </select>
             <button
-              disabled={F.makePlayerPromise(s, id, kind) === s}
-              onClick={() => set(F.makePlayerPromise(s, id, kind))}
+              disabled={made === s}
+              aria-describedby={made === s ? undefined : "promise-stakes"}
+              onClick={() => set(made)}
             >{t("depth.prometerSem", { weeks: F.PROMISE_CATALOG[kind].weeks })}</button>
           </div>
+          <PromiseStakes s={s} id={id} kind={kind} />
           {broken > 0 && <p className="bad">{t("depth.lowTrust", { nick: nick(id) ?? "", count: broken })}</p>}
           {closed.length > 0 && (
             <ul className="promise-log" aria-label={t("depth.promiseLog")}>
