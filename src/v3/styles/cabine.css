@@ -277,8 +277,8 @@ button:active:enabled,
 }
 /* Quem desce é o desenho: a área que recebe o toque fica onde estava, na mesma forma do botão. Sem ela, o clique dado na beirada de cima cai no que está atrás.
    Quem já desenha com o ::before leva a área no ::after. Na partida e no Continuar o botão não desce. */
-:where(button:active:enabled, .action:active):where(:not(.gotv *, .fm-continue, .pick-starts *, .langOptions *, .fm-vetoshow *, .pl-spot))::before,
-:where(.pick-starts *, .langOptions *, .fm-vetoshow *, .pl-spot):where(button:active:enabled)::after {
+:where(button:active:enabled, .action:active):where(:not(.gotv *, .fm-continue, .pick-starts *, .langOptions *, .fm-vetoshow li *, .pl-spot))::before,
+:where(.pick-starts *, .langOptions *, .fm-vetoshow li *, .pl-spot):where(button:active:enabled)::after {
   content: "";
   position: absolute;
   z-index: -1;
