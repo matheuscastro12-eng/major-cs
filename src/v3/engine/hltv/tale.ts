@@ -37,7 +37,9 @@ export type TaleCode =
   | 'H_VAZOU' | 'H_LIVE' | 'H_EVENTO' | 'H_EVENTO_TODOS' | 'H_CLIMA' | 'H_MANIA' | 'H_CAPA' | 'H_DESPEDIDA' | 'H_APOSENTA'
   // A história do atleta da carreira solo (solo/papers.ts): a base, a vaga, o mercado, o duelo da geração e os prêmios.
   | 'S_BASE' | 'S_NOME' | 'S_DUELO_V' | 'S_DUELO_D' | 'S_SOBE' | 'S_QUER' | 'S_FICAR' | 'S_NAO_RENOVA' | 'S_ASSINA' | 'S_RENOVA' | 'S_LIVRE' | 'S_RIVAL' | 'S_MVP' | 'S_VAGA'
-  | 'S_PATROCINIO';
+  | 'S_PATROCINIO'
+  // ... e o que ele faz em campo: a estreia, a noite que fica, a que ninguém quer lembrar, o clutch, a sequência, a marca de mapas, o ex-clube e o EVP.
+  | 'S_ESTREIA' | 'S_HISTORICA' | 'S_APAGADO' | 'S_CLUTCH' | 'S_SEQUENCIA' | 'S_MAPAS' | 'S_VINGANCA' | 'S_EVP';
 
 /** Nomes e números que as frases citam. Terminou em K, é dinheiro em milhares; nth é a vez: 2ª, 3ª; quote é a chave da frase dita na história. */
 export type TaleWords = Record<string, string | number>;

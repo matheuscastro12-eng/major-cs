@@ -166,15 +166,15 @@ export interface SoloPerk {
 
 export const SOLO_PERKS: SoloPerk[] = [
   { id: 'GELADO_1VX', name: 'Gelado no 1vX', description: 'O batimento não sobe quando sobra só você.', cost: 600, attributes: [[ATTR.CLUTCH, 4], [ATTR.MENTAL, 2]], moments: { CLUTCH: 10 } },
-  { id: 'PRIMEIRO_ABATE', name: 'Primeiro Abate', description: 'A primeira bala do round é sua.', cost: 600, attributes: [[ATTR.REFLEXO, 4], [ATTR.AIM, 1]], moments: { ENTRY: 9, PICK_AWP: 9 } },
+  { id: 'PRIMEIRO_ABATE', name: 'Primeiro Abate', description: 'A primeira bala do round é sua.', cost: 600, attributes: [[ATTR.REFLEXO, 4], [ATTR.AIM, 1]], moments: { ENTRY: 9, PICK_AWP: 9, PISTOL: 5 } },
   { id: 'LEITURA_TIMING', name: 'Leitura de Timing', description: 'Sabe quando o rival vai virar as costas.', cost: 700, attributes: [[ATTR.POSICIONAMENTO, 4]], moments: { LURK: 10, RETAKE: 6, CALL_IGL: 5 } },
   { id: 'MESTRE_UTILITARIA', name: 'Mestre da Utilitária', description: 'Cada flash compra um duelo ganho.', cost: 700, attributes: [[ATTR.UTILITARIO, 5]], moments: { RETAKE: 9, ENTRY: 4, ANCORA: 5 } },
-  { id: 'PULSO_PALCO', name: 'Pulso de Palco', description: 'Arena cheia deixa de pesar e passa a empurrar.', cost: 1400, requires: 'GELADO_1VX', attributes: [[ATTR.MENTAL, 5]], moments: {} },
+  { id: 'PULSO_PALCO', name: 'Pulso de Palco', description: 'Arena cheia deixa de pesar e passa a empurrar.', cost: 1400, requires: 'GELADO_1VX', attributes: [[ATTR.MENTAL, 5]], moments: { MATCH_POINT: 6 } },
   { id: 'ECO_LETAL', name: 'Eco Letal', description: 'Deagle na mão, rifle do outro lado: vantagem sua.', cost: 1200, requires: 'PRIMEIRO_ABATE', attributes: [[ATTR.AIM, 3]], moments: { ECO_DEAGLE: 12 } },
   { id: 'MURO_BOMB', name: 'Muro no Bomb', description: 'Cinco entram, nenhum sai.', cost: 1300, requires: 'MESTRE_UTILITARIA', attributes: [[ATTR.CONSISTENCIA, 4]], moments: { ANCORA: 11, RETAKE: 4 } },
-  { id: 'VOZ_DO_TIME', name: 'Voz do Time', description: 'Quando você fala no comms, os outros quatro seguem.', cost: 1400, requires: 'LEITURA_TIMING', attributes: [[ATTR.COMUNICACAO, 4], [ATTR.LIDERANCA, 4]], moments: { CALL_IGL: 11 } },
+  { id: 'VOZ_DO_TIME', name: 'Voz do Time', description: 'Quando você fala no comms, os outros quatro seguem.', cost: 1400, requires: 'LEITURA_TIMING', attributes: [[ATTR.COMUNICACAO, 4], [ATTR.LIDERANCA, 4]], moments: { CALL_IGL: 11, PRORROGACAO: 5 } },
   { id: 'ROTINA_CAMPEAO', name: 'Rotina de Campeão', description: 'Treina mais, cansa menos.', cost: 2200, requires: 'PULSO_PALCO', attributes: [[ATTR.CONSISTENCIA, 3]], moments: {} },
-  { id: 'LENDA_VIVA', name: 'Lenda Viva', description: 'O adversário já entra no servidor pensando em você.', cost: 4000, requires: 'ROTINA_CAMPEAO', attributes: [[ATTR.AIM, 2], [ATTR.CLUTCH, 2], [ATTR.MENTAL, 2]], moments: { CLUTCH: 5, ENTRY: 5, RETAKE: 5, ECO_DEAGLE: 5, CALL_IGL: 5, PICK_AWP: 5, LURK: 5, ANCORA: 5 } },
+  { id: 'LENDA_VIVA', name: 'Lenda Viva', description: 'O adversário já entra no servidor pensando em você.', cost: 4000, requires: 'ROTINA_CAMPEAO', attributes: [[ATTR.AIM, 2], [ATTR.CLUTCH, 2], [ATTR.MENTAL, 2]], moments: { CLUTCH: 5, ENTRY: 5, RETAKE: 5, ECO_DEAGLE: 5, CALL_IGL: 5, PICK_AWP: 5, LURK: 5, ANCORA: 5, PISTOL: 5, MATCH_POINT: 5, PRORROGACAO: 5 } },
 ];
 
 // ─── Marca pessoal ───────────────────────────────────────────────────────────
