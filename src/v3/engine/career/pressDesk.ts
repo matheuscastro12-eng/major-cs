@@ -1,11 +1,12 @@
 // A mesa do portal na carreira de técnico: agenda e resultados das chaves, negócios dos dois lados e os campeonatos do ano.
 import { FREE_AGENT_CLUB_ID } from '../../data/realTeams.ts';
-import { getActiveTournamentForWeek, getEligibleTournamentsForClub, SEASON_CALENDAR } from '../../data/tournaments.ts';
+import { getActiveTournamentForWeek, getEligibleTournamentsForClub, planFor, SEASON_CALENDAR } from '../../data/tournaments.ts';
 import { absOf, findMatch, looseResults, rankAt, seasonEvents } from '../hltv/desk.ts';
 import type { EventNews, PortalDeal, PortalDesk, PortalMatch, PortalSide } from '../hltv/desk.ts';
 import { halvesOf, matchSheet } from '../hltv/pages.ts';
 import type { MatchSheet } from '../hltv/pages.ts';
 import { getOpponentScore, getUserScore } from '../liveMatch.ts';
+import { likelyEvent } from './balance.ts';
 import { competitionIdOf, parseCompetitionId } from './competition.ts';
 import { getDepth } from './depth/state.ts';
 import { championOf, finalOf, loserOf, partOfNode, placeOf, specOf } from './formats.ts';
@@ -120,7 +121,8 @@ function eventsOf(state: FmCareerState) {
   return seasonEvents({
     week: state.week, clubs: state.clubs, clubId: me, news: [...open, ...past], idOf: (t) => competitionIdOf(state.season, t),
     mineNow: active && competitionIdOf(state.season, active),
-    ahead: (week) => getEligibleTournamentsForClub(user.tier, user.vrsRank, week, state.careerMode === 'BRASIL_MAJOR', user.region)[0]?.id ?? null,
+    // Semana em que o técnico trocou de evento ou ficou em casa: vale a escolha dele.
+    ahead: (week) => (planFor(state, week) ? likelyEvent(state, week) : getEligibleTournamentsForClub(user.tier, user.vrsRank, week, state.careerMode === 'BRASIL_MAJOR', user.region)[0])?.id ?? null,
   });
 }
 

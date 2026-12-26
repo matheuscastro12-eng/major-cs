@@ -163,7 +163,7 @@ const TOPIC_QUESTION: Partial<Record<NonNullable<FmMatchRecord['topic']>, (rival
 /** Coletiva depois da partida, quando há o que perguntar: primeiro o que o técnico disse, depois o clássico e o que o jogo teve. */
 export function sendPressConference(input: FmCareerState, last: FmMatchRecord, tournament: Tournament): FmCareerState {
   // O fim de semana tem várias séries: a provocação vale contra quem ela citou, na ordem em que os jogos saíram.
-  const played = input.matchHistory.filter((m) => m.season === last.season && m.week === last.week).reverse();
+  const played = input.matchHistory.filter((m) => m.season === last.season && m.week === last.week && m.tournamentId === last.tournamentId).reverse();
   const { state, recall } = played.reduce<ReturnType<typeof settleWord>>((acc, m) => {
     const next = settleWord(acc.state, m.opponentId, m.result === 'V');
     return { state: next.state, recall: next.recall ?? acc.recall };

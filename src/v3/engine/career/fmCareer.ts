@@ -952,7 +952,8 @@ function closeMonth(state: FmCareerState): FmCareerState {
   const shut = !!deskLock(state, undefined, 0);
   const { heldContracts } = getDepth(state);
   const ending = getUserClub(state).players.filter((p) => !p.loan && p.contractMonths <= 1);
-  const waits = (p: RealPlayer) => shut || p.id in heldContracts;
+  // A copa de domingo tomou o último dia de renovar: a mesa já abre na segunda, e o contrato vai até o fim desta semana.
+  const waits = (p: RealPlayer) => shut || !!state.entry?.saturday || p.id in heldContracts;
   // Quem o clube rival já tinha deixado de lado sai livre. No meio de uma conversa nossa, espera ela acabar.
   const talking = inTalks(state);
   const freed = state.clubs.flatMap((c) => c.players.filter((p) => p.contractMonths <= 1 && !p.loan && !talking.has(p.id) && shelfOf(state, p)).map((player) => ({ player, club: c })));
@@ -975,7 +976,7 @@ function closeMonth(state: FmCareerState): FmCareerState {
   next = freed.reduce((s, { player, club }) => pushNews(s, {
     category: 'Mercado', title: `${player.nick} sai sem custo`, body: `O contrato com ${club.name} terminou e o jogador está livre no mercado.`,
   }), next);
-  next = letGo(withDepth(next, { heldContracts: { ...Object.fromEntries(ending.filter(waits).map((p) => [p.id, absWeek(state) + 1])), ...heldContracts } }), ending.filter((p) => !waits(p)));
+  next = letGo(withDepth(next, { heldContracts: { ...Object.fromEntries(ending.filter(waits).map((p) => [p.id, absWeek(state) + Number(shut)])), ...heldContracts } }), ending.filter((p) => !waits(p)));
   next = syncFinances(next);
   if (next.finances.balanceK < 0) {
     next = pushInbox(shiftBoard(next, -DEBT_MONTH), {
