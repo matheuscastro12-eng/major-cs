@@ -7,12 +7,11 @@ import type { RealClub } from "../data/realTeams";
 import { COACH_CHOICES, counterOf, rivalRead, tiltAfter } from "../engine/coach";
 import type { CoachEffect } from "../engine/coach";
 import { MAP_THEMES } from "../engine/render3d/mapThemes";
-import { BUYS, CHOICE, MY_CALL, MY_HEAD, STYLE_LABEL } from "./coachText";
+import { BUYS, CHOICE, MY_CALL, MY_HEAD, roundPts, signed, STYLE_LABEL } from "./coachText";
 import { Icon } from "./CsIcons";
 import { WeaponIcon } from "./GearIcons";
 import Portrait from "./PlayerJerseyPortrait";
 
-const signed = (n: number) => (n < 0 ? "−" : "+") + Math.abs(n);
 const ASK: Record<CoachDecisionKind, [title: TranslationKey, body: TranslationKey]> = {
   SEQUENCIA: [tk("coach.SEQUENCIA.title"), tk("coach.SEQUENCIA.body")],
   PISTOL_PERDIDO: [tk("coach.PISTOL_PERDIDO.title"), tk("coach.PISTOL_PERDIDO.body")],
@@ -29,9 +28,9 @@ function useEffects() {
   const buyLabel = (buy: BuyType) => t(BUYS.find(([b]) => b === buy)![1]);
   return (e: CoachEffect, m: LiveMatchState, nick: string, self: boolean): string[] => {
     const out: string[] = [];
-    if (e.pp) out.push(e.rounds === 1 ? t("coach.fx.ppOne", { pp: signed(e.pp) }) : t("coach.fx.pp", { pp: signed(e.pp), rounds: e.rounds ?? 1 }));
+    if (e.pp) out.push(e.rounds === 1 ? t("coach.fx.ppOne", { pp: roundPts(e.pp) }) : t("coach.fx.pp", { pp: roundPts(e.pp), rounds: e.rounds ?? 1 }));
     if (e.plan) out.push(e.plan === "LARGA" ? t("coach.fx.planDrop") : t("coach.fx.planAgain", { chance: Math.round((1 - (e.risk ?? 0)) * 100) }));
-    else if (e.risk) out.push(t("coach.fx.risk", { risk: Math.round(e.risk * 100), pp: signed(e.backfire ?? 0) }));
+    else if (e.risk) out.push(t("coach.fx.risk", { risk: Math.round(e.risk * 100), pp: roundPts(e.backfire ?? 0) }));
     if (e.style) {
       const read = rivalRead(m),
         to = e.style !== "RESPOSTA" ? e.style : read && counterOf(read);
@@ -58,7 +57,7 @@ function Effect({ e, team, starId, dips, solo }: { e: CoachEffect; team: LiveUni
     const n = e.rounds ?? 1;
     return (
       <span className="call-plot" data-dips={dips || undefined}>
-        <span className="call-sum">{signed(e.pp)}<small>%</small><span>{n > 1 ? t("coach.perRounds", { n }) : t("coach.nextRound")}</span></span>
+        <span className="call-sum">{signed(e.pp)}<small>{"\u00a0"}{t("solo.pts.unit")}</small><span>{n > 1 ? t("coach.perRounds", { n }) : t("coach.nextRound")}</span></span>
         <span className="call-rounds">
           {Array.from({ length: 12 }, (_, i) => (
             <span key={i} data-on={i < n || undefined} style={vars({ "--up": e.pp! / PP_SPAN, "--down": e.risk ? -(e.backfire ?? 0) / PP_SPAN : 0, "--n": i })} />

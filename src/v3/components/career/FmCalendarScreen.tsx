@@ -59,9 +59,9 @@ export default function FmCalendarScreen({
     when = week < s.week ? "passado" : week === s.week ? "atual" : "futuro",
     // Os eventos em que dá para se inscrever viram quadros; os outros seguem na lista, com o motivo.
     entry = F.weekEntry(s, week),
-    // O canto diz onde o clube está naquela semana, e o nome da semana só quando ele não joga.
+    // O canto diz onde o clube está naquela semana. O nome da semana é do circuito e fica com os torneios.
     where = when === "passado" ? cal.tournaments.find((event) => event.id === played[0]?.tournamentId) : F.likelyEvent(s, week),
-    corner = where ? (where.lan ? td(VENUE_THEMES[where.venue].city) : t("landing.online")) : planFor(s, week)?.tournamentId === null ? t("entry.at.home") : td(cal.label),
+    corner = where ? (where.lan ? td(VENUE_THEMES[where.venue].city) : t("landing.online")) : planFor(s, week)?.tournamentId === null ? t("entry.at.home") : "",
     outcome = resultText(s, week),
     listed = entry ? cal.tournaments.filter((event) => !entry.options.some((o) => o.event?.id === event.id)) : cal.tournaments;
   return (
@@ -108,7 +108,7 @@ export default function FmCalendarScreen({
       </div>
       <section className="fm-week-detail" aria-live="polite">
         <h2>{t("calendar.semana2", { week })}{" "}<small>
-            {corner} · {t(when === "passado" ? "calendar.passado" : when === "futuro" ? "calendar.futuro" : "calendar.atual")}
+            {corner && `${corner} · `}{t(when === "passado" ? "calendar.passado" : when === "futuro" ? "calendar.futuro" : "calendar.atual")}
           </small>
         </h2>
         {when === "atual" ? <><p>{deskLine(s)}</p><DeskStrip s={s} /></>
@@ -127,6 +127,9 @@ export default function FmCalendarScreen({
         {pause ? (
           <p>{t("calendar.pausaNoCircuitoSemPartidaOficial")}</p>
         ) : (
+          <>
+          {/* O nome da semana é do circuito, e não de onde o clube joga: fica com os torneios. */}
+          <h3 className="fm-events-title">{t("calendar.events")} <small>{td(cal.label)}</small></h3>
           <ul className="fm-events">
             {listed.map((event) => {
               const second = !!event.opensAt || event.majorStage === "LEGENDS",
@@ -151,6 +154,7 @@ export default function FmCalendarScreen({
               );
             })}
           </ul>
+          </>
         )}
       </section>
       <section>

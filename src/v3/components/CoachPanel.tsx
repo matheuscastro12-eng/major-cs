@@ -2,7 +2,7 @@ import { useI18n } from "../i18n";
 import type { CoachEconomy, LiveMatchState, TeamStyle } from "../types";
 import { COACH_ECONOMIES, matchupPp, planSide, rivalRead, TEAM_STYLES } from "../engine/coach";
 import type { CoachOrder } from "../engine/coach";
-import { BUYS, STYLE_LABEL, STYLE_NOTE, ECONOMY_LABEL, styleWhy } from "./coachText";
+import { BUYS, STYLE_LABEL, STYLE_NOTE, ECONOMY_LABEL, roundPts, styleWhy } from "./coachText";
 
 /** Banco do técnico no menu Tática: forma de jogar, economia e a compra do próximo round. */
 export function CoachPanel({ m, order }: { m: LiveMatchState; order: (o: CoachOrder) => void }) {
@@ -21,7 +21,7 @@ export function CoachPanel({ m, order }: { m: LiveMatchState; order: (o: CoachOr
         ) : (
           <>
             {t("coach.rivalStyle", { style: t(STYLE_LABEL[read]) })}{" "}
-            <b>{pp ? t(pp > 0 ? "coach.edgeGood" : "coach.edgeBad", { pp: Math.abs(pp) }) : t("coach.edgeEven")}</b>
+            <b>{pp ? t(pp > 0 ? "coach.edgeGood" : "coach.edgeBad", { pp: roundPts(pp) }) : t("coach.edgeEven")}</b>
           </>
         )}
       </p>

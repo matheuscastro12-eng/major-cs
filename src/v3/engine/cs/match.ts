@@ -518,7 +518,7 @@ function lineUp(m: LiveMatchState, s: Sim, st: Stage, u: LiveUnit, b: Bot): bool
     const extra = posted ? way * 1.6 : way + w.distance(goal, p.cell) - w.distance(goal, b.cell);
     if (extra >= least) continue;
     if (b.wait && st.ground.danger(b.side)[w.data.visOf[p.cell]] >= EXPOSED) continue;
-    if (p.kind === 'smoke' && isShut(s, b.side, p.px, p.pz)) continue;
+    if (p.kind === 'smoke' ? isShut(s, b.side, p.px, p.pz) : cleared(st, s, b.side, p.px, p.py, p.pz)) continue;
     // O CT a caminho do posto não vai por uma granada que o deixa com o meio do TR entre os dois.
     if (b.side === 'CT' && m.roundPhase === 'setup' && strays(st, b, p.cell, post)) continue;
     [best, least, far] = [k, extra, way];
@@ -539,10 +539,39 @@ const DOOR_WATCH_M = 9;
 /** Quantos segundos depois da hora de costume uma porta ainda se fecha. */
 const LATE_DOOR_SEC = 12;
 
-/** Granadas, uma ideia por segundo e meio: tirar alguém do canto, e gastar na hora certa a que segura ou abre caminho. */
+/** O que o time viu ou ouviu há menos destes segundos, e a menos destes metros do ponto, justifica uma granada nele. */
+const NEWS_SEC = 6;
+const NEWS_M = 12;
+/** Um companheiro a menos disto do ponto já é dono dele, e a menos disto, de frente para ele, vê que está vazio. */
+const OURS_M = 5;
+const CLEARED_M = 22;
+/** Metros até o bomb em que o TR já limpa os cantos dele: antes disso a granada acaba antes de alguém entrar. */
+const ENTRY_M = 34;
+
+/** O time sabe de alguém vivo por ali. */
+const heardAt = (s: Sim, side: Side, x: number, z: number): boolean => s.bots.some((e) => {
+  const k = s.know[side][e.i];
+  return !!k && e.alive && e.side !== side && s.t - k.t < NEWS_SEC && Math.hypot(k.x - x, k.z - z) < NEWS_M;
+});
+
+/** O ponto já é do time: tem um companheiro em cima dele, ou alguém olhando para ele sem ver ninguém. */
+function cleared(st: Stage, s: Sim, side: Side, x: number, y: number, z: number): boolean {
+  return s.bots.some((o) => {
+    if (!o.alive || o.side !== side) return false;
+    const [dx, dz] = [x - o.x, z - o.z];
+    const d = Math.hypot(dx, dz);
+    if (d < OURS_M && Math.abs(y - o.y) < 2.5) return true;
+    return d < CLEARED_M && s.t >= o.blind && dx * Math.sin(o.yaw) + dz * Math.cos(o.yaw) > d * 0.8 && st.world.clear(o.x, o.y + 1.6, o.z, x, y + 1.2, z);
+  });
+}
+
+/** Granadas, uma ideia a cada meio segundo para tirar alguém do canto, e a cada segundo e meio para gastar na hora certa a que segura ou abre caminho. */
 function utility(m: LiveMatchState, s: Sim, st: Stage, u: LiveUnit, b: Bot): void {
+  // Os cinco do outro lado já caíram: falta só a C4, e granada nenhuma ajuda.
+  if (!s.bots.some((e) => e.alive && e.side !== u.side)) return;
   if (b.nades.length && !b.toss && b.foe < 0 && b.mode !== 'bomb' && b.mode !== 'cover' && (Math.round(s.t * 10) + b.i) % 4 === 0 && lineUp(m, s, st, u, b)) return;
-  if (!b.nades.length || b.toss || b.foe >= 0 || b.mode === 'bomb' || (Math.round(s.t * 10) + b.i * 3) % 15 || s.t < 2) return;
+  const beat = Math.round(s.t * 10) + b.i * 3;
+  if (!b.nades.length || b.toss || b.foe >= 0 || b.mode === 'bomb' || beat % 5 || s.t < 2) return;
   const w = st.world;
   const execute = m.roundPhase === 'execute';
   const go = (kind: UtilityId, x: number, y: number, z: number, seconds = 4): boolean => {
@@ -558,10 +587,12 @@ function utility(m: LiveMatchState, s: Sim, st: Stage, u: LiveUnit, b: Bot): voi
     const k = s.know[b.side][e.i];
     if (!k || e.side === b.side || !e.alive || s.t - k.t > 3.5 || b.vis[e.i] || Math.hypot(k.x - b.x, k.z - b.z) > 34) continue;
     const r = roll(s);
-    if (r < 0.3 && go('flash', k.x, k.y + 1.5, k.z)) return;
-    if (r < 0.5 && go('he', k.x, k.y, k.z)) return;
-    if (r < 0.65 && go('molotov', k.x, k.y, k.z)) return;
+    if (r < 0.14 && go('flash', k.x, k.y + 1.5, k.z)) return;
+    if (r < 0.32 && go('he', k.x, k.y, k.z)) return;
+    if (r < 0.45 && go('molotov', k.x, k.y, k.z)) return;
   }
+  // O resto não tem essa pressa.
+  if (beat % 15) return;
   // Bomba no chão: o TR queima quem desarma, o CT entra atrás de flash e fumaça.
   if (m.c4State === 'planted' && s.bomb) {
     const { x, y, z } = s.bomb;
@@ -589,16 +620,20 @@ function utility(m: LiveMatchState, s: Sim, st: Stage, u: LiveUnit, b: Bot): voi
   }
   if (u.side === 'CT') {
     // Fecha por onde eles vêm: o ponto que a posição dele vigia.
-    const points = b.watch.filter((p) => { const d = Math.hypot(p.x - b.x, p.z - b.z); return d > 8 && d < 36; });
+    // Sem notícia de ninguém ali ele guarda: a execução no outro bomb não é motivo para gastar tudo num corredor vazio.
+    const points = b.watch.filter((p) => { const d = Math.hypot(p.x - b.x, p.z - b.z); return d > 8 && d < 36 && heardAt(s, 'CT', p.x, p.z); });
     if (!points.length) return;
     const p = points[weightedIndex(() => roll(s), points.map((q) => q.weight))];
     go(kind, p.x, p.y - 1.62 + (kind === 'flash' ? 1.8 : 0), p.z, 6);
     return;
   }
   // O TR limpa o canto ou cega o ângulo que vai abrir.
-  const corners = st.ground.posts(destination(u), 'CT').filter((p) => { const d = Math.hypot(p.x - b.x, p.z - b.z); return d > 8 && d < 34 && !w.maySee(b.cell, p.cell); });
+  if (w.distance(w.field(w.anchor(destination(u))), b.cell) > ENTRY_M) return;
+  // Com alguém do time já lá dentro, só interessa o canto em que ainda se sabe de gente. A HE, sempre: sem ninguém ali ela não faz nada.
+  const inside = kind === 'he' || s.bots.some((o) => o.alive && o.side === 'TR' && w.distance(w.field(w.anchor(destination(u))), o.cell) < OURS_M * 2);
+  const corners = st.ground.posts(destination(u), 'CT').filter((p) => { const d = Math.hypot(p.x - b.x, p.z - b.z); return d > 8 && d < 34 && !w.maySee(b.cell, p.cell) && (inside ? heardAt(s, 'TR', p.x, p.z) : !cleared(st, s, 'TR', p.x, p.y - 1.62, p.z)); });
   if (!corners.length) return;
-  const p = corners[weightedIndex(() => roll(s), corners.map((q) => q.weight))];
+  const p = corners[weightedIndex(() => roll(s), corners.map((q) => q.weight * (heardAt(s, 'TR', q.x, q.z) ? 4 : 1)))];
   go(kind, p.x, p.y - 1.62 + (kind === 'flash' ? 2.2 : 0), p.z, 5);
 }
 

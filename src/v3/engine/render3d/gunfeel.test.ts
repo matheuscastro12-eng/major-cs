@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { AimHand, aimLead, flickSeconds } from './aimHand.ts';
 import { angleDelta } from './angles.ts';
 import { BulletTrails } from './bulletTrails.ts';
-import { CameraBody } from './cameraBody.ts';
+import { CameraBody, deathRoll } from './cameraBody.ts';
 import { CombatEffects } from './cs2Effects.ts';
 import { MeshRay } from './meshRay.ts';
 
@@ -180,6 +180,15 @@ describe('corpo da câmera', () => {
     expect(body.drop).toBeLessThan(0);
     for (let i = 0; i < 120; i++) body.step(0, 0, DT);
     for (const rest of [body.pitch, body.yaw, body.roll, body.drop]) expect(Math.abs(rest)).toBeLessThan(1e-4);
+  });
+
+  it('quem morre tomba de uma vez, e o mundo se endireita antes de um segundo', () => {
+    const at = (sec: number) => (deathRoll(sec) * 180) / Math.PI;
+    expect(at(0)).toBe(0);
+    expect(at(0.15)).toBeGreaterThan(10);
+    expect(at(0.5)).toBeLessThan(6);
+    expect(at(0.8)).toBeLessThan(2);
+    expect(at(20)).toBeLessThan(0.01);
   });
 });
 

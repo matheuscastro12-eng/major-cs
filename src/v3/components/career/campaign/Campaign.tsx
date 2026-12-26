@@ -3,6 +3,7 @@
 import { useI18n } from "../../../i18n";
 import * as F from "../../../engine/career/fmCareer";
 import { Icon } from "../../CsIcons";
+import { spot } from "../../motion/over";
 import { go } from "../../motion/screen";
 import { CUP_STEPS, cupStepHref, fmHref } from "../fmRoutes";
 import type { CupStep } from "../fmRoutes";
@@ -21,7 +22,9 @@ export default function Campaign({ s, set, id, step }: { s: F.FmCareerState; set
     run = F.cupRunOf(s, id),
     waits = run?.done && !run.seen;
   if (!v || !run) return null;
-  const leave = () => go(waits ? fmHref("hub") : fmHref("torneio", id), () => waits && set(F.seeCup(s, id)), { instead: true });
+  const cup = fmHref("torneio", id),
+    // Quem o reabriu pela página do torneio volta a ela, como a deixou. Por link direto, ela abre inteira no lugar dele.
+    leave = () => (waits ? go(fmHref("hub"), () => set(F.seeCup(s, id)), { instead: true }) : spot().up?.to === cup ? go(cup) : go(cup, undefined, { instead: true, whole: true }));
   return (
     <StepShell
       s={s} set={set} step={step} label={t("balanco.etapas")} compact

@@ -159,7 +159,7 @@ describe("a Visão Geral", () => {
     expect([...page.matchAll(/<button class="fm-outline"[^>]*>([^<]*)</g)].map((m) => m[1]).slice(0, 2)).toEqual(["Jogar com os titulares", "Jogar com o banco"]);
     for (const x of subs) expect(text).toContain(`${x.in.nick} no lugar de ${x.out.nick}.`);
     // A análise da semana, que é onde o relógio para, também leva até ela.
-    expect(review(sunday)).toContain(`href="${fmHref("visao-geral")}"`);
+    expect(review(sunday)).toContain(`href="${fmHref("hub")}"`);
     // Inscrito, o convite sai e o jogo de hoje entra.
     const playing = F.playSundayCup(sunday);
     expect(plain(overview(playing))).not.toContain("Ainda dá para jogar hoje");

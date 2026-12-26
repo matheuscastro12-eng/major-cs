@@ -21,8 +21,9 @@
   grid-area: 1 / 2; min-height: 0; padding: 0; border: 0; background: none; color: var(--white); font: 700 22px/26px var(--display); text-align: start; text-transform: none; letter-spacing: 0;
 }
 .en-option > button::after { content: ""; position: absolute; z-index: 1; inset: -2px 0 0; border-radius: 6px; }
-.fm-shell .en-option > button:active { translate: none; }
-.en-option:has(> button:active:enabled) { translate: 0 2px; }
+/* Quem desce leva junto a área que recebe o toque, e o clique cairia no quadro: aqui ele só apaga um pouco. */
+.fm-shell :is(.en-option, .en-act) > button:active:enabled { translate: none; }
+.en-option:has(> button:active:enabled), .en-act:has(> button:active:enabled) { opacity: 0.8; }
 .fm-shell .en-option > button:focus-visible { outline: none; }
 .fm-shell .en-option > button:focus-visible::after { outline: 2px solid var(--accent); outline-offset: 2px; }
 .en-option:hover, .en-option:focus-within { border-color: var(--accent); }
