@@ -234,7 +234,7 @@ const catalog: Catalog = {
   "hub.partidaAbertaRetomar": "Partida aberta. Retomar.",
   "hub.proximo": "Próximo: {name}",
   "hub.semanaSemPartida": "Semana sem partida",
-  "hub.jogadorSoloSSemana": "Jogador solo / T{season} semana {week}",
+  "hub.jogadorSoloSSemana": "Jogador solo / S{season} semana {week}",
   "hub.proximoDegrau": "Próximo degrau: {label}",
   "hub.jornadaCompleta": "Jornada completa",
   "hub.moedasElo": "{utCoins} moedas / {elo} ELO",
