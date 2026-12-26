@@ -1811,7 +1811,9 @@ th {
   .division small {
     order: 1;
     width: 100%;
+    max-width: none;
     margin: 0;
+    text-align: start;
   }
   .identity {
     grid-template-columns: 1fr 1fr;
