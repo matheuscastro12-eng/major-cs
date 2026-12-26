@@ -1,7 +1,7 @@
 // Quando o mercado existe. Quem está vivo num campeonato não negocia; do corte ao fim do Major, quem foi convidado não mexe no time titular.
 import { FREE_AGENT_CLUB_ID } from '../../../data/realTeams.ts';
 import type { RealPlayer } from '../../../data/realTeams.ts';
-import { getActiveTournamentForWeek, opensTwoWeeks, SEASON_CALENDAR } from '../../../data/tournaments.ts';
+import { getActiveTournamentForWeek, isSundayCup, opensTwoWeeks, SEASON_CALENDAR } from '../../../data/tournaments.ts';
 import { likelyEvent } from '../balance.ts';
 import { weekEvents } from '../competition.ts';
 import type { WeekEvent } from '../competition.ts';
@@ -9,7 +9,8 @@ import { CLOSING_DAY, DAYS_PER_WEEK, firstDayOf, getDiary, MATCH_DAY } from '../
 import { isAlive, partOfNode } from '../formats.ts';
 import { absWeek, getUserClub } from '../shared.ts';
 import type { FmCareerState } from '../types.ts';
-import type { TableKind } from './types.ts';
+import { findPlayer } from './state.ts';
+import type { NegotiationTable, TableKind } from './types.ts';
 
 export type MarketPhase = 'ABERTA' | 'RETA_FINAL' | 'TRAVADA';
 export interface MarketWindow {
@@ -19,11 +20,14 @@ export interface MarketWindow {
 }
 
 /** Do corte ao fim do Major: quem foi convidado não mexe no time titular. */
-const LOCKS = SEASON_CALENDAR.flatMap(({ week: cut, cutFor }) => (cutFor
-  ? [{ cut, end: Math.max(...SEASON_CALENDAR.filter((w) => w.tournaments.some((t) => t.kind === 'MAJOR' && t.majorCycle === cutFor)).map((w) => w.week)) }] : []));
+const LOCKS = SEASON_CALENDAR.flatMap(({ week: cut, cutFor }) => {
+  const stages = cutFor ? SEASON_CALENDAR.flatMap((w) => w.tournaments.filter((t) => t.kind === 'MAJOR' && t.majorCycle === cutFor).map((t) => ({ week: w.week, name: t.name }))) : [];
+  return stages.length ? [{ cut, end: Math.max(...stages.map((x) => x.week)), name: stages[0].name }] : [];
+});
+const lockAt = (week: number) => LOCKS.find((l) => week > l.cut && week <= l.end);
 
 export function getMarketWindow(week: number): MarketWindow {
-  const lock = LOCKS.find((l) => week > l.cut && week <= l.end);
+  const lock = lockAt(week);
   if (lock) return { phase: 'TRAVADA', weeks: lock.end - week + 1 };
   const cut = LOCKS.find((l) => week <= l.cut)?.cut ?? week;
   return { phase: cut - week <= 1 ? 'RETA_FINAL' : 'ABERTA', weeks: cut - week + 1 };
@@ -51,12 +55,17 @@ const playsIn = ({ edition, second }: WeekEvent, clubId: string) =>
 
 /**
  * A regra: a mesa fecha no dia do primeiro jogo do clube no evento e abre no dia seguinte ao último. Os jogos são no
- * sábado, então um evento de uma semana fecha um dia, e um de duas fecha até o domingo dos playoffs para quem passou.
+ * sábado, então um evento de uma semana fecha um dia, e um de duas fecha até o domingo dos playoffs para quem passou. A
+ * copa de domingo fecha o domingo.
  */
 function lockIn(state: FmCareerState, event: WeekEvent, clubId: string, day: number): DeskLock | null {
   const { edition, tournament, second, continues } = event;
   if (!edition.field.some((f) => f.clubId === clubId)) return null;
   const alive = isAlive(edition, clubId);
+  if (isSundayCup(state) && tournament.id === state.entry!.tournamentId) {
+    const monday = firstDayOf(absWeek(state) + 1);
+    return day === CLOSING_DAY && playsIn(event, clubId) ? { eventId: edition.id, name: tournament.name, from: monday, until: monday } : null;
+  }
   // Antes do sábado, só a segunda semana está fechada; quem já caiu nela passou os dias anteriores em campo.
   if (!(day < MATCH_DAY ? second && playsIn(event, clubId) : day === MATCH_DAY ? playsIn(event, clubId) : continues && alive)) return null;
   const sunday = firstDayOf(absWeek(state)) + CLOSING_DAY;
@@ -89,10 +98,23 @@ function readLock(state: FmCareerState, clubId: string, day: number): DeskLock |
 export const closedDesks = (state: FmCareerState, day: number = getDiary(state).day): Set<string> =>
   new Set(weekEvents(state).flatMap((event) => event.edition.field.map((f) => f.clubId).filter((id) => lockIn(state, event, id, day))));
 
+/** A trava do Major sobre este titular, nosso ou de outro classificado: o torneio e a segunda em que ele volta a poder sair. null = livre. */
+export function majorLock(state: FmCareerState, player: RealPlayer | undefined): DeskLock | null {
+  if (!player || !heldByMajor(state, player)) return null;
+  const opens = firstDayOf(absWeek(state) + getMarketWindow(state.week).weeks);
+  return { eventId: null, name: lockAt(state.week)!.name, from: opens, until: opens };
+}
+/** A mesma trava, para quem só tem o nome de um jogador nosso. */
+export const ourMajorLock = (state: FmCareerState, playerId: string): DeskLock | null => majorLock(state, getUserClub(state).players.find((p) => p.id === playerId));
+
 /** O que deixa uma conversa parada: a nossa mesa fechada ou o outro clube em campo. */
 export const talkLock = (state: FmCareerState, kind: TableKind, clubId: string, day?: number): DeskLock | null =>
   (kind === 'EMPRESTIMO' && needsCover(state) ? null : deskLock(state, undefined, day))
   ?? (clubId === state.userClubId || clubId === FREE_AGENT_CLUB_ID ? null : deskLock(state, clubId, day));
+
+/** O campeonato que segura esta conversa hoje. null = ela anda. Venda e compra param também com o titular que o Major travou, dos dois lados. */
+export const tableLock = (state: FmCareerState, table: Pick<NegotiationTable, 'kind' | 'clubId' | 'playerId'>): DeskLock | null =>
+  (table.kind === 'VENDA' || table.kind === 'COMPRA' ? majorLock(state, findPlayer(state, table.playerId)?.player) : null) ?? talkLock(state, table.kind, table.clubId);
 
 /** A semana inteira sem mesa: o clube começou ela vivo nos playoffs. */
 export const isShutWeek = (state: FmCareerState): boolean => weekEvents(state).some((event) => event.second && playsIn(event, state.userClubId));

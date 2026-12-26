@@ -236,6 +236,8 @@ export interface KillFeedEvent {
   weapon: WeaponId;
   /** Quando quem matou foi a granada, e não a arma. */
   nade?: LethalNade;
+  /** Quem matou foi a explosão da C4: ninguém leva o abate. */
+  bomb?: true;
   headshot: boolean;
   wallbang: boolean;
   throughSmoke: boolean;
@@ -313,6 +315,8 @@ export interface LiveUnit {
   pos?: { x: number; y: number; z: number };
   /** Metros a pé dele até cada bomb, contornando parede, quando a engine está no comando. Sem ela, vale o corredor. */
   siteM?: { A: number; B: number };
+  /** Corre da explosão para este callout. */
+  fleeing?: string;
   /** Contra gente: ninguém do time de quem assiste o tem à vista agora, e o lugar dele é desconhecido. */
   unseen?: boolean;
 }
@@ -332,21 +336,35 @@ export interface BoardPlay {
   spots?: Partial<Record<PlayerRole, string>>;
 }
 
-export type PlayBeat = 'EARLY' | 'DOOR' | 'OUT' | 'BACK';
+export type PlayBeat = 'EARLY' | 'DOOR' | 'OUT' | 'BACK' | `DOOR${number}`;
+
+/**
+ * Como a jogada saiu em campo. `asked` e `out`: as granadas dela cuja hora chegou, e as que foram para o lugar. `late`: de TR,
+ * quantos segundos depois do primeiro o último saiu. `dropped`: o banco mandou outra coisa no meio, e ela não terminou.
+ */
+export interface PlayRun { mastery: PlayMastery; asked: number; out: number; late?: number; dropped?: true }
+/** O que uma jogada fez num mapa: rounds, granadas, saídas com alguém atrasado e, na carreira, o domínio antes e depois. */
+export interface PlayRow { id: string; mastery?: PlayMastery; total: number; won: number; asked: number; out: number; late: number; from?: number; to?: number }
 
 /** A jogada que o time chamou neste round, e a posição de cada um nela. */
 export interface PlayCall {
   id: string;
   side: Side;
   mastery: PlayMastery;
-  /** Vezes que ela já tinha saído neste mapa. */
+  /** Quanto ela vem se repetindo, de zero a três: soma um no round em que sai e vai sumindo nos outros. */
   times: number;
+  /** Eles já esperam o time no bomb dela. */
+  awaited?: true;
   /** Jogador → posição na jogada. */
   men: Record<string, PlayerRole>;
   /** O que dela já aconteceu: as granadas da largada, as da porta, quem avançou saiu e voltou. */
   done?: Partial<Record<PlayBeat, true>>;
   /** O banco mandou outra coisa no meio do round. */
   dropped?: true;
+  /** Quem escolheu foi o banco, no intervalo. */
+  picked?: true;
+  /** O que a partida viu dela: as granadas que já voaram, até qual ela olhou, quantas já deviam ter saído, quando isso mudou e o atraso da saída. */
+  seen?: { nades: number[]; last: number; asked: number; at: number; late?: number };
 }
 
 /** O que o técnico preparou para um mapa e o time leva para dentro do servidor. */
@@ -394,6 +412,23 @@ export interface CallRecord {
   /** O plano da pausa entrou no lugar dela. */
   dropped?: boolean;
 }
+/** O que o técnico pediu a um jogador só, no meio do round. */
+export type GuideDuty = 'AVANCA' | 'SEGURA' | 'APOIA';
+export interface UnitGuide {
+  unitId: string;
+  duty: GuideDuty;
+  round: number;
+  /** Segundos de round em que ele começa a cumprir e até quando cumpre. */
+  starts: number;
+  until: number;
+  /** Para onde ele foi por causa disto, e o lugar dele antes. */
+  to?: string;
+  back?: string;
+  /** Abates dele quando recebeu. */
+  kills: number;
+  /** Acabou: matou, caiu cumprindo, ou cumpriu até o fim. */
+  over?: 'KILL' | 'DEAD' | 'KEPT';
+}
 /** FULL compra completo ou guarda; FORCE gasta o que tiver; ECO não compra. */
 export type BuyType = 'FULL' | 'FORCE' | 'ECO';
 
@@ -439,6 +474,8 @@ export interface CoachState {
   rivalSince: number;
   /** Ordem de compra do próximo round. null = conforme a postura. */
   buy: BuyType | null;
+  /** Jogada do livro que o banco escolheu para o próximo round de armas. Sem ela, o IGL decide. */
+  play?: string | null;
   /** Pontos percentuais por round deixados pelas decisões. */
   boosts: { pp: number; from: number; until: number; choice?: CoachChoice }[];
   /** Rounds vencidos e perdidos com cada estilo. */
@@ -571,8 +608,13 @@ export interface RoundFacts {
   avenged: number;
   /** Lado que entrou de arma barata contra compra cheia, na eco ou no force. */
   eco?: Side;
-  /** A jogada que o time chamou. */
+  /** A jogada que o time chamou, e se quem escolheu foi o banco. */
   play?: string;
+  picked?: true;
+  /** Como ela saiu. Ausente sem o 3D e quando o banco mandou outra coisa no meio. */
+  run?: PlayRun;
+  /** O bomb em que eles esperavam o nosso ataque com gente a mais, e quantos estavam lá. */
+  waited?: { site: 'A' | 'B'; men: number };
 }
 
 /** Situações em que uma partida se decide. SITE_A e SITE_B: defesa daquele bomb antes do plant. */
@@ -643,6 +685,14 @@ export interface Nerves {
   log: NerveEvent[];
 }
 /** Uma coisa que o jogador fez antes da partida, com o momento em que ela aparece em campo. */
+/** Os costumes que uma demo revela. */
+export type ViceKind =
+  | 'ROTACIONA_CEDO' | 'FORCA_ECO' | 'AWP_REPETE' | 'EXECUCAO_REPETIDA' | 'ENTRADA_SEM_FLASH' | 'PAUSA_PREVISIVEL'
+  | 'LURK_TARDIO' | 'RETAKE_EM_FILA' | 'MEIO_ABANDONADO';
+
+/** Um motivo de a jogada render mais, ou menos, contra este adversário. */
+export interface PlayEdge { of: 'LIGHT' | 'LEAN' | 'HABIT' | 'STYLE'; pp: number; site?: 'A' | 'B'; habit?: ViceKind; style?: TeamStyle }
+
 export interface PrepCard {
   id: string;
   source: PrepSource;
@@ -661,6 +711,8 @@ export interface PrepCard {
   play?: string;
   /** Quanto do pp é a repetição, na média das vezes em que a jogada sai. No round vale a conta daquela vez. */
   repeat?: number;
+  /** O que mais pesa na jogada contra este adversário: a defesa, o costume ou o estilo deles. */
+  edge?: PlayEdge;
   /** Ninguém estudou: a tela só mostra depois que aconteceu em campo. */
   secret?: true;
   /** Rounds em que valeu e quantos deles foram ganhos. A partida preenche. */
@@ -729,6 +781,8 @@ export interface LiveMatchState {
   targetSite: 'A' | 'B';
   /** Setup de CT sorteado das demos neste round, ex. "3A-1M-1B". Ausente em save antigo e na cena do round 14. */
   ctSetupLabel?: string | null;
+  /** O bomb em que a defesa já espera o ataque, que entrou nele duas vezes seguidas. `men`: quantos ela pôs lá, com um a mais. */
+  expected?: { site: 'A' | 'B'; men?: number } | null;
   /** Strat de TR sorteada das demos, ex. "A rápido • split". null quando vale um plano escolhido ou uma chamada. */
   trStratLabel?: string | null;
   ctRotated: boolean;
@@ -827,6 +881,8 @@ export interface LiveMatchState {
   quickCall: { side: Side; call: LiveQuickCall } | null;
   /** Todas as chamadas da partida, na ordem. */
   calls?: CallRecord[];
+  /** A última orientação de cada jogador. */
+  guides?: UnitGuide[];
   /** O CT ainda não sabe que o TR mudou de bomb: a rotação dele espera ver ou ouvir alguém. */
   hushed?: boolean;
   /** Relógio em que o CT percebeu a mudança. */

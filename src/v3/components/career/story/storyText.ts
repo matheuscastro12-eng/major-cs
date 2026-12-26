@@ -1,11 +1,11 @@
 // As frases das histórias. O motor guarda códigos e números; a chave do texto sai da cena, da versão e da escolha.
-import { CATALOGS, formatNumber, t } from "../../../i18n";
+import { CATALOGS, formatNumber, t, td } from "../../../i18n";
 import type { TranslationKey, TranslationParams } from "../../../i18n";
 import * as F from "../../../engine/career/fmCareer";
 import type { Deed, NextStep, StoryLetter, StoryParams, Trait, Who } from "../../../engine/career/types";
 import { ppText } from "../deal/dealText";
 import { signed } from "../fmText";
-import { mapName } from "../fmWeek";
+import { mapName, moneyK } from "../fmWeek";
 import { cash } from "../spotText";
 
 const has = (key: string): key is TranslationKey => key in CATALOGS["pt-BR"];
@@ -22,7 +22,7 @@ const RATING = { minimumFractionDigits: 2, maximumFractionDigits: 2 };
 const rating = (n: number) => formatNumber(n, RATING);
 /** Dinheiro, mapa e rating no formato do idioma de agora. */
 const shown = (params: StoryParams): TranslationParams => Object.fromEntries(Object.entries(params).map(([k, v]) => [
-  k, typeof v === "string" ? (k === "map" ? mapName(v) : v) : k.endsWith("K") ? cash(v) : k === "rating" ? rating(v) : formatNumber(v),
+  k, typeof v === "string" ? (k === "map" ? mapName(v) : k === "city" ? td(v) : v) : k.endsWith("K") ? cash(v) : k === "rating" ? rating(v) : formatNumber(v),
 ]));
 
 /** O que a pessoa escreveu: a cena, o final ou a cobrança. */
@@ -44,8 +44,10 @@ export const traitText = (trait: Trait): string => t(first(`story.temper.${trait
 const VOICES = 2;
 /** Como esta pessoa abre a conversa. A mesma carta começa sempre igual. */
 export const openerText = (letterId: string, temper: F.Temper): string => t(`story.voice.${temper}.${F.voiceOf(letterId, VOICES) === 0 ? 1 : 2}`);
-export const reactionText = (who: F.Temper | "CONSELHO", good: boolean): string => t(`story.react.${who}.${good ? "good" : "bad"}`);
+export const reactionText = (who: F.Temper | "CONSELHO" | "IMPRENSA" | "RIVAL", good: boolean): string => t(`story.react.${who}.${good ? "good" : "bad"}`);
 
+/** Quem é quem na conversa, e o clube do outro lado. */
+export type Names = Partial<Record<Who | "CLUB", string>>;
 export type Tone = "gain" | "cost" | "change" | "breaks" | "promise" | "goal" | "stake" | "risk" | "then";
 /** Na ordem em que se lê: o que vem, o que vai, o que fica devendo e o que pode dar errado. */
 const TONES: Tone[] = ["gain", "cost", "change", "breaks", "promise", "goal", "stake", "risk", "then"];
@@ -56,10 +58,10 @@ const factor = (n: number) => formatNumber(n, { maximumFractionDigits: 1 });
 const side = (good: boolean): Tone => (good ? "gain" : "cost");
 
 /** O que uma resposta ou um final faz, na mesma lista que o motor aplica. Quem é quem vem de fora: depois da troca, o banco já mudou. */
-export function deedGroups(deeds: Deed[], names: Partial<Record<Who, string>>, next?: NextStep, fates?: F.StoryOption["fates"]): DeedGroup[] {
+export function deedGroups(deeds: Deed[], names: Names, next?: NextStep, fates?: F.StoryOption["fates"]): DeedGroup[] {
   const nameOf = (who: Who) => names[who] ?? "—";
-  const fate = (key: "story.deed.FALLS" | "story.deed.LANDS", list?: Deed[]): [Tone, string][] =>
-    (list?.length ? [["risk", t(key, { what: deedGroups(list, names).flatMap((g) => g.lines).join(" · ") })]] : []);
+  const fate = (key: "story.deed.FALLS" | "story.deed.LANDS" | "story.deed.WIN" | "story.deed.LOSE", list?: Deed[], tone: Tone = "risk"): [Tone, string][] =>
+    (list?.length ? [[tone, t(key, { what: deedGroups(list, names).flatMap((g) => g.lines).join(" · ") })]] : []);
   const lines = deeds.flatMap((d): [Tone, string][] => {
     switch (d.do) {
       // A folga começa a contar na semana seguinte. A lista de promessas mostra a mesma palavra já correndo, sem isso.
@@ -67,7 +69,7 @@ export function deedGroups(deeds: Deed[], names: Partial<Record<Who, string>>, n
       case "BREAK": return [["breaks", t("story.deed.BREAK", { nick: nameOf(d.who) })]];
       case "GOAL": return [["goal", goalText(d)], ["stake", t("story.deed.STAKE", { reward: d.reward, penalty: d.penalty, moneyK: cash(d.moneyK) })]];
       case "STRETCH": return [[d.money > 1 ? "goal" : "gain", t("story.deed.STRETCH", { from: d.from, to: d.to, money: factor(d.money) })]];
-      case "FIELD": return [[side(d.pp > 0), t("story.deed.FIELD", { mood: moodText(d.code, d.who && nameOf(d.who)), pp: ppText(d.pp), weeks: d.weeks })]];
+      case "FIELD": return [[side(d.pp > 0), d.vs ? t("story.deed.FIELD_VS", { mood: moodText(d.code), pp: ppText(d.pp), club: names.CLUB ?? "—" }) : t("story.deed.FIELD", { mood: moodText(d.code, d.who && nameOf(d.who)), pp: ppText(d.pp), weeks: d.weeks })]];
       case "MARKET": return [["change", t(d.factor > 1 ? "story.deed.MARKET_UP" : "story.deed.MARKET_DOWN", { nick: nameOf(d.who), factor: factor(d.factor), weeks: d.weeks })]];
       case "GROWTH": return [["gain", t("story.deed.GROWTH", { nick: nameOf(d.who), factor: factor(d.factor), weeks: d.weeks })]];
       case "ASK": return [[side(d.pct < 0), t(d.pct < 0 ? "story.deed.ASK_LESS" : "story.deed.ASK_MORE", { nick: nameOf(d.who), pct: Math.round(Math.abs(d.pct) * 100) })]];
@@ -85,12 +87,15 @@ export function deedGroups(deeds: Deed[], names: Partial<Record<Who, string>>, n
       }
       case "BOARD": return [[side(d.by > 0), t("story.deed.BOARD", { by: signed(d.by) })]];
       case "FANS": return [[side(d.by > 0), t("story.deed.FANS", { by: signed(d.by) })]];
-      case "MONEY": return [["gain", t("story.deed.MONEY", { k: cash(d.k) })]];
+      case "RIVAL": return [["change", t("story.deed.RIVAL", { club: names.CLUB ?? "—", by: signed(d.by) })]];
+      case "MONEY": return [d.k < 0 ? ["cost", t("story.deed.PAY", { k: cash(-d.k) })] : ["gain", t("story.deed.MONEY", { k: cash(d.k) })]];
+      case "ADAPT": return [["gain", t("story.deed.ADAPT", { nick: nameOf(d.who), weeks: d.weeks })]];
       case "RISK": return [["risk", t("story.deed.RISK", { pct: d.pct })], ...fate("story.deed.FALLS", fates?.bad), ...fate("story.deed.LANDS", fates?.good)];
       case "FORM": return [["stake", t("story.deed.FORM", { nick: nameOf("SELF"), rating: rating(d.rating), weeks: d.weeks })]];
       case "RETIRE": return [["change", t(d.staff ? "story.deed.RETIRE_STAFF" : "story.deed.RETIRE", { nick: nameOf(d.who) })]];
     }
   });
+  if (next && "rematch" in next) lines.push(["then", t("story.deed.REMATCH", { club: names.CLUB ?? "—" })], ...fate("story.deed.WIN", fates?.good, "stake"), ...fate("story.deed.LOSE", fates?.bad, "stake"));
   if (next && "scene" in next) lines.push(["then", t("story.deed.NEXT", { weeks: next.weeks })]);
   return TONES.flatMap((tone) => {
     const mine = lines.filter(([x]) => x === tone).map(([, text]) => text);
@@ -105,11 +110,12 @@ const goalText = (d: Extract<Deed, { do: "GOAL" }>): string =>
 
 /** O que foi prometido, com nome, número e prazo. */
 export const pledgeText = (kind: F.PlayerPromiseKind, nick: string, weeks: number, target?: number): string =>
-  t(`story.pledge.${kind}`, { nick, weeks, target: target ?? F.starterWeeks(weeks) });
+  t(`story.pledge.${kind}`, { nick, weeks, target: kind === "AUMENTO_SALARIAL" ? moneyK(target ?? 0) : target ?? F.starterWeeks(weeks) });
 
 const MOOD: Record<F.MoodCode, TranslationKey> = {
   CHAMADA: "data.mood.chamadaCom", ESTRELA_CHAMA: "data.mood.aEstrelaChama", PROTAGONISTA: "data.mood.comABola", VITRINE: "data.mood.naVitrine",
   MAGOADO: "data.mood.magoado", UNIDO: "data.mood.vestiarioFechado", RACHADO: "data.mood.vestiarioRachado", DUPLA: "data.mood.duplaReconciliada",
   DOR: "data.mood.jogaComDor", DESPEDIDA: "data.mood.ultimaTemporada", FECHADO: "data.mood.fechadoComVoce", CONTRARIADO: "data.mood.contrariado",
+  EMBALO: "data.mood.embalo", REVANCHE: "data.mood.revanche", LIDO: "data.mood.lido",
 };
 export const moodText = (code: F.MoodCode, nick = ""): string => t(MOOD[code], { a: nick });

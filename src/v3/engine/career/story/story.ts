@@ -9,6 +9,7 @@ import type { SaleBlocker } from '../depth/deals.ts';
 import { retirePlayer } from '../depthMechanics.ts';
 import { activePromises, breakWord, getInfluence, getPairChemistry, growPairs, pledge, PROMISE_TOLL } from '../depth/lockerRoom.ts';
 import { shiftBooks } from '../depth/playbook.ts';
+import { shiftRivalry } from '../depth/press.ts';
 import { getDepth, hash01, pct, withDepth } from '../depth/state.ts';
 import type { PlayerPromise } from '../depth/types.ts';
 import { deskLock } from '../depth/window.ts';
@@ -16,9 +17,13 @@ import { absDay, CLOSING_DAY, firstDayOf, freeDays, getDiary, onCooldown, openDe
 import { negotiateContractRenewal } from '../market.ts';
 import { absWeek, benchOf, book, getUserClub, pushInbox, pushNews, rngFor, rungOf, shiftBoard, startersOf, updateUserPlayers } from '../shared.ts';
 import type { FmCareerState, InboxMessage, SponsorGoal } from '../types.ts';
+import { easeMove } from '../base/rules.ts';
 import { addEffect, pruneEffects, ratingOf } from './effects.ts';
 import { bondOf, frictionOf, personOf, shiftBonds } from './people.ts';
-import { ARCS, HOT_MAPS } from './scenes.ts';
+import { tellPaper } from './papers.ts';
+import { momentOf, takesTheRoom, tauntBefore } from './aftermath.ts';
+import type { Moment } from './aftermath.ts';
+import { ARCS, fromOutside, HOT_MAPS } from './scenes.ts';
 import type { Cast } from './scenes.ts';
 import type { ArcKind, Deed, Ending, Reaction, SaidLine, SceneChoice, StoryArc, StoryLetter, StoryParams, Trait, Who } from './types.ts';
 
@@ -29,7 +34,7 @@ const SILENCE_BOND = -6;
 const SILENCE_BOARD = -3;
 /** Quanto da mudança na relação vira moral na hora. */
 const BOND_TO_MORALE = 0.5;
-const ARC_LIMIT = 24;
+const ARC_LIMIT = 48;
 const SAID_LIMIT = 60;
 /** Cena de lembrete: sem resposta, só a cobrança de uma promessa perto de vencer. */
 export const WARNING = 'COBRA';
@@ -39,6 +44,8 @@ const MAX_OPEN = 4;
 const PERSON_GAP = 5;
 /** Chance de um assunto novo aparecer em cada dia de conversa. */
 const OPEN_CHANCE = 0.55;
+/** Sem nada pendente no clube, sobra o dia a dia, que aparece menos. */
+const EVERYDAY_CHANCE = 0.2;
 /** Semanas em que uma frase ainda é lembrada. */
 const RECALL_WEEKS = 30;
 
@@ -111,13 +118,14 @@ export interface StoryOption {
   breaks: PlayerPromise[];
   /** É a que vale para quem deixa a carta sem resposta. */
   silent: boolean;
-  /** Aposta: o que cada final faz, quando ele já é o fim da conversa. */
+  /** Aposta ou reencontro: o que cada final faz, quando ele já é o fim da conversa. */
   fates?: { good?: Deed[]; bad?: Deed[] };
 }
 
 const fatesOf = (cast: Cast, { next }: SceneChoice): StoryOption['fates'] => {
-  if (!next || !('roll' in next)) return undefined;
-  const [good, bad] = next.roll.map((id) => ARCS[cast.arc.kind].endings[id]?.(cast)?.deeds);
+  const ends = next && ('roll' in next ? next.roll : 'rematch' in next ? next.rematch : null);
+  if (!ends) return undefined;
+  const [good, bad] = ends.map((id) => ARCS[cast.arc.kind].endings[id]?.(cast)?.deeds);
   return { good, bad };
 };
 
@@ -171,7 +179,7 @@ function applyDeed(state: FmCareerState, arc: StoryArc, deed: Deed): FmCareerSta
       });
       return goal ? { ...state, boardroom: { ...state.boardroom, goals: state.boardroom.goals.map((g) => (g.id === goal.id ? change(g) : g)) } } : state;
     }
-    case 'FIELD': return addEffect(state, { kind: 'CAMPO', code: deed.code, value: deed.pp, arcId: arc.id, ...(who && { playerId: who.id }) }, deed.weeks);
+    case 'FIELD': return addEffect(state, { kind: 'CAMPO', code: deed.code, value: deed.pp, arcId: arc.id, ...(who && { playerId: who.id }), ...(deed.vs && { clubId: String(arc.facts.clubId) }) }, deed.weeks);
     case 'MARKET': return who ? addEffect(state, { kind: 'MERCADO', playerId: who.id, value: deed.factor, arcId: arc.id }, deed.weeks) : state;
     case 'GROWTH': return who ? addEffect(state, { kind: 'EVOLUCAO', playerId: who.id, value: deed.factor, arcId: arc.id }, deed.weeks) : state;
     case 'ASK': return who ? addEffect(state, { kind: 'SALARIO', playerId: who.id, value: deed.pct, arcId: arc.id }, deed.weeks) : state;
@@ -193,8 +201,10 @@ function applyDeed(state: FmCareerState, arc: StoryArc, deed: Deed): FmCareerSta
     }
     case 'BOARD': return shiftBoard(state, deed.by);
     case 'FANS': return { ...state, hltv: shiftFans(state.hltv, deed.by) };
+    case 'RIVAL': return shiftRivalry(state, String(arc.facts.clubId), deed.by, getDepth(state).clubRivalries[String(arc.facts.clubId)]?.reason ?? `${arc.facts.score} no ${arc.facts.event}.`);
     case 'RETIRE': return who ? retirePlayer(state, who.id, deed.staff) : state;
-    case 'MONEY': return book(state, arc.kind === 'DESPEDIDA' ? 'Jogo de despedida' : `Campanha com ${arc.facts.nick}`, deed.k, 'TORCIDA');
+    case 'ADAPT': return who ? easeMove(state, who.id, deed.weeks) : state;
+    case 'MONEY': return arc.kind === 'MUDANCA' ? book(state, `Ajuda de custo: ${arc.facts.nick}`, deed.k, 'SEDE') : book(state, arc.kind === 'DESPEDIDA' ? 'Jogo de despedida' : `Campanha com ${arc.facts.nick}`, deed.k, 'TORCIDA');
     case 'RISK': case 'FORM': return state;
   }
 }
@@ -213,18 +223,22 @@ const BOARD_NAME = 'Conselho do clube';
 export const ARC_NAME: Record<ArcKind, string> = {
   CHAMADA: 'Quem chama o round', VAGA: 'A vaga no time', CONTRATO: 'O contrato', META: 'O que esperar de nós', SAIDA: 'Pensando em sair', CRISE: 'O time travou',
   BRIGA: 'Os dois não se falam', CORPO: 'O corpo pediu', DESPEDIDA: 'A última temporada', MOMENTO: 'A melhor fase',
+  TITULO: 'Entrevista de campeão', QUEDA: 'Entrevista depois da queda', PROVOCA: 'O outro lado falou',
+  TRETA: 'Gritaria no treino', VAZOU: 'Vazou jogada nossa', POST: 'O post da noite', TORCIDA: 'A torcida na porta', MANIA: 'A mania da sorte',
+  MADRUGADA: 'Live até de madrugada', MESTRE: 'Uma hora a mais', CONVITE: 'Convite para um evento', MUDANCA: 'A mudança',
 };
 
 const letterFrom = (state: FmCareerState, arc: StoryArc) => {
   const self = mine(state, arc.playerId);
+  if (fromOutside(arc.kind)) return { from: 'IMPRENSA' as const, senderName: String(arc.facts.rival ?? arc.facts.event), link: 'HLTV' as const, opponentId: String(arc.facts.clubId) };
   return arc.playerId
     ? { from: 'JOGADOR' as const, senderName: self?.nick ?? String(arc.facts.nick), ...(self && { playerId: self.id }), link: 'ELENCO' as const }
     : { from: 'DIRETORIA' as const, senderName: BOARD_NAME, link: 'FINANCAS' as const };
 };
 
 /** A última frase do técnico a esta pessoa que já teve desfecho, de outra história. */
-const lastWordTo = (state: FmCareerState, arc: StoryArc): SaidLine | undefined => getDepth(state).said
-  .find((l) => l.playerId === arc.playerId && l.outcome && l.arcId !== arc.id && l.choice !== 'SILENCIO' && absWeek(state) - l.absWeek <= RECALL_WEEKS);
+const lastWordTo = (state: FmCareerState, arc: StoryArc): SaidLine | undefined => (fromOutside(arc.kind) ? [] : getDepth(state).said)
+  .find((l) => l.playerId === arc.playerId && !fromOutside(l.kind) && l.outcome && l.arcId !== arc.id && l.choice !== 'SILENCIO' && absWeek(state) - l.absWeek <= RECALL_WEEKS);
 const asRecall = ({ kind, scene, choice, absWeek: week, outcome }: SaidLine) => ({ kind, scene, choice, absWeek: week, ...(outcome && { outcome }) });
 
 /** Escreve a carta da cena que venceu. Sem sentido hoje, a história termina ali. */
@@ -242,7 +256,7 @@ function askScene(state: FmCareerState, arc: StoryArc): FmCareerState {
     choices: Object.keys(spec.choices({ ...cast, arc: ready })).map((id) => ({ id, label: '', moraleDelta: 0, chemistryDelta: 0, boardDelta: 0, responseSummary: '' })),
     story: { arcId: arc.id, kind: arc.kind, scene: arc.scene!, params, ...(word && { recall: asRecall(word) }) },
   });
-  return patchArc(next, arc.id, { asked: next.inbox[0].id, facts: params });
+  return tellPaper(patchArc(next, arc.id, { asked: next.inbox[0].id, facts: params }), ready, arc.scene!);
 }
 
 const markLetter = (state: FmCareerState, id: string, change: (m: InboxMessage) => InboxMessage): FmCareerState =>
@@ -257,7 +271,7 @@ function reply(state: FmCareerState, arc: StoryArc, choiceId: string, silent: bo
   const reactions = reactionsTo(cast, choice, silent);
   const scene = arc.scene!;
   let next = applyDeeds(applyReactions(state, reactions), arc, choice.deeds);
-  if (silent && !arc.playerId) next = shiftBoard(next, SILENCE_BOARD);
+  if (silent && ARCS[arc.kind].from === 'DIRETORIA') next = shiftBoard(next, SILENCE_BOARD);
   const line: SaidLine = { id: `dito-${next.nextSerial}`, absWeek: now, arcId: arc.id, playerId: arc.playerId, kind: arc.kind, scene, choice: silent ? 'SILENCIO' : choiceId };
   next = withDepth({ ...next, nextSerial: next.nextSerial + 1 }, { said: [line, ...getDepth(next).said].slice(0, SAID_LIMIT) });
   if (arc.asked) {
@@ -267,12 +281,14 @@ function reply(state: FmCareerState, arc: StoryArc, choiceId: string, silent: bo
       story: { ...m.story!, reply: { choice: choiceId, reactions, deeds: choice.deeds, ...(silent && { silent }), ...(bench && { bench }) } },
     }));
   }
+  next = tellPaper(next, arc, `${scene}.${choiceId}`, silent);
   const path = [...arc.path, `${scene}.${choiceId}`];
   const step = choice.next;
   const base: Partial<StoryArc> = { path, asked: undefined, scene: null };
   if ('end' in step) return patchArc(next, arc.id, { ...base, status: 'FIM', ending: step.end, endedAbsWeek: now });
   if ('scene' in step) return patchArc(next, arc.id, { ...base, scene: step.scene, dueAbsWeek: now + step.weeks });
   if ('later' in step) return land(patchArc(next, arc.id, base), arc.id, step.later, step.weeks);
+  if ('rematch' in step) return patchArc(next, arc.id, { ...base, duel: { clubId: String(arc.facts.clubId), until: now + step.weeks, won: step.rematch[0], lost: step.rematch[1] } });
   if ('form' in step) {
     const asked = choice.deeds.find((d) => d.do === 'FORM')!;
     const [good, bad] = step.form;
@@ -309,7 +325,7 @@ export function answerStory(state: FmCareerState, messageId: string, choiceId: s
 // ─── Finais ──────────────────────────────────────────────────────────────────
 
 const close = (state: FmCareerState, arc: StoryArc, ending?: string): FmCareerState =>
-  patchArc(state, arc.id, { status: 'FIM', scene: null, asked: undefined, wait: undefined, endedAbsWeek: absWeek(state), ...(ending && { ending }) });
+  patchArc(state, arc.id, { status: 'FIM', scene: null, asked: undefined, wait: undefined, duel: undefined, endedAbsWeek: absWeek(state), ...(ending && { ending }) });
 /** Alguém da conversa foi embora: a carta aberta fecha dizendo quem. Quem ouviu "se vier proposta, eu libero" ainda escreve. */
 function leave(state: FmCareerState, arc: StoryArc): FmCareerState {
   const gone = goneFrom(castOf(state, arc));
@@ -354,7 +370,18 @@ function finish(state: FmCareerState, arc: StoryArc, ending: string, outcome?: S
       ...(said && said.choice !== 'SILENCIO' && { recall: asRecall({ ...said, ...(outcome && { outcome }) }) }), ...(deeds.length && { deeds }),
     },
   });
-  return close(next, arc, ending);
+  return close(tellPaper(next, arc, `fim.${ending}`), arc, ending);
+}
+
+/** O reencontro decide a provocação que estava no ar. A conta sai uma vez, com o placar de agora. */
+export function settleDuels(state: FmCareerState): FmCareerState {
+  const [last] = state.matchHistory;
+  return activeArcs(state).filter((a) => a.duel && a.duel.clubId === last?.opponentId).reduce((s, arc) => {
+    const won = last.result === 'V';
+    const facts = { ...arc.facts, before: arc.facts.score, score: `${last.scoreUser}–${last.scoreOpponent}` };
+    const next = arc.kind === 'PROVOCA' ? withDepth(s, { effects: getDepth(s).effects.filter((e) => e.arcId !== arc.id) }) : s;
+    return finish(patchArc(next, arc.id, { facts }), { ...arc, facts }, won ? arc.duel!.won : arc.duel!.lost, won ? 'CUMPRIU' : 'QUEBROU');
+  }, state);
 }
 
 /** Cobra promessas e metas que já fecharam. `facts` é o que a carta cita do que acabou de acontecer. */
@@ -382,7 +409,8 @@ export function openStoryWeek(state: FmCareerState): FmCareerState {
   const settled = settleStories(state);
   const told = activeArcs(settled).filter((a) => (a.ending || a.check) && !a.wait && a.dueAbsWeek <= now)
     .reduce((s, a) => (a.check ? weigh(s, a, a.check) : finish(s, a, a.ending!)), settled);
-  return pruneEffects(warn(told));
+  const cold = activeArcs(told).filter((a) => a.duel && a.duel.until <= now).reduce((s, a) => close(s, a, 'ESFRIOU'), told);
+  return pruneEffects(warn(cold));
 }
 /** O que ele fez no servidor desde a conversa. Sem mapa jogado, não há o que cobrar. */
 function weigh(state: FmCareerState, arc: StoryArc, { rating, since, good, bad }: NonNullable<StoryArc['check']>): FmCareerState {
@@ -446,7 +474,33 @@ function leads(state: FmCareerState): Lead[] {
     if (!p.loan && (p.overall >= weakest - 4 || (p.age <= 21 && p.potential >= rival.overall))) list.push({ kind: 'VAGA', playerId: p.id, otherId: rival.id, weight: personOf(p).nerve === 'BANCO' ? 3 : 2 });
   }
   if (!deskLock(state)) for (const p of club.players) if (!p.loan && p.contractMonths > 0 && p.contractMonths <= 6) list.push({ kind: 'CONTRATO', playerId: p.id, weight: p.contractMonths <= 3 ? 5 : 3 });
-  return [...list, ...unrest(state, starters), ...fatigue(state, starters), ...farewell(state), ...hot(state, starters)];
+  return [...list, ...unrest(state, starters), ...fatigue(state, starters), ...farewell(state), ...hot(state, starters), ...everyday(state, starters)];
+}
+
+/** Um deles, o mesmo a semana inteira. */
+const oneOf = <T>(state: FmCareerState, topic: string, list: readonly T[]): T | undefined => list[Math.floor(hash01(`${topic}~${state.userClubId}~${absWeek(state)}`) * list.length) % Math.max(1, list.length)];
+const LIVELY: readonly Trait[] = ['GOZADOR', 'ESQUENTADO', 'ESTRELA', 'PRODIGIO'];
+const STREAK = 3;
+const EVERYDAY: ReadonlySet<ArcKind> = new Set(['TRETA', 'VAZOU', 'POST', 'TORCIDA', 'MANIA', 'MADRUGADA', 'MESTRE', 'CONVITE']);
+/** O que acontece com qualquer time que passa o dia junto. Nada disto espera fase boa ou ruim. */
+function everyday(state: FmCareerState, starters: RealPlayer[]): Lead[] {
+  if (absWeek(state) < 3) return [];
+  const list: Lead[] = [];
+  const add = (kind: ArcKind, self: RealPlayer | undefined, versions: readonly string[], weight = 1, other?: RealPlayer) => {
+    if (self && (other || !ARCS[kind].scenes.ABRE.pair)) list.push({ kind, playerId: self.id, ...(other && { otherId: other.id }), weight, facts: { v: oneOf(state, kind, versions)! } });
+  };
+  const pairs = starters.flatMap((a, i) => starters.slice(i + 1).map((b) => ({ a, b, heat: frictionOf(a, b) }))).sort((x, y) => y.heat - x.heat).slice(0, 4);
+  const duo = oneOf(state, 'dupla', pairs);
+  add('TRETA', duo?.a, ['ROUND', 'MICROFONE', 'PLACAR', 'UTILITARIA'], 2, duo?.b);
+  add('VAZOU', starters.find((p) => p.role === 'IGL'), ['VIDEO', 'TREINO']);
+  add('POST', oneOf(state, 'post', starters.filter((p) => LIVELY.includes(personOf(p).temper))), ['INDIRETA', 'RECLAMA', 'MEME']);
+  add('TORCIDA', [...starters].sort((a, b) => getInfluence(state, b) - getInfluence(state, a))[0], [state.hltv.fanSupport >= 50 ? 'FESTA' : 'COBRANCA']);
+  if (state.matchHistory.length >= STREAK && state.matchHistory.slice(0, STREAK).every((m) => m.result === 'V')) add('MANIA', oneOf(state, 'mania', starters), ['CADEIRA', 'MUSICA', 'LANCHE'], 2);
+  add('MADRUGADA', oneOf(state, 'madrugada', starters.filter((p) => p.age <= 26)), ['LIVE', 'FACEIT']);
+  const { players } = getUserClub(state);
+  add('MESTRE', oneOf(state, 'mestre', starters.filter((p) => p.age >= 27)), ['PEDIU', 'VIU'], 1, [...players].filter((p) => p.age <= 22).sort((a, b) => b.potential - a.potential)[0]);
+  add('CONVITE', starOf(starters), ['SHOW', 'CRIADORES']);
+  return list;
 }
 
 /** Quem está jogando mais que o próprio normal, ou muito acima de todo mundo. */
@@ -541,6 +595,27 @@ export function openFirstStories(state: FmCareerState): FmCareerState {
   return openArc(captain ? openArc(state, captain) : state, { kind: 'META', playerId: '' });
 }
 
+/** Quem não quer mudar de país pede para conversar: o primeiro hoje, o outro na semana que vem. */
+export const openMoveStories = (state: FmCareerState, ids: string[], facts: StoryParams): FmCareerState => ids.reduce((s, playerId, i) => {
+  if (!i) return openArc(s, { kind: 'MUDANCA', playerId, facts });
+  const now = absWeek(s);
+  const arc: StoryArc = {
+    id: `historia-${s.nextSerial}`, kind: 'MUDANCA', playerId, openedAbsWeek: now, scene: ARCS.MUDANCA.first, dueAbsWeek: now + i, path: [], status: 'ATIVA',
+    facts: { ...facts, nick: mine(s, playerId)!.nick },
+  };
+  return withDepth({ ...s, nextSerial: s.nextSerial + 1 }, { arcs: [arc, ...getDepth(s).arcs].slice(0, ARC_LIMIT) });
+}, state);
+
+const openMoment = (state: FmCareerState, { kind, facts }: Moment): FmCareerState => openArc(state, { kind, playerId: '', facts });
+/** A sala de imprensa depois da taça ou da queda, e o recado do outro lado. Para o dia na hora. */
+export function openAftermath(state: FmCareerState): FmCareerState {
+  const moment = momentOf(state);
+  const held = getDepth(state).press.some((p) => absWeek(p) === absWeek(state) && !p.answeredTone);
+  if (!moment || (held && !takesTheRoom(moment)) || getDepth(state).arcs.some((a) => fromOutside(a.kind) && a.openedAbsWeek === absWeek(state))) return state;
+  const next = openMoment(state, moment);
+  return openDecision(next, { kind: 'MAIL', sourceId: next.inbox[0].id });
+}
+
 const FIRST_TALK_DAY = 1;
 const LAST_TALK_DAY = 3;
 const nextWeekGap = (state: FmCareerState) => firstDayOf(absWeek(state) + 1) - absDay(state);
@@ -577,11 +652,16 @@ function boardWaits(state: FmCareerState): boolean {
   return from !== null && !getDepth(state).arcs.some((a) => a.kind === 'META' && (a.status === 'ATIVA' || a.openedAbsWeek >= from));
 }
 
+/** Chance, por dia de conversa, de quem vem no sábado falar antes. */
+const TAUNT_CHANCE = 0.25;
 function newStory(state: FmCareerState, day: number): FmCareerState {
   const open = activeArcs(state);
   if (boardWaits(state)) return openArc(state, { kind: 'META', playerId: '' }, 'SPLIT');
-  if (open.filter((a) => a.playerId).length >= MAX_OPEN || rngFor(state, `historia-dia-${day}`)() >= OPEN_CHANCE) return state;
+  const taunt = tauntBefore(state);
+  if (taunt && rngFor(state, `provoca-${day}`)() < TAUNT_CHANCE) return openMoment(state, taunt);
+  if (open.filter((a) => a.playerId).length >= MAX_OPEN) return state;
   const free = freeLeads(state);
+  if (rngFor(state, `historia-dia-${day}`)() >= (free.some((l) => !EVERYDAY.has(l.kind)) ? OPEN_CHANCE : EVERYDAY_CHANCE)) return state;
   const total = free.reduce((s, l) => s + l.weight, 0);
   let at = rngFor(state, `historia-quem-${day}`)() * total;
   const lead = free.find((l) => (at -= l.weight) < 0);

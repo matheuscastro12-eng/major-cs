@@ -86,7 +86,7 @@ function Table({ s, set, view }: Props & { view: F.TableView }) {
           </p>
         )}
       </div>
-      {lock && <p className="deal-paused" role="status">{blockText(s, F.talkLock(s, kind, s.userClubId) ? "MESA_FECHADA" : "CLUBE_EM_CAMPO", table.playerId)}</p>}
+      {lock && <p className="deal-paused" role="status">{blockText(s, F.majorLock(s, player) ? "TRAVA" : F.talkLock(s, kind, s.userClubId) ? "MESA_FECHADA" : "CLUBE_EM_CAMPO", table.playerId)}</p>}
       {status === "ASSINADA" ? (
         kind === "VENDA" ? <Farewell s={s} table={table} player={player} fresh={fresh} /> : <Welcome s={s} table={table} player={player} fresh={fresh} receipt={receipt} />
       ) : (

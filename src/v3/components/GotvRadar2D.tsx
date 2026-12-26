@@ -8,7 +8,10 @@ import type { RadarCloud } from "../engine/render3d/radarCloud";
 import { openCall } from "../engine/calls";
 import { habitSite, habitWindow, knowsHabit } from "../engine/habits";
 import { readRound } from "../engine/roundRead";
-import type { LiveMatchState, LiveUnit, MapId } from "../types";
+import type { BoardPlay, LiveMatchState, LiveUnit, MapId } from "../types";
+import type { Play } from "../data/plays";
+import { PlayAhead } from "./NextPlay";
+import { litSites } from "./nextPlayView";
 import {
   BOUNDS,
   LOWER_BOUNDS,
@@ -299,12 +302,15 @@ export function GotvRadar2D({
   pov,
   viewport,
   replaying,
+  ahead,
   big = false,
 }: {
   match: LiveMatchState;
   pov: string;
   viewport: RefObject<ViewportHandle | null>;
   replaying: boolean;
+  /** A jogada escolhida para o próximo round, desenhada por cima no intervalo. */
+  ahead?: { play: Play; spots?: BoardPlay["spots"] } | null;
   /** O radar é a tela da partida: nomes, vida, granadas e tiros entram no desenho. */
   big?: boolean;
 }) {
@@ -313,9 +319,11 @@ export function GotvRadar2D({
     info = MAP_UNIT_POSITIONS[map],
     focus = match.units.find((u) => u.id === pov),
     [pick, setPick] = useState<Floor | null>(null),
-    // O piso segue quem está na câmera, a não ser que a pessoa escolha.
+    goal = ahead?.play.site ?? null,
+    lit = ahead ? litSites(ahead.play, ahead.spots) : [],
+    // O piso segue o bomb da jogada escolhida ou quem está na câmera, a não ser que a pessoa escolha.
     floor =
-      pick ?? floorOf(map, focus?.targetLandmark ?? info.siteA, "upper"),
+      pick ?? floorOf(map, goal ? info[goal === "A" ? "siteA" : "siteB"] : (focus?.targetLandmark ?? info.siteA), "upper"),
     box = crop(map, floor),
     canvas = useRef<HTMLCanvasElement>(null),
     latest = useRef({ match, pov, floor, box, replaying, big });
@@ -515,7 +523,7 @@ export function GotvRadar2D({
   return (
     <div className="gotv-radar" data-big={big || undefined}>
       <div
-        className="gotv-radar-map"
+        className={"gotv-radar-map" + (ahead ? ` ${ahead.play.side}` : "")}
         role="img"
         aria-label={t("live.radarC4", { value: match.c4State === "planted" ? t("live.plantadaNoSite", { c4Site: match.c4Site }) : carrier ? t("live.comNick", { nick: carrier.nick }) : t("live.foraDeJogo") })}
       >
@@ -538,6 +546,7 @@ export function GotvRadar2D({
               key={letter}
               data-live={match.c4Site === letter && match.c4State === "planted"}
               data-stake={stake === letter || undefined}
+              data-goal={lit.includes(letter) || undefined}
               style={{
                 left: pct((at[0] - box.left) / box.side),
                 top: pct((at[1] - box.top) / box.side),
@@ -548,6 +557,7 @@ export function GotvRadar2D({
           ) : null;
         })}
         <canvas ref={canvas} />
+        {ahead && <PlayAhead key={ahead.play.id} {...ahead} box={box} floor={floor} />}
       </div>
       {hasFloors(map) && (
         <button

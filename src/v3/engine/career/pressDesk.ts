@@ -1,11 +1,14 @@
 // A mesa do portal na carreira de técnico: agenda e resultados das chaves, negócios dos dois lados e os campeonatos do ano.
 import { FREE_AGENT_CLUB_ID } from '../../data/realTeams.ts';
-import { getActiveTournamentForWeek, getEligibleTournamentsForClub, SEASON_CALENDAR } from '../../data/tournaments.ts';
+import { getActiveTournamentForWeek, getEligibleTournamentsForClub, homeRegion, planFor, SEASON_CALENDAR } from '../../data/tournaments.ts';
 import { absOf, findMatch, looseResults, rankAt, seasonEvents } from '../hltv/desk.ts';
 import type { EventNews, PortalDeal, PortalDesk, PortalMatch, PortalSide } from '../hltv/desk.ts';
+import { sumReport } from '../hltv/hltvEngine.ts';
 import { halvesOf, matchSheet } from '../hltv/pages.ts';
 import type { MatchSheet } from '../hltv/pages.ts';
 import { getOpponentScore, getUserScore } from '../liveMatch.ts';
+import { likelyEvent } from './balance.ts';
+import { boardOf } from './cupRun.ts';
 import { competitionIdOf, parseCompetitionId } from './competition.ts';
 import { getDepth } from './depth/state.ts';
 import { championOf, finalOf, loserOf, partOfNode, placeOf, specOf } from './formats.ts';
@@ -120,7 +123,8 @@ function eventsOf(state: FmCareerState) {
   return seasonEvents({
     week: state.week, clubs: state.clubs, clubId: me, news: [...open, ...past], idOf: (t) => competitionIdOf(state.season, t),
     mineNow: active && competitionIdOf(state.season, active),
-    ahead: (week) => getEligibleTournamentsForClub(user.tier, user.vrsRank, week, state.careerMode === 'BRASIL_MAJOR', user.region)[0]?.id ?? null,
+    // Semana em que o técnico trocou de evento ou ficou em casa: vale a escolha dele.
+    ahead: (week) => (planFor(state, week) ? likelyEvent(state, week) : getEligibleTournamentsForClub(user.tier, user.vrsRank, week, state.careerMode === 'BRASIL_MAJOR', homeRegion(state))[0])?.id ?? null,
   });
 }
 
@@ -137,11 +141,20 @@ export function getFmMatch(state: FmCareerState, id: string): MatchSheet | null 
   const world = { desk: getFmDesk(state), portal: state.hltv };
   const match = findMatch(world.desk, id);
   const record = match?.mine && state.matchHistory.find((m) => m.id === match.id);
-  if (!match || !record) return match && matchSheet(match, world);
+  if (!match) return null;
+  if (!record) {
+    const board = match.status === 'FIM' ? boardOf(state, match.id) : null;
+    if (!board) return matchSheet(match, world);
+    const lines = sumReport(board.maps.map((m) => m.lines));
+    return matchSheet(match, world, {
+      maps: board.maps.map((m) => ({ ...m, halves: null })), lines,
+      mvpId: lines.filter((l) => l[2] === (match.won === 0 ? 1 : 0)).reduce((a, b) => (b[8] > a[8] ? b : a))[0],
+    });
+  }
   const report = state.hltv.reports?.find((r) => r.matchId === record.id) ?? (state.quickMatch?.matchId === record.id ? reportOf(state.quickMatch) : undefined);
   const maps = record.maps ?? [{ ...record, rounds: report?.rounds ?? '' }];
   return matchSheet(match, world, {
-    maps: maps.map((m) => ({ mapId: m.mapId, score: [m.scoreUser, m.scoreOpponent], halves: halvesOf(m.rounds ?? '') })),
+    maps: maps.map((m, i) => ({ mapId: m.mapId, score: [m.scoreUser, m.scoreOpponent], halves: halvesOf(m.rounds ?? ''), ...(report?.maps?.[i] && { lines: report.maps[i] }) })),
     lines: report?.lines ?? [], mvpId: report?.mvpId ?? null, prizeK: record.prizeK, vrsDelta: record.vrsDelta,
   });
 }

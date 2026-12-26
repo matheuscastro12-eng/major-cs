@@ -15,11 +15,11 @@ import { getScoutedLevels } from './scouting.ts';
 import { breakStay, stayToll } from './squadCalls.ts';
 import type { StayToll } from './squadCalls.ts';
 import { findPlayer, getDepth, majorKey, withDepth } from './state.ts';
-import { creditLineK, findTable, installments, leverWorth, slotFor, tableLock } from './table.ts';
+import { creditLineK, findTable, installments, leverWorth, slotFor } from './table.ts';
 import { setMove } from './transfers.ts';
 import type { Arrival, ArrivalSpan, NegotiationTable } from './types.ts';
 import { fieldDeltaPp, getPlayerWill, remember, saleValueK } from './valuation.ts';
-import { COVER_WEEKS, deskLock } from './window.ts';
+import { COVER_WEEKS, deskLock, ourMajorLock, tableLock } from './window.ts';
 
 // ─── O que a chegada mexe ────────────────────────────────────────────────────
 
@@ -96,7 +96,7 @@ export function arrivalRange(state: FmCareerState, player: RealPlayer, salaryK: 
 
 // ─── Assinatura ──────────────────────────────────────────────────────────────
 
-export type SignProblem = 'SEM_ACORDO' | 'CAIXA' | 'CREDITO' | 'ELENCO_CHEIO' | 'JOGADOR_SAIU' | 'PARTIDA' | 'CAMPEONATO';
+export type SignProblem = 'SEM_ACORDO' | 'CAIXA' | 'CREDITO' | 'ELENCO_CHEIO' | 'JOGADOR_SAIU' | 'PARTIDA' | 'CAMPEONATO' | 'TROCA_TRAVADA';
 
 /** Semanas de um empréstimo assinado hoje: o que tapa um buraco no meio do torneio é curto. */
 export const loanWeeks = (state: FmCareerState): number => (deskLock(state) ? COVER_WEEKS : LOAN_WEEKS);
@@ -111,6 +111,7 @@ export function signProblem(state: FmCareerState, table: NegotiationTable): Sign
   if (table.status !== 'ACORDO') return 'SEM_ACORDO';
   if (state.liveMatch) return 'PARTIDA';
   if (tableLock(state, table)) return 'CAMPEONATO';
+  if (table.club.swapId && ourMajorLock(state, table.club.swapId)) return 'TROCA_TRAVADA';
   if (!found || found.player.loan || (found.club?.id ?? FREE_AGENT_CLUB_ID) !== table.clubId) return 'JOGADOR_SAIU';
   if (table.club.swapId && !user.players.some((p) => p.id === table.club.swapId)) return 'JOGADOR_SAIU';
   if (costNowK(table) > Math.max(0, user.balanceK)) return 'CAIXA';
@@ -262,7 +263,7 @@ export function trackArrivals(state: FmCareerState): FmCareerState {
     next = updateUserPlayers(shiftBoard({ ...next, hltv: shiftFans(next.hltv, fans) }, board), (p) => (p.id === player.id ? { ...p, morale: clamp(p.morale + morale, 0, 100) } : p));
     next = pushInbox(next, {
       from: 'DIRETORIA', senderName: 'Conselho do clube', playerId: player.id, subject: VERDICT_SUBJECT[verdict](player.nick), link: 'ELENCO', choices: [],
-      body: `Desde que chegou: ${since.won} vitórias em ${since.total}, rating ${decimalText(since.ratingSum / since.total)}.${arrival.before.total ? ` Antes, ${arrival.before.won} em ${arrival.before.total}.` : ''} Custou ${formatMoneyK(arrival.costK)}, e a multa hoje é ${formatMoneyK(player.buyoutK)}.`,
+      body: `Desde que chegou: ${since.won} vitórias em ${since.total}, rating ${decimalText(since.ratingSum / since.total)}.${arrival.before.total ? ` Antes, ${arrival.before.won} em ${arrival.before.total}.` : ''} Custou ${formatMoneyK(arrival.costK)}, hoje vale ${formatMoneyK(player.buyoutK)}.`,
     });
   }
   return next;

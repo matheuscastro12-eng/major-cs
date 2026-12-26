@@ -9,3 +9,9 @@ export const ROLE: Record<RealPlayer["role"], string> = {
   LURKER: tk("roster.lurker"),
   ANCHOR: tk("roster.support"),
 };
+
+/** Os nove atributos, na ordem do vetor. */
+export const ATTRS = [
+  tk("roster.mira"), tk("roster.reflexo"), tk("roster.posicionamento"), tk("roster.utilitaria"), tk("roster.clutch"),
+  tk("roster.comunicacao"), tk("roster.lideranca"), tk("roster.consistencia"), tk("roster.mental"),
+];

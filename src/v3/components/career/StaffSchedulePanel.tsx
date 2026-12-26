@@ -90,11 +90,13 @@ export default function StaffSchedulePanel({ s, set }: Props) {
             const m = s.staff.find((x) => x.role === k),
               level = m?.level ?? 0,
               cost = F.staffCostK(level + 1),
-              top = level >= F.MAX_STAFF_LEVEL;
+              top = level >= F.MAX_STAFF_LEVEL,
+              short = Math.ceil(cost - team.balanceK),
+              raise = F.withNextLevel(s, k).staff.find((x) => x.role === k)!.salaryK - (m?.salaryK ?? 0);
             return (
               <div key={k} className="crew">
                 <div>
-                  <small>{td(roles[k])}</small>
+                  <small>{td(roles[k])}{m && ` · ${t("demo.kPorMes", { salaryK: moneyK(m.salaryK) })}`}</small>
                   <b>{m ? m.name : t("staff.vagaAberta")}</b>
                   <span className="crew-level" role="img" aria-label={t("staff.level", { level, max: F.MAX_STAFF_LEVEL })}>
                     {Array.from({ length: F.MAX_STAFF_LEVEL }, (_, i) => <i key={i} data-on={i < level || undefined} />)}
@@ -103,10 +105,10 @@ export default function StaffSchedulePanel({ s, set }: Props) {
                 <p>{td(F.STAFF_CATALOG[k].effect)}</p>
                 <small className="fm-note">{t(`staff.meter.${k}`)}: {METER[k](s)}{!top && ` → ${METER[k](F.withNextLevel(s, k))}`}</small>
                 <div className="dline">
-                  <button disabled={top || team.balanceK < cost} onClick={() => set(F.hireOrUpgradeStaff(s, k))}>
-                    {top ? t("demo.nivelMaximo") : team.balanceK < cost ? t("demo.faltamK", { cost: moneyK(Math.ceil(cost - team.balanceK)) }) : t("demo.porK", { value: m ? t("demo.subirDeNivel") : t("demo.contratar"), cost: moneyK(cost) })}
+                  <button disabled={top || short > 0} aria-describedby={top ? undefined : `staff-${k}`} onClick={() => set(F.hireOrUpgradeStaff(s, k))}>
+                    {top ? t("demo.nivelMaximo") : short > 0 ? t("demo.faltamK", { cost: moneyK(short) }) : m ? t("demo.subirDeNivel") : t("demo.contratar")}
                   </button>
-                  {m && <span>{t("demo.kPorMes", { salaryK: moneyK(m.salaryK) })}</span>}
+                  {!top && <span id={`staff-${k}`}>{t("staff.custo", { cost: moneyK(cost), salary: moneyK(raise) })}</span>}
                 </div>
                 {m && <Dismiss s={s} label={t("staff.demitir")} salaryK={m.salaryK} costK={F.staffSeveranceK(s, k)} onGo={() => set(F.fireStaffMember(s, k))} />}
               </div>
@@ -122,11 +124,11 @@ export default function StaffSchedulePanel({ s, set }: Props) {
               <div>
                 <small>{td(roles[c.role])}</small>
                 <b>{c.name}</b>
-                <span>{t("demo.kPorMes", { salaryK: moneyK(c.salaryK) })}</span>
+                <span>{t("staff.level", { level: c.level, max: F.MAX_STAFF_LEVEL })} · {t("demo.kPorMes", { salaryK: moneyK(c.salaryK) })}</span>
               </div>
               {stats(c.attributes)}
               <button disabled={F.hireStaffCandidate(s, c.id) === s} onClick={() => set(F.hireStaffCandidate(s, c.id))}>
-                {s.staff.some((m) => m.role === c.role) ? t("staff.cargoOcupado") : t("demo.contratarPorK", { cost: moneyK(c.signingFeeK) })}
+                {s.staff.some((m) => m.role === c.role) ? t("staff.cargoOcupado") : team.balanceK < c.signingFeeK ? t("demo.faltamK", { cost: moneyK(Math.ceil(c.signingFeeK - team.balanceK)) }) : t("demo.contratarPorK", { cost: moneyK(c.signingFeeK) })}
               </button>
             </div>
           ))}

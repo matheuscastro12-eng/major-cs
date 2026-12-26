@@ -4558,6 +4558,20 @@ small.fm-note {
 .fm-roster-table abbr {
   text-decoration: none;
 }
+.fm-roster-table thead th button::after {
+  content: "↓";
+  margin-inline-start: 3px;
+  opacity: 0.45;
+}
+.fm-roster-table thead [aria-sort="ascending"] button::after {
+  content: "↑";
+}
+.fm-roster-table thead :is([aria-sort] button, button:hover, button:focus-visible)::after {
+  opacity: 1;
+}
+.fm-shell .fm-roster-table thead [aria-sort] button {
+  color: var(--text);
+}
 .fm-roster-table [data-col="photo"] {
   width: 60px;
 }
@@ -6976,7 +6990,10 @@ header .venuePicker span {
   width: 16%;
 }
 /* Placar do TAB: três números curtos juntos, e o resto com folga. */
-.finale-tables .tab-score { table-layout: fixed; }
+.finale-tables :is(.tab-score, .tab-form) { table-layout: fixed; }
+.finale-tables .tab-form th:first-child, .fm-shell .fm-stat-pair .tab-form th:first-child { width: 34%; }
+.fm-shell .fm-stat-pair .tab-form th:not(:first-child) { width: auto; }
+.finale-board { display: grid; gap: 10px; min-width: 0; }
 :is(.fm-shell .fm-stat-pair, .finale-tables) .tab-score th:is(:nth-child(2), :nth-child(3), :nth-child(4)) { width: 8%; }
 :is(.fm-shell .fm-stat-pair, .finale-tables) .tab-score th:nth-child(5) { width: 9%; }
 :is(.fm-shell .fm-stat-pair, .finale-tables) .tab-score th:nth-child(6):not(:nth-last-child(2)) { width: 11%; }
@@ -6985,6 +7002,8 @@ header .venuePicker span {
 .fm-shell .fm-stat-pair .tab-score td:nth-child(2), .finale-tables .tab-score td:nth-child(2) { font-weight: 700; }
 .tab-score abbr { text-decoration: none; }
 .fm-shell .tab-score td[data-diff="1"], .finale-tables .tab-score td[data-diff="1"] { color: var(--positive); }
+/* O fim de jogo é escuro nos dois temas. */
+.finale { --positive: #6fd08c; --negative: #ff9a8a; }
 .fm-shell .tab-score td[data-diff="-1"], .finale-tables .tab-score td[data-diff="-1"] { color: var(--negative); }
 .fm-stat-pair th > div {
   display: flex;
@@ -7867,6 +7886,8 @@ header .venuePicker span {
 .finale .finale-series b { color: var(--white); font: 800 22px/26px var(--font-display); font-variant-numeric: lining-nums tabular-nums; }
 .finale-series span { display: inline-block; }
 .finale .finale-go { display: flex; align-items: center; justify-content: space-between; gap: 32px; min-height: 56px; padding: 0 20px; border: 0; border-radius: 4px; background: #83bbff; color: #08182a; font: 800 22px/26px var(--font-display); }
+.finale .finale-aside { min-height: 56px; padding: 0 18px; border: 1px solid var(--control-edge, #7e90a8); border-radius: 4px; background: none; color: inherit; font: 700 15px/20px var(--font-ui); }
+.finale .finale-aside:hover { border-color: var(--accent); color: var(--accent); }
 .finale .finale-go:hover { background: #a5cdff; }
 .finale-go > span { display: grid; justify-items: start; text-align: start; transition: transform var(--m-quick) var(--m-out); }
 .finale .finale-go small { color: inherit; font: 600 13px/18px var(--font-ui); }
@@ -7891,12 +7912,16 @@ header .venuePicker span {
   .finale-share button { flex: 1; padding: 0 8px; }
   .finale .finale-series { display: flex; flex: 1 1 100%; align-items: baseline; justify-content: space-between; }
   .finale .finale-go { width: 100%; }
+  .finale footer:has(.finale-aside) { flex-wrap: wrap; }
+  .finale footer:has(.finale-aside) .finale-share { display: none; }
+  .finale .finale-aside { flex: 1 1 0; padding: 0 10px; }
+  .finale .finale-aside + .finale-go { flex: 1.3 1 0; width: auto; gap: 8px; padding: 0 14px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .finale, .finale *, .chance * { animation: none !important; transition: none !important; }
 }
 
-.fm-story { display: grid; gap: 16px; margin-bottom: 24px; }
+.fm-story, .fm-shell .fm-stat-pair ~ .fm-story, .fm-shell section.fm-story { display: grid; gap: 16px; margin-block: 24px; }
 .fm-shell .fm-story h3 { margin: 0; font: 800 40px/42px var(--display); text-transform: none; }
 .fm-shell .fm-story .chance-plot { height: 120px; }
 

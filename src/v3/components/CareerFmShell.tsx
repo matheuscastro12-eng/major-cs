@@ -5,6 +5,7 @@ import { Icon } from "./CsIcons";
 import { useEffect, useMemo, useRef, useState, useId } from "react";
 import type { ReactNode } from "react";
 import * as F from "../engine/career/fmCareer";
+import BaseScreen from "./career/base/BaseScreen";
 import BoardFinancePanel from "./career/BoardFinancePanel";
 import DemoRoomPanel from "./career/DemoRoomPanel";
 import FmAdvanceStrip, { DayNow, WeekRuler } from "./career/FmAdvanceStrip";
@@ -16,7 +17,8 @@ import FmPreMatchScreen from "./career/FmPreMatchScreen";
 import FmResultScreen from "./career/FmResultScreen";
 import FmTournamentScreen from "./career/FmTournamentScreen";
 import Arrival from "./career/arrival/Arrival";
-import { arrivalStep, atStop, fmHref, itemMissing, parseFmHash, PHONE } from "./career/fmRoutes";
+import Campaign from "./career/campaign/Campaign";
+import { arrivalStep, atStop, BASE_SUB, cupStepOf, fmHref, itemMissing, parseFmHash, PHONE } from "./career/fmRoutes";
 import type { PageId } from "./career/fmRoutes";
 import CareerView from "./career/CareerView";
 import { PAGE_NAME, pageName } from "./career/pageName";
@@ -36,6 +38,7 @@ import NumberShift from "./motion/NumberShift";
 import { front, useOver, watchSpot } from "./motion/over";
 import Peek from "./motion/Peek";
 import { go, raise } from "./motion/screen";
+import { readOwnVeto } from "./viewPrefs";
 import WayBack from "./motion/WayBack";
 import { Logo } from "./PlayerJerseyPortrait";
 import { fmWorld } from "./portal/worlds";
@@ -64,6 +67,10 @@ export default function Manager(props: Props) {
   const { page, view } = parseFmHash(hash),
     step = arrivalStep(hash) ?? (page === "hub" && !view && F.firstDayWaits(s) ? "clube" : null);
   if (step) return <Arrival s={s} set={set} step={step} />;
+  // Campeonato que acabou abre o próprio balanço antes da Visão Geral, uma vez. Depois, pela página do torneio.
+  const waits = page === "hub" && !view ? F.cupWaits(s) : null,
+    cup = cupStepOf(hash) ?? (waits ? { id: waits, step: "campanha" as const } : null);
+  if (cup && F.cupRunOf(s, cup.id)?.done && F.getCompetitionView(s, cup.id)?.hasBracket) return <Campaign s={s} set={set} {...cup} />;
   return <FmShell {...props} s={s} />;
 }
 
@@ -122,9 +129,14 @@ function FmShell({
     [announce, say] = useState("");
   const onAsk = (kind: MatchAsk) => {
     if (kind === "REST") return askMatch(kind);
-    if (!s.veto.completed && !s.liveMatch) return raise(".fm-vetoshow", () => openVeto({ next: kind }));
-    if (kind === "DELEGATE") return askMatch(kind);
-    const next = F.playCurrentFixture(s, w.context.fixture?.key ?? "");
+    if (!s.veto.completed && !s.liveMatch && readOwnVeto()) return raise(".fm-vetoshow", () => openVeto({ next: kind }));
+    // Sem veto à mão, o assistente fecha os mapas, seguindo o plano da semana, e ninguém espera.
+    const ready = s.liveMatch ? s : F.completeFmVeto(s);
+    if (kind === "DELEGATE") {
+      if (ready !== s) set(ready);
+      return askMatch(kind);
+    }
+    const next = F.playCurrentFixture(ready, w.context.fixture?.key ?? "");
     if (next.liveMatch) go("#carreira/partida", () => set(next));
   };
   const adv = useAdvanceController(save, s, hash, saveStatus, () => onAsk("PLAY")),
@@ -242,9 +254,9 @@ function FmShell({
         ) : home === "tatica" ? (
           <PlaysScreen key={sub + "/" + item} s={s} set={set} w={w} initialMap={sub} initialPane={page === "staff" ? sub : item} />
         ) : page === "calendario" ? (
-          <FmCalendarScreen key={sub} s={s} focusWeek={Number(sub) || null} />
+          <FmCalendarScreen key={sub} s={s} set={set} focusWeek={Number(sub) || null} />
         ) : page === "diretoria" ? (
-          <BoardFinancePanel s={s} set={set} />
+          sub === BASE_SUB ? <BaseScreen s={s} set={set} place={item} /> : <BoardFinancePanel s={s} set={set} />
         ) : page === "sala" ? (
           <DemoRoomPanel s={s} set={set} focusId={sub} />
         ) : page === "mercado" ? (
@@ -262,7 +274,7 @@ function FmShell({
             halted={adv.view.halt === "STOP"}
           />
         ) : (
-          <FmOverviewScreen s={s} w={w} world={world} />
+          <FmOverviewScreen s={s} set={set} w={w} world={world} saved={saveStatus === "SAVED"} />
         )}
       </main>
       <dialog
@@ -383,7 +395,7 @@ function SideNav({
           <b className="fm-club-name" title={c.name}>
             {c.name}
           </b>
-          <small title={t("career.oRankingDaHltvNoPortal")}>{t("career.vrsHltv", { vrsRank: c.vrsRank, rank: hltvRow?.rank ?? c.vrsRank })}</small>
+          <small title={t("fm.overview.follows")}>{t("career.vrsHltv", { vrsRank: c.vrsRank, rank: hltvRow?.rank ?? c.vrsRank })}</small>
         </div>
         <dl>
           <div>

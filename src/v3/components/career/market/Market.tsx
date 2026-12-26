@@ -233,7 +233,7 @@ function Finder({ s, set }: Props) {
                 <th scope="col"><span className="fm-sr">{t("mesa.sit")}</span></th>
               </tr>
             </thead>
-            <tbody>{list.slice(0, pages * PAGE).map((x) => <Row key={x.player.id} s={s} set={set} x={x} />)}</tbody>
+            <tbody>{list.slice(0, pages * PAGE).map((x) => <Row key={x.player.id} s={s} set={set} x={x} held={held} />)}</tbody>
           </table>
         ) : <p className="fm-note" role="status">{t(searching ? "market.ninguemComEsseNomeTenteO" : "mkt.none")}</p>}
         {list.length > pages * PAGE && <button type="button" className="fm-choice" onClick={more}>{t("market.mostrarMais")}</button>}
@@ -242,7 +242,7 @@ function Finder({ s, set }: Props) {
   );
 }
 
-function Row({ s, set, x: { player: p, club, view, priceK, salaryK, will, interests, blocker } }: Props & { x: F.MarketTarget }) {
+function Row({ s, set, x: { player: p, club, view, priceK, salaryK, will, interests, blocker }, held }: Props & { x: F.MarketTarget; held?: F.TableBlocker | null }) {
   const { t } = useI18n();
   const [low, high] = F.arrivalRange(s, p, mid(salaryK)),
     talk = F.tableFor(s, p.id),
@@ -273,7 +273,13 @@ function Row({ s, set, x: { player: p, club, view, priceK, salaryK, will, intere
             {/* Com o nosso mercado fechado, o motivo é o mesmo para todos e já está no alto. */}
             {blocker !== "MESA_FECHADA" && <small>{td(F.deskLock(s, p.clubId)?.name ?? t("calendar.major"))}</small>}
           </>
-        ) : <button type="button" className="fm-choice" disabled={!talk && !!blocker} onClick={() => sit({ s, set }, p.id)}>{t(talk ? "mesa.sitAgain" : "mesa.sit")}</button>}
+        ) : (
+          <>
+            <button type="button" className="fm-choice" disabled={!talk && !!blocker} onClick={() => sit({ s, set }, p.id)}>{t(talk ? "mesa.sitAgain" : "mesa.sit")}</button>
+            {/* O que vale para todos já está escrito em cima da tabela. */}
+            {!talk && blocker && blocker !== held && <small>{blockText(s, blocker, p.id)}</small>}
+          </>
+        )}
       </td>
     </tr>
   );

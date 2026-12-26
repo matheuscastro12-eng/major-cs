@@ -42,6 +42,12 @@
 /* A diferença aparece antes do número: depois dele já está o valor novo. */
 .fm-player-file .fm-file-rows .shift[data-on="float"] > .shift-note { inset-inline: auto calc(100% + 6px); }
 
+/* Emprestar da base: o clube na linha inteira, o prazo e o comando embaixo. */
+.fm-file-loan { display: grid; grid-template-columns: 72px auto minmax(0, 1fr); align-items: center; gap: 8px; }
+.fm-file-loan > select { grid-column: 1 / -1; width: 100%; min-width: 0; }
+.fm-shell .fm-file-loan > :is(select, input) { min-height: 44px; margin: 0; }
+div.fm-file-loan { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+
 /* Quem entra e quem sai, com a troca no meio. */
 .fm-file-swap { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px; color: var(--gray); }
 .fm-file-swap > span { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: center; gap: 8px; }
@@ -68,3 +74,17 @@
 @media (prefers-reduced-motion: reduce) {
   .fm-player-file [data-bar]::after { transition: none; }
 }
+
+/* Plano de evolução. */
+.fm-grow { display: grid; gap: 10px; }
+.fm-grow-bar { height: 6px; background: var(--line); overflow: hidden; }
+.fm-grow-bar > i { display: block; height: 100%; background: var(--accent); transform-origin: 0 50%; transition: transform var(--m-count) var(--m-out); }
+.fm-grow-topics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.fm-shell .fm-grow button { width: 100%; min-height: 44px; margin: 0; text-align: center; }
+.fm-shell .fm-grow-topics button { padding-inline: 6px; }
+.fm-shell .fm-grow-topics button[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 -3px 0 var(--accent); }
+.fm-grow-gains { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px 16px; }
+.fm-grow-gains dd { font: 600 16px/22px var(--sans); }
+.fm-grow-gains b { color: var(--positive); }
+@container fm-work (width < 520px) { .fm-grow-topics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (prefers-reduced-motion: reduce) { .fm-grow-bar > i { transition: none; } }

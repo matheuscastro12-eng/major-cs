@@ -316,14 +316,24 @@ export function refuseOffer(state: FmCareerState, playerId: string, priceK: numb
  * Promete algo a um jogador do elenco, com prazo em semanas (2..26). Uma do mesmo tipo por vez e duas por jogador.
  * Promessa impossível (AWP para quem não é AWP, SEM_BANCO para reserva, Major com vaga na mão) devolve o mesmo estado.
  */
+/** Por que esta promessa não cabe agora: o limite, a mesma já dita, ou uma que não faz sentido para ele. */
+export type PromiseBlocker = 'LIMIT' | 'SAME' | 'NOT_AWP' | 'BENCHED' | 'AT_MAJOR';
+export function promiseBlocker(state: FmCareerState, playerId: string, kind: PlayerPromiseKind): PromiseBlocker | null {
+  const player = getUserClub(state).players.find((p) => p.id === playerId);
+  const open = activePromises(state, playerId);
+  if (open.some((p) => p.kind === kind)) return 'SAME';
+  if (open.filter((p) => !p.arcId).length >= MAX_PROMISES_PER_PLAYER) return 'LIMIT';
+  if (kind === 'TITULAR_AWP' && player?.role !== 'AWP') return 'NOT_AWP';
+  if (kind === 'SEM_BANCO' && !player?.isStarter) return 'BENCHED';
+  return kind === 'VAGA_MAJOR' && isAtMajor(state) ? 'AT_MAJOR' : null;
+}
+
 export function makePlayerPromise(
   state: FmCareerState, playerId: string, kind: PlayerPromiseKind, weeks: number = PROMISE_CATALOG[kind]?.weeks, hope: number = PROMISE_CATALOG[kind]?.hope,
 ): FmCareerState {
   const player = getUserClub(state).players.find((p) => p.id === playerId);
-  const open = activePromises(state, playerId);
   if (!player || !PROMISE_CATALOG[kind] || !Number.isInteger(weeks) || weeks < 2 || weeks > 26) return state;
-  if (open.filter((p) => !p.arcId).length >= MAX_PROMISES_PER_PLAYER || open.some((p) => p.kind === kind)) return state;
-  if ((kind === 'TITULAR_AWP' && player.role !== 'AWP') || (kind === 'SEM_BANCO' && !player.isStarter) || (kind === 'VAGA_MAJOR' && isAtMajor(state))) return state;
+  if (promiseBlocker(state, playerId, kind)) return state;
   const next = addPromise(state, player, kind, weeks, targetOf(player, kind, weeks));
   // Quem já foi enganado se anima pela metade a cada promessa quebrada.
   const trust = 2 ** -brokenPromises(state, playerId);
@@ -346,11 +356,27 @@ export function creditIndividualTraining(state: FmCareerState, playerId: string)
 }
 
 /** O que a promessa fechada faz com quem ouviu. Na relação com o técnico, quebrar pesa mais que o dobro de cumprir. */
-export const PROMISE_TOLL = { CUMPRIDA: { bond: 10, morale: 8 }, QUEBRADA: { bond: -24, morale: -18 } } as const;
+export const PROMISE_TOLL = { CUMPRIDA: { bond: 10, morale: 8, chemistry: 2 }, QUEBRADA: { bond: -24, morale: -18 } } as const;
 /** O que o resto do vestiário sente, por posição de quem foi enganado. */
 export const RIPPLE: Record<SquadRank, { morale: number; chemistry: number }> = {
   LIDER: { morale: -7, chemistry: -8 }, VETERANO: { morale: -5, chemistry: -6 }, TITULAR: { morale: -3, chemistry: -4 }, NOVATO: { morale: -2, chemistry: -2 },
 };
+/** Quem é da panelinha dele sente a mais. */
+const FRIEND_TOLL = { bond: -4, morale: -3 };
+const friendsOf = (state: FmCareerState, playerId: string) =>
+  getSocialGroups(state).find((g) => g.memberIds.includes(playerId))?.memberIds.filter((id) => id !== playerId) ?? [];
+
+/** O que prometer isto põe em jogo hoje: o ânimo na hora, a conta que fica e o que o resto do time sente se ela quebrar. null quando não cabe. */
+export function promiseStakes(state: FmCareerState, playerId: string, kind: PlayerPromiseKind) {
+  const made = makePlayerPromise(state, playerId, kind);
+  if (made === state) return null;
+  const moraleIn = (s: FmCareerState) => getUserClub(s).players.find((p) => p.id === playerId)!.morale;
+  const { morale, chemistry } = RIPPLE[getSquadHierarchy(state)[playerId].rank];
+  return {
+    promise: getDepth(made).promises[0], hope: moraleIn(made) - moraleIn(state),
+    group: { chemistry, morale, worst: morale + (friendsOf(state, playerId).length ? FRIEND_TOLL.morale : 0) },
+  };
+}
 
 /** Rotina de treino e folga não saem do vestiário. */
 const KEPT_INSIDE = new Set<PlayerPromiseKind>(['TREINO_INDIVIDUAL', 'CHAMADA_LIVRE', 'FOLGA']);
@@ -360,17 +386,17 @@ function closePromise(state: FmCareerState, promise: PlayerPromise, status: 'CUM
   const toll = PROMISE_TOLL[status];
   if (status === 'CUMPRIDA') {
     const happy = shiftBonds(updateUserPlayers(state, (p) => (p.id === promise.playerId ? { ...p, morale: pct(p.morale + toll.morale) } : p)), { [promise.playerId]: toll.bond });
-    return pushNews(shiftChemistry(happy, 2), {
+    return pushNews(shiftChemistry(happy, PROMISE_TOLL.CUMPRIDA.chemistry), {
       category: 'Equipe', title: `Promessa cumprida: ${promise.playerNick}`, body: `${label}. O vestiário viu que a palavra vale.`,
     });
   }
   const { rank } = getSquadHierarchy(state)[promise.playerId];
-  const friends = getSocialGroups(state).find((g) => g.memberIds.includes(promise.playerId))?.memberIds ?? [];
+  const friends = friendsOf(state, promise.playerId);
   const ripple = RIPPLE[rank];
   let next = updateUserPlayers(state, (p) => ({
-    ...p, morale: pct(p.morale + (p.id === promise.playerId ? toll.morale : ripple.morale + (friends.includes(p.id) ? -3 : 0))),
+    ...p, morale: pct(p.morale + (p.id === promise.playerId ? toll.morale : ripple.morale + (friends.includes(p.id) ? FRIEND_TOLL.morale : 0))),
   }));
-  next = shiftBonds(shiftChemistry(next, ripple.chemistry), { [promise.playerId]: toll.bond, ...Object.fromEntries(friends.filter((id) => id !== promise.playerId).map((id) => [id, -4])) });
+  next = shiftBonds(shiftChemistry(next, ripple.chemistry), { [promise.playerId]: toll.bond, ...Object.fromEntries(friends.map((id) => [id, FRIEND_TOLL.bond])) });
   const loud = rank === 'LIDER' || rank === 'VETERANO';
   if (!KEPT_INSIDE.has(promise.kind)) next = tellBrokenWord(next, promise, label, loud);
   // Promessa de conversa: a carta que cobra vem da história, com a frase que foi dita.

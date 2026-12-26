@@ -52,7 +52,7 @@ export default function CareerView({ href, s, set, world, stops, halted }: {
         case "staff":
           return <WeekStrip s={s} set={set} map={s.selectedMapId} focus={/^\d$/.test(sub) ? (Number(sub) as F.FmWorkday) : null} total />;
         case "calendario":
-          return <FmCalendarScreen s={s} focusWeek={Number(sub) || null} />;
+          return <FmCalendarScreen s={s} set={set} focusWeek={Number(sub) || null} />;
         case "sala":
           return sub === RIVAL ? <RivalStudy s={s} set={set} /> : <Comms s={s} set={set} focusId={sub} />;
         case "mercado":

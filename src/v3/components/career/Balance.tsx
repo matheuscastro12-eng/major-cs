@@ -1,11 +1,13 @@
 // O balanço no alto da página: a semana que fechou e o ano que acabou. O desenho é o do recibo do preparo.
 import * as F from "../../engine/career/fmCareer";
-import type { FmHonour } from "../../engine/career/types";
+import type { FmHonour, FmLevelChange } from "../../engine/career/types";
 import { td, useI18n } from "../../i18n";
 import { fmHref } from "./fmRoutes";
 import { placeText, signed } from "./fmText";
 import { moneyK } from "./fmWeek";
+import { MoraleWeek } from "./MoraleWeek";
 import { campaignSpotLines, cash } from "./spotText";
+import "./advance.css";
 import "./prep.css";
 
 /** Linhas à vista: o resto fica recolhido. */
@@ -52,6 +54,8 @@ export function WeekBalance({ s }: { s: F.FmCareerState }) {
           </dl>
         </>
       )}
+      <h3>{t("morale.title")}</h3>
+      <MoraleWeek s={s} />
     </section>
   );
 }
@@ -70,19 +74,24 @@ function Honour({ h }: { h: FmHonour }) {
   );
 }
 
-/** O ano: posição, taças, Major e dinheiro, contra o que a diretoria pediu. */
+/** "yuurih 84 → 86, KSCERATO 85 → 86" */
+const levelsText = (list: FmLevelChange[]) => list.map((x) => `${x.nick} ${x.from} → ${x.to}`).join(", ");
+
+/** O ano: posição, taças, Major, dinheiro e o nível do elenco, contra o que a diretoria pediu. */
 export function SeasonBalance({ s, r }: { s: F.FmCareerState; r: F.FmSeasonReview }) {
   const { t } = useI18n();
   const titles = F.seasonTitles(s, r.season),
     runs = [...F.seasonMajors(s, r.season).filter((h) => !F.isTitle(h)), ...titles],
     [before, now] = r.sponsorK,
+    // Balanço de save antigo não guardou o elenco.
+    { up, down } = r.levels ?? { up: [], down: [] },
     facts: [string, string | number][] = [
       ["VRS", `#${r.fromRank} → #${r.toRank}`],
       [t("season.series"), `${r.wins}/${r.series}`],
       [t("season.titles"), titles.length],
       [t("season.prizes"), moneyK(r.prizeK)],
       ...(r.stickersK ? [[t("season.stickers"), moneyK(r.stickersK)] as [string, string]] : []),
-      [t("career.confiancaDaDiretoria"), Math.round(s.board.confidence)],
+      [t("career.confiancaDaDiretoria"), r.trust && r.trust[0] !== r.trust[1] ? `${r.trust[0]} → ${r.trust[1]}` : Math.round(s.board.confidence)],
       [t("season.sponsor"), before === now ? moneyK(now) : `${moneyK(before)} → ${moneyK(now)}`],
     ];
   return (
@@ -90,6 +99,15 @@ export function SeasonBalance({ s, r }: { s: F.FmCareerState; r: F.FmSeasonRevie
       <dl className="fm-facts">
         {facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
       </dl>
+      {up.length + down.length > 0 && (
+        <section className="prep prep-fired week-balance">
+          <h3>{t("season.levels")}</h3>
+          <dl className="fm-terms">
+            {up.length > 0 && <div><dt>{t("season.up")}</dt><dd>{levelsText(up)}</dd></div>}
+            {down.length > 0 && <div><dt>{t("season.down")}</dt><dd>{levelsText(down)}<br />{t("season.downWhy", { age: F.DECLINE.age })}</dd></div>}
+          </dl>
+        </section>
+      )}
       {runs.length > 0 && (
         <section className="prep prep-fired week-balance">
           <h3>{t("season.campaigns")}</h3>

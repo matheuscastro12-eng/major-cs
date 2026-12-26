@@ -37,6 +37,10 @@
   gap: 2px;
   text-align: right;
 }
+/* Evento fechado por região: leva à sede que o abre. */
+.fm-shell .fm-events li > span > a {
+  color: var(--accent);
+}
 .fm-shell .fm-events li > span > span {
   grid-area: auto;
 }
