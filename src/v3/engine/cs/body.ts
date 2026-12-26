@@ -10,6 +10,9 @@ const START = 5;
 /** Frear na tecla contrária e só soltar a tecla, em m/s². */
 const COUNTER = 38;
 const RELEASE = 24;
+/** Abaixo desta velocidade o tiro já sai reto, e quem está no duelo deixa o corpo escorregar em vez de travar. */
+const SLIDING = 1.9;
+const SLIDE = 9;
 /** Segundos para agachar ou levantar. */
 const DUCK = 0.18;
 
@@ -31,8 +34,8 @@ export interface Body {
 
 export const speedOf = (b: Body): number => Math.hypot(b.vx, b.vz);
 
-/** Um passo de tempo rumo à velocidade pedida. `counter` = freia na tecla contrária, para atirar. */
-export function walk(w: EngineWorld, b: Body, toX: number, toZ: number, counter: boolean, dt: number): void {
+/** Um passo de tempo rumo à velocidade pedida. `counter` = freia na tecla contrária, para atirar; `glide` = solta o fim da freada. */
+export function walk(w: EngineWorld, b: Body, toX: number, toZ: number, counter: boolean, dt: number, glide = false): void {
   if (b.hop) return fly(w, b, dt);
   const ax = toX - b.vx;
   const az = toZ - b.vz;
@@ -40,7 +43,7 @@ export function walk(w: EngineWorld, b: Body, toX: number, toZ: number, counter:
   if (gap > 1e-4) {
     const against = b.vx * ax + b.vz * az < 0;
     const stopping = toX * toX + toZ * toZ < 0.01;
-    const step = against ? (stopping && !counter ? RELEASE : COUNTER) * dt : gap * (1 - Math.exp(-START * dt)) + 0.4 * dt;
+    const step = against ? (stopping && !counter ? RELEASE : glide && speedOf(b) < SLIDING ? SLIDE : COUNTER) * dt : gap * (1 - Math.exp(-START * dt)) + 0.4 * dt;
     const k = Math.min(1, step / gap);
     b.vx += ax * k;
     b.vz += az * k;

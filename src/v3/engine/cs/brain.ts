@@ -2,14 +2,14 @@
 // A tática (para onde ir e quando) vem de fora, em `via`, `goal`, `task`, `wait`, `rush` e `shy`. Aqui fica o jeito de fazer;
 // eyes.ts cuida de para onde ele olha e feet.ts de como ele anda.
 import { leap, speedOf } from './body.ts';
-import { note, pickFoe, planBurst, SMOKE_R } from './combat.ts';
+import { HANDS_85, note, pickFoe, planBurst, SMOKE_R } from './combat.ts';
 import { face, gaze, intercept, lookAt } from './eyes.ts';
 import { approach, peeking, skip } from './feet.ts';
 import { EXPOSED } from './ground.ts';
 import type { LineUp, Watch } from './ground.ts';
 import { eyeHeight, GUNS, NADE_TOP } from './guns.ts';
 import { FIRE_R, LEAP_SPEEDS, LEAP_UP, release, repeat, RUN_SPEEDS, solveThrow, SPEEDS, WINDUP } from './nades.ts';
-import { between, gunOf, KEPT, lasting, nearestEnemy, roll } from './state.ts';
+import { between, gunOf, KEPT, lasting, nearestEnemy, quiet, roll } from './state.ts';
 import type { Bot, Hand, Sim, Stage, Toss } from './state.ts';
 
 export { drive } from './feet.ts';
@@ -64,7 +64,10 @@ export function think(st: Stage, s: Sim, b: Bot): void {
     }
     b.mode = 'hold';
   }
-  if ((b.mode === 'hold' && s.t < b.until) || ambush(st, s, b)) return gaze(st, s, b);
+  if ((b.mode === 'hold' && s.t < b.until) || ambush(st, s, b)) {
+    spam(st, s, b);
+    return gaze(st, s, b);
+  }
   if (!b.reloading && b.hand === 'gun' && s.t - b.hurtAt > 1.5) {
     const low = b.ammo / gunOf(b).mag;
     if (low < 0.4 ? near > 6 : low < 0.6 && quiet(s, b, 15, 1.5)) reload(s, b);
@@ -87,7 +90,7 @@ export function think(st: Stage, s: Sim, b: Bot): void {
     skip(st, s, b, THINK);
   }
   carry(s, b, near, b.mode === 'go');
-  if (b.mode === 'hold') spam(s, b);
+  if (b.mode === 'hold') spam(st, s, b);
   gaze(st, s, b);
 }
 
@@ -107,14 +110,6 @@ function handle(s: Sim, b: Bot, was: Bot['mode']): void {
   if (was !== 'bomb') note(s, { k: b.task === 'plant' ? 'plant' : 'defuse', t: s.t, by: b.i, x: b.x, y: b.y, z: b.z });
   if (b.task === 'defuse' && s.bomb) lookAt(b, s.bomb.x, s.bomb.y + 0.1, s.bomb.z, s.t + 0.5);
   else lookAt(b, b.x + Math.sin(b.yaw) * 1.6, b.y + 0.2, b.z + Math.cos(b.yaw) * 1.6, s.t + 0.5);
-}
-
-/** O time não sabe de ninguém a menos de `metres` nos últimos `seconds`. */
-function quiet(s: Sim, b: Bot, metres: number, seconds: number): boolean {
-  return s.bots.every((e) => {
-    const k = s.know[b.side][e.i];
-    return !k || !e.alive || e.side === b.side || s.t - k.t > seconds || Math.hypot(k.x - b.x, k.z - b.z) > metres;
-  });
 }
 
 // ─── Esperar ─────────────────────────────────────────────────────────────────
@@ -268,6 +263,8 @@ function reload(s: Sim, b: Bot): void {
 
 function fight(st: Stage, s: Sim, b: Bot): void {
   const e = s.bots[b.foe];
+  // O alvo caiu e as últimas balas ainda estão saindo.
+  if (!e.alive) return;
   const gun = gunOf(b);
   const d = Math.hypot(e.x - b.x, e.z - b.z);
   b.peek = null;
@@ -306,11 +303,11 @@ function fight(st: Stage, s: Sim, b: Bot): void {
     b.burst = 0;
     b.crouch = b.low > 0.5 && roll(s) < 0.5;
     b.dodge = -b.dodge;
-    if (!b.bold && !b.arrived && d > 9 && roll(s) < 0.5 && hide(st, s, b, 3.6, between(s, 1, 3))) return;
+    if (d > 5 && roll(s) < (b.rush ? 0.2 : !b.bold && !b.arrived && d > 9 ? 0.6 : 0.4) && hide(st, s, b, 3.6, between(s, 0.6, 1.8))) return;
     if (gun.kind === 'sniper') {
       b.until = b.nextShot - 0.2;
       if (roll(s) < 0.9 && hide(st, s, b, 3, between(s, 1, 2))) return;
-    } else b.until = s.t + (gun.kind === 'rifle' ? between(s, 0.2, 0.36) : d < 10 ? between(s, 0.08, 0.2) : between(s, 0.16, 0.42));
+    } else b.until = s.t + (gun.kind === 'rifle' ? Math.min(1.2, Math.max(0.2, lasting(s, HANDS_85.rest, 0.45))) : d < 10 ? between(s, 0.08, 0.2) : between(s, 0.16, 0.42));
   }
 }
 
@@ -340,6 +337,7 @@ function dash(st: Stage, s: Sim, b: Bot, from: number, seconds: number): boolean
 function dive(s: Sim, b: Bot, cell: number, seconds: number): true {
   b.refuge = cell;
   b.mode = 'cover';
+  b.hid = false;
   b.crouch = false;
   b.until = s.t + seconds;
   b.stepAt = 0;
@@ -350,6 +348,9 @@ function dive(s: Sim, b: Bot, cell: number, seconds: number): true {
 const blindBurst = (s: Sim): number => 3 + Math.floor(roll(s) * 5);
 const canSpray = (b: Bot): boolean => b.hand === 'gun' && !b.reloading && b.ammo > 10 && (gunOf(b).kind === 'rifle' || gunOf(b).kind === 'smg');
 
+/** Parte de quem matou do posto e sai dele na hora. */
+const MOVE_ON = 0.75;
+
 /** A troca acabou. Ele não fica olhando o corpo nem repete o lugar em que já foi visto: sai na hora, de lado (true) ou para a frente. */
 function aftermath(st: Stage, s: Sim, b: Bot, had: number): boolean {
   const last = had >= 0 ? s.know[b.side][had] : null;
@@ -358,9 +359,12 @@ function aftermath(st: Stage, s: Sim, b: Bot, had: number): boolean {
   b.crouch = false;
   b.moveAt = s.t;
   if (!last || !s.bots[had].alive) {
-    b.until = s.t + between(s, 0.05, 0.4);
+    b.until = s.t;
     b.lookUntil = s.t + 0.15;
-    return false;
+    // Matou: ninguém fica plantado em cima do tiro. Quem vinha andando segue, e quem estava no posto troca de lugar.
+    b.dodgeUntil = s.t;
+    b.beats = 3;
+    return !!last && b.arrived && roll(s) < MOVE_ON && dash(st, s, b, last.cell, between(s, 0.5, 1.4));
   }
   lookAt(b, last.x, last.y + 1.45, last.z, s.t + between(s, 0.8, 1.7));
   const r = roll(s);
@@ -389,20 +393,48 @@ function ambushed(st: Stage, s: Sim, b: Bot): boolean {
   return s.t - b.hurtAt < 0.12 && roll(s) < (b.rush ? 0.35 : 0.65) && dash(st, s, b, from.cell, between(s, 0.6, 1.6));
 }
 
-/** Uma rajada na fumaça que o outro lado acabou de abrir na frente dele, de vez em quando. */
-function spam(s: Sim, b: Bot): void {
-  if (!s.smokes.length || b.blindfire || !canSpray(b) || roll(s) > 0.03) return;
+/** Chance de atirar na fumaça a cada vez que ele pensa (dez por segundo), e logo depois de já ter atirado nela. */
+const SPAM = 0.1;
+const SPAM_AGAIN = 0.2;
+/** Quem o time viu ou ouviu há menos disto, em segundos, ainda pode estar atrás dela. */
+const FRESH_SEC = 5;
+
+/**
+ * Bala na fumaça, de qualquer lado dela. Nas demos do Major vai aí um quarto das balas de rifle, cinco rajadas por round, e um abate em dez
+ * sai por dentro dela. Ele atira onde acha que tem gente: em quem o time viu ou ouviu há pouco do outro lado, ou no ponto que já vigiava.
+ */
+function spam(st: Stage, s: Sim, b: Bot): void {
+  if (!s.smokes.length || b.blindfire || !canSpray(b) || roll(s) > (s.t - b.nextShot < 2 ? SPAM_AGAIN : SPAM)) return;
+  const eye = b.y + eyeHeight(b.low);
   for (const c of s.smokes) {
     const [dx, dz] = [c.x - b.x, c.z - b.z];
     const d = Math.hypot(dx, dz);
-    if (s.bots[c.by].side === b.side || s.t - c.born < 0.8 || s.t - c.born > 12 || d < SMOKE_R + 2 || d > 30 || Math.abs(c.y - b.y) > 3) continue;
-    if ((dx * Math.sin(b.yaw) + dz * Math.cos(b.yaw)) / d < 0.75) continue;
-    // Companheiro na frente: não.
-    if (s.bots.some((o) => o !== b && o.alive && o.side === b.side && Math.hypot(o.x - b.x, o.z - b.z) < d && ((o.x - b.x) * dx + (o.z - b.z) * dz) / d / (Math.hypot(o.x - b.x, o.z - b.z) || 1) > 0.97)) continue;
-    const aside = between(s, -1.3, 1.3);
-    lookAt(b, c.x + (dz / d) * aside, c.y + between(s, 1, 1.5), c.z - (dx / d) * aside, s.t + 1.1);
-    b.blindfire = blindBurst(s);
-    b.until = s.t + 1;
+    if (s.t - c.born < 0.8 || c.ends - s.t < 1.2 || d < SMOKE_R + 0.6 || d > 30 || Math.abs(c.y - b.y) > 3.5) continue;
+    if ((dx * Math.sin(b.yaw) + dz * Math.cos(b.yaw)) / d < 0.2) continue;
+    /** O tiro para lá passa pela fumaça. */
+    const through = (x: number, z: number) => {
+      const far = Math.hypot(x - b.x, z - b.z);
+      return far > d && Math.abs((x - b.x) * dz - (z - b.z) * dx) / far < SMOKE_R * 0.85;
+    };
+    let [x, y, z] = [c.x, c.y + 1.2, c.z];
+    let least = Infinity;
+    for (const e of s.bots) {
+      const k = s.know[b.side][e.i];
+      if (!k || !e.alive || e.side === b.side || s.t - k.t > FRESH_SEC || !through(k.x, k.z)) continue;
+      const far = Math.hypot(k.x - b.x, k.z - b.z);
+      if (far < least) [least, x, y, z] = [far, k.x, k.y + 1.2, k.z];
+    }
+    const [post] = b.watch;
+    if (least === Infinity && post && through(post.x, post.z)) [x, y, z] = [post.x, post.y - 0.3, post.z];
+    const far = Math.hypot(x - b.x, z - b.z);
+    // Parede ou companheiro antes da fumaça: não.
+    if (!st.world.clear(b.x, eye, b.z, b.x + ((x - b.x) / far) * d, eye + ((y - eye) / far) * d, b.z + ((z - b.z) / far) * d)) continue;
+    if (s.bots.some((o) => o !== b && o.alive && o.side === b.side && Math.hypot(o.x - b.x, o.z - b.z) < far && ((o.x - b.x) * (x - b.x) + (o.z - b.z) * (z - b.z)) / far / (Math.hypot(o.x - b.x, o.z - b.z) || 1) > 0.97)) continue;
+    const off = between(s, -0.05, 0.05);
+    lookAt(b, x + (z - b.z) * off, y + between(s, -0.2, 0.3), z - (x - b.x) * off, s.t + 1.3);
+    b.blindfire = Math.max(2, Math.min(14, Math.round(lasting(s, 5, 0.6))));
+    b.mode = 'hold';
+    b.until = Math.max(b.until, s.t + 1);
     return;
   }
 }

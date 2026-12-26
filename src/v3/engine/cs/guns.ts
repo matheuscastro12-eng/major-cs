@@ -35,15 +35,15 @@ const U = 0.0254;
 
 export const GUNS: Record<WeaponId, Gun> = {
   'AK-47': { kind: 'rifle', damage: 36, pen: 0.775, fall: 0.98, cycle: 0.1, mag: 30, reload: 2.43, top: 215 * U, stand: 0.007, crouch: 0.0054, move: 0.175, kick: 0.0078, recover: 0.37, climb: 1, tag: 0.7 },
-  M4A4: { kind: 'rifle', damage: 33, pen: 0.7, fall: 0.97, cycle: 0.09, mag: 30, reload: 3.07, top: 225 * U, stand: 0.0055, crouch: 0.0043, move: 0.138, kick: 0.007, recover: 0.34, climb: 0.85, tag: 0.73 },
-  'M4A1-S': { kind: 'rifle', damage: 38, pen: 0.7, fall: 0.94, cycle: 0.1, mag: 20, reload: 3.07, top: 225 * U, stand: 0.0054, crouch: 0.0042, move: 0.122, kick: 0.0065, recover: 0.34, climb: 0.7, tag: 0.73 },
+  M4A4: { kind: 'rifle', damage: 33, pen: 0.7, fall: 0.97, cycle: 0.09, mag: 30, reload: 3.07, top: 225 * U, stand: 0.0055, crouch: 0.0043, move: 0.138, kick: 0.007, recover: 0.34, climb: 0.7, tag: 0.73 },
+  'M4A1-S': { kind: 'rifle', damage: 38, pen: 0.7, fall: 0.94, cycle: 0.1, mag: 20, reload: 3.07, top: 225 * U, stand: 0.0054, crouch: 0.0042, move: 0.122, kick: 0.0065, recover: 0.34, climb: 0.47, tag: 0.73 },
   AWP: { kind: 'sniper', damage: 115, pen: 0.975, fall: 0.99, cycle: 1.46, mag: 5, reload: 3.67, top: 200 * U, stand: 0.0022, crouch: 0.0018, move: 0.176, kick: 0.054, recover: 0.35, climb: 0, tag: 0.75, scope: { top: 100 * U, blind: 0.061 } },
-  'Desert Eagle': { kind: 'pistol', damage: 53, pen: 0.932, fall: 0.85, cycle: 0.32, mag: 7, reload: 2.2, top: 230 * U, stand: 0.0062, crouch: 0.0052, move: 0.048, kick: 0.045, recover: 0.55, climb: 0.6, tag: 0.73 },
-  'USP-S': { kind: 'pistol', damage: 35, pen: 0.505, fall: 0.91, cycle: 0.19, mag: 12, reload: 2.17, top: 240 * U, stand: 0.0064, crouch: 0.0052, move: 0.0139, kick: 0.02, recover: 0.35, climb: 0.25, tag: 0.58 },
-  'Glock-18': { kind: 'pistol', damage: 30, pen: 0.47, fall: 0.85, cycle: 0.17, mag: 20, reload: 2.27, top: 240 * U, stand: 0.0076, crouch: 0.0062, move: 0.012, kick: 0.022, recover: 0.28, climb: 0.25, tag: 0.58 },
-  MP9: { kind: 'smg', damage: 26, pen: 0.6, fall: 0.87, cycle: 0.07, mag: 30, reload: 2.13, top: 240 * U, stand: 0.0105, crouch: 0.008, move: 0.0294, kick: 0.004, recover: 0.3, climb: 0.55, tag: 0.78 },
-  FAMAS: { kind: 'rifle', damage: 30, pen: 0.7, fall: 0.96, cycle: 0.09, mag: 25, reload: 3.3, top: 220 * U, stand: 0.0075, crouch: 0.0057, move: 0.138, kick: 0.007, recover: 0.38, climb: 0.7, tag: 0.73 },
-  Galil: { kind: 'rifle', damage: 30, pen: 0.775, fall: 0.98, cycle: 0.09, mag: 35, reload: 3, top: 215 * U, stand: 0.0078, crouch: 0.006, move: 0.128, kick: 0.007, recover: 0.38, climb: 0.75, tag: 0.7 },
+  'Desert Eagle': { kind: 'pistol', damage: 53, pen: 0.932, fall: 0.85, cycle: 0.32, mag: 7, reload: 2.2, top: 230 * U, stand: 0.0062, crouch: 0.0052, move: 0.048, kick: 0.045, recover: 0.55, climb: 0.43, tag: 0.73 },
+  'USP-S': { kind: 'pistol', damage: 35, pen: 0.505, fall: 0.91, cycle: 0.19, mag: 12, reload: 2.17, top: 240 * U, stand: 0.0064, crouch: 0.0052, move: 0.0139, kick: 0.02, recover: 0.35, climb: 0.18, tag: 0.58 },
+  'Glock-18': { kind: 'pistol', damage: 30, pen: 0.47, fall: 0.85, cycle: 0.17, mag: 20, reload: 2.27, top: 240 * U, stand: 0.0076, crouch: 0.0062, move: 0.012, kick: 0.022, recover: 0.28, climb: 0.18, tag: 0.58 },
+  MP9: { kind: 'smg', damage: 26, pen: 0.6, fall: 0.87, cycle: 0.07, mag: 30, reload: 2.13, top: 240 * U, stand: 0.0105, crouch: 0.008, move: 0.0294, kick: 0.004, recover: 0.3, climb: 0.4, tag: 0.78 },
+  FAMAS: { kind: 'rifle', damage: 30, pen: 0.7, fall: 0.96, cycle: 0.09, mag: 25, reload: 3.3, top: 220 * U, stand: 0.0075, crouch: 0.0057, move: 0.138, kick: 0.007, recover: 0.38, climb: 0.45, tag: 0.73 },
+  Galil: { kind: 'rifle', damage: 30, pen: 0.775, fall: 0.98, cycle: 0.09, mag: 35, reload: 3, top: 215 * U, stand: 0.0078, crouch: 0.006, move: 0.128, kick: 0.007, recover: 0.38, climb: 0.52, tag: 0.7 },
   'SSG 08': { kind: 'sniper', damage: 88, pen: 0.85, fall: 0.98, cycle: 1.25, mag: 10, reload: 3.7, top: 230 * U, stand: 0.0033, crouch: 0.0026, move: 0.123, kick: 0.023, recover: 0.3, climb: 0, tag: 0.75, scope: { top: 230 * U, blind: 0.032 } },
 };
 
@@ -63,8 +63,11 @@ export const CROUCH = 0.34;
 /** Acima desta parte da velocidade máxima o tiro começa a sair torto. */
 const STILL = 0.34;
 
-/** O que sobe a cada tiro da rajada da AK, em radianos: é o que os profissionais compensam nas demos. */
-const CLIMB = [0, 0.0045, 0.016, 0.035, 0.059, 0.083, 0.098, 0.115, 0.127, 0.132, 0.138, 0.149, 0.151, 0.153, 0.155];
+/**
+ * O que sobe a cada tiro da rajada da AK, em radianos: o ângulo entre o olhar e a parte do corpo que a bala pegou, em 1 100 acertos de
+ * nove mapas do Major. As outras armas usam a mesma curva, na proporção medida nos acertos delas.
+ */
+const CLIMB = [0, 0.005, 0.026, 0.054, 0.085, 0.112, 0.138, 0.157, 0.164, 0.168, 0.172, 0.175, 0.177, 0.179, 0.18];
 export const climbAt = (gun: Gun, shot: number): number => CLIMB[Math.min(shot, CLIMB.length - 1)] * gun.climb;
 
 /** Raio do cone de erro agora. `speed` em metros por segundo, `heat` é o que os tiros anteriores somaram. */

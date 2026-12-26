@@ -3,7 +3,7 @@ import type { DemoEvent } from './demo.ts';
 import { speedOf } from './body.ts';
 import { blastTag, bodyHit, climbAt, covered, damageOf, eyeHeight, GUNS, HEAD, headHeight, punchOf, reach, spreadOf } from './guns.ts';
 import { turn } from './ground.ts';
-import { between, gauss, roll, topSpeed } from './state.ts';
+import { between, gauss, lasting, roll, topSpeed } from './state.ts';
 import type { Bot, Report, Sim, Stage } from './state.ts';
 
 /** Números da mão e do olho com habilidade 85. Medidos no banco de duelo (ENGINE/tools/duel.ts) contra as demos. */
@@ -11,20 +11,30 @@ export const HANDS_85 = {
   /** Segundos para notar quem aparece no centro da tela. */
   notice: 0.115,
   /** Erro da mira parada, em radianos. */
-  error: 0.0085,
+  error: 0.0075,
   /** Quanto o erro cresce por radiano por segundo que o alvo cruza a tela. */
-  track: 0.028,
+  track: 0.05,
   /** Erro a mais logo que a mira chega, e em quanto tempo ele some. */
   rough: 2,
   settle: 0.22,
   /** Rapidez do braço, em 1/s. */
   snap: 21,
   /** Parte do recuo compensada, e quanto ela varia de rajada para rajada. */
-  pull: 0.945,
-  wobble: 0.06,
+  pull: 0.985,
+  wobble: 0.03,
+  /** Quanto do erro que a arma soma a cada bala chega no alvo, e quanto a mira escapa de lado por bala da terceira em diante. */
+  grip: 1,
+  stray: 0.0013,
   /** Chance de a rajada procurar a cabeça, e a altura acima do peito quando não procura. */
-  high: 0.28,
-  chest: 0.02,
+  high: 0.34,
+  chest: 0.12,
+  /** Balas em que ela continua na cabeça antes de descer para o peito. */
+  headed: 3,
+  /** Metros entre a mira e o alvo em que ele já aperta: metade solta a primeira bala com a mira ainda chegando. */
+  early: 0.4,
+  wild: 0.8,
+  /** Segundos andando entre uma rajada e a outra. */
+  rest: 0.55,
   /** De pistola só a cabeça resolve. */
   pistolHigh: 0.88,
 };
@@ -52,8 +62,11 @@ export function smokeRadius(born: number, ends: number, t: number): number {
   return SMOKE_R * Math.min(1, Math.max(0, (t - born) / 0.7), Math.max(0, (ends - t) / 1.6));
 }
 
+/** Na beirada ainda se vê o vulto: a partir disto de fumaça na linha, o abate conta como feito por dentro dela. */
+const THIN = 0.3;
+
 /** Há fumaça demais entre os dois pontos. */
-export function smoked(s: Sim, ax: number, ay: number, az: number, bx: number, by: number, bz: number): boolean {
+export function smoked(s: Sim, ax: number, ay: number, az: number, bx: number, by: number, bz: number, most = THICK): boolean {
   if (!s.smokes.length) return false;
   const dx = bx - ax, dy = by - ay, dz = bz - az;
   const len = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-6;
@@ -66,7 +79,7 @@ export function smoked(s: Sim, ax: number, ay: number, az: number, bx: number, b
     if (off >= r * r) continue;
     const half = Math.sqrt(r * r - off);
     inside += Math.max(0, Math.min(len, along + half) - Math.max(0, along - half));
-    if (inside > THICK) return true;
+    if (inside > most) return true;
   }
   return false;
 }
@@ -142,8 +155,8 @@ export function hear(s: Sim, b: Bot, e: Bot, blur: number): void {
 
 /** Escolhe em quem atirar entre os que já reconheceu e ainda vê. */
 export function pickFoe(s: Sim, b: Bot): void {
-  // Acabou o round: baixa a arma.
-  if (s.over) { b.foe = -1; return; }
+  // Acabou o round: baixa a arma, depois das balas que já vinham saindo.
+  if (s.over && b.spill <= 0) { b.foe = -1; return; }
   let best = -1;
   let least = Infinity;
   for (const e of s.bots) {
@@ -154,9 +167,17 @@ export function pickFoe(s: Sim, b: Bot): void {
     if (score < least) [least, best] = [score, e.i];
   }
   if (best >= 0) {
-    if (best !== b.foe) { b.foe = best; b.shots = b.burst = 0; b.until = s.t; }
+    if (best !== b.foe) {
+      // Derrubou um e já vê outro: a mira muda de alvo e o dedo não solta.
+      const running = b.spill > 0 && b.shots > 0;
+      b.foe = best;
+      b.burst = running ? b.shots + 2 + Math.floor(roll(s) * 5) : 0;
+      if (!running) b.shots = 0;
+      b.spill = 0;
+      b.until = s.t;
+    }
     b.foeSeen = s.t;
-  } else if (b.foe >= 0 && (!s.bots[b.foe].alive || s.t - b.foeSeen > 0.45)) b.foe = -1;
+  } else if (b.foe >= 0 && (s.bots[b.foe].alive ? s.t - b.foeSeen > 0.45 : b.spill <= 0)) b.foe = -1;
 }
 
 // ─── Mirar ───────────────────────────────────────────────────────────────────
@@ -171,14 +192,22 @@ function aimHeight(b: Bot, e: Bot): number {
   if (parts > 3) return chest + 0.15;
   if (!(parts & 2)) return head;
   // Depois de alguns tiros o recuo manda, e a mira desce para o peito.
-  return b.high && b.shots < 6 ? head - 0.02 : chest + HANDS_85.chest;
+  return b.high && b.shots < HANDS_85.headed ? head - 0.02 : chest + HANDS_85.chest;
 }
+
+/** Segundos da mão para puxar o recuo de cada bala, e para devolver a mira depois da rajada. */
+const PULL_DOWN = 0.03;
+const PULL_BACK = 0.12;
 
 /** Leva a mira até o alvo ou até o ponto que está olhando. */
 export function steer(s: Sim, b: Bot, dt: number): void {
   const eye = b.y + eyeHeight(b.low);
   let yaw: number;
   let pitch: number;
+  // O recuo se puxa de cor, junto com cada bala, e não atrás dela: por fora da mola que persegue o alvo.
+  const climb = b.foe >= 0 ? climbAt(GUNS[b.gun], b.shots) * b.pull : b.blindfire ? climbAt(GUNS[b.gun], b.shots) * HANDS_85.pull : 0;
+  const was = b.comp;
+  b.comp += (climb - b.comp) * (1 - Math.exp(-dt / (climb > b.comp ? PULL_DOWN : PULL_BACK)));
   // Fora do duelo a cabeça também dá o tranco e congela: 90° em um quarto de segundo.
   let snap = 24;
   if (b.foe >= 0 && b.mode !== 'toss') {
@@ -194,7 +223,7 @@ export function steer(s: Sim, b: Bot, dt: number): void {
     b.errYaw = b.errYaw * keep + fuel * gauss(s);
     b.errPitch = b.errPitch * keep + fuel * 0.8 * gauss(s);
     yaw = Math.atan2(dx, dz) + b.errYaw;
-    pitch = Math.atan2(e.y + aimHeight(b, e) - eye, d) + b.errPitch - climbAt(GUNS[b.gun], b.shots) * b.pull;
+    pitch = Math.atan2(e.y + (e.alive ? aimHeight(b, e) : FALLEN) - eye, d) + b.errPitch;
     snap = HANDS_85.snap / reactScale(b.skill);
   } else {
     const [dx, dz] = [b.lookX - b.x, b.lookZ - b.z];
@@ -210,9 +239,9 @@ export function steer(s: Sim, b: Bot, dt: number): void {
   const kx = (b.yawRate + snap * x) * dt;
   b.yaw = turn(yaw + (x + kx) * decay);
   b.yawRate = (b.yawRate - snap * kx) * decay;
-  const y = b.pitch - pitch;
+  const y = b.pitch + was - pitch;
   const ky = (b.pitchRate + snap * y) * dt;
-  b.pitch = Math.max(-1.45, Math.min(1.45, pitch + (y + ky) * decay));
+  b.pitch = Math.max(-1.45, Math.min(1.45, pitch + (y + ky) * decay - b.comp));
   b.pitchRate = (b.pitchRate - snap * ky) * decay;
 }
 
@@ -220,21 +249,38 @@ export function steer(s: Sim, b: Bot, dt: number): void {
 
 export interface Shot { t: number; by: number; yaw: number; pitch: number }
 
-/** Chance de o rifle agachar no terceiro tiro e alongar a rajada, e quantos tiros a mais ela ganha. */
-const SPRAY_DOWN = 0.13;
-const SPRAY_MORE = 5;
+/**
+ * O rifle nos duelos do Major (1 217 rajadas que acertaram, nove mapas): metade passa de seis balas, de perto ou de longe, e uma em
+ * cinco fica em até três. No meio da rajada quase metade agacha.
+ */
+const SPRAY = 7;
+const SPRAY_SPREAD = 0.55;
+/** De longe, esta parte é só um toque. */
+const TAP = 0.28;
+const TAP_M = 20;
+const SPRAY_DOWN = 0.42;
+/** Balas que ainda saem com o alvo já no chão: a mão demora a saber. Uma em oito para na hora. */
+const SPILL = 3;
+const SPILL_SPREAD = 0.45;
+/** Altura em que a mira fica quando o alvo cai. */
+const FALLEN = 1.05;
+/** Um em três aperta antes de terminar de frear, e a primeira bala sai torta. */
+const EAGER = 0.33;
 
-/** Tamanho da rajada pela arma e pela distância, como nas demos: de pé o rifle dá dois a quatro tiros e anda; agachado, segura o dedo. */
+const spray = (s: Sim, d: number): number =>
+  (d > TAP_M && roll(s) < TAP ? 1 + Math.floor(roll(s) * 3) : Math.max(2, Math.min(30, Math.round(lasting(s, SPRAY, SPRAY_SPREAD)))));
+
+/** Tamanho da rajada pela arma e pela distância, como nas demos. */
 export function planBurst(s: Sim, b: Bot, d: number): void {
   const { kind } = GUNS[b.gun];
   const crouches = kind === 'rifle' ? 0.07 : kind === 'pistol' ? 0.08 : kind === 'smg' ? 0.1 : 0.12;
   b.crouch = b.low > 0.5 || roll(s) < crouches;
   const [lo, hi] = kind === 'sniper' ? [1, 1]
     : kind === 'pistol' ? (d < 9 ? [3, 9] : [1, 4])
-      : kind === 'smg' ? (d < 12 ? [8, 24] : [4, 9])
-        : b.crouch ? (d < 8 ? [7, 18] : d < 18 ? [5, 12] : [3, 8])
-          : d < 6 ? [4, 9] : d < 18 ? [2, 5] : d < 28 ? [2, 4] : [1, 3];
-  b.burst = Math.round(lo + (hi - lo) * roll(s));
+      : d < 12 ? [8, 24] : [4, 9];
+  b.burst = kind === 'rifle' ? spray(s, d) : Math.round(lo + (hi - lo) * roll(s));
+  b.haste = kind === 'rifle' ? (d < 4 ? 1 : roll(s) < EAGER ? between(s, 0.34, d < 16 ? 0.8 : 0.5) : 0.33) : 1;
+  b.early = kind === 'rifle' ? Math.min(1.2, Math.max(0.1, lasting(s, HANDS_85.early, HANDS_85.wild))) : 0;
   b.high = roll(s) < (kind === 'pistol' ? HANDS_85.pistolHigh : HANDS_85.high) + (b.skill - 85) * 0.006 + b.tapper;
   b.pull = Math.min(1.04, HANDS_85.pull + (b.skill - 85) * 0.002 + gauss(s) * HANDS_85.wobble * errorScale(b.skill));
   b.drift = 0;
@@ -245,35 +291,36 @@ export function trigger(s: Sim, b: Bot, dt: number, out: Shot[]): void {
   const gun = GUNS[b.gun];
   if (b.heat > 1e-5) b.heat *= 10 ** (-dt / gun.recover);
   if (b.shots && s.t - (b.nextShot - gun.cycle) > 0.28 + (gun.kind === 'pistol' ? 0.1 : 0)) b.shots = 0;
-  if (s.over || b.mode === 'toss' || b.mode === 'bomb' || b.hand !== 'gun' || b.reloading || s.t < b.ready || b.ammo <= 0 || s.t < b.blind) return;
+  if ((s.over && b.spill <= 0) || b.mode === 'toss' || b.mode === 'bomb' || b.hand !== 'gun' || b.reloading || s.t < b.ready || b.ammo <= 0 || s.t < b.blind) return;
   if (b.foe < 0) {
     // Às cegas: na fumaça, ou na quina em que ele acabou de sumir. Basta estar parado e apontado para lá.
     if (!b.blindfire || Math.hypot(b.vx, b.vz) > gun.top * 0.33 || b.hop) return;
     if (Math.abs(turn(b.yaw - Math.atan2(b.lookX - b.x, b.lookZ - b.z))) < 0.05) b.blindfire -= fire(s, b, dt, out, b.blindfire);
     return;
   }
-  if (s.t < b.until || !b.burst) return;
   const e = s.bots[b.foe];
-  if (!e.alive || (!b.vis[e.i] && s.t - b.foeSeen > 0.18)) return;
+  if (!e.alive) {
+    if (b.spill > 0) b.spill -= fire(s, b, dt, out, b.spill);
+    return;
+  }
+  if (s.t < b.until || !b.burst) return;
+  if (!b.vis[e.i] && s.t - b.foeSeen > 0.18) return;
   const [dx, dz] = [e.x - b.x, e.z - b.z];
   const d = Math.max(0.5, Math.hypot(dx, dz));
   const speed = Math.hypot(b.vx, b.vz);
   const pace = speed / gun.top;
   // Rifle e AWP esperam o freio; pistola e submetralhadora atiram andando.
-  const limit = gun.kind === 'rifle' ? (d < 4 ? 1 : 0.33) : gun.kind === 'sniper' ? (d < 5 ? 0.6 : 0.3) : gun.kind === 'pistol' ? (d < 12 ? 1 : 0.62) : 1;
+  const limit = gun.kind === 'rifle' ? (b.shots ? 1 : b.haste) : gun.kind === 'sniper' ? (d < 5 ? 0.6 : 0.3) : gun.kind === 'pistol' ? (d < 12 ? 1 : 0.62) : 1;
   if (pace > limit || b.hop) return;
   if (gun.scope && !b.scoped && d > 6) return;
-  const climb = climbAt(gun, b.shots);
   const offYaw = turn(b.yaw - Math.atan2(dx, dz));
-  const offPitch = b.pitch + climb * b.pull - Math.atan2(e.y + aimHeight(b, e) - b.y - eyeHeight(b.low), d);
+  const offPitch = b.pitch + b.comp - Math.atan2(e.y + aimHeight(b, e) - b.y - eyeHeight(b.low), d);
   const off = Math.hypot(offYaw, offPitch);
   // No primeiro tiro ele espera a mira assentar; no meio da rajada segue atirando.
-  const size = b.shots ? 0.5 : gun.kind === 'sniper' ? 0.13 : d > 14 ? 0.15 : 0.21;
+  const size = b.shots ? 0.5 : gun.kind === 'rifle' ? b.early : gun.kind === 'sniper' ? 0.13 : d > 14 ? 0.15 : 0.21;
   if (off > Math.max(0.011, size / d)) return;
-  if (fire(s, b, dt, out, b.burst - b.shots) && b.shots === 3 && gun.kind === 'rifle' && !b.crouch && roll(s) < SPRAY_DOWN) {
-    b.crouch = true;
-    b.burst += SPRAY_MORE;
-  }
+  const before = b.shots;
+  if (fire(s, b, dt, out, b.burst - b.shots) && before < 2 && b.shots > 1 && gun.kind === 'rifle' && b.burst > 3 && !b.crouch && roll(s) < SPRAY_DOWN) b.crouch = true;
 }
 
 /** Solta os tiros que cabem neste passo, até `most`. O primeiro sai em algum ponto dele; os outros, na cadência da arma. */
@@ -286,13 +333,13 @@ function fire(s: Sim, b: Bot, dt: number, out: Shot[], most: number): number {
     left--;
     const cone = spreadOf(gun, speed, b.low, b.scoped, b.heat) * roll(s);
     const around = roll(s) * 2 * Math.PI;
-    if (b.shots > 2) b.drift += gauss(s) * 0.0026 * gun.climb * errorScale(b.skill);
+    if (b.shots > 2) b.drift += gauss(s) * HANDS_85.stray * gun.climb * errorScale(b.skill);
     out.push({
       t: at, by: b.i,
       yaw: b.yaw + b.drift + Math.cos(around) * cone,
       pitch: b.pitch + climbAt(gun, b.shots) + Math.sin(around) * cone,
     });
-    b.heat += gun.kick;
+    b.heat += gun.kick * HANDS_85.grip;
     b.shots++;
     b.ammo--;
     b.nextShot = at + gun.cycle * (gun.kind === 'pistol' ? between(s, 0.95, 1.35) : 1);
@@ -335,6 +382,7 @@ export function resolve(st: Stage, s: Sim, shots: Shot[], report: Report): void 
     report.shot(b.i, wall ? b.foe : hit!.i);
     for (const e of s.bots) if (e.alive && e.side !== b.side && Math.hypot(e.x - b.x, e.z - b.z) < SHOT_HEARD) hear(s, e, b, 1.5);
     if (raw) hurt(s, hit!, b, raw, part, dx, dz, report);
+    if (raw && !hit!.alive && hit!.i === b.foe && gun.kind !== 'sniper') b.spill = roll(s) < 0.12 ? 0 : Math.min(b.ammo, Math.max(1, Math.round(lasting(s, gun.kind === 'pistol' ? 1 : SPILL, SPILL_SPREAD))));
   }
 }
 
@@ -377,7 +425,7 @@ export function hurt(s: Sim, e: Bot, by: Bot, raw: number, part: number, dx: num
   dropC4(s, e);
   note(s, { k: 'kill', t: s.t, by: by.i, to: e.i, gun: by.gun, headshot: part === HEAD, dx, dz });
   const nade = part >= 0 ? undefined : dx || dz ? 'he' as const : 'molotov' as const;
-  const through = !nade && smoked(s, by.x, by.y + 1.6, by.z, e.x, e.y + 1.4, e.z);
+  const through = !nade && smoked(s, by.x, by.y + 1.6, by.z, e.x, e.y + 1.4, e.z, THIN);
   report.kill(by.i, e.i, part === HEAD, through, assist, flash, nade);
 }
 

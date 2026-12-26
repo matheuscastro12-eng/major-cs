@@ -5,7 +5,7 @@ import type { WeaponModelId } from './arsenal/specs.ts';
 import { chase, lerp, Spring } from './soldier/gait.ts';
 
 /** Quanto a mão da engine segura do coice, e a mola dela no duelo: os mesmos números de `HANDS_85` (cs/combat.ts). */
-export const HAND = { pull: 0.945, snap: 21 };
+export const HAND = { pull: 0.985, snap: 21 };
 /** Sem atirar por este tempo a rajada acabou, e a mira da engine volta para o alvo. A pistola demora um pouco mais. */
 const REST_SECONDS = 0.28;
 const PISTOL_REST = 0.1;
