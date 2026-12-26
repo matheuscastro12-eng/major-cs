@@ -2644,7 +2644,8 @@ function updateDefuse(m: LiveMatchState, dt: number, meta: MapMeta, rng: Rng): v
   let close = team.filter((u) => (sim ? metres(u) < DEFUSE_REACH_M : distance(getUnitPosition(u, meta), bomb) < SITE_RADIUS));
   // Com a retomada decidida e ninguém perto da C4, vai quem já segura um posto do bomb, começando pelo menos longe.
   if (sim && !close.length && m.retakeAtC4Sec === null && !isSaving(m, 'CT')) {
-    close = team.filter((u) => postedAt(sim, m.units.indexOf(u), site)).sort((a, b) => metres(a) - metres(b));
+    // Quem já foi escolhido saiu do posto para isso: segue até ela, em vez de voltar e ser escolhido de novo.
+    close = team.filter((u) => u.id === m.defuserId || postedAt(sim, m.units.indexOf(u), site)).sort((a, b) => metres(a) - metres(b));
   }
   const current = close.find((u) => u.id === m.defuserId);
   if (current && inContact(m, current)) {

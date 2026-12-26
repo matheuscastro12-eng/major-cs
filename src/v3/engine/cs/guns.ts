@@ -70,6 +70,12 @@ const STILL = 0.34;
 const CLIMB = [0, 0.005, 0.026, 0.054, 0.085, 0.112, 0.138, 0.157, 0.164, 0.168, 0.172, 0.175, 0.177, 0.179, 0.18];
 export const climbAt = (gun: Gun, shot: number): number => CLIMB[Math.min(shot, CLIMB.length - 1)] * gun.climb;
 
+/** Segundos da mão para puxar o recuo de cada bala, e para devolver a mira depois da rajada. */
+const PULL_DOWN = 0.03;
+const PULL_BACK = 0.1;
+/** Quanto a mão segura do recuo um passo depois. A engine e o desenho usam esta mesma conta: é ela que mantém o cano na linha da bala. */
+export const holdDown = (held: number, climb: number, dt: number): number => held + (climb - held) * (1 - Math.exp(-dt / (climb > held ? PULL_DOWN : PULL_BACK)));
+
 /** Raio do cone de erro agora. `speed` em metros por segundo, `heat` é o que os tiros anteriores somaram. */
 export function spreadOf(gun: Gun, speed: number, low: number, scoped: boolean, heat: number): number {
   const still = gun.stand + (gun.crouch - gun.stand) * low + (gun.scope && !scoped ? gun.scope.blind : 0);

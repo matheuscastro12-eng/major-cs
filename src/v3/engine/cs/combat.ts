@@ -1,7 +1,7 @@
 // Ver, mirar e atirar. O duelo não é sorteado: sai de quem viu primeiro, de quanto a mão erra e de onde a bala passa.
 import type { DemoEvent } from './demo.ts';
 import { speedOf } from './body.ts';
-import { blastTag, bodyHit, climbAt, covered, damageOf, eyeHeight, GUNS, HEAD, headHeight, punchOf, reach, spreadOf } from './guns.ts';
+import { blastTag, bodyHit, climbAt, covered, damageOf, eyeHeight, GUNS, HEAD, headHeight, holdDown, punchOf, reach, spreadOf } from './guns.ts';
 import { turn } from './ground.ts';
 import { between, gauss, lasting, roll, topSpeed } from './state.ts';
 import type { Bot, Report, Sim, Stage } from './state.ts';
@@ -195,10 +195,6 @@ function aimHeight(b: Bot, e: Bot): number {
   return b.high && b.shots < HANDS_85.headed ? head - 0.02 : chest + HANDS_85.chest;
 }
 
-/** Segundos da mão para puxar o recuo de cada bala, e para devolver a mira depois da rajada. */
-const PULL_DOWN = 0.03;
-const PULL_BACK = 0.12;
-
 /** Leva a mira até o alvo ou até o ponto que está olhando. */
 export function steer(s: Sim, b: Bot, dt: number): void {
   const eye = b.y + eyeHeight(b.low);
@@ -207,7 +203,7 @@ export function steer(s: Sim, b: Bot, dt: number): void {
   // O recuo se puxa de cor, junto com cada bala, e não atrás dela: por fora da mola que persegue o alvo.
   const climb = b.foe >= 0 ? climbAt(GUNS[b.gun], b.shots) * b.pull : b.blindfire ? climbAt(GUNS[b.gun], b.shots) * HANDS_85.pull : 0;
   const was = b.comp;
-  b.comp += (climb - b.comp) * (1 - Math.exp(-dt / (climb > b.comp ? PULL_DOWN : PULL_BACK)));
+  b.comp = holdDown(b.comp, climb, dt);
   // Fora do duelo a cabeça também dá o tranco e congela: 90° em um quarto de segundo.
   let snap = 24;
   if (b.foe >= 0 && b.mode !== 'toss') {
