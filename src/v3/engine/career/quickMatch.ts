@@ -65,14 +65,15 @@ export function quickMatchReport(before: FmCareerState, after: FmCareerState, li
   const winners = lines.filter((line) => players.some((p) =>
     p.id === line.playerId && p.clubId === (m.result === 'V' ? before.userClubId : m.opponentId)));
   const mvp = winners.reduce((a, b) => b.rating > a.rating ? b : a);
+  const named = (list: HltvStatLine[]) => list.map((line) => {
+    const player = players.find((p) => p.id === line.playerId)!;
+    return { ...line, nick: player.nick, mine: player.clubId === before.userClubId };
+  });
   return {
     matchId: m.id, mvpId: mvp.playerId, rounds: last.rounds, moraleDelta: morale(after) - morale(before),
     ...(last.reasons && { reasons: last.reasons }),
-    ...(maps.length > 1 && { maps: maps.map(({ mapId, rounds, reasons }) => ({ mapId, rounds, ...(reasons && { reasons }) })) }),
-    lines: lines.map((line) => {
-      const player = players.find((p) => p.id === line.playerId)!;
-      return { ...line, nick: player.nick, mine: player.clubId === before.userClubId };
-    }),
+    ...(maps.length > 1 && { maps: maps.map((x) => ({ mapId: x.mapId, rounds: x.rounds, ...(x.reasons && { reasons: x.reasons }), ...(x.lines && { lines: named(x.lines) }) })) }),
+    lines: named(lines),
   };
 }
 

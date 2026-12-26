@@ -1,9 +1,10 @@
 import { formatNumber, useI18n } from "../i18n";
 import { useEffect, useState } from "react";
-import type { CallRecord, LiveMatchState } from "../types";
+import type { ReactNode } from "react";
+import type { CallRecord, GuideDuty, LiveMatchState } from "../types";
 import { INTERMISSION_SECONDS } from "../engine/liveMatch";
 import { callLines, callName } from "../engine/callStory";
-import type { CallsView } from "./callsView";
+import type { CallsView, GuideView } from "./callsView";
 import * as audio from "../audio/soundEngine";
 
 /** Quanto um aviso fica na tela, em ms: o último, e o que já tem outro esperando a vez. */
@@ -14,17 +15,20 @@ const SHOUT_LEAST_MS = 1300;
 const glue = (text: string) => text.replace(/ ([AB])\b/g, "\u00a0$1");
 
 /** Chamadas do round, sempre à mão: o que dá para pedir, o que pesa em cada uma agora e no que a última deu. */
-export function CallsPanel({ view, side, pledge, onCall }: {
+export function CallsPanel({ view, side, pledge, onCall, children }: {
   view: CallsView;
   side: "TR" | "CT";
   /** Combinado de chamar pouco: quantas já saíram do banco neste mapa. */
   pledge?: { nick: string; limit: number; used: number };
   onCall: (key: string) => void;
+  /** A orientação de um jogador só, em cima dos botões do time. */
+  children?: ReactNode;
 }) {
   const { t } = useI18n();
   const { shut, wait, options, lines } = view;
   return (
     <section className={"gotv-orders " + side} aria-label={t("live.calls")} data-waiting={wait > 0 || undefined}>
+      {children}
       <div className="gotv-orders-grid" title={shut ? t("live.callClosed") : undefined}>
         {options.map((o) => (
           <button key={o.key} aria-keyshortcuts={o.key} aria-pressed={o.on} data-tone={o.fact?.tone} disabled={!o.ready} onClick={() => onCall(o.key)}>
@@ -51,6 +55,33 @@ export function CallsPanel({ view, side, pledge, onCall }: {
         </p>
       )}
     </section>
+  );
+}
+
+const DUTY = { AVANCA: "guide.push", SEGURA: "guide.hold", APOIA: "guide.support" } as const;
+const OVER = { KILL: "guide.kill", DEAD: "guide.dead", KEPT: "guide.kept" } as const;
+
+/** Orientar um jogador só: quem, o que ele faz, e como ele responde. */
+export function GuidePanel({ view, onPick, onGuide }: { view: GuideView; onPick: (id: string) => void; onGuide: (id: string, duty: GuideDuty) => void }) {
+  const { t } = useI18n(), { now, options } = view;
+  const line = now
+    ? now.over ? t(OVER[now.over], { nick: view.nick }) : now.wait ? t("guide.wait", { nick: view.nick, sec: now.wait }) : t("guide.doing", { nick: view.nick, duty: t(DUTY[now.duty]) })
+    : options.some((o) => o.blocker === "BOMB") ? t("guide.bomb", { nick: view.nick }) : t("guide.react", { nick: view.nick, sec: formatNumber(view.react) });
+  return (
+    <div className="gotv-guide" role="group" aria-label={t("guide.title", { nick: view.nick })}>
+      <div className="gotv-guide-who" role="group" aria-label={t("guide.who")}>
+        {view.mates.map((x) => <button key={x.id} aria-label={x.nick} title={x.nick} aria-pressed={x.id === view.id} onClick={() => onPick(x.id)}>{x.n}</button>)}
+      </div>
+      <div className="gotv-guide-do">
+        {options.map((o) => (
+          <button key={o.duty} aria-pressed={o.on} disabled={!o.ready} data-drilled={view.drilled.includes(o.duty) || undefined} title={view.drilled.includes(o.duty) ? t("guide.drilled") : undefined} onClick={() => onGuide(view.id, o.duty)}>
+            {t(DUTY[o.duty])}
+            <small data-tone={o.fit > 0 ? "good" : o.fit < 0 ? "bad" : undefined}>{o.fit > 0 ? "+" : o.fit < 0 ? "−" : ""}{Math.abs(o.fit)}%</small>
+          </button>
+        ))}
+      </div>
+      <p role="status" data-tone={now?.over === "KILL" ? "good" : now?.over === "DEAD" ? "bad" : undefined}>{line}</p>
+    </div>
   );
 }
 
@@ -98,6 +129,19 @@ export function NextRound({ m, busy, onNext }: { m: LiveMatchState; busy: boolea
         <path fill="currentColor" d="M3 2.500 10.500 8 3 13.500zM11 2.500h2.200v11H11z" />
       </svg>
       {ended && <i aria-hidden="true" style={{ transform: `scaleX(${1 - Math.max(0, m.intermissionSec) / INTERMISSION_SECONDS})` }} />}
+    </button>
+  );
+}
+
+/** Do lado do próximo round: o resto da partida de uma vez. */
+export function SimulateRest({ busy, onGo }: { busy: boolean; onGo: () => void }) {
+  const { t } = useI18n();
+  return (
+    <button className="gotv-next gotv-rest" title={t("live.simularNota")} disabled={busy} onClick={onGo}>
+      <span>{t("live.simularResto")}</span>
+      <svg viewBox="0 0 18 16" width="16" height="14" aria-hidden="true">
+        <path fill="currentColor" d="M1.500 2.500 8 8l-6.500 5.500zM8 2.500 14.500 8 8 13.500zM15 2.500h2v11h-2z" />
+      </svg>
     </button>
   );
 }

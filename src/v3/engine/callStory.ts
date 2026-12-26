@@ -1,4 +1,5 @@
 // A chamada contada em passos curtos: o que o time está fazendo, o que o outro lado fez, no que deu. Só lê o registro.
+import { guideNow } from './guide.ts';
 import type { TranslationKey, TranslationParams } from '../i18n/types';
 import type { CallRecord, LiveMatchState, LiveQuickCall, LiveUnit, Side } from '../types.ts';
 import { openCall } from './calls.ts';
@@ -77,8 +78,12 @@ export function callLines(m: LiveMatchState, call: CallRecord): CallLine[] {
   return lines;
 }
 
+const DUTY_TAG = { AVANCA: 'guide.tagPush', SEGURA: 'live.tagHold', APOIA: 'guide.tagSupport' } as const;
+
 /** A etiqueta de quem recebeu ordem na última chamada do usuário, ou de quem caiu nela. */
 export function callTag(m: LiveMatchState, unit: LiveUnit): (CallText & { tone: CallTone }) | null {
+  const duty = unit.side === m.userSide && m.roundPhase !== 'ended' ? guideNow(m, unit) : null;
+  if (duty) return { key: DUTY_TAG[duty], tone: 'flat' };
   const call = openCall(m, m.userSide);
   if (!call || !unit.alive || m.roundPhase === 'ended') return null;
   const now = m.roundElapsedSec;

@@ -416,7 +416,7 @@ export interface FmQuickMatch {
   /** Só na vitória de zebra: quanto a diretoria e a torcida subiram, e quanto cresceu a vontade de quem o mercado quer. */
   spoils?: { board: number; fans: number; will: number };
   /** Série: um por mapa, na ordem. `rounds` acima é o do último. */
-  maps?: Pick<FmMapResult, 'mapId' | 'rounds' | 'reasons'>[];
+  maps?: (Pick<FmMapResult, 'mapId' | 'rounds' | 'reasons'> & { /** Relatório de save antigo não tem. */ lines?: FmQuickMatch['lines'] })[];
 }
 
 export interface FmMatchRecord {
@@ -564,7 +564,7 @@ export interface FmDiary {
    * fora do assunto treinado (cansaço, moral, mapa, duplas).
    */
   weekTraining?: {
-    weekAbs: number; doneMask: number; applied: TrainingBlock[]; gains?: Partial<Record<FmWorkday, BlockGain[]>>; worth?: Partial<Record<FmWorkday, number>>;
+    weekAbs: number; doneMask: number; applied: TrainingBlock[]; gains?: Partial<Record<FmDay, BlockGain[]>>; worth?: Partial<Record<FmWorkday, number>>;
   };
   /** Save antigo que jogou antes de rodar a agenda: o lote roda uma vez no fechamento. */
   legacyBatchDue?: boolean;
@@ -647,6 +647,8 @@ export interface FmCupRun {
   /** A pessoa já abriu ou pulou o balanço. */
   seen?: true;
   mvpId?: string;
+  /** Copa online de domingo: o balanço dela fica na página do torneio, sem abrir sozinho. */
+  side?: true;
   /** Save que atualizou no meio do evento: faltam os primeiros jogos. */
   partial?: true;
   /** Evento antigo: só o clube e os primeiros do ranking. */
