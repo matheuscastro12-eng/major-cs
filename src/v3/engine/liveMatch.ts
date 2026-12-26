@@ -6,8 +6,8 @@ import { LANE_METRES } from '../data/laneLengths.ts';
 import { OPPONENT_LINEUPS } from '../data/initialState.ts';
 import type { Play, PlayKind } from '../data/plays.ts';
 import type {
-  BuyType, CallDuty, CallRecord, CareerState, CircuitStage, ClubInfo, CoachChoice, CoachState, CoachTimeoutSpeech, EmotionalState, HighlightKind, LethalNade, LiveComm, LiveMatchState,
-  LiveContact, LiveQuickCall, LiveUnit, MapId, MapMeta, NerveEvent, PlanMove, PlayerAttributes, PlayerRole, PlayMastery, PlayStyleId, PrepCard, RoundEndReason, RoundOrders, Side, TacticalPlan, TeamBoard,
+  BuyType, CallDuty, CallRecord, CareerState, CircuitStage, ClubInfo, CoachChoice, CoachState, CoachTimeoutSpeech, EmotionalState, GuideDuty, HighlightKind, LethalNade, LiveComm, LiveMatchState,
+  LiveContact, LiveQuickCall, LiveUnit, MapId, MapMeta, NerveEvent, PlanMove, PlayerAttributes, PlayerRole, PlayMastery, PlayStyleId, PrepCard, RoundEndReason, RoundOrders, Side, TacticalPlan, TeamBoard, UnitGuide,
   TeamworkBonus, UnitMatchStats, UtilityId, VenueContext, WeaponId,
 } from '../types.ts';
 import {
@@ -27,6 +27,7 @@ import {
   attributeEdge, castHolds, focusEdge, formSwing, OPENER_METRES, readSpeed, situationOf, tradeChance,
 } from './roleplay.ts';
 import { callInForce, isBait, noteCall, openCall } from './calls.ts';
+import { guideBlocker, guideNow, guideOf, readGuide } from './guide.ts';
 import { HABIT_ROUNDS, habitRoll, habitSite, habitWindow, hasHabit, hitSite, stackSite } from './habits.ts';
 import { cutRhythm, fightTilt, freshNerves, nervesAfterRound } from './nerves.ts';
 import { beat, carriesDoor, craftOf, drawPlay, fieldPp, keepNades, lateBy, livePlay, OPENING_SEC, repeatedHits, repeatedStacks, slotOf, starOf, throwNades, wayOf } from './plays.ts';
@@ -1336,6 +1337,8 @@ function makeCall(m: LiveMatchState, side: Side, call: LiveQuickCall, wanted?: '
     foesThen: site ? foesNear(m, side, site) : 0, foesThere: null, arrivedAt: null, noticedAt: null, won: null, saved: null, ...(own && { rehearsed: true }),
   };
   m.quickCall = { side, call };
+  // A chamada é para o time inteiro: ninguém fica cumprindo o que era só dele.
+  if (!own && side === m.userSide && m.guides) m.guides = m.guides.map((g) => (g.over ? g : { ...g, over: 'KEPT' }));
   m.calls = [...(m.calls ?? []), record];
   // Trocar de bomb ou salvar é largar a jogada. Segurar só adia.
   if (!own && call !== 'SEGURAR_BOMB') dropPlay(m, side);
@@ -1423,6 +1426,55 @@ function makeCall(m: LiveMatchState, side: Side, call: LiveQuickCall, wanted?: '
     SEGURAR_BOMB: ['Segura! Ninguém dá a cara, joga pelo tempo.', 'Trava posição e espera o erro deles.'],
     SAVE: ['Save, save! Guarda a arma e vai para o próximo.'],
   }[call]);
+}
+
+/** Orienta um jogador do usuário. Vale a última, e a chamada do time derruba todas. */
+export function applyGuide(match: LiveMatchState, unitId: string, duty: GuideDuty): LiveMatchState {
+  const unit = match.units.find((u) => u.id === unitId);
+  if (!unit || guideBlocker(match, unit, duty)) return match;
+  const m = cloneMatch(match);
+  const u = m.units.find((x) => x.id === unitId)!;
+  const old = guideOf(m, unitId);
+  if (old && !old.over) goBack(m, u, old);
+  const { react, lasts } = readGuide(m, u, duty);
+  const starts = m.roundElapsedSec + react;
+  m.guides = [...(m.guides ?? []).filter((g) => g.unitId !== unitId), { unitId, duty, round: m.round, starts, until: starts + lasts, kills: u.kills }];
+  return m;
+}
+
+/** Volta ao lugar de antes, se nada mais mudou o destino dele. */
+function goBack(m: LiveMatchState, u: LiveUnit, { to, back }: UnitGuide): void {
+  if (to && back && u.alive && (u.route.at(-1) ?? nodeOf(u)) === to) setRoute(u, m.mapId, [back]);
+}
+
+/** Passos que ele adianta por conta da orientação. */
+const PUSH_STEPS = 2;
+/** Cada orientação em vigor: põe o jogador no caminho dela, e fecha quando ele mata, cai ou cumpre o tempo. */
+function runGuides(m: LiveMatchState): void {
+  if (!m.guides?.length) return;
+  m.guides = m.guides.filter((g) => g.round === m.round).map((g) => {
+    if (g.over) return g;
+    const u = m.units.find((x) => x.id === g.unitId)!;
+    if (!u.alive) return { ...g, over: 'DEAD' };
+    const end = u.route.at(-1) ?? nodeOf(u);
+    if (u.kills > g.kills && m.roundElapsedSec >= g.starts) { goBack(m, u, g); return { ...g, over: 'KILL' }; }
+    if (m.roundElapsedSec >= g.until || u.fleeing || m.defuserId === u.id || (g.duty === 'SEGURA' && u.hasC4)) { goBack(m, u, g); return { ...g, over: 'KEPT' }; }
+    if (m.roundElapsedSec < g.starts || g.duty === 'SEGURA') return g;
+    if (g.duty === 'APOIA') {
+      const [mate] = alive(m, u.side).filter((o) => o !== u).sort((a, b) => metresTo(m, u, nodeOf(a)) - metresTo(m, u, nodeOf(b)));
+      if (!mate) return { ...g, over: 'KEPT' };
+      if (g.to) return g;
+      setRoute(u, m.mapId, [nodeOf(mate)]);
+      return { ...g, to: nodeOf(mate), back: end };
+    }
+    // Quem já está a caminho só para de esperar. Quem está no posto avança e depois volta.
+    if (g.to || u.progress < 1 || u.route.length || u.hasC4) return g;
+    const aim = m.c4State === 'planted' && u.side === 'CT' ? siteLandmark(m.mapId, m.c4Site!) : u.side === 'CT' ? 'TSpawn' : m.c4State === 'planted' ? 'CTSpawn' : siteLandmark(m.mapId, m.targetSite);
+    const to = findPath(m.mapId, nodeOf(u), aim).filter((x) => x !== nodeOf(u)).slice(0, PUSH_STEPS).at(-1);
+    if (!to) return g;
+    setRoute(u, m.mapId, [to]);
+    return { ...g, to, back: end };
+  });
 }
 
 /** O banco mandou outra coisa: a jogada do round acaba aqui, e o que ela guardava fica livre. */
@@ -2456,7 +2508,7 @@ function runEngine(m: LiveMatchState, meta: MapMeta, waiting: LiveUnit[], rng: R
   const hooks: MatchHooks = {
     sharpness: (unit, foe) => sharpness(m, unit, foe),
     kill: (killer, victim, headshot, smoke, assist, flash, nade) => kill(m, killer, victim, headshot, smoke, rng, { assist, flash, nade }),
-    bold: (unit) => opensAngles(m, unit),
+    bold: (unit) => guideNow(m, unit) === 'AVANCA' || opensAngles(m, unit),
     pickup: () => { if (m.roundPhase === 'execute' && !isSaving(m, 'TR')) sendCarrierToSite(m); },
   };
   for (const side of ['TR', 'CT'] as const) m.sim!.flash[side] = 1 + flashAssistChance(m, alive(m, side)[0] ?? m.units.find((u) => u.side === side)!);
@@ -2849,15 +2901,19 @@ function step(m: LiveMatchState, dt: number, meta: MapMeta, rng: Rng): void {
     }
   }
 
+  runGuides(m);
+  const duty = new Map(m.units.map((u) => [u, guideNow(m, u)]));
+  const stopped = [...waiting, ...careful].filter((u) => duty.get(u) !== 'AVANCA' && duty.get(u) !== 'APOIA');
+  stopped.push(...m.units.filter((u) => duty.get(u) === 'SEGURA' && !stopped.includes(u)));
   for (const side of ['TR', 'CT'] as const) testBait(m, openCall(m, side), dt, rng);
   const killsBefore = m.roundKills.length;
   if (m.sim) {
     m.roundElapsedSec += dt;
-    runEngine(m, meta, [...waiting, ...careful], rng);
+    runEngine(m, meta, stopped, rng);
   } else {
     // Em contato ninguém segue correndo pela rota: briga primeiro.
     const fighting = new Set((m.contacts ?? []).flatMap((c) => [c.tr, c.ct]));
-    m.units.forEach((u, i) => { if (u.alive && !fighting.has(i) && !waiting.includes(u) && !careful.includes(u)) advanceUnit(u, RUN_SPEED * dt, m.mapId); });
+    m.units.forEach((u, i) => { if (u.alive && !fighting.has(i) && !stopped.includes(u)) advanceUnit(u, RUN_SPEED * dt, m.mapId); });
     m.roundElapsedSec += dt;
     resolveCombat(m, dt, meta, rng);
   }

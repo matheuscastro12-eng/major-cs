@@ -398,6 +398,23 @@ export interface CallRecord {
   /** O plano da pausa entrou no lugar dela. */
   dropped?: boolean;
 }
+/** O que o técnico pediu a um jogador só, no meio do round. */
+export type GuideDuty = 'AVANCA' | 'SEGURA' | 'APOIA';
+export interface UnitGuide {
+  unitId: string;
+  duty: GuideDuty;
+  round: number;
+  /** Segundos de round em que ele começa a cumprir e até quando cumpre. */
+  starts: number;
+  until: number;
+  /** Para onde ele foi por causa disto, e o lugar dele antes. */
+  to?: string;
+  back?: string;
+  /** Abates dele quando recebeu. */
+  kills: number;
+  /** Acabou: matou, caiu cumprindo, ou cumpriu até o fim. */
+  over?: 'KILL' | 'DEAD' | 'KEPT';
+}
 /** FULL compra completo ou guarda; FORCE gasta o que tiver; ECO não compra. */
 export type BuyType = 'FULL' | 'FORCE' | 'ECO';
 
@@ -831,6 +848,8 @@ export interface LiveMatchState {
   quickCall: { side: Side; call: LiveQuickCall } | null;
   /** Todas as chamadas da partida, na ordem. */
   calls?: CallRecord[];
+  /** A última orientação de cada jogador. */
+  guides?: UnitGuide[];
   /** O CT ainda não sabe que o TR mudou de bomb: a rotação dele espera ver ou ouvir alguém. */
   hushed?: boolean;
   /** Relógio em que o CT percebeu a mudança. */

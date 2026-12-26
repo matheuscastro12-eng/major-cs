@@ -2,16 +2,12 @@
 import { useState } from "react";
 import * as F from "../../engine/career/fmCareer";
 import type { RealPlayer } from "../../data/realTeams";
-import { formatNumber, td, tk, useI18n } from "../../i18n";
+import { formatNumber, td, useI18n } from "../../i18n";
 import { nickOf } from "./fmText";
+import { ATTRS } from "./roles";
 
 type Props = { s: F.FmCareerState; set: (s: F.FmCareerState) => void; p: RealPlayer };
 
-/** Os nove atributos, na ordem do vetor. */
-export const ATTRS = [
-  tk("roster.mira"), tk("roster.reflexo"), tk("roster.posicionamento"), tk("roster.utilitaria"), tk("roster.clutch"),
-  tk("roster.comunicacao"), tk("roster.lideranca"), tk("roster.consistencia"), tk("roster.mental"),
-];
 const TOPICS = Object.keys(F.GROW_TOPICS) as F.GrowTopic[];
 /** O plano leva o nome do atributo que mais puxa. */
 const topicName = (topic: F.GrowTopic) => td(ATTRS[F.GROW_TOPICS[topic][0]]);

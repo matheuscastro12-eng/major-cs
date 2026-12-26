@@ -15,10 +15,10 @@ import { sit } from "./deal/sit";
 import { LaterButton } from "./Desk";
 import { deskLine, monthsText, signed as plus } from "./fmText";
 import { decimal, moneyK } from "./fmWeek";
-import GrowPlan, { ATTRS } from "./GrowPlan";
+import GrowPlan from "./GrowPlan";
 import { lineupSwap } from "./lineupSwap";
 import type { LineupSwap } from "./lineupSwap";
-import { ROLE } from "./roles";
+import { ATTRS, ROLE } from "./roles";
 import "./playerFile.css";
 
 type Props = { s: F.FmCareerState; set: (s: F.FmCareerState) => void };
