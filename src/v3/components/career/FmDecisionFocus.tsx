@@ -3,6 +3,7 @@ import { useState } from "react";
 import * as F from "../../engine/career/fmCareer";
 import type { DecisionChoice, FmStop } from "../../engine/career/fmCareer";
 import { SeasonBalance, WeekBalance } from "./Balance";
+import { sit } from "./deal/sit";
 import { Effects } from "./Effects";
 import { fmHref } from "./fmRoutes";
 import PrepReceipts from "./PrepReceipts";
@@ -72,6 +73,8 @@ export default function FmDecisionFocus({ s, set, stops, stop, halted }: Props) 
     sunday = F.sundayCup(s),
     playerId = ref?.kind === "MORALE" ? ref.playerId : undefined,
     talked = ref?.kind === "REVIEW" ? effectRows(s, F.resolveDecision(s, stop.id, "TALK").state, ref.playerId) : [],
+    // Contrato no fim: renovar é a resposta, e deixar sair é a saída. Sem mesa possível, resta deixar sair.
+    renewId = ref?.kind === "CONTRACT" && (F.tableFor(s, ref.playerId) || !F.tableBlocker(s, "RENOVACAO", ref.playerId)) ? ref.playerId : undefined,
     due = stop.dueDay === undefined ? "" : dayFull(stop.dueDay),
     choose = (choice: DecisionChoice) => {
       const next = F.resolveDecision(s, stop.id, choice).state;
@@ -119,9 +122,14 @@ export default function FmDecisionFocus({ s, set, stops, stop, halted }: Props) 
             {enters.length > 0 && <small>{enters.map((p) => p.nick).join(", ")}</small>}
           </button>
         )}
+        {renewId && (
+          <button className="fm-choice" onClick={() => sit({ s, set }, renewId, "RENOVACAO")}>
+            <span>{t(F.tableFor(s, renewId) ? "mesa.sitAgain" : "roster.renovarContrato")}</span>
+          </button>
+        )}
         {ref &&
           F.getDecisionChoices(s, stop.id).map((c) => (
-            <button key={c} className="fm-choice" data-way-out={isWayOut(ref, c) || undefined} onClick={() => choose(c)}>
+            <button key={c} className="fm-choice" data-way-out={isWayOut(ref, c) || (c === "LET_GO" && !!renewId) || undefined} onClick={() => choose(c)}>
               <span>{choiceLabel(s, ref, c, due)}</span>
               {choiceNote(s, ref, c) && <small>{choiceNote(s, ref, c)}</small>}
               {ref.kind === "REVIEW" && c === "TALK" && talked.length > 0 && <Effects rows={talked} />}

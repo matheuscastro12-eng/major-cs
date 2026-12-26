@@ -8,7 +8,7 @@ import { ATTR, clamp, formatMoneyK, hashSeed, mapDisplayName } from '../career.t
 import { inTalks } from './depth/state.ts';
 import { stampPrep } from './diary.ts';
 import {
-  absWeek, book, ensureFiveStarters, getUserClub, lowerFirst, mean, pushNews, rngFor, shiftBoard, shiftChemistry, staffLevel, startersOf, syncFinances, updateClub, updateUserPlayers,
+  absWeek, book, drawPrefix, ensureFiveStarters, getUserClub, lowerFirst, mean, pushNews, rngFor, shiftBoard, shiftChemistry, staffLevel, startersOf, syncFinances, updateClub, updateUserPlayers,
 } from './shared.ts';
 import type {
   DemoRoomState, FmCareerState, HiddenVice, LeakedComms, LegacyRole, LegacyStaffMember, LegacyStaffState, MetaPatch, MetaState, MetaWeapon, ViceKind,
@@ -41,9 +41,9 @@ const VICES: ViceSpec[] = [
 ];
 const VICES_PER_CLUB = 4;
 
-/** Os quatro vícios que um clube carrega na temporada. Mesmo clube e temporada, mesmos vícios. */
-export function getHiddenVices(club: RealClub, season: number): HiddenVice[] {
-  const rng = makeRng(hashSeed(`${club.id}-vicios-${season}`));
+/** Os quatro vícios que um clube carrega na temporada. Mesma carreira, clube e temporada, mesmos vícios. */
+export function getHiddenVices(club: RealClub, season: number, career: Pick<FmCareerState, 'seed'> = {}): HiddenVice[] {
+  const rng = makeRng(hashSeed(`${drawPrefix(career)}${club.id}-vicios-${season}`));
   const nickOf = (role: PlayerRole) => (startersOf(club).find((p) => p.role === role) ?? club.players[0]).nick;
   const nicks: Record<PlayerRole, string> = {
     IGL: nickOf('IGL'), AWP: nickOf('AWP'), ENTRY: nickOf('ENTRY'), LURKER: nickOf('LURKER'), ANCHOR: nickOf('ANCHOR'),
@@ -51,7 +51,7 @@ export function getHiddenVices(club: RealClub, season: number): HiddenVice[] {
   // Vício de mapa aparece onde o time sempre jogou. O domínio muda toda semana, e o vício não pode mudar de mapa com ele.
   const past = REAL_CLUBS.find((c) => c.id === club.id)?.mapWinrates;
   // Clube criado não tem passado: o sorteio da temporada escolhe.
-  const maps = (past ? [...MAP_IDS].sort((a, b) => past[b] - past[a]) : shuffle(makeRng(hashSeed(`${club.id}-mapas-${season}`)), [...MAP_IDS])).slice(0, 4);
+  const maps = (past ? [...MAP_IDS].sort((a, b) => past[b] - past[a]) : shuffle(makeRng(hashSeed(`${drawPrefix(career)}${club.id}-mapas-${season}`)), [...MAP_IDS])).slice(0, 4);
   const bound = shuffle(rng, VICES.filter((v) => v.mapBound)).slice(0, 2);
   const free = shuffle(rng, VICES.filter((v) => !v.mapBound)).slice(0, VICES_PER_CLUB - bound.length);
   return [...bound, ...free].map((spec): HiddenVice => {
@@ -77,7 +77,7 @@ const viceTarget = (state: FmCareerState, target: 'ADVERSARIO' | 'PROPRIO') =>
 /** Vícios já descobertos do adversário da semana ou do próprio time. */
 export function getRevealedVices(state: FmCareerState, target: 'ADVERSARIO' | 'PROPRIO'): HiddenVice[] {
   const club = viceTarget(state, target);
-  return club ? getHiddenVices(club, state.season).filter((v) => state.demoRoom.revealed.includes(v.id)) : [];
+  return club ? getHiddenVices(club, state.season, state).filter((v) => state.demoRoom.revealed.includes(v.id)) : [];
 }
 
 /** Desconta uma sessão da semana. */
@@ -91,7 +91,7 @@ export function analyzeDemo(state: FmCareerState, target: 'ADVERSARIO' | 'PROPRI
   const club = viceTarget(state, target);
   if (!club || demoSessionsLeft(state) <= 0) return state;
   const useful = (v: HiddenVice) => Number(v.mapId === null || v.mapId === state.selectedMapId);
-  const found = getHiddenVices(club, state.season).filter((v) => !state.demoRoom.revealed.includes(v.id))
+  const found = getHiddenVices(club, state.season, state).filter((v) => !state.demoRoom.revealed.includes(v.id))
     .sort((a, b) => useful(b) - useful(a) || b.bonusPct - a.bonusPct).slice(0, staffLevel(state, 'ANALISTA_DEMO') >= 4 ? 2 : 1);
   if (!found.length) return state;
   return pushNews({ ...state, demoRoom: { ...spendDemoSession(state), revealed: [...found.map((v) => v.id), ...state.demoRoom.revealed].slice(0, 160) } }, {

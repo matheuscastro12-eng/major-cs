@@ -7,7 +7,7 @@ import type { PlayerRole } from '../../../types.ts';
 import { clamp } from '../../career.ts';
 import { zebraSpoils } from '../../planRead.ts';
 import { loanFeeK, renewalAskK, transferAskK } from '../market.ts';
-import { absWeek, benchOf, brokenPromises, clubById, computeFmTeamRating, getUserClub, mean, rungOf, startersOf } from '../shared.ts';
+import { absWeek, benchOf, brokenPromises, clubById, computeFmTeamRating, drawPrefix, getUserClub, mean, rungOf, startersOf } from '../shared.ts';
 import type { FmCareerState } from '../types.ts';
 import { duoAverage, PP_STRENGTH } from '../prepCards.ts';
 import { askShift } from '../story/effects.ts';
@@ -190,7 +190,7 @@ export function getPlayerWill(state: FmCareerState, player: RealPlayer): PlayerW
 const CLUB_LIMIT: Record<DealTemper, number> = { DURO: 1.1, APRESSADO: 0.86, LEAL: 1.16, AMBICIOSO: 1, GANANCIOSO: 1.05 };
 const PLAYER_LIMIT: Record<DealTemper, number> = { DURO: 1.05, APRESSADO: 0.94, LEAL: 1, AMBICIOSO: 1, GANANCIOSO: 1.12 };
 /** O mesmo jogador na mesma temporada tem sempre o mesmo dia: fechar e abrir a mesa não sorteia de novo. */
-const mood = (state: FmCareerState, playerId: string) => 0.96 + hash01(`${playerId}-${state.season}-pedido`) * 0.08;
+const mood = (state: FmCareerState, playerId: string) => 0.96 + hash01(`${drawPrefix(state)}${playerId}-${state.season}-pedido`) * 0.08;
 const goodwill = (state: FmCareerState, key: string) => 1 - ((dealMemoryOf(state, key)?.score ?? 0) / 100) * 0.12;
 
 /** O menor pacote que o clube dono aceita, em mil. Por quem já está fora dos planos, aceita menos. */

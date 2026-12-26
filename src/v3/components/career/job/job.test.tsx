@@ -9,6 +9,7 @@ import { getLocale, LOCALES, setLocale, t, td } from "../../../i18n";
 import Manager from "../../CareerFmShell";
 import BoardFinancePanel from "../BoardFinancePanel";
 import { arrivalHref, fmHref, jobHref, jobStepOf, stopHref } from "../fmRoutes";
+import { deskWith } from "../careerDesk.testkit";
 import { ManagerSave } from "../managerSave";
 
 vi.stubGlobal("innerWidth", 1280);
@@ -19,7 +20,8 @@ afterAll(() => setLocale(locale));
 const set = () => undefined;
 const plain = (markup: string) => markup.replace(/<[^>]*>/g, " ").replaceAll("&#x27;", "'").replaceAll("&amp;", "&").replace(/\s+/g, " ");
 const save = new ManagerSave({ load: () => null, save: () => "SAVED", clear: () => undefined } as never);
-const at = (s: F.FmCareerState, hash: string) => renderToStaticMarkup(<Manager s={s} set={set} tab={hash.split("/")[1]} hash={hash} save={save} saveStatus="SAVED" />);
+const desk = deskWith(null);
+const at = (s: F.FmCareerState, hash: string) => renderToStaticMarkup(<Manager desk={desk} s={s} set={set} tab={hash.split("/")[1]} hash={hash} save={save} saveStatus="SAVED" />);
 
 const played = advance(quiet(career(REAL_CLUBS.find((c) => c.vrsRank === 60)!.id)), 3),
   now = F.absWeek(played),

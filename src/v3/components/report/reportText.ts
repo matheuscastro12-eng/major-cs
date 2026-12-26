@@ -1,9 +1,12 @@
 // O relato que a pessoa manda. Quem lê é quem conserta o jogo: sai sempre em português, qualquer que seja o idioma da tela.
+import { openedSlot, SLOTS, slotKey } from "../../engine/career/careerSlots";
 import { FM_SAVE_KEY } from "../../engine/career/fmCareer";
+import { unpack } from "../../engine/pack";
 import type { LoadTimes } from "../../engine/matchLoad";
 import { PROFILE_SAVE_KEY } from "../../engine/profile";
 import { SOLO_SAVE_KEY } from "../../engine/solo/soloCareer";
 import { UT_SAVE_KEY } from "../../engine/ut/utEngine";
+import { asideKey } from "../../engine/storage";
 import type { LiveMatchState } from "../../types";
 import type { Trouble } from "./trouble";
 
@@ -12,6 +15,8 @@ export type ReportKind = (typeof KINDS)[number];
 const KIND_TEXT: Record<ReportKind, string> = { BROKE: "Travou ou quebrou", ODD: "Não fez sentido", UGLY: "Ficou feio", IDEA: "Ideia" };
 
 const SAVES = { carreira: FM_SAVE_KEY, solo: SOLO_SAVE_KEY, ut: UT_SAVE_KEY, perfil: PROFILE_SAVE_KEY };
+/** A carreira de que o relato fala é a que está aberta. */
+const keyOf = (mode: keyof typeof SAVES) => (mode === "carreira" ? slotKey(openedSlot()) : SAVES[mode]);
 type Saved = Partial<{
   season: number;
   week: number;
@@ -24,7 +29,7 @@ type Saved = Partial<{
 /** O que está gravado, sem passar pelas migrações: pode ser uma delas que quebrou. */
 function saved(key: string): Saved {
   try {
-    return (JSON.parse(localStorage.getItem(key) ?? "{}") as Saved | null) ?? {};
+    return (JSON.parse(unpack(localStorage.getItem(key) ?? "{}")) as Saved | null) ?? {};
   } catch {
     return {};
   }
@@ -33,16 +38,19 @@ export const savedColorMode = () => (saved(PROFILE_SAVE_KEY).colorMode === "ligh
 
 /** Todos os saves num arquivo só, para abrir o jogo no ponto em que a pessoa está. */
 export const savesFile = (): Blob =>
-  new Blob([JSON.stringify(Object.fromEntries(Object.values(SAVES).map((key) => [key, localStorage.getItem(key) ?? undefined])))], { type: "application/json" });
+  new Blob([JSON.stringify(Object.fromEntries([...Object.values(SAVES), ...SLOTS.slice(1).map(slotKey)].map((key) => {
+    const text = localStorage.getItem(key);
+    return [key, text ? unpack(text) : undefined];
+  })))], { type: "application/json" });
 
-/** O jogo passa a abrir sem save. Nada é apagado: cada um fica guardado ao lado, com outro nome. */
+/** O jogo passa a abrir sem save. Nada é apagado: cada um fica guardado ao lado, com outro nome. Da Carreira sai só a aberta. */
 export function setSavesAside(): void {
-  for (const key of Object.values(SAVES)) {
+  for (const key of (Object.keys(SAVES) as (keyof typeof SAVES)[]).map(keyOf)) {
     const text = localStorage.getItem(key);
     if (!text) continue;
     // Tira antes de guardar: os dois juntos podem não caber.
     localStorage.removeItem(key);
-    localStorage.setItem(`${key}-guardado`, text);
+    localStorage.setItem(asideKey(key), text);
   }
 }
 
@@ -83,7 +91,7 @@ function loadLine(load: Readonly<LoadTimes>): string {
 /** O que importa mais vem antes: o link do WhatsApp corta do fim para o começo. */
 export function reportText(kind: ReportKind, words: string, at: Scene): string {
   const mode = at.hash.slice(1).split("/")[0],
-    save = mode in SAVES ? saved(SAVES[mode as keyof typeof SAVES]) : {},
+    save = mode in SAVES ? saved(keyOf(mode as keyof typeof SAVES)) : {},
     m = save.liveMatch,
     [mine, theirs] = m?.userSide === "TR" ? [m.scoreTR, m.scoreCT] : [m?.scoreCT, m?.scoreTR],
     where = [save.userClubId, save.division && `divisão ${save.division}`, save.season && `temporada ${save.season}`, save.week && `semana ${save.week}`].filter(Boolean).join(", ");

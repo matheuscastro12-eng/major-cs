@@ -7,6 +7,7 @@ import ClubLink from "../../ClubLink";
 import Portrait, { Logo } from "../../PlayerJerseyPortrait";
 import { Effect, WordEffects } from "../deal/Effect";
 import { blockText, ppRange, willText } from "../deal/dealText";
+import { once } from "../deal/press";
 import { sit } from "../deal/sit";
 import { LaterButton } from "../Desk";
 import { fmHref } from "../fmRoutes";
@@ -101,8 +102,8 @@ export default function Dossier({ s, set, player: p, club }: Props & { player: R
             <h2>{t("career.olheiros")} <b>{knows}%</b></h2>
             <progress max={100} value={knows} aria-hidden="true" />
             <p className="fm-note">{knows >= 100 ? t("mkt.scoutFull") : mission ? `${t("mkt.scouting", { gain: F.weeklyScoutGain(s, "JOGADOR") })} ${t("mkt.scoutCancel", { value: moneyK(F.PLAYER_SCOUT_COST_K) })}` : t("mkt.scoutGain", { gain: F.weeklyScoutGain(s, "JOGADOR") })}</p>
-            {mission ? <button type="button" className="fm-choice" onClick={() => set(F.cancelScout(s, mission.id))}>{t("depth.cancelarObservacao")}</button>
-              : knows < 100 && <button type="button" className="fm-choice" disabled={watch === s} onClick={() => set(watch)}>{t("mkt.scout", { value: moneyK(F.PLAYER_SCOUT_COST_K) })}</button>}
+            {mission ? <button type="button" className="fm-choice" {...once(() => set(F.cancelScout(s, mission.id)))}>{t("depth.cancelarObservacao")}</button>
+              : knows < 100 && <button type="button" className="fm-choice" disabled={watch === s} {...once(() => set(watch))}>{t("mkt.scout", { value: moneyK(F.PLAYER_SCOUT_COST_K) })}</button>}
             {!mission && knows < 100 && watch === s && <p className="fm-note">{scoutShut(s, F.PLAYER_SCOUT_COST_K)}</p>}
           </div>
         </div>

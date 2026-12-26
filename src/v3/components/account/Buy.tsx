@@ -6,6 +6,7 @@ import { AccountError, beginCheckout, beginPix, emailSignup, getToken, refreshAc
 import { setCheckoutSrc, trackCheckoutBlocked, trackCheckoutError, trackCheckoutOpen, trackPaywallView, trackSignup } from "../../../state/track";
 import { useI18n } from "../../i18n";
 import Field from "./Field";
+import { leaveForCard } from "./card";
 import { askSeats, useOffer, usePriceTag } from "./offer";
 import PixPay from "./PixPay";
 import type { Bill } from "./PixPay";
@@ -27,8 +28,10 @@ async function join(email: string) {
   trackSignup("done");
 }
 
-export default function Buy({ email, write, method, settling }: {
+export default function Buy({ email, back, write, method, settling }: {
   email: string;
+  /** De onde a pessoa veio: é para lá que ela volta depois do cartão. */
+  back: string;
   write: (email: string) => void;
   /** Como a pessoa está pagando: é o que o comprovante vai dizer. */
   method: (by: Method) => void;
@@ -86,7 +89,7 @@ export default function Buy({ email, write, method, settling }: {
           if (!url) return void (await refreshAccount());
           carded.current = true;
           trackCheckoutOpen("stripe");
-          location.assign(url);
+          leaveForCard(back, url);
           // A página já está saindo: o botão não volta a aceitar clique nesse meio-tempo.
           await new Promise((ok) => setTimeout(ok, 8_000));
         }

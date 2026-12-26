@@ -252,7 +252,7 @@ export async function accountCheckoutUrl(email: string, origin?: unknown): Promi
     }],
     metadata: { kind: ACCOUNT_CHECKOUT_KIND, email: em },
     success_url: `${base}/jogar?conta=ok&cs={CHECKOUT_SESSION_ID}`,
-    cancel_url: `${base}/jogar`,
+    cancel_url: `${base}/jogar?conta=cancelada`,
   });
   return session.url || checkoutUrl(email);
 }

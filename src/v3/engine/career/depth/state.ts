@@ -4,7 +4,7 @@ import type { RealClub, RealPlayer, RegionId } from '../../../data/realTeams.ts'
 import { homeRegion } from '../../../data/tournaments.ts';
 import type { MapId } from '../../../types.ts';
 import { clamp, hashSeed } from '../../career.ts';
-import { absWeek, getUserClub } from '../shared.ts';
+import { absWeek, drawKey, getUserClub } from '../shared.ts';
 import type { FmCareerState } from '../types.ts';
 import { rollStaffCandidates } from './staffPool.ts';
 import type { FmDepthState, WeekBlocks } from './types.ts';
@@ -29,7 +29,7 @@ export function createDepth(state: FmCareerState): FmDepthState {
     languageAdaptation: Object.fromEntries(club.players.map((p) => [p.id, 78 + Math.round(hash01(`${p.id}-idioma`) * 20)])),
     pairAffinity: {}, promises: [],
     playbooks: {}, antiStratPlans: [],
-    staffMarket: { refreshedAbsWeek: now, candidates: rollStaffCandidates(state.userClubId, now) },
+    staffMarket: { refreshedAbsWeek: now, candidates: rollStaffCandidates(drawKey(state), now) },
     schedule: { blocks: defaultBlocks(), active: true, lastRunAbsWeek: null },
     scrims: [], condition: {}, timezone: REGION_UTC[homeRegion(state)],
     trials: [], academyLoans: [], clauses: {}, biddingWars: [], moves: [],

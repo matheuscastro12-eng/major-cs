@@ -3,6 +3,7 @@ import { create } from "zustand";
 import type { SlotId } from "../../../state/cloudSync";
 
 export type ModeSlot = Exclude<SlotId, "profile">;
+export type CareerSlot = Exclude<ModeSlot, "solo" | "ut">;
 /** Coisas que aconteceram e a pessoa precisa saber uma vez. */
 export type Said = "ready" | "left" | "erased";
 

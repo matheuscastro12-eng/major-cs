@@ -23,3 +23,13 @@ export function usePress(turn: string) {
     },
   });
 }
+
+/** Um clique por gesto: o botão que nasce no lugar do que foi apertado não ouve o segundo clique nem o Enter segurado. */
+export const once = (run: () => void) => ({
+  onClick: (e: MouseEvent) => {
+    if (e.detail < 2) run();
+  },
+  onKeyDown: (e: KeyboardEvent) => {
+    if (e.repeat) e.preventDefault();
+  },
+});
