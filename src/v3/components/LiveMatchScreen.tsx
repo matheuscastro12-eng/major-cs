@@ -393,6 +393,7 @@ export default function Live({
   useEffect(() => {
     latest.current = { checkpoint, m: live };
   }, [checkpoint, live]);
+  const checkpointNow = useRef(() => {});
   // O próximo round dos melhores momentos é gravado no tempo ocioso entre os quadros, que é a maior parte de cada um.
   useEffect(() => {
     if (!reel || online) return;
@@ -417,8 +418,16 @@ export default function Live({
     };
   }, [reel, online]);
   useEffect(() => {
-    const save = () => latest.current.checkpoint(latest.current.m);
-    const timer = setInterval(save, 5000);
+    let kept: LiveMatchState | null = null;
+    const save = () => {
+      const { m, checkpoint } = latest.current;
+      // Pausada, a partida é a mesma: não há o que gravar de novo.
+      if (m === kept) return;
+      kept = m;
+      checkpoint(m);
+    };
+    checkpointNow.current = save;
+    const timer = setInterval(save, 3000);
     // Recarregar ou fechar a aba não desmonta a tela: sem isto, a partida voltava alguns rounds.
     const hidden = () => document.visibilityState === "hidden" && save();
     window.addEventListener("pagehide", save);
@@ -430,6 +439,11 @@ export default function Live({
       save();
     };
   }, []);
+  // Round fechado é round guardado: se o navegador cair, a volta é dentro do round que estava em jogo. Na simulação corrida, quem grava é o relógio.
+  const played = live.roundLog.length;
+  useEffect(() => {
+    if (played && !fast) checkpointNow.current();
+  }, [played, fast]);
   const { venueId, arenaLabel, city, stakes } = m.venueContext ?? {};
   useEffect(() => {
     audio.startArenaAmbience(
