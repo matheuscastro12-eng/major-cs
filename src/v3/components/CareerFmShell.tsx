@@ -184,16 +184,28 @@ function FmShell({
     });
     return () => cancelAnimationFrame(frame);
   }, [s]);
-  // O Mercado lê o circuito inteiro. A conta sai numa folga do navegador, e quem abre a tela já encontra a lista pronta.
+  // O Mercado lê o circuito inteiro, e a escolha da semana joga cada campeonato aberto. As contas saem nas folgas do navegador,
+  // uma por vez e depois que a tela chegou, e quem abre a página já as encontra prontas.
   useEffect(() => {
     if (adv.view.running) return;
-    const read = () => void F.marketTargets(s);
-    if (!window.requestIdleCallback) {
-      const timer = window.setTimeout(read, 400);
-      return () => window.clearTimeout(timer);
-    }
-    const idler = window.requestIdleCallback(read);
-    return () => window.cancelIdleCallback(idler);
+    const next = F.nextChoice(s),
+      entry = next && F.weekEntry(s, next.week),
+      jobs = [() => void F.marketTargets(s), ...(entry?.options ?? []).flatMap(({ event }) => (event && entry ? [() => void F.forecastEvent(s, event, entry)] : []))];
+    let idle = 0,
+      timer = 0;
+    const run = () => {
+        jobs.shift()?.();
+        if (jobs.length) wait();
+      },
+      wait = () => {
+        if (window.requestIdleCallback) idle = window.requestIdleCallback(run);
+        else timer = window.setTimeout(run, 60);
+      };
+    timer = window.setTimeout(wait, 600);
+    return () => {
+      window.clearTimeout(timer);
+      if (idle) window.cancelIdleCallback(idle);
+    };
   }, [s, adv.view.running]);
   const nav = (
     <SideNav

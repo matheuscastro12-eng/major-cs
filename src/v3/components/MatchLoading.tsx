@@ -171,7 +171,7 @@ export default function MatchLoading({ m, home, tag, clubs, online = false, exit
     star = (unit: LiveUnit, side: "us" | "them", label: string) => (
       <div className="m-load-star" data-side={side}>
         <Portrait nick={unit.nick} playerId={unit.id} displayClubId={side === "us" ? home : opponent.id} clubs={clubs} size="lg" ut={!home} />
-        <p><small>{label}</small><b>{unit.nick}</b></p>
+        <p><b>{unit.nick}</b><small>{label}</small></p>
       </div>
     );
   return (

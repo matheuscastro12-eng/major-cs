@@ -6,6 +6,7 @@ import { advance, career, playWeek, quiet } from "../../engine/career/depth/test
 import * as F from "../../engine/career/fmCareer";
 import { getLocale, LOCALES, setLocale, t } from "../../i18n";
 import { stakeText } from "./bracket";
+import FmTournamentScreen from "./FmTournamentScreen";
 import FmTournamentSummary from "./FmTournamentSummary";
 import { fmHref } from "./fmRoutes";
 import { tagOf } from "./fmText";
@@ -71,6 +72,23 @@ describe("torneio da semana", () => {
     const shown = v.stages.at(-1)!.nodes.filter((n) => n.slots.includes(s.userClubId));
     expect(shown.length).toBeGreaterThan(1);
     for (const n of shown) expect(page).toContain(`href="${fmHref("resultado", n.matchId!)}"`);
+  });
+});
+
+describe("página do torneio", () => {
+  it("na coluna estreita da gaveta a rodada usa o nome curto, e na página inteira o nome todo", () => {
+    const s = quiet(career("furia")),
+      id = F.currentCompetitionId(s)!,
+      page = (width: number) => {
+        vi.stubGlobal("innerWidth", width);
+        return read(renderToStaticMarkup(<FmTournamentScreen s={s} id={id} />));
+      };
+    for (const { code } of LOCALES) {
+      setLocale(code);
+      expect(page(554), code).toContain(`${t("cup.short.ub2")} BO`);
+      expect(page(1112), code).toContain(`${t("cup.round.ub2")} BO`);
+    }
+    vi.stubGlobal("innerWidth", 1280);
   });
 });
 

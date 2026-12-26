@@ -71,8 +71,11 @@
 /* No celular a régua vira um fio embaixo da barra, e as novidades descem por cima da página, sem empurrar nada. */
 @media (width < 768px) {
   .fm-topbar { position: relative; }
-  .fm-when { column-gap: 8px; }
-  .fm-when > b { font-size: 13px; }
+  .fm-when { align-content: center; column-gap: 8px; }
+  .fm-when > small { line-height: 14px; }
+  .fm-compact-crest { align-self: center; }
+  /* O nome do campeonato chega a trinta letras: aqui ele ocupa duas linhas em vez de ser cortado. */
+  .fm-when > b { display: -webkit-box; font-size: 12px; line-height: 14px; overflow-wrap: anywhere; text-wrap: balance; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
   .fm-shell .fm-progress { position: absolute; inset: 100% 0 auto; pointer-events: none; }
   .fm-shell .fm-progress > li > * { display: none; }
   .fm-shell .fm-day-news {
@@ -92,6 +95,10 @@
   @starting-style {
     .fm-when[data-news] > .fm-day-news { opacity: 0; }
   }
+}
+/* Aqui o nome mais comprido não cabe ao lado do escudo, que as telas já mostram: fica o texto. */
+@media (width < 375px) {
+  .fm-when > .fm-compact-crest { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .fm-day-news li, .fm-count[data-up] { animation: none; }

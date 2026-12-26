@@ -113,6 +113,16 @@ describe("o que abre por cima da página", () => {
       expect(page(to), to).toBe(false);
   });
 
+  it("a sede tem volta a quem levou, e trocar de cidade não a perde", () => {
+    const board = flat("#carreira/diretoria"),
+      base = ask(OVER, board, "#carreira/diretoria/sede");
+    expect(base).toEqual(flat("#carreira/diretoria/sede", { to: "#carreira/diretoria", steps: 1 }));
+    expect(ask(OVER, base, "#carreira/diretoria/sede/budapest", true).up).toEqual({ to: "#carreira/diretoria", steps: 2 });
+    expect(ask(OVER, hub, "#carreira/diretoria/sede").up).toEqual({ to: "#carreira/hub", steps: 1 });
+    // Aberta por link, o menu leva a Diretoria sem inventar volta.
+    expect(ask(OVER, flat("#carreira/diretoria/sede"), "#carreira/diretoria", true)).toEqual(board);
+  });
+
   it("dentro do portal, a volta é a quem levou: a seção, a matéria ou o time; pela aba, não", () => {
     for (const base of ["#carreira/hltv/", "#solo/hltv/", "#hltv/"]) {
       const front = flat(base + "noticias"),

@@ -98,7 +98,7 @@ export default function FmDecisionFocus({ s, set, stops, stop, halted }: Props) 
         {ref?.kind === "DRAW" && <a className="fm-goto" href={fmHref("tatica", s.selectedMapId, "veto")}>{t("fm.choice.veto")}</a>}
         {ref?.kind === "CONTRACT" && <a className="fm-goto" href={fmHref("mercado")}>{t("ut.squad.market")}</a>}
         {(ref?.kind === "REVIEW" || ref?.kind === "WEEK") && sunday && !sunday.shut && (
-          <a className="fm-goto" href={fmHref("visao-geral")}>{t("entry.sunday.ask", { event: td(sunday.event.name) })}</a>
+          <a className="fm-goto" href={fmHref("hub")}>{t("entry.sunday.ask", { event: td(sunday.event.name) })}</a>
         )}
         {/* Sem ninguém esperando, a abertura não para o dia: a notícia vem com a análise da semana. */}
         {(ref?.kind === "REVIEW" || ref?.kind === "WEEK") && F.deskOpenedToday(s) && !stops.some((x) => x.kind === "MARKET") && (

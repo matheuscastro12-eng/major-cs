@@ -5,7 +5,7 @@ import { getCalendarWeek, SEASON_CALENDAR } from "../../data/tournaments";
 import { advance, career, pass, playWeek, quiet } from "../../engine/career/depth/testKit";
 import { signed } from "./fmText";
 import * as F from "../../engine/career/fmCareer";
-import { getLocale, LOCALES, setLocale, t } from "../../i18n";
+import { getLocale, LOCALES, setLocale, t, td } from "../../i18n";
 import FmCalendarScreen from "./FmCalendarScreen";
 import FmDecisionFocus from "./FmDecisionFocus";
 import FmTournamentScreen from "./FmTournamentScreen";
@@ -94,6 +94,17 @@ describe("calendário e prêmio", () => {
     const w = SEASON_CALENDAR.find((x) => x.week > 1 && x.tournaments.some((e) => F.entryBar(s, e)?.why === "RANK"))!,
       bar = w.tournaments.map((e) => F.entryBar(s, e)).find((b) => b?.why === "RANK") as { rank: number; points: number };
     expect(seen[w.week - 2]).toContain(t("entry.rank", { rank: bar.rank, points: bar.points }));
+  });
+
+  it("a cidade da semana é a do circuito: fica com os torneios, e não ao lado da semana do clube", () => {
+    const s = career("galorys");
+    for (const { week, label, tournaments } of SEASON_CALENDAR) {
+      const html = renderToStaticMarkup(<FmCalendarScreen set={() => {}} s={s} focusWeek={week} />),
+        [head] = /<h2>.*?<\/h2>/.exec(html.slice(html.indexOf("fm-week-detail")))!;
+      expect(head).toContain(t(week === s.week ? "calendar.atual" : "calendar.futuro"));
+      expect(head).not.toContain(td(label));
+      expect(html.includes(`${t("calendar.events")} <small>${td(label)}</small>`)).toBe(tournaments.every((e) => e.kind !== "PAUSA"));
+    }
   });
 
   it("a tabela de prêmios mostra o que entra no caixa do clube", () => {
