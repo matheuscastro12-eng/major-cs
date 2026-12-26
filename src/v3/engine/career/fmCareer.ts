@@ -140,9 +140,9 @@ export type { PlanWeek, UpsetDay, UpsetDetail, UpsetOffer, UpsetSum, UpsetView }
 export { weekChange, weekWorth } from './weekWorth.ts';
 export type { DayWorth, WeekWorth } from './weekWorth.ts';
 export type { BoardFix } from './review.ts';
-export { baseOf, FANS_LEFT, MOVE_WAIT, moveBlock, movePlan, placesFor, requestMove } from './base/move.ts';
+export { baseOf, FANS_LEFT, MOVE_WAIT, moveBlock, movePlan, placesFor, regionOfPlace, requestMove } from './base/move.ts';
 export type { BaseLife, CircuitChange, MoveBlock, MovePlan, Mover } from './base/move.ts';
-export { CITIES, cityOffer, GATE_AWAY, HOMESICK, isAway, moveCostK, rentK, SPONSOR_GAP } from './base/rules.ts';
+export { CITIES, cityOffer, GATE_AWAY, HOMESICK, isAway, moveCostK, rentAt, rentK, SPONSOR_GAP } from './base/rules.ts';
 export type { AdaptReason, BaseCity, BasePlace, ClubBase } from './base/rules.ts';
 export { boardFix, drillDays, dropWorkPlan, isPlanReady, MIN_TEST, openWorkPlan, planFocus, reviewPlayerId, TALK_BOND, TOPIC_BLOCK, topicMatch, weekCauses } from './review.ts';
 export { fixtureKeyOf, getAdvanceStops, getDayContext, getDecisionChoices, getDeferredDecisions, isLineupValid, leaveSaleTable, resolveDecision, syncDecisions, trainingNeed } from './decisions.ts';

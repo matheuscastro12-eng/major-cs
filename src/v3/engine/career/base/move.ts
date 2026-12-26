@@ -130,8 +130,9 @@ export function requestMove(state: FmCareerState, place: BasePlace): FmCareerSta
   if (!placesFor(state).includes(place) || moveBlock(state, place)) return state;
   const movers = moversTo(state, place), now = absWeek(state), weeks = moveWeeks(place), home = place === 'HOME', city = cityName(place);
   const move = { city: place, region: regionOfPlace(state, place), asked: now, arrives: now + weeks };
+  const at = ((move.arrives - 1) % SEASON_WEEKS) + 1;
   let next = book({ ...state, base: { ...baseOf(state), move } }, home ? 'Volta para casa' : `Mudança de sede: ${city}`, -moveCostK(state, place), 'SEDE');
-  next = tellBase(next, home ? 'SEDE_RETORNO' : 'SEDE_ANUNCIA', { city, weeks });
+  next = tellBase(next, home ? 'SEDE_RETORNO' : 'SEDE_ANUNCIA', { city, at });
   const { name } = getUserClub(next);
   next = { ...next, immersion: { ...next.immersion, phone: postFan(next.immersion.phone, next, home ? `${name} vai voltar. Já separei a camisa.` : `${name} vai morar longe. Vou ver jogo em outro horário, mas vou ver.`, rngFor(next, 'sede-torcida')) } };
   return openMoveStories(next, movers.filter((m) => m.refuses).map((m) => m.id), { city, weeks });
@@ -154,7 +155,7 @@ function homesick(state: FmCareerState): FmCareerState {
   const [last] = left;
   return pushInbox({ ...next, base }, {
     from: 'JOGADOR', senderName: last.nick, playerId: last.id, choices: [], link: 'ELENCO', subject: 'Já me sinto em casa',
-    body: 'Fui o último a me acostumar, e passou. Daqui para a frente é só jogo.',
+    body: 'Demorou mais para mim do que para o resto, e passou. Daqui para a frente é só jogo.',
   });
 }
 

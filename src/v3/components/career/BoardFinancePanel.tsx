@@ -1,4 +1,5 @@
 import { useI18n, td, tk } from "../../i18n";
+import { BASE } from "./fmRoutes";
 import { decimal, moneyK } from "./fmWeek";
 import BoardAdvance from "./BoardAdvance";
 import { Pressure } from "./Pressure";
@@ -17,6 +18,7 @@ const CATEGORY: Record<FmLedgerCategory, string> = {
   OLHEIRO: tk("career.olheiros"),
   META: tk("board.bonusDeMeta"),
   TORCIDA: tk("board.lojaEBilheteria"),
+  SEDE: tk("board.sede"),
 };
 const HEALTH = {
   FOLGADA: tk("board.folgada"),
@@ -127,6 +129,7 @@ export default function BoardFinancePanel({ s, set }: { s: F.FmCareerState; set:
               [t("board.lojaEBilheteria"), month.fansK],
               [t("board.folhaDosJogadores"), -month.payrollK],
               [t("board.comissao"), -month.staffK],
+              ...(month.baseK ? [[t("board.sede"), -month.baseK] as const] : []),
               [t("board.saldoDoMes"), month.netK],
             ] as const
           ).map(([label, k]) => (
@@ -135,6 +138,7 @@ export default function BoardFinancePanel({ s, set }: { s: F.FmCareerState; set:
               <b className={k < 0 ? "bad" : "good"}>{money(k)}</b>
             </div>
           ))}
+          <p><a href={BASE}>{t("sede.see")}</a></p>
           <p>{t("board.premiacaoMediaPorMesForaDa", { value: money6.runwayMonths === null ? t("board.nesseRitmoOCaixaNaoZera") : t("board.nesseRitmoOCaixaZeraEm", { runwayMonths: money6.runwayMonths }), money: money(money6.averagePrizeK) })}</p>
         </section>
         <section className="forecast">

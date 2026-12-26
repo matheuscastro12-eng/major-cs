@@ -38,7 +38,8 @@ export default function PlayerFile({ s, set, id }: Props & { id: string }) {
     p = mine ?? s.academy.find((x) => x.id === id);
   if (!p) return <p role="status" className="fm-note">{t("roster.jogadorNaoEncontradoNoElenco")}</p>;
   const delta = F.playerMetaDelta(p, s.meta.current),
-    arrival = F.getDepth(s).arrivals.find((a) => a.playerId === p.id);
+    arrival = F.getDepth(s).arrivals.find((a) => a.playerId === p.id),
+    settling = F.baseOf(s).adapting?.[p.id];
   return (
     <div className="fm-player-file">
       <div className="fm-file-head">
@@ -64,6 +65,7 @@ export default function PlayerFile({ s, set, id }: Props & { id: string }) {
           <dd><NumberShift value={Math.round(p.morale)} /></dd>
         </div>
         <div style={bar(p.fatigue)} data-bar={p.fatigue > 65 ? "bad" : ""}><dt>{t("roster.fadiga")}</dt><dd>{Math.round(p.fatigue)}</dd></div>
+        {!!settling && <div><dt>{t("sede.adaptShort")}</dt><dd>{settling}</dd></div>}
         {delta !== 0 && <div><dt>{t("roster.patch2")}</dt><dd className={delta > 0 ? "good" : "bad"}>{signed(delta)}</dd></div>}
       </dl>
       <dl className="fm-file-attrs">

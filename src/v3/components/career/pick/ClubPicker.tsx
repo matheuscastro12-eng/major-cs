@@ -139,7 +139,7 @@ export default function ClubPicker({ s, set, brazil, hash }: Props) {
         </div>
         <div className="pick-sheet">
           <ClubSheet s={sheet}>
-            {own && <OwnOrg id={form} org={org} onChange={setOrg} onCreate={take} />}
+            {own && <OwnOrg s={brazil ? null : sheet} id={form} org={org} onChange={setOrg} onCreate={take} />}
           </ClubSheet>
         </div>
       </main>

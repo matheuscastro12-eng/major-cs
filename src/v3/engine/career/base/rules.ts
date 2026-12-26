@@ -104,8 +104,10 @@ export function gatePct(state: FmCareerState): number {
 
 const payrollK = (state: FmCareerState) => userClub(state).players.reduce((s, p) => s + p.salaryK, 0);
 /** O que a sede custa por mês, em mil. Quem mora onde nasceu não paga nada a mais. */
-export function rentK(state: FmCareerState): number {
-  const city = state.base && cityOffer(state.base.city);
+export const rentK = (state: FmCareerState): number => (state.base ? rentAt(state, state.base.city) : 0);
+/** O que esta sede custaria por mês com o elenco de hoje. */
+export function rentAt(state: FmCareerState, place: BasePlace): number {
+  const city = cityOffer(place);
   return city ? Math.round(city.rentK + payrollK(state) * city.rentShare) : 0;
 }
 export function moveCostK(state: FmCareerState, place: BasePlace): number {

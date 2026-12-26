@@ -15,7 +15,7 @@ import { Effects } from "./Effects";
 import { DeskNames } from "./Desk";
 import { StopLine } from "./FmDecisionFocus";
 import FmSaleDecision, { SaleTerms } from "./FmSaleDecision";
-import { fmHref, PHONE, REST } from "./fmRoutes";
+import { BASE, fmHref, PHONE, REST } from "./fmRoutes";
 import { choiceLabel, dayShort, deskLine, effectRows, mailSubject, namesOf, nickOf, outcomeText, signed, stopDetail } from "./fmText";
 import { mapName, moneyK } from "./fmWeek";
 import { isSale, mailPending } from "./overview";
@@ -42,6 +42,7 @@ const LINKS: Record<InboxLink, { href: string; label: string }> = {
   ELENCO: { href: "#carreira/elenco", label: tk("inbox.verElenco") },
   AGENDA: { href: fmHref("staff", REST), label: tk("tactics.treinoDaSemana") },
   MERCADO: { href: "#carreira/mercado", label: tk("inbox.verMercado") },
+  SEDE: { href: BASE, label: tk("inbox.verSede") },
   HLTV: { href: "#carreira/hltv/noticias", label: tk("inbox.abrirHltv") },
 };
 /** Recados antigos sem destino tipado: o remetente decide. */

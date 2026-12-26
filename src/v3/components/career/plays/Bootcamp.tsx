@@ -8,11 +8,13 @@ export default function Bootcamp({ s, set }: { s: F.FmCareerState; set: (n: F.Fm
     { activeWeeks, cooldownWeeks, costK } = s.europeBootcamp,
     left = F.getUserClub(s).balanceK - costK,
     { maps, attributes, chemistry, fatigue } = F.BOOTCAMP_GAIN,
+    lives = F.baseOf(s).region === "EU",
     whole = (n: number) => n * F.BOOTCAMP_WEEKS;
   return (
     <div className="pl-camp">
-      <button type="button" disabled={activeWeeks > 0 || cooldownWeeks > 0 || left < 0} onClick={() => set(F.startEuropeBootcamp(s))}>
-        {activeWeeks > 0 ? t("tactics.bootcampEmAndamentoSem", { activeWeeks })
+      <button type="button" disabled={lives || activeWeeks > 0 || cooldownWeeks > 0 || left < 0} onClick={() => set(F.startEuropeBootcamp(s))}>
+        {activeWeeks <= 0 && lives ? t("tactics.bootcampMorando")
+          : activeWeeks > 0 ? t("tactics.bootcampEmAndamentoSem", { activeWeeks })
           : cooldownWeeks > 0 ? t("tactics.proximoBootcampEmSem", { cooldownWeeks })
             : left < 0 ? t("tactics.bootcampNaEuropaFaltam", { costK: moneyK(-left) })
               : t("tactics.bootcampNaEuropa2SemanasSobra", { costK: moneyK(costK), balanceK: moneyK(left) })}

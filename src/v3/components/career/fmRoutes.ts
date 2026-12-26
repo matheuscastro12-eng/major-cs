@@ -90,6 +90,9 @@ export function cupStepOf(hash: string): { id: string; step: CupStep } | null {
 export const RIVAL = "rival";
 /** A agenda, no dia em que a folga prometida ainda não coube. */
 export const REST = "folga";
+/** A sede do clube, e o país para onde ele pode ir. Mora em Diretoria. */
+export const BASE_SUB = "sede";
+export const BASE = "#carreira/diretoria/sede";
 /** O celular de bastidor abre por cima de qualquer página. */
 export const PHONE = "#carreira/hltv/celular";
 export const goTo = (href: string) => go(href);
