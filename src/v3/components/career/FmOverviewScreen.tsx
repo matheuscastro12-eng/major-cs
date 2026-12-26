@@ -6,6 +6,7 @@ import { DayLog } from "./FmAdvanceStrip";
 import FmHltvLeaders from "./FmHltvLeaders";
 import FmLineup from "./FmLineup";
 import { FormMark } from "./FormMark";
+import FmNews from "./FmNews";
 import FmPriorityInbox from "./FmPriorityInbox";
 import FmResults from "./FmResults";
 import { fmHref, REST, RIVAL } from "./fmRoutes";
@@ -88,6 +89,7 @@ export default function FmOverviewScreen({
       <div className="fm-ov-grid">
         <FmTournamentSummary s={s} w={w} />
         <FmPriorityInbox s={s} />
+        <FmNews world={world} />
         <FmLineup s={s} w={w} />
         <FmResults s={s} w={w} />
         <FmHltvLeaders world={world} />

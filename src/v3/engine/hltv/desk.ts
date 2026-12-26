@@ -321,7 +321,7 @@ export interface FrontPage {
 /** De quem é a história de mercado: o jogador do negócio, ou quem o clube deixou de lado. */
 export const dealtIn = ({ fact }: Pick<HltvArticle, 'fact'>): string[] => (fact?.kind === 'NEGOCIO' ? [fact.playerId] : fact?.kind === 'SAIDA' ? fact.playerIds : []);
 /** O mesmo assunto não sai duas vezes na capa: uma partida, um negócio, uma pessoa ou um clube no mesmo tipo de notícia. */
-const topicOf = (a: HltvArticle) => (a.matchId ? `p-${a.matchId}` : dealtIn(a).length ? `n-${dealtIn(a)[0]}` : `${a.kind}-${a.star?.nick ?? a.clubIds[0] ?? a.id}-${editionOf(a)}`);
+export const topicOf = (a: HltvArticle) => (a.matchId ? `p-${a.matchId}` : dealtIn(a).length ? `n-${dealtIn(a)[0]}` : `${a.kind}-${a.star?.nick ?? a.clubIds[0] ?? a.id}-${editionOf(a)}`);
 
 /** Um mês sem notícia encerra a história: a próxima sobre ele é outra. */
 const STORY_GAP = 4;
