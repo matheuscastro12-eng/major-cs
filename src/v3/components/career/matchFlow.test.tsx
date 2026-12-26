@@ -62,7 +62,7 @@ describe("do pré-jogo ao resultado", () => {
     for (const page of [before(day), load, finale]) expect(html(page).match(/data-travel-from="jogo"/g)).toHaveLength(1);
   });
 
-  it("depois da partida vem o mapa que falta, o outro jogo de hoje ou a Visão Geral, e o botão diz qual", () => {
+  it("depois da partida vem o mapa que falta, o outro jogo de hoje, a Visão Geral ou o balanço, e o botão diz qual", () => {
     /** Um mapa ganho na partida aberta. */
     const winMap = (s: F.FmCareerState) => {
       const live = F.startFmCareerMatch(s), m = live.liveMatch!, tr = m.userSide === "TR";
@@ -76,11 +76,12 @@ describe("do pré-jogo ao resultado", () => {
     for (let n = 0; n < 12 && !F.hasPlayedThisWeek(s); n++) {
       s = playSeries(s, true);
       const { href, name } = afterMatch(s), next = F.getDayContext(s).fixture;
-      if (href === "#carreira/hub") expect(name).toBe("Visão Geral");
+      // Campeonato encerrado: a Visão Geral abre com o balanço dele, e o botão avisa.
+      if (href === "#carreira/hub") expect(name).toBe(F.cupWaits(s) ? "Balanço do campeonato" : "Visão Geral");
       else expect([href, name]).toEqual([fmHref("pre-jogo", next!.key), `Próximo jogo: ${s.clubs.find((c) => c.id === next!.opponentId)!.tag}`]);
       seen.add(name.split(":")[0]);
     }
-    expect([...seen].sort()).toEqual(["Próximo jogo", "Visão Geral"]);
+    expect([...seen].sort()).toEqual(["Balanço do campeonato", "Próximo jogo"]);
   });
 
   it("série aberta leva o placar do mapa adiante; série fechada, o da série", () => {

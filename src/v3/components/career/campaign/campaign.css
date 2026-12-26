@@ -1,0 +1,460 @@
+/* O balanço do campeonato. A casca, a cena escura e os cartões são os da análise do elenco (arrival.css). */
+.run .arr-club-head {
+  align-content: center;
+  justify-items: stretch;
+  gap: 0;
+  padding-block: clamp(20px, 3.4vh, 40px);
+}
+.run::before {
+  background: linear-gradient(90deg, #0b0e13e6, #0b0e1399 60%, #0b0e1366), linear-gradient(0deg, #0b0e13, #0b0e1300 70%);
+}
+.run-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 28px;
+}
+.run-head > .fm-crest {
+  width: 104px;
+  height: 104px;
+  border-radius: 10px;
+}
+.run-head > .fm-crest .crest {
+  width: 80px;
+  height: 80px;
+}
+.arr-club.run h1 {
+  max-width: none;
+  margin: 0 0 6px;
+  font-size: clamp(48px, 6vw, 104px);
+}
+.run-head p {
+  max-width: 64ch;
+  margin: 0;
+  color: var(--soft);
+  font: 400 19px/27px var(--sans);
+}
+.run-head p > b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.run-head > img {
+  width: auto;
+  height: clamp(120px, 24vh, 232px);
+}
+.run .arr-club-head > h2 {
+  min-height: 0;
+  margin: clamp(14px, 2.6vh, 28px) 0 12px;
+  padding: 0;
+  border: 0;
+  color: var(--ink);
+  font: 700 24px/30px var(--display);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.run-path {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+  gap: 14px 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.run-path > li {
+  max-width: 230px;
+  border-top: 4px solid var(--met);
+  background: #0b0e13b8;
+}
+.run-path > li[data-state="lost"] {
+  border-color: var(--gone);
+}
+.run-path > li > :is(a, div) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: start;
+  align-items: center;
+  gap: 2px 10px;
+  height: 100%;
+  padding: 10px 12px 12px;
+  color: var(--ink);
+}
+.run-path > li > a:hover {
+  background: #ffffff1a;
+}
+.run-path small,
+.run-maps {
+  grid-column: 1 / -1;
+  color: var(--soft);
+  font: 500 13px/18px var(--sans);
+}
+.run-path .fm-crest {
+  width: 40px;
+  height: 40px;
+}
+.run-path .fm-crest .crest {
+  width: 30px;
+  height: 30px;
+}
+.run-path b {
+  overflow: hidden;
+  font: 700 18px/22px var(--display);
+  text-overflow: ellipsis;
+}
+.run-path strong {
+  grid-column: 1 / -1;
+  color: var(--met);
+  font: 800 34px/38px var(--display);
+}
+.run-path [data-state="lost"] strong {
+  color: var(--gone);
+}
+.run-maps > span {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.run-maps em {
+  color: var(--ink);
+  font-style: normal;
+  white-space: nowrap;
+}
+/* Major: até quinze séries. O escudo e o nome dividem a linha com o placar. */
+.run-path[data-long] strong {
+  font-size: 26px;
+  line-height: 30px;
+}
+.run .arr-facts dd .crest {
+  flex: none;
+  width: 30px;
+  height: 30px;
+}
+
+/* Etapa 2 */
+.arr-player[data-first] {
+  border-color: var(--accent);
+}
+.run-usual {
+  margin: 0;
+  padding: 4px 16px 0;
+  color: var(--gray);
+  font: 500 14px/20px var(--sans);
+}
+.run-usual > b {
+  font-weight: 700;
+}
+.run-line {
+  margin: 10px 16px 0;
+  border-top: 1px solid var(--line);
+}
+.run-line > div {
+  display: flex;
+  justify-content: space-between;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+.run-line dt {
+  color: var(--gray);
+  font: 500 14px/20px var(--sans);
+}
+.run-line abbr {
+  text-decoration: none;
+}
+.run-line dd {
+  margin: 0;
+  font: 700 16px/20px var(--sans);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.run-best {
+  margin: auto 0 0;
+  padding: 10px 16px 14px;
+  color: var(--gray);
+  font: 500 14px/20px var(--sans);
+}
+.run-best > span {
+  display: block;
+}
+.run-best > b {
+  color: var(--text);
+  font: 700 20px/26px var(--display);
+}
+
+/* Etapa 3 */
+.run-stats {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(300px, 4fr);
+  align-content: start;
+  gap: 28px clamp(28px, 4vw, 72px);
+  width: 100%;
+  max-width: 1640px;
+  margin-inline: auto;
+  padding: 24px var(--arr-gutter) 20px;
+}
+.run-table > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  margin-bottom: 14px;
+}
+.run-stats h1 {
+  margin: 0;
+  font: var(--title);
+}
+.run-table [role="group"] {
+  display: flex;
+  gap: 4px;
+}
+.fm-shell .run-table button {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: none;
+  color: var(--text);
+  font: var(--control);
+  font-size: 14px;
+}
+.fm-shell .run-table button:hover {
+  border-color: var(--accent);
+}
+.fm-shell .run-table button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--selected);
+}
+.run-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font: 500 15px/20px var(--sans);
+  font-variant-numeric: tabular-nums;
+}
+.run-table :is(th, td) {
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--line);
+  text-align: right;
+}
+.run-table :is(th, td):first-child {
+  width: 48px;
+  padding-left: 12px;
+  white-space: nowrap;
+  color: var(--gray);
+  text-align: left;
+}
+.run-table :is(th, td):nth-child(2) {
+  text-align: left;
+}
+.run-table thead th {
+  color: var(--gray);
+  font: 500 13px/18px var(--sans);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.run-table tbody th {
+  font: 700 18px/22px var(--display);
+}
+.run-table tbody th .crest {
+  width: 24px;
+  height: 24px;
+  margin-right: 8px;
+  vertical-align: -6px;
+}
+.run-table tbody th a {
+  color: var(--text);
+}
+.run-table tbody th a:hover {
+  color: var(--accent);
+}
+.run-table small {
+  color: var(--gray);
+  font: 500 13px/18px var(--sans);
+}
+.run-table [data-by] {
+  font-weight: 800;
+}
+.run-table [data-mine] {
+  background: var(--selected);
+}
+.run-table [data-far] > * {
+  border-top: 2px solid var(--control-edge);
+}
+.run-stats aside {
+  display: grid;
+  align-content: start;
+  gap: 22px;
+}
+.run-stats aside h2 {
+  min-height: 0;
+  margin: 0 0 6px;
+  padding: 0;
+  border: 0;
+  color: var(--gray);
+  font: 500 15px/20px var(--sans);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.run-stats aside > p {
+  margin: 0;
+  color: var(--gray);
+  font: 400 15px/22px var(--sans);
+}
+.run-stats aside > p > a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.run-mvp {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+}
+.run-mvp[data-mine] {
+  border-color: var(--accent);
+}
+.run-mvp > .portrait {
+  width: 100%;
+  height: 100%;
+  min-height: 190px;
+  background: var(--raised);
+}
+.run-mvp > div {
+  align-self: center;
+  padding: 16px 20px;
+}
+.run-mvp div > b {
+  display: block;
+  font: 800 36px/40px var(--display);
+  overflow-wrap: anywhere;
+}
+.run-mvp p {
+  margin: 4px 0 0;
+  color: var(--gray);
+  font: 500 15px/20px var(--sans);
+}
+.run-mvp strong {
+  color: var(--text);
+  font: 800 28px/32px var(--display);
+}
+.run-game p {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) auto minmax(0, 1fr) 30px;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font: 500 16px/20px var(--sans);
+}
+.run-game .crest {
+  width: 30px;
+  height: 30px;
+}
+.run-game strong {
+  font: 800 26px/30px var(--display);
+}
+.run-game p > span {
+  color: var(--gray);
+  text-align: right;
+}
+
+@media (width < 1024px) {
+  .run-stats {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (width < 1200px) {
+  .arr-player > :is(.run-usual, .run-line, .run-best) {
+    grid-column: 1 / -1;
+  }
+  .arr-player > .run-line {
+    display: grid;
+    grid-template-columns: 1.6fr repeat(4, 1fr);
+    margin-top: 0;
+  }
+  .arr-player > .run-usual {
+    padding-block: 8px;
+  }
+  .run-line > div {
+    display: block;
+    border-bottom: 0;
+  }
+  .run-line dt {
+    font-size: 13px;
+  }
+  .run-line dd {
+    font-size: 15px;
+  }
+}
+@media (width < 768px) {
+  .run-head {
+    gap: 8px 14px;
+  }
+  .run-head > .fm-crest {
+    width: 60px;
+    height: 60px;
+  }
+  .run-head > .fm-crest .crest {
+    width: 46px;
+    height: 46px;
+  }
+  .arr-club.run h1 {
+    font-size: 40px;
+  }
+  .run-head p {
+    font: 400 15px/21px var(--sans);
+  }
+  .run-head > img {
+    height: 96px;
+  }
+  /* Em pé, uma série por linha: a fase, o rival, os mapas e o placar. */
+  .run-path {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 3px;
+  }
+  .run-path > li {
+    max-width: none;
+    border-top: 0;
+    border-left: 4px solid var(--met);
+  }
+  .run-path > li > :is(a, div) {
+    grid-template-columns: 40px minmax(0, 1fr) minmax(0, 1fr) auto;
+    gap: 0 10px;
+    min-height: 56px;
+    padding: 7px 12px 7px 10px;
+  }
+  .run-path .fm-crest {
+    grid-area: 1 / 1 / 3 / 2;
+  }
+  .run-path small {
+    grid-area: 2 / 2;
+  }
+  .run-path b {
+    grid-area: 1 / 2;
+  }
+  .run-maps {
+    grid-area: 1 / 3 / 3 / 4;
+  }
+  .run-path strong,
+  .run-path[data-long] strong {
+    grid-area: 1 / 4 / 3 / 5;
+    font-size: 26px;
+    line-height: 30px;
+  }
+  .run-table [role="group"] {
+    width: 100%;
+  }
+  .fm-shell .run-table button {
+    flex: 1;
+    min-height: 44px;
+    padding: 0 4px;
+    font-size: 13px;
+  }
+  /* Em 390 cabem o nome, os abates e a nota: o número escolhido entra no lugar dos outros. */
+  .run-table :is(th, td):nth-child(n + 3):nth-child(-n + 6):not([data-by]) {
+    display: none;
+  }
+  .run-table :is(th, td) {
+    padding: 10px 6px;
+  }
+}

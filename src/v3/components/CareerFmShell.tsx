@@ -16,7 +16,8 @@ import FmPreMatchScreen from "./career/FmPreMatchScreen";
 import FmResultScreen from "./career/FmResultScreen";
 import FmTournamentScreen from "./career/FmTournamentScreen";
 import Arrival from "./career/arrival/Arrival";
-import { arrivalStep, atStop, fmHref, itemMissing, parseFmHash, PHONE } from "./career/fmRoutes";
+import Campaign from "./career/campaign/Campaign";
+import { arrivalStep, atStop, cupStepOf, fmHref, itemMissing, parseFmHash, PHONE } from "./career/fmRoutes";
 import type { PageId } from "./career/fmRoutes";
 import CareerView from "./career/CareerView";
 import { PAGE_NAME, pageName } from "./career/pageName";
@@ -64,6 +65,10 @@ export default function Manager(props: Props) {
   const { page, view } = parseFmHash(hash),
     step = arrivalStep(hash) ?? (page === "hub" && !view && F.firstDayWaits(s) ? "clube" : null);
   if (step) return <Arrival s={s} set={set} step={step} />;
+  // Campeonato que acabou abre o próprio balanço antes da Visão Geral, uma vez. Depois, pela página do torneio.
+  const waits = page === "hub" && !view ? F.cupWaits(s) : null,
+    cup = cupStepOf(hash) ?? (waits ? { id: waits, step: "campanha" as const } : null);
+  if (cup && F.cupRunOf(s, cup.id)?.done && F.getCompetitionView(s, cup.id)?.hasBracket) return <Campaign s={s} set={set} {...cup} />;
   return <FmShell {...props} s={s} />;
 }
 

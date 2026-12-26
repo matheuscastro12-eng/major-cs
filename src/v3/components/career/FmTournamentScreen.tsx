@@ -9,7 +9,7 @@ import { Logo } from "../PlayerJerseyPortrait";
 import { bracketLayout, CARD, recordOf, roundName, stageName, stageSize, swissPools } from "./bracket";
 import type { SwissPool } from "./bracket";
 import EventPath from "./EventPath";
-import { fmHref } from "./fmRoutes";
+import { cupStepHref, fmHref } from "./fmRoutes";
 import { clubOf, placeText, stakes, tagOf } from "./fmText";
 import { moneyK } from "./fmWeek";
 import SpotNote from "./SpotNote";
@@ -60,7 +60,8 @@ export default function FmTournamentScreen({ s, id }: { s: F.FmCareerState; id: 
       {ahead && entryLines(s, e, week!).map((x) => <p key={x} className="fm-spot">{x}</p>)}
       <SpotNote lines={campaignSpotLines(s, v.id)} />
       <EventPath key={v.focusId} s={s} v={v} />
-            {v.status === "UPCOMING" && (
+      {v.hasBracket && F.cupRunOf(s, v.id)?.done && <p className="fm-actions"><a className="fm-outline" href={cupStepHref(v.id, "jogadores")}>{t("balanco.verNumeros")}</a></p>}
+      {v.status === "UPCOMING" && (
         <div className="cup-now">
           <p>{stakes(s)}</p>
           <a className="fm-outline" href={fmHref("pre-jogo", F.getDayContext(s).fixture?.key ?? "")}>

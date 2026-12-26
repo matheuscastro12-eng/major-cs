@@ -1,4 +1,4 @@
-import type { ArrivalStep, PageId } from "../career/fmRoutes";
+import type { ArrivalStep, CupStep, PageId } from "../career/fmRoutes";
 import type { Over } from "./over";
 import type { Order } from "./screen";
 
@@ -16,6 +16,7 @@ export const ORDER: Order = {
   "carreira/novo": [],
   "carreira/brasil": [],
   "carreira/chegada": ["clube", "elenco", "decisao"] satisfies ArrivalStep[],
+  "carreira/balanco": ["campanha", "jogadores", "numeros"] satisfies CupStep[],
   solo: ["hub", "atleta", "evolucao", "dinheiro", "radar", "jornada", "hltv"],
   "solo/hltv": PORTAL,
   ut: ["hub", "totw", "passe", "elenco", "evolucoes", "jogar", "online", "battles", "major", "draft", "arena", "historico", "lendas", "dmes", "packs", "capsulas", "cosmeticos", "mercado"],
