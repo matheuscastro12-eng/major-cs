@@ -228,7 +228,7 @@ function Game() {
   useSaves({ desk, p, s, u, profile, solo, ut, playing: broadcasting });
   useFunnel({ mode, solo: s, ut: u, match: broadcasting ? match : null });
   useEffect(() => void settleCard(), []);
-  const gate = useGate({ mode, tab, manager: f, solo: s }),
+  const gate = useGate({ mode, tab: tab === "partida" && !match ? "" : tab, manager: f, solo: s }),
     cards = cardsOf(careers, f, s, u),
     entering = mode === "entrar",
     // De onde a pessoa foi entrar na conta: é para lá que ela volta.
@@ -446,7 +446,7 @@ function Game() {
       ) : entering ? (
         <EnterPage tab={tab} back={stop} cards={cards} nick={p.nick === P.createProfile().nick ? "" : p.nick} />
       ) : gate ? (
-        <GateStop at={gate} cards={cards} />
+        <GateStop at={gate} cards={cards} career={f} />
       ) : mode === "hub" ? (
         <Hub p={p} fm={f} solo={s} ut={u} />
       ) : mode === "perfil" ? (

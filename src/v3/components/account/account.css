@@ -102,6 +102,11 @@
 .enter-stage .save-face { width: min(460px, 100%); padding: 12px 24px 12px 12px; border-radius: 2px; background: #0a0f17f2; }
 .enter-stage .save-face[data-empty] { background: #0a0f1799; }
 
+/* A parada da temporada 2: o ano em números, em cima da carreira. */
+.gate-year { display: grid; grid-template-columns: repeat(2, auto); justify-content: start; gap: 16px 48px; width: min(460px, 100%); margin: 0; padding: 20px 24px; border-radius: 2px; background: #0a0f17f2; }
+.gate-year dt { color: var(--muted); font: 500 15px/20px var(--sans); }
+.gate-year dd { margin: 0; font: 800 40px/42px var(--display); white-space: nowrap; }
+
 /* Um save */
 .save-face { display: grid; grid-template-columns: 52px minmax(0, 1fr); align-items: center; gap: 16px; }
 .save-crest { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 2px; background: #fff; color: #101c30; }
