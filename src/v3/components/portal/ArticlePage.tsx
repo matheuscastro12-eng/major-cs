@@ -7,6 +7,7 @@ import { ROLE } from "../career/roles";
 import Portrait, { Logo } from "../PlayerJerseyPortrait";
 import { Gone, Go, Kicker, MatchGroups, Talk } from "./bits";
 import { Block, StoryArt } from "./Front";
+import ShortsPage from "./ShortsPage";
 import { Chapters, StoryList } from "./StoryList";
 import { ageName, fieldColor, hasPhoto, newsDate, pageHref, whenText } from "./text";
 import { headlineOf, storyText, whole } from "./tale";
@@ -17,6 +18,7 @@ export default function ArticlePage({ world, base, id }: { world: PortalWorld; b
     desk = world.desk(),
     a = world.hltv.articles.find((x) => x.id === id);
   if (!a) return <Gone base={base} />;
+  if (a.shorts) return <ShortsPage a={a} world={world} base={base} />;
   const { lead, paragraphs } = storyText(a),
     { before, after } = chaptersOf(world.hltv.articles, a),
     told = new Set([a, ...before, ...after]),
@@ -83,7 +85,7 @@ export default function ArticlePage({ world, base, id }: { world: PortalWorld; b
 type Topic = "PARTIDA" | "MERCADO" | "RANKING" | "RESTO";
 const TOPIC: Record<HltvArticleKind, Topic> = {
   VIRADA: "PARTIDA", COLAPSO: "PARTIDA", CLUTCH: "PARTIDA", ACE: "PARTIDA", MVP: "PARTIDA", ZEBRA: "PARTIDA", ATROPELO: "PARTIDA", RESULTADO: "PARTIDA", TITULO: "PARTIDA", CIRCUITO: "PARTIDA",
-  RANKING: "RANKING", MERCADO: "MERCADO", ENTREVISTA: "RESTO", META: "RESTO", EDITORIAL: "RESTO",
+  RANKING: "RANKING", MERCADO: "MERCADO", ENTREVISTA: "RESTO", META: "RESTO", EDITORIAL: "RESTO", CURTAS: "RESTO",
 };
 const TOPIC_NAME: Record<Topic, () => string> = {
   PARTIDA: () => t("hltv.partidas"), MERCADO: () => t("hltv.transfers"), RANKING: () => t("hltv.ranking"), RESTO: () => t("hltv.editorial"),

@@ -220,7 +220,7 @@ export function spreadSoloCircuit(state: SoloCareerState, pairings: SoloPairing[
   });
   const lines = pairings.flatMap(({ aId, bId, aWon }) => [[aId, aWon], [bId, !aWon]] as const)
     .flatMap(([id, won]) => simulateStatLines(club(id).players.filter((p) => p.isStarter), won, rng));
-  return { ...state, hltv: publishCircuitRound(tallyStatLines(state.hltv, lines), state, results, clubs) };
+  return { ...state, hltv: publishCircuitRound(tallyStatLines(state.hltv, lines), state, results, clubs, state.contract?.clubId ?? null) };
 }
 
 /** O que o Pick'Em do Major lê da carreira. */

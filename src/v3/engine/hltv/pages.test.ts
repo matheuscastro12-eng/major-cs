@@ -9,6 +9,7 @@ import { getSoloFixture, getSoloSquadStatus, SOLO_PLAYER_ID } from '../solo/solo
 import { playerOf, turnOf } from './desk.ts';
 import type { PortalMatch } from './desk.ts';
 import { fiveOf, halvesOf, playerSheet, teamSheet } from './pages.ts';
+import { shortOn } from './shorts.ts';
 import { soloAsStarter } from './testKit.ts';
 
 const sum = (list: { score: [number, number] }[]) => list.reduce(([a, b], x) => [a + x.score[0], b + x.score[1]], [0, 0]);
@@ -85,7 +86,7 @@ describe('as páginas na carreira', () => {
       expect(ratings).toEqual([...ratings].sort((a, b) => b - a));
       expect(sheet.record[0] + sheet.record[1]).toBe(sheet.results.length);
       expect(sheet.results.every((m) => m.sides[0].clubId === club.id && (m.won === 0) === (!m.score || m.score[0] > m.score[1]))).toBe(true);
-      expect(sheet.news.every((a) => a.clubIds.includes(club.id))).toBe(true);
+      expect(sheet.news.every((a) => a.clubIds.includes(club.id) || !!shortOn(a, club.id))).toBe(true);
     }
     expect(teamSheet('nunca-existiu', world)).toBeNull();
   });

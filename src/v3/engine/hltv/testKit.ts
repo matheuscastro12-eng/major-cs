@@ -1,5 +1,5 @@
 // Só para testes: uma carreira solo em que o atleta joga partida oficial, e o que ficou em português num texto traduzido.
-import { storyText } from '../../components/portal/tale.ts';
+import { shortText, storyText } from '../../components/portal/tale.ts';
 import { td } from '../../i18n';
 import type { Locale } from '../../i18n';
 import type { HltvArticle } from './hltvEngine.ts';
@@ -26,10 +26,10 @@ export function soloAsStarter(weeks: number): SoloCareerState[] {
 export const textsOf = (a: HltvArticle): string[] => [a.headline, a.lead, ...(a.paragraphs ?? []), ...a.comments.map((c) => c.text)].filter((x): x is string => !!x);
 /** O título como a pessoa lê, no idioma de agora. */
 export const titleOf = (a: HltvArticle): string => storyText(a).headline;
-/** Título, linha de apoio e parágrafos como a pessoa lê, no idioma de agora. */
+/** Título, linha de apoio, parágrafos e notas como a pessoa lê, no idioma de agora. */
 export const linesOf = (a: HltvArticle): string[] => {
   const { headline, lead, paragraphs } = storyText(a);
-  return [headline, lead, ...paragraphs];
+  return [headline, lead, ...paragraphs, ...(a.shorts ?? []).map((n) => shortText(a, n))];
 };
 
 /** Em espanhol estas ficam iguais. */

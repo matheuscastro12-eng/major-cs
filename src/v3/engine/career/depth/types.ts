@@ -391,6 +391,8 @@ export interface MarketMove {
   cold?: ColdCause;
   /** Quantos capítulos o portal já contou. Sem isto, a imprensa não acompanha o negócio. */
   told?: number;
+  /** Corre só nas curtas da semana: nenhum dos clubes é dos que a capa acompanha. */
+  quiet?: true;
 }
 
 // ─── 6. Mesa de negociação ───────────────────────────────────────────────────

@@ -378,7 +378,7 @@ export function spreadCircuitRound(state: FmCareerState, pairings: RivalPairing[
     ...finals.reverse().map(({ node, tournament }) => ({ aId: node.slots[0]!, bId: node.slots[1]!, scoreA: node.score![0], scoreB: node.score![1], eventName: tournament.name })),
     ...toResults(state, pairings),
   ];
-  return tellChampions({ ...fileCupWeek(state), hltv: publishCircuitRound(tallyStatLines(state.hltv, lines), { season: state.season, week: state.week, day: CLOSING_DAY }, results, state.clubs) });
+  return tellChampions({ ...fileCupWeek(state), hltv: publishCircuitRound(tallyStatLines(state.hltv, lines), { season: state.season, week: state.week, day: CLOSING_DAY }, results, state.clubs, state.userClubId) });
 }
 
 /** O que o Pick'Em do Major lê da carreira. */

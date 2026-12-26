@@ -2,6 +2,7 @@
 import { formatDate, formatDecimal, formatMoneyK, formatNumber, getLocale, t, td } from "../../i18n/core";
 import type { Locale, TranslationKey } from "../../i18n/types";
 import type { HltvArticle } from "../../engine/hltv/hltvEngine";
+import type { HltvShort } from "../../engine/hltv/shorts";
 import { versionsOf } from "../../engine/hltv/tale";
 import type { HltvTale, TaleWords } from "../../engine/hltv/tale";
 
@@ -52,6 +53,19 @@ export function storyText(a: Told): StoryText {
   const told = a.tale && tellTale(a.tale);
   return told?.lead ? told : { headline: told?.headline ?? td(a.headline ?? ""), lead: td(a.lead ?? ""), paragraphs: (a.paragraphs ?? []).map((p) => td(p)) };
 }
+
+type Digest = Pick<HltvArticle, "shorts" | "tale">;
+/** Marca o nome dentro da frase: apelido curto pode ser pedaço de outra palavra. */
+const MARK = "\u0000";
+/** Uma nota das curtas, em uma ou duas frases: o que vem antes do nome de quem ela fala, o nome e o que vem depois. Na mesma edição, duas do mesmo tipo saem com frases diferentes. */
+export function shortParts({ shorts = [], tale }: Digest, note: HltvShort): string[] {
+  const words = spoken(note.w),
+    who = note.playerId ? "nick" : "club",
+    v = (tale?.v ?? 0) + shorts.filter((n) => n.code === note.code).indexOf(note),
+    said = [write(`news.c.${note.code}`, v, { ...words, [who]: MARK + words[who] + MARK }), note.plus && write(`news.s.${note.plus}`, 0, words)];
+  return whole(said.filter(Boolean).join(TIGHT.has(getLocale()) ? "" : " ")).split(MARK);
+}
+export const shortText = (a: Digest, note: HltvShort): string => shortParts(a, note).join("");
 
 const MONEY_GAPS = /\$ (?=\d)|(?<=\d) (?=(?:mil|mi|M|[kM]\$|Mio\.|Tsd\.|млн|тыс\.|мың)(?!\p{L}))|(?<=[kM]\$|Mio\.|Tsd\.|млн|мың) (?=US|\$)/gu;
 const SCORE_DASH = /(?<=\d)–(?=\d)/g;
