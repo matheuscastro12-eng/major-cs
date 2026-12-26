@@ -57,7 +57,7 @@ test('a referência de pagamento (stripe_ref) não muda quando a APP_SECRET entr
 test('o me devolve o token novo e o cliente guarda', async () => {
   const { readFileSync } = await import('node:fs');
   const api = readFileSync(new URL('../api/account.ts', import.meta.url), 'utf8');
-  assert.match(api, /accountTokenNeedsRefresh\(String\(body\.token \?\? ''\)\) \? \{ token: signAccountToken\(em\) \}/);
+  assert.match(api, /accountTokenNeedsRefresh\(String\(body\.token \?\? ''\)\) \? \{ token: issueAccountToken\(em, r\[0\]\.pass_hash\) \}/);
   const cli = readFileSync(new URL('../src/state/account.ts', import.meta.url), 'utf8');
   assert.match(cli, /if \(typeof raw\.token === 'string' && raw\.token\) setToken\(raw\.token\)/);
 });
