@@ -34,7 +34,7 @@ export const PLACED: Partial<Record<MapId, Placed>> = {
       wall(1.4, 9.95, [45.62, 24.15], [45.62, 13.7]),
       wall(0.8, 9.95, [35.65, 19.53], [41.46, 19.53]),
     ],
-    between: ['Connector|LongDog'],
+    between: ['BombsiteB|CTSpawn', 'Connector|LongDog'],
   },
   de_anubis: {
     walls: [
@@ -61,6 +61,8 @@ export const PLACED: Partial<Record<MapId, Placed>> = {
 export const PANES: Partial<Record<MapId, Wall[]>> = {
   // Bomb A: entre o alto da parede solta ao lado da casa e a viga por cima dela.
   de_ancient: [{ ...wall(12.15, 12.65, [-20.38, -35.4], [-20.38, -38.9]), thick: 0.05 }],
+  // Bomb B, o pé da quina nova: a malha para a um metro dela e deixava um nicho sem fundo.
+  de_train: [{ ...wall(0.9, 2.25, [41.43, 19.53], [41.43, 20.62]), thick: 0.05 }],
   // Bomb A, a pilha do meio: da malha só vieram as tampas e os estrados dos dois andares, e o tiro passava por dentro.
   de_mirage: [body(0.767, 31.67, 30, 2.42, 2.38, 3.12, 4.5), body(0.767, 31.67, 30, 2.42, 2.38, 4.51, 5.97)],
 };

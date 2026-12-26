@@ -463,8 +463,8 @@ export function compose({ pos, planeOf, table, filled = Infinity, skinOf, open, 
   // ── Caixas ──
   const boxes = findBoxes({ pos, ...lottery, metre, down }).filter((b) => b.seen);
   const lift = (b: Box) => b.at[1] + b.h * metre;
-  /** Tira da malha o que está todo dentro da caixa. */
-  const erase = (b: Pick<Box, 'at' | 'yaw' | 'w' | 'h' | 'd'>, grow = 0.035): number => {
+  /** Tira da malha o que está todo dentro da caixa; `up` é a folga por cima do tampo. */
+  const erase = (b: Pick<Box, 'at' | 'yaw' | 'w' | 'h' | 'd'>, grow = 0.035, up = grow): number => {
     const [c, s] = [Math.cos(b.yaw), Math.sin(b.yaw)];
     let gone = 0;
     const loose = Math.max(grow, 0.3);
@@ -478,7 +478,7 @@ export function compose({ pos, planeOf, table, filled = Infinity, skinOf, open, 
       for (let v = 0; v < 3 && all; v++) {
         const [dx, dy, dz] = [pos[t * 9 + v * 3] - b.at[0], pos[t * 9 + v * 3 + 1] - b.at[1], pos[t * 9 + v * 3 + 2] - b.at[2]];
         // A malha da caixa costuma afundar no piso.
-        all = Math.abs(dx * c - dz * s) < (b.w / 2 + wide) * metre && Math.abs(dx * s + dz * c) < (b.d / 2 + wide) * metre && dy > -0.8 * metre && dy < (b.h + (core ? 0.15 : grow)) * metre;
+        all = Math.abs(dx * c - dz * s) < (b.w / 2 + wide) * metre && Math.abs(dx * s + dz * c) < (b.d / 2 + wide) * metre && dy > -0.8 * metre && dy < (b.h + (core ? 0.15 : up)) * metre;
       }
       if (all) { hidden[t] = 1; gone++; }
     }
@@ -572,13 +572,22 @@ export function compose({ pos, planeOf, table, filled = Infinity, skinOf, open, 
     const whole = (swap.box ? found : fit(seat(found as Box))) as Box;
     if (auto.includes(swap) && hollow(whole)) { spared++; continue; }
     // A malha some até a borda da tampa; a madeira só vai até a face que para a bala.
-    if (!swap.keep) gone += erase(whole, (swap.model === 'woodCrate' ? 0.13 : 0.06) + (swap.grow ?? 0));
+    if (!swap.keep) {
+      const slack = swap.model === 'woodCrate' ? 0.13 : 0.06;
+      gone += erase(whole, slack + (swap.grow ?? 0), slack + (swap.up ?? swap.grow ?? 0));
+    }
     const b = swap.box || swap.model !== 'woodCrate' ? whole : tighten(whole, ray, metre);
     // Um caixote de dois tampos é achado duas vezes, e as faces dos dois piscavam uma na outra.
     if (auto.includes(swap) && chosen.some((q) => q.swap.model && shared(b, q.b, metre) > 0.6 && lift(b) < lift(q.b) + 0.25 * metre)) { twins++; continue; }
     chosen.push({ swap, b });
   }
   const rest = drawnRay({ pos, open, hidden });
+  /** Dentro do lugar de um carro estacionado, com folga: o resto de malha dali fica atrás da lataria. */
+  const parked = (x: number, z: number): boolean => chosen.some(({ swap, b }) => {
+    if (!/^(sedan|pickup)$/.test(swap.model ?? '')) return false;
+    const [dx, dz, c, s] = [(x - b.at[0]) / metre, (z - b.at[2]) / metre, Math.cos(b.yaw), Math.sin(b.yaw)];
+    return Math.abs(dx * c - dz * s) < b.w / 2 + 0.35 && Math.abs(dx * s + dz * c) < b.d / 2 + 0.35;
+  });
   /** Quanto falta, em metros, para o pé da caixa encostar em algo: o piso, a malha ou a caixa de baixo. */
   const hang = (b: Box): number => {
     const [c, s] = [Math.cos(b.yaw), Math.sin(b.yaw)];
@@ -598,8 +607,8 @@ export function compose({ pos, planeOf, table, filled = Infinity, skinOf, open, 
     return Math.min(...gaps);
   };
   let sunk = 0;
-  const first = kit.triangles;
   for (const { swap, b: raw } of chosen) {
+    const first = kit.triangles;
     // A decimação come o pé do caixote e ele ficava no ar: desce até onde encosta.
     const gap = swap.model === 'woodCrate' && !swap.box ? hang(raw) : 0;
     const short = gap > 0.05 && gap < HANG;
@@ -625,8 +634,9 @@ export function compose({ pos, planeOf, table, filled = Infinity, skinOf, open, 
       });
       y += h * metre;
     }
+    // Por baixo do carro passa o chão: ele não conta como parede, senão ganha meio-fio na frente da roda.
+    if (swap.model === 'woodCrate') stand(first);
   }
-  stand(first);
   for (const p of style.put) put(p.model, p.at, p.yaw * DEG, p.options);
   log.push(`caixas: ${boxes.length} na malha, ${chosen.length} trocadas, ${lost} não achadas, ${twins} repetidas, ${spared} em cima de passagem deixadas, ${sunk} no ar assentadas, ${gone} triângulos a menos`);
 
@@ -1032,7 +1042,8 @@ export function compose({ pos, planeOf, table, filled = Infinity, skinOf, open, 
     log.push(`frestas de parede: ${slit.toFixed(0)} m de altura`);
     drawn = drawnRay({ pos, open, hidden }, [...stood, ...[...flat, ...walls, ...strips].map((v) => v * metre)]);
     for (const r of findRims({ pos, open, seen, hidden, metre, walk, played: onFoot }, drawn)) {
-      if (skipped((r.a[0] + r.b[0]) / 2, (r.a[2] + r.b[2]) / 2)) continue;
+      const [mx, mz] = [(r.a[0] + r.b[0]) / 2, (r.a[2] + r.b[2]) / 2];
+      if (skipped(mx, mz) || parked(mx, mz)) continue;
       const low = Math.max(...r.drop);
       const nice = !!style.kerb && r.back >= 0.5 && r.long >= 1.5 && low < 0.34;
       if (r.bare < 0.2 && !nice) continue;
@@ -1050,6 +1061,7 @@ export function compose({ pos, planeOf, table, filled = Infinity, skinOf, open, 
         const up = Math.max(0.2, t.high + 0.06);
         const a = onFace(f, u0 - 0.03 * metre, y0);
         const b = onFace(f, u1 + 0.03 * metre, y1);
+        if (parked((a[0] + b[0]) / 2, (a[2] + b[2]) / 2)) continue;
         feet += row(a, b, f.n, up, [0.1, 0.1], 0.05, 0.12, 0.75, style.frame);
       }
     }
@@ -1117,6 +1129,8 @@ export function compose({ pos, planeOf, table, filled = Infinity, skinOf, open, 
     for (let i = 4; i < f.cols - 4; i++) {
       const y = f.floor[i];
       if (Number.isNaN(y) || rand() / FACE > style.ivy) continue;
+      // Parede que só começa lá no alto não segura trepadeira que nasce no chão: ela ficava solta no ar, tapando a letra do bomb.
+      if (f.v0 > y + 0.6 * metre) continue;
       const [w, h] = [span(rand, 1.2, 2.8), span(rand, 1.6, 3.4)];
       const u = f.u0 + (i + 0.5) * FACE * metre;
       const at = fits(f, u, Math.max(y, f.v0) + 0.3 * metre, w * 0.7, h * 0.6);

@@ -23,6 +23,8 @@ export interface Swap {
   keep?: boolean;
   /** Folga a mais para tirar da malha, em metros: peça decimada que passa da caixa. */
   grow?: number;
+  /** A mesma folga só para cima do tampo, quando há outra peça apoiada nele; sem isto vale `grow`. */
+  up?: number;
   /** Divide a caixa em andares desta altura (metros). */
   floors?: number[];
 }
@@ -223,6 +225,8 @@ export const STYLES: Record<MapId, Style> = {
     ],
   },
   de_mirage: { ...DESERT, doors: ['#3f6f8f', '#4f8a86', '#7a5a3c', '#8c4f3a'], windows: ['#3f6f8f', '#4f8a86', '#7a5a3c'], cloth: ['#a8433a', '#3f6f8f', '#d9b25a', '#e2d6bd'], lines: 9, frame: '#cdb891', kerb: '#b9a27c', soil: '#a88f6a', palms: 22, balcony: 0.18, rug: 0.18,
+    // O caixote baixo do A assenta em dois calços que a malha perdeu: sem isto ele ficava a dois palmos do chão. A tábua em cima dele é piso e fica
+    swaps: [{ ...crate([6.747, 2.376, 24.339], 14.6, 1.92, [1.56], 2.07), grow: 0.4, up: 0 }],
     vista: { walls: ['#cdb48c', '#dccdae', '#bfa283', '#d2b996', '#e0d6bf', '#c2a57e'], trims: ['#e6dabf', '#b39a78', '#d8c8a8'], accents: ['#3f6f8f', '#4f8a86', '#7a5a3c', '#8c4f3a', '#2f7f7a'], roof: 'flat', near: 70, far: 105, domes: 3, towers: 3, low: 5.5, high: 10.5,
       trees: [{ kind: 'olive', near: 8, far: 20, low: 4, high: 6.5, tones: ['#8a9268', '#7f8a5e', '#969a74'] }], bushes: { count: 90, spray: 'small', tones: ['#94905c', '#8a8a58', '#a39a68'], w: 1.3, h: 0.9 }, grass: { count: 260, tones: ['#b8a56e', '#a99a62', '#c2b07c'], h: 0.42 } } },
   de_inferno: {
