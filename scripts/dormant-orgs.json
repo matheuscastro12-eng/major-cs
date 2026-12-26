@@ -1,0 +1,267 @@
+{
+  "checked": "2026-12-26",
+  "about": "Organizações que já tiveram time masculino principal de Counter-Strike e hoje não têm. Só entra o que uma fonte pública confirma.",
+  "orgs": [
+    {
+      "id": "skgaming",
+      "name": "SK Gaming",
+      "left": "2018-06",
+      "note": "O elenco saiu em 23/06/2018.",
+      "sources": [
+        "https://liquipedia.net/counterstrike/SK_Gaming",
+        "https://escharts.com/teams/csgo/sk",
+        "https://en.wikipedia.org/wiki/Counter-Strike_Major_Championships"
+      ]
+    },
+    {
+      "id": "cloud9",
+      "name": "Cloud9",
+      "left": "2025-02",
+      "note": "A organização deixou o CS em 14/02/2025.",
+      "sources": [
+        "https://dust2.us/news/58065/cloud9-exit-counter-strike-again",
+        "https://www.esports.net/news/counter-strike/cloud9-exits-counter-strike-2025/",
+        "https://en.wikipedia.org/wiki/Counter-Strike_Major_Championships"
+      ]
+    },
+    {
+      "id": "optic",
+      "name": "OpTic Gaming",
+      "left": "2019-10",
+      "note": "A equipe de CS acabou em 11/10/2019.",
+      "sources": [
+        "https://en.wikipedia.org/wiki/OpTic_Gaming",
+        "https://www.gosugamers.net/counterstrike/news/42510-eleague-season-2-optic-gaming-secure-first-place",
+        "https://escharts.com/teams/csgo/optic"
+      ]
+    },
+    {
+      "id": "evilgeniuses",
+      "name": "Evil Geniuses",
+      "left": "2023-12",
+      "note": "Saiu do CS na virada de 2023 para 2024 e fechou em 02/11/2026.",
+      "sources": [
+        "https://www.dust2.us/news/43388/official-evil-geniuses-exit-cs",
+        "https://www.strafe.com/news/read/evil-geniuses-bid-farewell-to-cs-once-again/",
+        "https://pley.gg/cs2/cs2-organisations-bankrupt-closed-2026/"
+      ]
+    },
+    {
+      "id": "gambit",
+      "name": "Gambit",
+      "left": "2022-04",
+      "note": "O elenco foi vendido em 24/04/2022 e a marca acabou em 06/08/2022.",
+      "sources": [
+        "https://en.wikipedia.org/wiki/Gambit_Esports",
+        "https://en.wikipedia.org/wiki/Counter-Strike_Major_Championships"
+      ]
+    },
+    {
+      "id": "ldlc",
+      "name": "LDLC",
+      "left": "2023-07",
+      "note": "Fim de todos os times no fim de julho de 2023.",
+      "sources": [
+        "https://en.wikipedia.org/wiki/LDLC_OL",
+        "https://en.wikipedia.org/wiki/Counter-Strike_Major_Championships"
+      ]
+    },
+    {
+      "id": "immortals",
+      "name": "Immortals",
+      "left": "2018-01",
+      "note": "A equipe de CS passou para a MIBR em 27/01/2018.",
+      "sources": [
+        "https://en.wikipedia.org/wiki/Immortals_(esports)",
+        "https://en.wikipedia.org/wiki/Counter-Strike_Major_Championships"
+      ]
+    },
+    {
+      "id": "north",
+      "name": "North",
+      "left": "2021-02",
+      "note": "A organização fechou em 05/02/2021.",
+      "sources": [
+        "https://pley.gg/cs2/breaking-north-shuts-down/",
+        "https://www.shacknews.com/article/107029/north-stuns-astralis-to-win-dreamhack-masters-stockholm-2018"
+      ]
+    },
+    {
+      "id": "complexity",
+      "name": "Complexity",
+      "left": "2025-08",
+      "note": "Deixou o CS em agosto de 2025 e encerrou as atividades em setembro de 2026.",
+      "sources": [
+        "https://esportsinsider.com/2025/08/complexity-steps-away-from-counter-strike-2-esports-scene",
+        "https://dotesports.com/counter-strike/news/complexity-shuts-down-operations",
+        "https://www.hotspawn.com/counter-strike/news/faze-clan-narrowly-beat-complexity-to-win-iem-sydney-cs2s-first-big-tournament"
+      ]
+    },
+    {
+      "id": "hellraisers",
+      "name": "HellRaisers",
+      "left": "2022-03",
+      "note": "O clube se separou do time em março de 2022.",
+      "sources": [
+        "https://egw.news/counterstrike/news/14085/hellraisers-parted-ways-with-cs-go-roster-fv_YiZrsj",
+        "https://estnn.com/hellraisers-disband-csgo-team"
+      ]
+    },
+    {
+      "id": "redcanids",
+      "name": "RED Canids",
+      "left": "2026-04",
+      "note": "Elenco e comissão saíram em 25/04/2026, depois do IEM Rio.",
+      "sources": [
+        "https://hawk.live/posts/red-canids-announces-roster-disbandment-cs2-following-iem-rio-2026",
+        "https://players.com.ua/en/news/red-canids-have-disbanded-their-brazilian-counter-strike-roster/"
+      ]
+    },
+    {
+      "id": "fluxo",
+      "name": "Fluxo",
+      "left": "2026-11",
+      "note": "Pausou o CS em 10/11/2026.",
+      "sources": [
+        "https://esports.gg/news/fluxo-w7m-pauses-cs2-operations/",
+        "https://www.talkesport.com/news/cs2/fluxo-w7m-pauses-cs2-team-leaves-counter-strike/",
+        "https://pley.gg/?p=66166"
+      ]
+    },
+    {
+      "id": "ence",
+      "name": "ENCE",
+      "left": "2026-10",
+      "note": "Falência em 26/10/2026.",
+      "sources": [
+        "https://pley.gg/cs2/cs2-organisations-bankrupt-closed-2026/",
+        "https://en.wikipedia.org/wiki/Counter-Strike_Major_Championships"
+      ]
+    },
+    {
+      "id": "og",
+      "name": "OG",
+      "left": "2026-12",
+      "note": "Os contratos de CS acabaram em 01/12/2026, com a divisão falida.",
+      "sources": [
+        "https://insider-gaming.com/gg-for-og-ogs-cs-division-files-for-bankruptcy/",
+        "https://www.esportsearnings.com/teams/419-og/results/3343-csgo-cs2",
+        "https://pley.gg/cs2/cs2-organisations-bankrupt-closed-2026/"
+      ]
+    },
+    {
+      "id": "cphflames",
+      "name": "Copenhagen Flames",
+      "left": "2023-05",
+      "note": "Falência em maio de 2023.",
+      "sources": [
+        "https://www.si.com/esports/csgo-cs2/danish-esports-org-copenhagen-flames-files-for-bankruptcy",
+        "https://estnn.com/copenhagen-flames-go-bankrupt",
+        "https://en.wikipedia.org/wiki/PGL_Major_Antwerp_2022"
+      ]
+    },
+    {
+      "id": "godsent",
+      "name": "GODSENT",
+      "left": "2025-09",
+      "note": "Falência em setembro de 2025.",
+      "sources": [
+        "https://www.esports.net/news/counter-strike/godsent-files-for-bankruptcy-as-former-ceo-says-new-owners-have-no-relevant-experience",
+        "https://en.wikipedia.org/wiki/Godsent",
+        "https://upcomer.com/godsents-journey-to-the-pgl-major-we-knew-our-potential/"
+      ]
+    },
+    {
+      "id": "sprout",
+      "name": "Sprout",
+      "left": "2024-02",
+      "note": "Encerrou as atividades em 26/02/2024.",
+      "sources": [
+        "https://www.strafe.com/news/read/sprout-ceases-operations/",
+        "https://esportsinsider.com/2024/03/german-esports-organisation-sprout-esports-ceases-operations"
+      ]
+    },
+    {
+      "id": "avangar",
+      "name": "AVANGAR",
+      "left": "2019-12",
+      "note": "O elenco foi vendido em 16/12/2019 e o clube fechou em 01/04/2020.",
+      "sources": [
+        "https://win.gg/news/4188/avangar-disbands-shortly-after-selling-csgo-team-to-virtus-dot-pro",
+        "https://www.hotspawn.com/counter-strike/news/avangar-shuts-down-all-esports-team-operations",
+        "https://en.wikipedia.org/wiki/Counter-Strike_Major_Championships"
+      ]
+    },
+    {
+      "id": "renegades",
+      "name": "Renegades",
+      "left": "2022-06",
+      "note": "Deixou o CS em 03/06/2022.",
+      "sources": [
+        "https://en.wikipedia.org/wiki/Renegades_(esports)",
+        "https://esports.gg/news/cs-go/renegades-cs-go-roster-order/"
+      ]
+    },
+    {
+      "id": "apeks",
+      "name": "Apeks",
+      "left": "2024-04",
+      "note": "Pausou o CS em abril de 2024 e segue sem jogadores.",
+      "sources": [
+        "https://www.strafe.com/news/read/apeks-to-exit-counter-strike-temporarily-citing-challenging-economic-circumstances/",
+        "https://escharts.com/teams/csgo/apeks"
+      ]
+    },
+    {
+      "id": "oddik",
+      "name": "ODDIK",
+      "left": "2026-09",
+      "note": "Suspendeu as atividades em 23/09/2026.",
+      "sources": [
+        "https://www.gambling.com/news/oddik-suspend-esports-operations-exit-counter-strike-with-immediate-effect",
+        "https://pley.gg/cs2/cs2-organisations-bankrupt-closed-2026/"
+      ]
+    },
+    {
+      "id": "keyd",
+      "name": "Keyd Stars",
+      "left": "2026-09",
+      "note": "Pausou o CS em 30/09/2026 e liberou os jogadores.",
+      "sources": [
+        "https://criticalhits.com.br/games/vivo-keyd-stars-pausa-projeto-de-cs2-por-tempo-indeterminado/",
+        "https://escharts.com/pt/teams/csgo/kstars"
+      ]
+    },
+    {
+      "id": "titan",
+      "name": "Titan",
+      "left": "2016-01",
+      "note": "A organização fechou em 13/01/2016.",
+      "sources": [
+        "https://en.wikipedia.org/wiki/Titan_(esports)",
+        "https://liquipedia.net/counterstrike/Titan"
+      ]
+    },
+    {
+      "id": "spacesoldiers",
+      "name": "Space Soldiers",
+      "left": "2018-10",
+      "note": "A organização encerrou as atividades em 13/10/2018.",
+      "sources": [
+        "https://en.wikipedia.org/wiki/Space_Soldiers_(esports)",
+        "https://www.talkesport.com/news/the-crumbling-of-the-turkish-dream-the-demise-of-space-soldiers/"
+      ]
+    }
+  ],
+  "leftOut": {
+    "INTZ": "data da última saída sem confirmação",
+    "00NATION": "data da saída sem confirmação",
+    "IHC": "voltou a ter elenco em 2024",
+    "Movistar KOI": "voltou",
+    "Envy": "está no circuito",
+    "Luminosity": "está no circuito",
+    "100 Thieves": "está no circuito",
+    "Alliance": "está no circuito",
+    "Gentle Mates": "um ano só de time"
+  }
+}

@@ -86,6 +86,8 @@ export interface RealClub {
   coach?: string;
   rosterSource: RosterSource;
   players: RealPlayer[];
+  /** Sem os cinco: o técnico ainda monta a linha, e ninguém tapa as vagas por ele. */
+  building?: true;
 }
 
 export interface AcademyProspect extends RealPlayer {
@@ -419,7 +421,7 @@ export function boardExpectationFor(rank: number, isBrazilJourney = false): stri
   return rank <= 50 ? 'Subir para o Tier 2 e brigar pelo Major' : `Atingir o top ${yearGoal(rank)} do VRS`;
 }
 
-function buildWinrates(seed: string, level: number): Record<MapId, number> {
+export function buildWinrates(seed: string, level: number): Record<MapId, number> {
   const rng = makeRng(seedOf(`${seed}-maps`));
   const rates = MAP_IDS.map(() => clamp(Math.round(50 + (level - 80) * 0.9 + rng() * 26 - 13), 32, 76));
   return Object.fromEntries(MAP_IDS.map((id, i) => [id, rates[i]])) as Record<MapId, number>;

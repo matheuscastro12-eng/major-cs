@@ -131,7 +131,9 @@ export interface BoardStatus {
 export type DismissalRisk = 'SEGURO' | 'ATENCAO' | 'PRESSAO' | 'ULTIMATO';
 export type SponsorGoalKind = 'TOP_VRS' | 'VITORIAS_LAN' | 'VITORIAS' | 'RATING_MEDIO'
   /** Só nascem do que o técnico prometeu ao conselho ou ao grupo. */
-  | 'TITULOS' | 'JOVENS';
+  | 'TITULOS' | 'JOVENS'
+  /** Fechar os cinco titulares no prazo. Só de quem começou sem time. */
+  | 'LINHA';
 
 export interface SponsorGoal {
   id: string;
@@ -881,6 +883,37 @@ export interface FmCareerState extends CalendarState {
   past?: FmStint[];
   /** Presente do dia da demissão até a assinatura com outro clube. */
   fired?: FmFiring;
+  /** Carreira que começou sem time: a montagem e, depois dela, o que já foi reconquistado. */
+  rebuild?: FmRebuild;
+}
+
+/** Quem veio montar o time, na ordem em que assinou. */
+export interface FmFounder {
+  id: string;
+  nick: string;
+  nation: string;
+  overall: number;
+  /** Clube de onde saiu. null: estava livre ou veio da base. */
+  from: string | null;
+  week: number;
+}
+export type ComebackMark = 'TOPO' | 'MAJOR' | 'AUGE';
+export interface FmRebuild {
+  /** null: org criada do zero, sem passado. */
+  orgId: string | null;
+  /** Semanas absolutas: a abertura e a última para fechar os cinco. */
+  since: number;
+  due: number;
+  signed: FmFounder[];
+  /** Mesas que já viraram notícia: aberta ou rompida. */
+  told: string[];
+  /** Semana em que a linha fechou. Sem ela, a montagem ainda corre. */
+  done?: number;
+  /** A notícia da estreia já saiu. */
+  debut?: true;
+  /** Frases da torcida que já saíram. */
+  said?: string[];
+  marks?: ComebackMark[];
 }
 
 export interface CustomClubInput {
@@ -891,11 +924,15 @@ export interface CustomClubInput {
   secondaryColor: string;
   /** Onde ele nasce morando. Sem ela, no país de origem. */
   base?: BaseCity;
+  /** Nasce sem jogador nenhum: a pessoa monta a linha. */
+  empty?: boolean;
 }
 
 export interface CreateFmCareerOptions {
   careerMode?: CareerMode;
   customClub?: CustomClubInput;
+  /** Org que já teve time e volta sem ninguém (dormantOrgs.ts). O primeiro argumento é ignorado. */
+  dormantOrg?: string;
   /** Sorteio desta carreira. Sem ele, duas carreiras iguais veem as mesmas partidas. */
   matchSalt?: string;
   /** Quem os clubes já deixaram de lado. Sem ela, a lista de hoje. */

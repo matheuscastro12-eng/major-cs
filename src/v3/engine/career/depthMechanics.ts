@@ -43,6 +43,7 @@ const VICES_PER_CLUB = 4;
 
 /** Os quatro vícios que um clube carrega na temporada. Mesmo clube e temporada, mesmos vícios. */
 export function getHiddenVices(club: RealClub, season: number): HiddenVice[] {
+  if (!club.players.length) return [];
   const rng = makeRng(hashSeed(`${club.id}-vicios-${season}`));
   const nickOf = (role: PlayerRole) => (startersOf(club).find((p) => p.role === role) ?? club.players[0]).nick;
   const nicks: Record<PlayerRole, string> = {
@@ -256,6 +257,8 @@ const COMMS: CommsSpec[] = [
 export function leakComms(state: FmCareerState, topic: string, forced?: LeakedComms['tone']): FmCareerState {
   const rng = rngFor(state, `comms-${topic}`);
   const starters = startersOf(getUserClub(state));
+  // Rádio pede time inteiro.
+  if (starters.length < 3) return state;
   const last = state.matchHistory.slice(0, 2);
   const tense = mean(starters.map((p) => p.morale)) < 62 || state.chemistry < 50 || (last.length === 2 && last.every((m) => m.result === 'D'));
   const tone = forced ?? (tense ? 'TENSAO' : 'LIDERANCA');

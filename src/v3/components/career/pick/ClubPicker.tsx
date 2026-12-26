@@ -4,6 +4,7 @@ import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from "r
 import { useI18n } from "../../../i18n";
 import * as F from "../../../engine/career/fmCareer";
 import { randomSeed } from "../../../../engine/rng";
+import { COMEBACK, dormantOrg } from "../../../data/dormantOrgs";
 import { CUSTOM_CASH_K } from "../../../data/realTeams";
 import type { RegionId } from "../../../data/realTeams";
 import { BRAZIL_JOURNEY_MILESTONES } from "../../../data/tournaments";
@@ -15,8 +16,8 @@ import { arrivalHref, fmHref, OWN_CLUB, pickedClub, pickHref } from "../fmRoutes
 import { moneyK } from "../fmWeek";
 import ClubSheet from "./ClubSheet";
 import OwnOrg from "./OwnOrg";
-import { blankOrg, DIFFICULTY, findClubs, homeRegion, orgInput, REGION, REGIONS, SORT, startsOf } from "./pickText";
-import type { Hit, Org, SortKey } from "./pickText";
+import { blankOrg, comebacksOf, DIFFICULTY, FEAT, findClubs, findComebacks, homeRegion, orgInput, REGION, REGIONS, SORT, startsOf, TEMPER } from "./pickText";
+import type { Comeback, Hit, Org, SortKey } from "./pickText";
 import { twoSides, useTwoSides } from "./sides";
 import "../arrival/arrival.css";
 import "./pick.css";
@@ -39,14 +40,35 @@ function Row({ hit: { offer: { club, goal, difficulty }, nick }, on, region, pic
   );
 }
 
+/** A org que já teve time: em que ano parou, o maior feito e como ela volta. */
+function BackRow({ x: { org, club }, on, pick }: { x: Comeback; on: boolean; pick: (id: string) => void }) {
+  const { t } = useI18n(),
+    [best] = org.feats;
+  return (
+    <label className="pick-row" data-back>
+      <input type="radio" name="clube" checked={on} onChange={() => pick(org.id)} />
+      <span>{org.left}</span>
+      <Logo id={org.id} clubs={[club]} />
+      <b>{org.name} <small>{t(FEAT[best.place])}, {best.event} {best.year}</small></b>
+      <span>{t(TEMPER[org.temper][0])}</span>
+      <span><small>{t("career.caixa")} </small>{moneyK(club.balanceK)}</span>
+      <span><small>{t("pick.goal")} </small>{t("pick.top", { goal: COMEBACK[org.temper].rank })}</span>
+    </label>
+  );
+}
+
 /** A carreira já nasce ao marcar o clube: a ficha lê a mesma que vai começar. */
 function useNewCareer(id: string, org: Org, brazil: boolean): F.FmCareerState {
   const { t } = useI18n(),
     ghost = t("pick.own"),
     [matchSalt] = useState(() => String(randomSeed()));
-  return useMemo(() => F.openFirstDay(F.createFmCareer(id, {
-    customClub: id === OWN_CLUB ? orgInput(org, ghost) : undefined, careerMode: brazil ? "BRASIL_MAJOR" : "GLOBAL", matchSalt,
-  })), [id, org, ghost, brazil, matchSalt]);
+  return useMemo(() => {
+    const born = F.createFmCareer(id, {
+      customClub: id === OWN_CLUB ? orgInput(org, ghost) : undefined, dormantOrg: dormantOrg(id)?.id, careerMode: brazil ? "BRASIL_MAJOR" : "GLOBAL", matchSalt,
+    });
+    // Sem elenco não há o que analisar: a carreira abre direto na montagem.
+    return F.isBuilding(born) ? born : F.openFirstDay(born);
+  }, [id, org, ghost, brazil, matchSalt]);
 }
 
 type Props = { s: F.FmCareerState | null; set: (next: F.FmCareerState) => void; brazil: boolean; hash: string };
@@ -54,9 +76,10 @@ export default function ClubPicker({ s, set, brazil, hash }: Props) {
   const { t, locale } = useI18n(),
     form = useId(),
     [offers] = useState(() => F.clubOffers().filter(({ club }) => !brazil || F.canJourney(club))),
+    [backs] = useState(() => comebacksOf(brazil)),
     [favourite] = useState(() => { const id = loadProfile().favoriteClubId; return offers.find((x) => x.club.id === id)?.club; }),
     [query, search] = useState(""),
-    [region, only] = useState<RegionId | "">(brazil ? "" : favourite?.region ?? homeRegion(locale)),
+    [region, only] = useState<RegionId | "">(brazil || dormantOrg(pickedClub(hash)) ? "" : favourite?.region ?? homeRegion(locale)),
     [order, sortBy] = useState<SortKey>("rank"),
     [org, setOrg] = useState(blankOrg),
     [asking, ask] = useState(""),
@@ -65,7 +88,11 @@ export default function ClubPicker({ s, set, brazil, hash }: Props) {
     hits = query.trim() ? findClubs(offers, query) : [...here].sort((a, b) => SORT[order](a) - SORT[order](b)).map((offer): Hit => ({ offer })),
     [initial] = useState(() => favourite?.id ?? hits[0]?.offer.club.id ?? OWN_CLUB),
     asked = pickedClub(hash),
-    opened = asked === OWN_CLUB || offers.some((x) => x.club.id === asked) ? asked : "",
+    opened = asked === OWN_CLUB || offers.some((x) => x.club.id === asked) || backs.some((x) => x.org.id === asked) ? asked : "",
+    // A terceira porta: a mesma lista, com quem já teve time.
+    [back, showBack] = useState(() => backs.some((x) => x.org.id === asked)),
+    backHits = query.trim() ? findComebacks(backs, query) : back ? backs.filter((x) => !region || x.org.region === region) : [],
+    count = (r: RegionId | "") => (back ? backs.map((x) => x.org) : offers.map((x) => x.club)).filter((x) => !r || x.region === r).length,
     chosen = opened || initial,
     wide = useTwoSides(),
     // Sem a ficha ao lado, a lista não marca ninguém: o toque num clube já marcado não abriria a ficha dele.
@@ -76,7 +103,7 @@ export default function ClubPicker({ s, set, brazil, hash }: Props) {
     sheet = useDeferredValue(career),
     page = useRef<HTMLDivElement>(null);
   const pick = (id: string) => { ask(""); go(pickHref(brazil, id), undefined, { instead: twoSides() }); };
-  const start = () => go(arrivalHref("clube"), () => set(career));
+  const start = () => go(F.isBuilding(career) ? fmHref("hub") : arrivalHref("clube"), () => set(career));
   /** Carreira salva não some num clique: o mesmo lugar pergunta antes. */
   const take = () => (s ? ask(chosen) : start());
   useEffect(() => {
@@ -103,37 +130,39 @@ export default function ClubPicker({ s, set, brazil, hash }: Props) {
           <div className="pick-top">
             <h1>{t("career.escolhaSeuClube")}</h1>
             <input type="search" aria-label={t("ut.market.search")} placeholder={t("ut.market.search")} value={query} onChange={(e) => search(e.target.value)}
-              onKeyDown={(e) => { if (e.key === "Enter" && query.trim() && hits[0]) pick(hits[0].offer.club.id); }} />
-            <p className="fm-note">{t(brazil ? "pick.brazilAbout" : "pick.worldAbout", {
+              onKeyDown={(e) => { const first = hits[0]?.offer.club.id ?? backHits[0]?.org.id; if (e.key === "Enter" && query.trim() && first) pick(first); }} />
+            <p className="fm-note">{back ? t("volta.about") : t(brazil ? "pick.brazilAbout" : "pick.worldAbout", {
               count: brazil ? BRAZIL_JOURNEY_MILESTONES.length : offers.length, cash: moneyK(CUSTOM_CASH_K[brazil ? "brazil" : "world"]),
             })}</p>
             {!query.trim() && (
               <div className="pick-starts" role="group" aria-label={t("pick.starts")}>
                 {startsOf(here).map(({ label, offer: { club } }) => (
-                  <button type="button" key={label} aria-pressed={marked === club.id} onClick={() => pick(club.id)}><Logo id={club.id} /> <span>{t(label)}</span> <b>{club.name}</b></button>
+                  <button type="button" key={label} aria-pressed={!back && marked === club.id} onClick={() => { showBack(false); pick(club.id); }}><Logo id={club.id} /> <span>{t(label)}</span> <b>{club.name}</b></button>
                 ))}
-                <button type="button" aria-pressed={marked === OWN_CLUB} onClick={() => pick(OWN_CLUB)}><span>{t("pick.zero")}</span> <b>{t("pick.own")}</b></button>
+                <button type="button" aria-pressed={back} onClick={() => { showBack(!back); if (!back) { only(""); if (twoSides()) pick(backs[0].org.id); } }}><Logo id={backs[0].org.id} clubs={[backs[0].club]} /> <span>{t("volta.door")}</span> <b>{t("volta.count", { count: backs.length })}</b></button>
+                <button type="button" aria-pressed={marked === OWN_CLUB} onClick={() => { showBack(false); pick(OWN_CLUB); }}><span>{t("pick.zero")}</span> <b>{t("pick.own")}</b></button>
               </div>
             )}
             {!brazil && (
               <div className="pick-regions" role="group" aria-label={t("career.regiao")}>
                 {(homeRegion(locale) ? [...REGIONS].sort((a, b) => Number(b === homeRegion(locale)) - Number(a === homeRegion(locale))) : REGIONS).map((r) => (
-                  <button type="button" key={r} aria-pressed={!query && region === r} onClick={() => { search(""); only(r); }}>{t(REGION[r])} <small>{offers.filter((x) => x.club.region === r).length}</small></button>
+                  <button type="button" key={r} aria-pressed={!query && region === r} onClick={() => { search(""); only(r); }}>{t(REGION[r])} <small>{count(r)}</small></button>
                 ))}
-                <button type="button" aria-pressed={!query && !region} onClick={() => { search(""); only(""); }}>{t("pick.all")} <small>{offers.length}</small></button>
+                <button type="button" aria-pressed={!query && !region} onClick={() => { search(""); only(""); }}>{t("pick.all")} <small>{count("")}</small></button>
               </div>
             )}
           </div>
           <div className="pick-table" role="radiogroup" aria-label={t("career.escolhaSeuClube")}>
             <div className="pick-cols">
-              {COLUMNS.map(([key, label]) => (
+              {back && !query.trim() ? <><span>{t("volta.left")}</span><span>{t("volta.start")}</span><span>{t("career.caixa")}</span></> : COLUMNS.map(([key, label]) => (
                 <button type="button" key={key} aria-pressed={order === key} onClick={() => sortBy(key)}>{t(label)}</button>
               ))}
               <span>{t("pick.goal")}</span>
             </div>
-            {hits.map((hit) => <Row key={hit.offer.club.id} hit={hit} on={marked === hit.offer.club.id} region={!brazil && (!region || !!query)} pick={pick} />)}
+            {!(back && !query.trim()) && hits.map((hit) => <Row key={hit.offer.club.id} hit={hit} on={marked === hit.offer.club.id} region={!brazil && (!region || !!query)} pick={pick} />)}
+            {backHits.map((x) => <BackRow key={x.org.id} x={x} on={marked === x.org.id} pick={pick} />)}
           </div>
-          <p role="status">{!hits.length && t("pick.none", { query })}</p>
+          <p role="status">{query.trim() ? !hits.length && !backHits.length && t("pick.none", { query }) : back && !backHits.length && t("volta.none")}</p>
         </div>
         <div className="pick-sheet">
           <ClubSheet s={sheet}>

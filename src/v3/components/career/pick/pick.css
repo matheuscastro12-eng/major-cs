@@ -35,10 +35,10 @@
   color: var(--text);
   font: 500 16px/24px var(--sans);
 }
-/* Os três jeitos de começar: o motivo em cima, o clube embaixo. */
+/* Os quatro jeitos de começar: o motivo em cima, o clube embaixo. */
 .pick-starts {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(176px, 1fr));
   grid-column: 1 / -1;
   gap: 8px;
 }
@@ -627,5 +627,97 @@
   }
   .pick-org {
     padding: 16px 16px 0;
+  }
+}
+
+/* A org que volta: o ano em que parou no lugar da posição, e o maior feito ao lado do nome. */
+.pick-row[data-back] > span:first-of-type {
+  font-size: 13px;
+}
+.pick-row[data-back] > b > small {
+  display: block;
+  margin: 0;
+}
+.pick-row[data-back] > span:nth-of-type(2) {
+  justify-self: start;
+}
+.pick-past {
+  padding: 18px 28px 0;
+}
+.fm-shell .pick-past h3 {
+  margin: 0 0 6px;
+  color: var(--gray);
+  font: 500 14px/20px var(--sans);
+}
+.pick-past ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pick-past li {
+  display: grid;
+  grid-template-columns: 132px minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 12px;
+  padding: 6px 0;
+  font: 500 16px/22px var(--sans);
+}
+.pick-past b {
+  color: var(--gray);
+  font: 700 18px/22px var(--display);
+}
+.pick-past [data-title] b {
+  color: var(--text);
+}
+.pick-hole {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  border: 1px dashed var(--control-edge);
+  border-radius: 4px;
+  color: var(--gray);
+}
+.pick-hole > svg {
+  width: 32px;
+  height: 32px;
+}
+.pick-five .pick-hole {
+  color: var(--gray);
+}
+.fm-shell .pick-how {
+  gap: 8px;
+}
+.fm-shell .pick-how > button {
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid var(--control-edge);
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  font: 600 14px/20px var(--sans);
+  text-transform: none;
+  letter-spacing: 0;
+}
+.fm-shell .pick-how > button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--selected);
+}
+@media (width < 768px) {
+  .pick-past {
+    padding: 14px 16px 0;
+  }
+  .pick-past li {
+    grid-template-columns: 84px minmax(0, 1fr) auto;
+  }
+  /* O ano pede mais que a posição; o dinheiro fica na ficha. */
+  .pick-row[data-back] {
+    grid-template-columns: 34px 36px minmax(0, 1fr) auto;
+  }
+  .pick-row[data-back] > span:nth-of-type(2) {
+    grid-area: 2 / 3 / auto / span 2;
+    justify-self: start;
+  }
+  .pick-row[data-back] > span:nth-of-type(3) {
+    display: none;
   }
 }

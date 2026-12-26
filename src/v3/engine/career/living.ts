@@ -1,6 +1,7 @@
 // Mundo vivo da carreira de técnico: liga portal, diretoria, profundidade e imersão à partida, à semana e ao save.
 import { getActiveTournamentForWeek, getCalendarWeek, SEASON_CALENDAR } from '../../data/tournaments.ts';
 import type { Tournament } from '../../data/tournaments.ts';
+import { dormantCrest, dormantOrg } from '../../data/dormantOrgs.ts';
 import { RATINGS_REV, rebaseRated, rebaseRoster } from '../../data/ratingsRebase.ts';
 import { getAllRealPlayers, getClubById, STAND_INS } from '../../data/realTeams.ts';
 import type { RealClub, RealPlayer } from '../../data/realTeams.ts';
@@ -54,7 +55,7 @@ import { specOf } from './formats.ts';
 import { CLOSING_DAY, firstDayOf, getDiary, hydrateDiary, MATCH_DAY } from './diary.ts';
 import { debutOf, reigningOf, tellChampions, tellRun } from './news.ts';
 import {
-  absWeek, benchOf, getUserClub, lineupStrength, mean, pushInbox, rngFor, shiftBoard, startersOf, updateUserPlayers, vrsExpectation, winProbability,
+  absWeek, benchOf, getUserClub, isBuilding, lineupStrength, mean, pushInbox, rngFor, shiftBoard, startersOf, updateUserPlayers, vrsExpectation, winProbability,
 } from './shared.ts';
 import type { FmCareerState, FmMapResult, FmMatchRecord, FmQuickMatch, FmStar } from './types.ts';
 
@@ -84,7 +85,7 @@ function phoneFacts(state: FmCareerState): PhoneFact[] {
   // Saída de ontem. Quem ficou no clube que o técnico deixou não saiu de lugar nenhum.
   const [gone] = Object.values(depth.former ?? {}).filter((f) => f.clubName === club.name && recent(f.absWeek));
   if (gone) facts.push({ kind: 'SAIDA', nick: gone.nick });
-  const target = [...state.freeAgents].filter((p) => p.role === weakest.role).sort((a, b) => b.overall - a.overall)[0]
+  const target = [...state.freeAgents].filter((p) => p.role === weakest?.role).sort((a, b) => b.overall - a.overall)[0]
     ?? [...state.freeAgents].sort((a, b) => b.overall - a.overall)[0];
   if (target && !closed) facts.push({ kind: 'ALVO', nick: target.nick, clubName: 'livre no mercado' });
   const expiring = club.players.find((p) => !p.loan && p.contractMonths > 0 && p.contractMonths <= 6);
@@ -137,7 +138,7 @@ export function migrateFmCareer(old: CoreFmCareer): FmCareerState {
   const core = saved as FmCareerState;
   const club = getUserClub(core);
   const star = starOf(club);
-  const world = createImmersion({ phone: phoneContext(core), signature: star.nick, color: club.primaryColor, club });
+  const world = createImmersion({ phone: phoneContext(core), signature: star?.nick ?? club.tag, color: club.primaryColor, club });
   let next: FmCareerState = {
     ...core,
     // No Manager a imprensa fala com o técnico só na coletiva.
@@ -161,7 +162,11 @@ export function migrateFmCareer(old: CoreFmCareer): FmCareerState {
 
 /** O escudo é o do jogo de hoje, não o do dia em que a carreira começou: clube que ganhou (ou perdeu) arquivo depois vem em dia. */
 function withCrests(saved: CoreFmCareer): CoreFmCareer {
-  const now = (c: RealClub) => { const base = getClubById(c.id); return base && base.logoUrl !== c.logoUrl ? { ...c, logoUrl: base.logoUrl } : c; };
+  const now = (c: RealClub) => {
+    const base = getClubById(c.id), dormant = dormantOrg(c.id);
+    const logoUrl = dormant ? dormantCrest(c.id) : base?.logoUrl;
+    return (base || dormant) && logoUrl !== c.logoUrl ? { ...c, logoUrl } : c;
+  };
   const clubs = saved.clubs.map(now);
   return clubs.some((c, i) => c !== saved.clubs[i]) ? { ...saved, clubs } : saved;
 }
@@ -499,7 +504,7 @@ export function advanceFmWorld(state: FmCareerState, ended: Pick<FmCareerState, 
         lead: meta.current.notes[0], paragraphs: meta.current.notes.slice(1),
       }),
     };
-    next = tellPatch(next);
+    if (!isBuilding(next)) next = tellPatch(next);
   }
   next = trackAlumni(expireComms(advanceBoardWeek(next)));
   if (isNewMonth) next = reviewBoardMonth(next);
