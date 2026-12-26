@@ -121,6 +121,8 @@ export function totwShowcase(week: string): { starters: TotwFeature[]; bench: To
 /** Vale para qualquer edição do jogador, inclusive a evoluída. Sem semana não há bônus. */
 export const fireBoostOf = (card: Pick<UtCard, 'playerId'>, week?: string | null): number =>
   (week && teamOfTheWeek(week).some((p) => p.playerId === card.playerId) ? FIRE_BOOST : 0);
+/** O overall com que a carta joga nesta semana, antes da química: o número do rosto dela. */
+export const weekOverall = (card: Pick<UtCard, 'playerId' | 'overall'>, week: string): number => card.overall + fireBoostOf(card, week);
 
 /** Marca as cartas em chamas para a tela e limpa marcas de semanas passadas. */
 export function withFire(cards: UtCard[], week: string): UtCard[] {

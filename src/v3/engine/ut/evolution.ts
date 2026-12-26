@@ -141,7 +141,7 @@ export function syncEvolutions(state: UtState, evolutions: UtEvolutions & { card
     const card = clubCards.find((c) => c.id === cardId);
     const template = getUtTemplate(evolvedTemplateId(playerId, evolutionLevel(evolutions, playerId)));
     if (!card || !template || card.templateId === template.templateId) continue;
-    const upgraded = createUtCard(template, 1, cardId.split('~')[1], true);
+    const upgraded: UtCard = { ...createUtCard(template, 1, cardId.split('~')[1], true), ...(card.log && { log: card.log }) };
     evolved.push(upgraded);
     cardIds[playerId] = upgraded.id;
     clubCards = clubCards.map((c) => (c === card ? upgraded : c));

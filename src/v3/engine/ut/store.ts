@@ -13,7 +13,7 @@ import type { UtCard, UtCardTemplate, UtPack, UtPackId, UtRarity, UtResult, UtSb
 const odds = (base: number, destaque: number, mvp: number, foil: number, lenda: number): Record<UtRarity, number> =>
   ({ BASE: base, DESTAQUE: destaque, 'MVP EVENTO': mvp, 'MAJOR FOIL': foil, LENDA: lenda });
 
-/** As chances são por carta e são exatamente as do sorteio: não há garantia escondida nem ajuste por sorte. */
+/** As chances são por carta e são exatamente as do sorteio: não há garantia escondida nem ajuste por sorte. Só o pack de boas-vindas traz garantia, escrita nele (packs.ts). */
 export const UT_PACK_CATALOG: UtPack[] = [
   { id: 'BRONZE', name: 'Pack Bronze', description: 'Três cartas para começar o clube.', price: 7_500, cards: 3, odds: odds(0.84, 0.135, 0.02, 0.0045, 0.0005) },
   { id: 'OURO_RMR', name: 'Pack Ouro RMR', description: 'Quatro cartas do nível que disputa vaga no Major.', price: 25_000, cards: 4, odds: odds(0.56, 0.33, 0.085, 0.021, 0.004) },
@@ -50,7 +50,7 @@ export function addCards(state: UtState, templates: UtCardTemplate[], rng: Rng, 
 }
 
 /** Abre um pack ganho, se houver; senão cobra moedas. A mesma seed no mesmo save sempre revela as mesmas cartas. */
-export function openUtPack(state: UtState, packId: UtPackId, seed?: number): UtResult<{ cards: UtCard[] }> {
+export function openUtPack(state: UtState, packId: UtPackId, seed?: number, roll = rollPack): UtResult<{ cards: UtCard[] }> {
   const pack = getUtPack(packId);
   if (!pack) return { state, ok: false, message: 'Pack desconhecido.', cards: [] };
   const owned = state.unopenedPacks[packId] ?? 0;
@@ -61,7 +61,7 @@ export function openUtPack(state: UtState, packId: UtPackId, seed?: number): UtR
   const paid: UtState = owned
     ? { ...state, unopenedPacks: { ...state.unopenedPacks, [packId]: owned - 1 } }
     : { ...state, utCoins: state.utCoins - pack.price };
-  const added = addCards(paid, rollPack(pack, rng), rng);
+  const added = addCards(paid, roll(pack, rng), rng);
   const best = [...added.cards].sort((a, b) => rarityRank(b.rarity) - rarityRank(a.rarity) || b.overall - a.overall)[0];
   return { ...added, ok: true, message: `${pack.name}: ${best.nick} ${best.rarity} de overall ${best.overall}.` };
 }

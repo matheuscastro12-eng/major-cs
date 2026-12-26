@@ -2,6 +2,7 @@
 import { makeRng, pick, weightedIndex } from '../../../engine/rng.ts';
 import type { Rng } from '../../../engine/rng.ts';
 import { clamp, hashSeed } from '../career.ts';
+import { pastLog, sealsOf } from './cardLog.ts';
 import { createUtCard, drawWeights, getUtTemplate, PRINT_RUN, UT_CARD_CATALOG, UT_RARITIES, utMarketValue } from './cards.ts';
 import { lineupRegionOf } from './chemistry.ts';
 import type { LineupRegion } from './chemistry.ts';
@@ -22,15 +23,21 @@ const STOCK_WEIGHTS = [52, 28, 13, 5.5, 1.5];
 
 const roundCoins = (v: number) => Math.round(v / 50) * 50;
 
+/** O que cada selo soma ao preço: o bastante para pagar a taxa da venda. */
+export const SEAL_VALUE = 0.05;
+type Priced = Pick<UtCard, 'overall' | 'rarity' | 'log'>;
+/** Preço de referência desta cópia, com os selos dela. */
+const valueOf = (card: Priced): number => roundCoins(utMarketValue(card) * (1 + SEAL_VALUE * sealsOf(card).length));
+
 /** O que a carta deixa vendida pelo preço de referência, já sem a taxa. Presa ao clube não vende. */
-export const auctionNet = (card: Pick<UtCard, 'overall' | 'rarity' | 'untradeable'>): number => (card.untradeable ? 0 : utMarketValue(card) * (1 - AUCTION_TAX));
+export const auctionNet = (card: Priced & Pick<UtCard, 'untradeable'>): number => (card.untradeable ? 0 : valueOf(card) * (1 - AUCTION_TAX));
 
 /** Menor lance aceito agora: o inicial, ou 5% acima do atual. */
 export const minNextBid = (l: UtListing) => (l.currentBid ? Math.max(l.currentBid + 50, roundCoins(l.currentBid * 1.05)) : l.startBid);
 
 /** Faixa de preço por carta. Impede vender carta comum por fortuna. */
-export function auctionPriceRange(card: Pick<UtCardTemplate, 'overall' | 'rarity'>): { min: number; max: number } {
-  const value = utMarketValue(card);
+export function auctionPriceRange(card: Priced): { min: number; max: number } {
+  const value = valueOf(card);
   return { min: Math.max(100, roundCoins(value * 0.4)), max: roundCoins(value * 2.5) };
 }
 
@@ -38,10 +45,11 @@ function spawnListing(clockSec: number, serial: number, rng: Rng, seasoned = fal
   const rarity = UT_RARITIES[weightedIndex(rng, STOCK_WEIGHTS)];
   const pool = UT_CARD_CATALOG.filter((t) => t.rarity === rarity);
   const template = pool[weightedIndex(rng, drawWeights(pool, () => 1))];
-  const value = utMarketValue(template);
+  const log = pastLog(`${serial}-${template.templateId}`);
+  const value = valueOf({ ...template, log });
   const buyNowPrice = roundCoins(value * (0.95 + rng() * 0.55));
   return {
-    id: `leilao-${serial}`, card: createUtCard(template, 1 + Math.floor(rng() * PRINT_RUN[rarity]), `m${serial}`),
+    id: `leilao-${serial}`, card: { ...createUtCard(template, 1 + Math.floor(rng() * PRINT_RUN[rarity]), `m${serial}`), ...(log && { log }) },
     startBid: roundCoins(value * (0.45 + rng() * 0.25)), currentBid: 0, buyNowPrice, sellerName: pick(rng, SELLERS),
     // No primeiro dia o mercado já está andando, com cartas perto de fechar.
     expiresAtSec: clockSec + Math.round((seasoned ? 90 : 600) + rng() * (seasoned ? 2400 : 2700)), isUserListing: false, userIsHighBidder: false,
@@ -79,8 +87,8 @@ function recordSale(state: UtState, templateId: string, price: number): UtState 
  * Preço da carta ao longo do tempo: seis dias de referência da casa e depois as vendas que fecharam neste mercado.
  * A referência é fixa por carta e por clube: não prevê nem empurra o preço dos leilões.
  */
-export function priceHistory(state: UtState, card: Pick<UtCardTemplate, 'templateId' | 'overall' | 'rarity'>): UtPricePoint[] {
-  const value = utMarketValue(card);
+export function priceHistory(state: UtState, card: Priced & Pick<UtCard, 'templateId'>): UtPricePoint[] {
+  const value = valueOf(card);
   const rng = makeRng(hashSeed(`${state.seed}-preco-${card.templateId}`));
   const reference = Array.from({ length: HISTORY_DAYS }, (_, i): UtPricePoint => ({ label: `D-${HISTORY_DAYS - i}`, price: roundCoins(value * (0.88 + rng() * 0.24)) }));
   return [...reference, ...(state.market.sales?.[card.templateId] ?? [])];
@@ -152,7 +160,7 @@ export function listCardOnAuction(state: UtState, cardId: string, startBid: numb
 }
 
 /** Teto que os bots pagam nesta carta. Fixo por leilão: esperar não muda a avaliação deles. */
-const botCap = (l: UtListing) => utMarketValue(l.card) * (0.78 + (hashSeed(l.id + l.card.id) % 1000) / 1000 * 0.42);
+const botCap = (l: UtListing) => valueOf(l.card) * (0.78 + (hashSeed(l.id + l.card.id) % 1000) / 1000 * 0.42);
 
 /**
  * Passa o tempo do mercado: bots disputam, leilões vencidos fecham e entram cartas novas. Devolve as moedas de

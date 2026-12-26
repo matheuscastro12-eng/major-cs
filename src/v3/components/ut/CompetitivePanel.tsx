@@ -3,7 +3,7 @@ import { useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import * as U from "../../engine/ut/utEngine";
 import type { ProfileMatch } from "../../engine/profile";
-import { loadMapMeta, mapName, num, openedAt, type Run } from "./adapters";
+import { loadMapMeta, mapName, num, openedAt, roleName, type Run } from "./adapters";
 import type { VetoSides } from "../../engine/mapVeto";
 import type { MapId } from "../../types";
 import { STYLE_LABEL } from "../coachText";
@@ -353,7 +353,7 @@ export function Draft(props: MatchProps) {
       {d?.status === "MONTANDO"
         ? (Object.keys(d.offers) as (keyof typeof d.offers)[]).map((role) => (
             <section key={role}>
-              <h3>{role}</h3>
+              <h3>{roleName(role)}</h3>
               <div className="cards">
                 {d.offers[role].map((c) => (
                   <button

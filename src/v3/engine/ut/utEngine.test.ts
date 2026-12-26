@@ -627,14 +627,14 @@ describe('save antigo', () => {
 
   it('save da primeira versão abre intacto e já joga as mecânicas novas', () => {
     // O formato do commit cfcf325: nenhum campo novo.
-    const old = club(8);
+    const { coachId, ...old } = club(8);
+    expect(coachId).toBeDefined();
     for (const key of ['unopenedCapsules', 'evolutions', 'arena', 'swiss', 'trophies', 'rankingFrame', 'coachId', 'pairGames']) expect(old).not.toHaveProperty(key);
     const s = stored(old)!;
     expect(s).toEqual(old);
     expect(openCapsule(s, 'MAJOR').ok).toBe(true);
     expect(getSquadChemistry(s).total).toBeGreaterThan(0);
-    const cria = s.clubCards.find((c) => c.nationality === 'BR')!;
-    expect(startEvolution(s, cria.id).ok).toBe(true);
+    expect(s.clubCards.some((c) => startEvolution(s, c.id).ok)).toBe(true);
     expect(syncSwissRun(s, createSwissRun('w')).ok).toBe(true);
     expect(trainOffline(s, 'casa-3', metaOf('de_nuke'), 1)).not.toBeNull();
     expect(createSquadBattleMatch(s, s.squadBattles[0].id)).not.toBeNull();

@@ -4,7 +4,7 @@ import { MAP_IDS } from '../../data/maps.ts';
 import { ALL_CLUBS, PLAYER_ROLES } from '../../data/realTeams.ts';
 import type { MapId, PlayerRole, PrepWhen, TeamStyle, TeamworkBonus } from '../../types.ts';
 import { hashSeed } from '../career.ts';
-import { isIcon } from './cards.ts';
+import { isIcon, ROLE_LABEL } from './cards.ts';
 import { ICON_ROWS } from './icons.ts';
 import type { UtCard } from './types.ts';
 
@@ -43,6 +43,8 @@ export interface UtCoach {
   style: TeamStyle;
   /** O momento que ele treina, e o nome da ficha em campo. */
   work: { when: PrepWhen; label: string };
+  /** O que o treino dele rende a mais que o de um técnico livre, em pontos por round na média do mapa. */
+  extraPp?: number;
 }
 
 export interface ChemistryContext {
@@ -71,9 +73,13 @@ export const UT_COACHES: UtCoach[] = [
   { id: 'hally', nick: 'hally', languages: ['RU', 'EN'], style: 'AGRESSIVO', work: { when: 'TRADES', label: 'Troca do hally' } },
   { id: 'b1ad3', nick: 'B1ad3', languages: ['UK', 'RU', 'EN'], style: 'ANTI_STRAT', work: { when: 'DEFEND', label: 'Defesa do bomb do B1ad3' } },
 ];
-/** Só entram com prêmio de DME. */
+/**
+ * Só entram com prêmio de DME, e valem as cinco cartas: idioma e estilo de um dos livres, com treino melhor. Assim quem
+ * assina ganha do melhor livre em quase três de cada quatro clubes, contra qualquer rival, e nunca por mais de um ponto de
+ * chance. Idioma ou estilo que nenhum livre tem junto valeria até quatro pontos para poucos e nada para o resto.
+ */
 export const UT_SPECIAL_COACHES: UtCoach[] = [
-  { id: 'guerri', nick: 'guerri', languages: ['PT-BR', 'EN', 'ES'], style: 'ANTI_STRAT', work: { when: 'TR', label: 'Lado TR do guerri' } },
+  { id: 'guerri', nick: 'guerri', languages: ['PT-BR', 'EN'], style: 'AGRESSIVO', work: { when: 'TR', label: 'Lado TR do guerri' }, extraPp: 0.4 },
 ];
 export const findCoach = (id: string | null | undefined): UtCoach | undefined => [...UT_COACHES, ...UT_SPECIAL_COACHES].find((c) => c.id === id);
 
@@ -284,8 +290,8 @@ export interface LineupChemistry extends Required<TeamworkBonus> {
 }
 
 const MISSING_ROLE: Record<PlayerRole, [points: number, message: string]> = {
-  IGL: [12, 'Sem IGL: ninguém chama as jogadas.'], AWP: [9, 'Sem AWP: o rival escolhe os duelos longos.'], ENTRY: [6, 'Sem ENTRY: ninguém abre o bomb.'],
-  LURKER: [4, 'Sem LURKER: ninguém segura a rotação.'], ANCHOR: [4, 'Sem ANCHOR: o bomb fica sem dono.'],
+  IGL: [12, 'Sem IGL: ninguém chama as jogadas.'], AWP: [9, 'Sem AWP: o rival escolhe os duelos longos.'], ENTRY: [6, 'Sem Entry: ninguém abre o bomb.'],
+  LURKER: [4, 'Sem Lurker: ninguém segura a rotação.'], ANCHOR: [4, 'Sem Support: o bomb fica sem dono.'],
 };
 const DUPLICATE_ROLE_POINTS = 4;
 /** Teto de cada bônus, em pontos percentuais. */
@@ -317,7 +323,7 @@ export function computeLineupChemistry(squad: UtCard[], context: ChemistryContex
       if (!count) roleWarnings.push({ code: 'SEM_FUNCAO', role, points: MISSING_ROLE[role][0], message: MISSING_ROLE[role][1] });
       if (count > 1) {
         const points = (count - 1) * DUPLICATE_ROLE_POINTS;
-        roleWarnings.push({ code: 'FUNCAO_REPETIDA', role, points, message: `${count} jogadores de ${role} disputam o mesmo espaço.` });
+        roleWarnings.push({ code: 'FUNCAO_REPETIDA', role, points, message: `${count} jogadores de ${ROLE_LABEL[role]} disputam o mesmo espaço.` });
       }
     }
   }

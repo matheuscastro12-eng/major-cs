@@ -8,7 +8,7 @@ import Foil from "./Foil";
 import { CardPoints } from "./MatchRead";
 import { Stats, Tag, ViewTabs } from "./UtParts";
 import { useArena } from "./useArena";
-import { num, photoFirst, type Run } from "./adapters";
+import { num, photoFirst, roleName, type Run } from "./adapters";
 /** Na ordem de PlayerAttributes. */
 const ATTRIBUTES = [
   tk("roster.mira"),
@@ -178,7 +178,7 @@ function Tracks({ s, run }: { s: U.UtState; run: Run }) {
                 {t(x.maxAge ? "ut.evo.needsAge" : "ut.evo.needs", {
                   min: x.minOverall,
                   max: x.maxOverall,
-                  roles: x.roles?.join(` ${t("ut.ou")} `) ?? t("ut.evo.anyRole"),
+                  roles: x.roles?.map(roleName).join(` ${t("ut.ou")} `) ?? t("ut.evo.anyRole"),
                   age: x.maxAge,
                 })}
               </small>
@@ -208,7 +208,7 @@ function Tracks({ s, run }: { s: U.UtState; run: Run }) {
                   >
                     {options.map((c) => (
                       <option key={c.id} value={c.id}>
-                        {c.nick}, {c.role}, {t("ut.ovrN", { n: c.overall })} {c.serial}
+                        {c.nick}, {roleName(c.role)}, {t("ut.ovrN", { n: c.overall })} {c.serial}
                       </option>
                     ))}
                   </select>
