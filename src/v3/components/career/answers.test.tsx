@@ -21,7 +21,7 @@ import type { SaleDecision } from "./overview";
 import PlayerFile from "./PlayerFile";
 import DayOptions from "./plays/DayOptions";
 import { Pressure } from "./Pressure";
-import { soloDay } from "./Grow";
+import { soloDay } from "./soloDay";
 import OwnOrg from "./pick/OwnOrg";
 import { blankOrg } from "./pick/pickText";
 import { fmWorld } from "../portal/worlds";
@@ -227,7 +227,7 @@ describe("fui campeão: o que isso me deu com a diretoria e a torcida?", () => {
     const lost = playSeries(eve, false),
       [m] = lost.matchHistory;
     expect([m.board! < 0, m.fans! < 0, page(lost, m.id).includes(facts(m))]).toEqual([true, true, true]);
-    const { board: _b, fans: _f, ...old } = m,
+    const old = { ...m, board: undefined, fans: undefined },
       html = page({ ...lost, matchHistory: [old] }, m.id);
     expect(html).toContain("VRS");
     expect(html).not.toMatch(new RegExp(`${t("mesa.close.fans")}|NaN|undefined`));
@@ -262,6 +262,22 @@ describe("se eu prometer a vaga e não cumprir, o que acontece?", () => {
   it("com a promessa feita, a conta sai do botão e vira o que se deve", () => {
     const said = room(F.makePlayerPromise(s0, one.id, "TITULAR_FIXO"));
     expect([said.includes(t("depth.promIfKept")), said.includes(pledgeText("TITULAR_FIXO", one.nick, 8))]).toEqual([false, true]);
+  });
+  it("Prometer apagado diz por quê, e o motivo é o que o jogo usa", () => {
+    const same = F.makePlayerPromise(s0, one.id, "TITULAR_FIXO"),
+      two = F.makePlayerPromise(F.makePlayerPromise(s0, one.id, "AUMENTO_SALARIAL"), one.id, "SEM_BANCO");
+    for (const { code } of LOCALES) {
+      setLocale(code);
+      expect([code, room(same).includes(t("depth.promBlock.SAME", { nick: one.nick })), room(two).includes(t("depth.promBlock.LIMIT", { nick: one.nick }))]).toEqual([code, true, true]);
+    }
+    for (const s of [s0, same, two]) for (const p of F.getUserClub(s).players) for (const kind of F.OPEN_PROMISES)
+      expect([p.nick, kind, F.promiseBlocker(s, p.id, kind) !== null]).toEqual([p.nick, kind, F.makePlayerPromise(s, p.id, kind) === s]);
+  });
+  it("o aumento prometido mostra o salário a que tem de chegar", () => {
+    const raised = F.makePlayerPromise(s0, one.id, "AUMENTO_SALARIAL"),
+      { target } = F.activePromises(raised, one.id)[0];
+    expect(target).toBeGreaterThan(one.salaryK);
+    expect(room(raised)).toContain(read(`Salário de ${one.nick} em ${moneyK(target)} por mês`));
   });
 });
 
@@ -299,12 +315,12 @@ describe("subi no ranking e o patrocínio não mudou: como entra mais dinheiro?"
   });
   it("o dia de mídia diz antes quanto rende, e rende isso, em dez idiomas", () => {
     const media = F.setTrainingBlock(quiet(career()), 0, { kind: "MEDIA_DAY" }),
-      paid = moneyK(F.mediaDayK(media)),
       { fans, morale } = F.MEDIA_DAY;
     for (const { code } of LOCALES) {
       setLocale(code);
-      const page = text(<DayOptions s={media} set={noop} day={0} map={media.selectedMapId} />);
-      expect([code, page.includes(t("training.mediaDay", { money: paid, fans: signed(fans), morale: signed(morale) })), page.includes(` · ${paid}`)]).toEqual([code, true, true]);
+      const page = text(<DayOptions s={media} set={noop} day={0} map={media.selectedMapId} />),
+        paid = read(moneyK(F.mediaDayK(media)));
+      expect([code, page.includes(read(t("training.mediaDay", { money: paid, fans: signed(fans), morale: signed(morale) }))), page.includes(` · ${paid}`)]).toEqual([code, true, true]);
     }
     const after = pass(media);
     expect([F.getUserClub(after).balanceK - F.getUserClub(media).balanceK, after.hltv.fanSupport - media.hltv.fanSupport]).toEqual([F.mediaDayK(media), fans]);
@@ -333,7 +349,7 @@ describe("meu veterano perdeu nível e ninguém avisou", () => {
     }
   });
   it("balanço de save antigo abre sem a lista", () => {
-    const { levels: _, ...old } = s.seasonReview!;
+    const old = { ...s.seasonReview!, levels: undefined };
     expect(text(<SeasonBalance s={s} r={old} />)).not.toContain(t("season.levels"));
   });
 });
@@ -352,7 +368,7 @@ describe("ganhamos tudo e a moral caiu no domingo: por quê?", () => {
     }
   });
   it("jogo de save antigo não guardou a moral, e a tela abre", () => {
-    const old = { ...s0, matchHistory: s0.matchHistory.map(({ morale: _, ...m }) => m) };
+    const old = { ...s0, matchHistory: s0.matchHistory.map((m) => ({ ...m, morale: undefined })) };
     expect(F.moraleWeek(old).games).toBe(0);
   });
 });
@@ -365,7 +381,7 @@ describe("para que serve este número?", () => {
       const board = text(<BoardFinancePanel s={s} set={noop} />);
       expect([code, text(<Pressure s={s} />).includes(t("press.torcidaServe", { money: moneyK(F.fanRevenueK(s)) }))]).toEqual([code, true]);
       expect([code, board.includes(t("board.pressaoServe", { limit: 65, now: signed(F.orgMoraleShift(s)) })), board.includes(t("board.ultimatoLimite", { limit: 18 }))]).toEqual([code, true, true]);
-      expect([code, text(<FmHltvLeaders world={fmWorld(s)} />).includes(t("fm.overview.follows"))]).toEqual([code, true]);
+      expect([code, text(<FmHltvLeaders world={fmWorld(s, noop)} />).includes(t("fm.overview.follows"))]).toEqual([code, true]);
     }
   });
   it("a pressão alta diz quanto de moral ela tira", () => {
@@ -410,7 +426,7 @@ describe("perguntas de uma frase", () => {
     expect(stopDetail(s, { kind: "DECISION", ref: { kind: "WEEK", sourceId: s.matchHistory[0].id } } as never)).toBe(t("week.detailOut"));
   });
   it("criar a organização avisa que o nome fica", () => {
-    expect(text(<OwnOrg org={blankOrg()} onChange={noop} onCreate={noop} id="f" />)).toContain(t("career.org.fixed"));
+    expect(text(<OwnOrg org={blankOrg} onChange={noop} onCreate={noop} id="f" />)).toContain(t("career.org.fixed"));
   });
 });
 

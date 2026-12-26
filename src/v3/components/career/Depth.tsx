@@ -7,6 +7,7 @@ import { ageText } from "../../data/realTeams";
 import type { RealPlayer } from "../../data/realTeams";
 import Portrait from "../PlayerJerseyPortrait";
 import { ROLE } from "./roles";
+import { scoutShut } from "./scoutText";
 import { toneOf } from "./deal/dealText";
 import { MoraleWeek } from "./MoraleWeek";
 import { Effect } from "./deal/Effect";
@@ -50,6 +51,7 @@ export function Report({ s, set, p }: { p: RealPlayer } & Props) {
   const v = F.getScoutedPlayerView(s, p),
     scouts = F.getDepth(s).scouts,
     mission = scouts.find((m) => m.playerId === p.id),
+    shut = scoutShut(s, F.PLAYER_SCOUT_COST_K),
     // Na ordem em que o olheiro descobre.
     traits = [
       ["workEthic", t("depth.disciplina")],
@@ -88,13 +90,10 @@ export function Report({ s, set, p }: { p: RealPlayer } & Props) {
         <button onClick={() => set(F.cancelScout(s, mission.id))}>{t("depth.cancelarObservacao")}</button>
       ) : (
         v.knowledge < 100 && (
-          <button
-            disabled={
-              scouts.length >= F.scoutCapacity(s) ||
-              F.getUserClub(s).balanceK < F.PLAYER_SCOUT_COST_K
-            }
-            onClick={() => set(F.assignScoutToPlayer(s, p.id))}
-          >{t("depth.observarJogadorK", { playerScoutCostK: moneyK(F.PLAYER_SCOUT_COST_K) })}</button>
+          <>
+            <button disabled={!!shut} onClick={() => set(F.assignScoutToPlayer(s, p.id))}>{t("depth.observarJogadorK", { playerScoutCostK: moneyK(F.PLAYER_SCOUT_COST_K) })}</button>
+            {shut && <small className="fm-note">{shut}</small>}
+          </>
         )
       )}
     </div>
@@ -109,6 +108,7 @@ export function ScoutingPanel({ s, set }: Props) {
     depth = F.getDepth(s),
     { scouts } = depth,
     observed = { ...s, depth },
+    shut = scouts.some((m) => m.circuit === c) ? t("depth.circuitBusy") : scoutShut(s, spec.costK),
     all = [
       ...s.freeAgents,
       ...s.clubs.filter((x) => x.id !== s.userClubId).flatMap((x) => x.players),
@@ -142,14 +142,11 @@ export function ScoutingPanel({ s, set }: Props) {
             ))}
           </select>
           <button
-            disabled={
-              scouts.length >= F.scoutCapacity(s) ||
-              scouts.some((m) => m.circuit === c) ||
-              F.getUserClub(s).balanceK < spec.costK
-            }
+            disabled={!!shut}
             onClick={() => set(F.startCircuitScouting(s, c))}
           >{t("depth.enviarSemK", { weeks: spec.weeks, costK: moneyK(spec.costK) })}</button>
         </div>
+        {shut && <p className="fm-note">{shut}</p>}
         <p className="fm-note">{t("depth.circuitoTraz", { names: F.circuitSeen(s), gain: F.weeklyScoutGain(s, "CIRCUITO") })}</p>
         {scouts.map((m) => (
           <div className="drow" key={m.id}>
@@ -227,7 +224,8 @@ export function LockerRoomPanel({ s, set, focusId = "" }: Props & { focusId?: st
     active = r.promises.filter((p) => p.status === "ATIVA"),
     closed = r.promises.filter((p) => p.status === "CUMPRIDA" || p.status === "QUEBRADA").slice(0, 6),
     broken = F.brokenPromises(s, id),
-    made = F.makePlayerPromise(s, id, kind);
+    made = F.makePlayerPromise(s, id, kind),
+    refused = F.promiseBlocker(s, id, kind);
   return (
     <div className="depth">
       <h1>{t("depth.vestiario", { mood: td(r.mood) })}</h1>
@@ -287,10 +285,11 @@ export function LockerRoomPanel({ s, set, focusId = "" }: Props & { focusId?: st
             </select>
             <button
               disabled={made === s}
-              aria-describedby={made === s ? undefined : "promise-stakes"}
+              aria-describedby={refused ? "promise-refused" : "promise-stakes"}
               onClick={() => set(made)}
             >{t("depth.prometerSem", { weeks: F.PROMISE_CATALOG[kind].weeks })}</button>
           </div>
+          {refused && <p className="fm-note" id="promise-refused">{t(`depth.promBlock.${refused}`, { nick: nick(id) ?? "" })}</p>}
           <PromiseStakes s={s} id={id} kind={kind} />
           {broken > 0 && <p className="bad">{t("depth.lowTrust", { nick: nick(id) ?? "", count: broken })}</p>}
           {closed.length > 0 && (

@@ -1,7 +1,7 @@
 // Comissão com atributos, agenda da semana, scrims, burnout e jetlag.
 import { MAP_IDS } from '../../../data/maps.ts';
 import type { RealClub, RealPlayer } from '../../../data/realTeams.ts';
-import { getActiveTournamentForWeek } from '../../../data/tournaments.ts';
+import { getActiveTournamentForWeek, isHomeWeek } from '../../../data/tournaments.ts';
 import type { VenueThemeId } from '../../../data/tournaments.ts';
 import type { MapId, PlayerAttributes } from '../../../types.ts';
 import { playById } from '../../../data/plays.ts';
@@ -10,7 +10,7 @@ import { shiftFans } from '../../hltv/hltvEngine.ts';
 import { rereadDemo } from '../demo.ts';
 import { STAFF_CATALOG } from '../market.ts';
 import {
-  absWeek, book, getUserClub, hiredStaffLevel, lineupStrength, lowerFirst, pushInbox, pushNews, rngFor, rungOf, shiftChemistry, staffLevel, startersOf, syncFinances,
+  absWeek, book, getUserClub, hiredStaffLevel, lineupStrength, lowerFirst, mean, pushInbox, pushNews, rngFor, rungOf, shiftChemistry, staffLevel, startersOf, syncFinances,
   updateClub, updateUserPlayers, winProbability,
 } from '../shared.ts';
 import { addNote, freeDays, getDiary, MATCH_DAY, trainedDays, withDiary } from '../diary.ts';
@@ -500,6 +500,40 @@ export function finishScheduleWeek(state: FmCareerState): FmCareerState {
 export function runWeeklySchedule(state: FmCareerState): FmCareerState {
   if (!canRunSchedule(state)) return state;
   return finishScheduleWeek(([0, 1, 2, 3, 4] as FmWorkday[]).reduce(runScheduleDay, state));
+}
+
+// ─── Sábado em casa ──────────────────────────────────────────────────────────
+
+/** Cansaço médio dos titulares em que uma folga passa a fazer falta. */
+export const WORN = 45;
+/** O sábado de quem escolheu não viajar: mais um dia de bootcamp, ou folga com o time gasto. */
+export const homeBlock = (state: FmCareerState): TrainingBlock =>
+  (mean(startersOf(getUserClub(state)).map((p) => p.fatigue)) >= WORN ? { kind: 'DESCANSO' } : { kind: 'BOOTCAMP', mapId: state.selectedMapId });
+
+/** Faz o sábado em casa, uma vez. Em qualquer outra semana devolve o mesmo estado. */
+export function runHomeDay(state: FmCareerState): FmCareerState {
+  const done = trainedDays(state);
+  if (done & (1 << MATCH_DAY) || !isHomeWeek(state)) return state;
+  const block = homeBlock(state);
+  const before: Pick<NonNullable<FmDiary['weekTraining']>, 'applied' | 'gains' | 'worth'> = done ? getDiary(state).weekTraining! : { applied: [] };
+  const plans = state.plans!.map((x) => (x.season === state.season && x.week === state.week ? { ...x, work: block } : x));
+  const after = { ...runBlock(state, block, MATCH_DAY), plans };
+  return withDiary(after, {
+    weekTraining: {
+      ...before, weekAbs: absWeek(state), doneMask: done | (1 << MATCH_DAY), applied: [...before.applied, block],
+      gains: { ...before.gains, [MATCH_DAY]: blockGains(state, after) },
+    },
+  });
+}
+
+/** O sábado em casa da semana passada: entra no jogo desta semana como mais um dia de treino. */
+export const homeCarry = (state: FmCareerState): TrainingBlock | undefined =>
+  state.plans?.find((x) => x.work && absWeek(x) === absWeek(state) - 1)?.work;
+
+/** O sábado em casa de mentira, com o time de hoje: o bloco, e o save como ele chegaria ao jogo da semana seguinte. */
+export function homeAhead(state: FmCareerState): { block: TrainingBlock; after: FmCareerState } {
+  const block = homeBlock(state);
+  return { block, after: { ...runBlock(state, block, MATCH_DAY), plans: [{ season: state.season, week: state.week - 1, tournamentId: null, work: block }] } };
 }
 
 /** Mapas em que a agenda mexe, para a tela. */

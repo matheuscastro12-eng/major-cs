@@ -178,9 +178,9 @@ export type YearVerdict = 'CUMPRIU' | 'EM_PARTE' | 'NAO' | 'CORRE';
 /** O que pesou na avaliação do mês. */
 export type BoardWeight = 'POSICAO' | 'VITORIAS' | 'CAIXA';
 
-/** Uma linha da conta da confiança: a avaliação do mês, o corte do Major, o mês fechado no vermelho e o pedido do ano. */
+/** Uma linha da conta da confiança: a avaliação do mês, o corte do Major, o mês fechado no vermelho, a meta de patrocínio e o pedido do ano. */
 export interface BoardNote {
-  kind: 'MES' | 'VAGA' | 'CORTE' | 'VERMELHO' | 'CEDO' | Exclude<YearVerdict, 'CORRE'>;
+  kind: 'MES' | 'VAGA' | 'CORTE' | 'VERMELHO' | 'CEDO' | 'META' | 'META_NAO' | Exclude<YearVerdict, 'CORRE'>;
   abs: number;
   /** Quanto a confiança andou de verdade: no teto e no chão ela anda menos do que a conta manda. */
   delta: number;
@@ -190,6 +190,8 @@ export interface BoardNote {
   wins: number;
   series: number;
   balanceK: number;
+  /** Só na meta de patrocínio: quem pediu e o quê. */
+  goal?: { sponsor: string; label: string };
   /** Só na avaliação que mudou alguma coisa. */
   weighed?: BoardWeight;
 }
@@ -454,7 +456,7 @@ export interface FmQuickMatch {
   /** Só na vitória de zebra: quanto a diretoria e a torcida subiram, e quanto cresceu a vontade de quem o mercado quer. */
   spoils?: { board: number; fans: number; will: number };
   /** Série: um por mapa, na ordem. `rounds` acima é o do último. */
-  maps?: Pick<FmMapResult, 'mapId' | 'rounds' | 'reasons'>[];
+  maps?: (Pick<FmMapResult, 'mapId' | 'rounds' | 'reasons'> & { /** Relatório de save antigo não tem. */ lines?: FmQuickMatch['lines'] })[];
 }
 
 export interface FmMatchRecord {
@@ -593,7 +595,7 @@ export interface FmDecision {
 
 export interface FmDiaryNote { at: number; code: string; refId?: string; delta?: number }
 /** Um jogador do clube que subiu de nível: o overall novo e o treino da semana que mais puxou. */
-export interface FmGrowth { weekAbs: number; playerId: string; overall: number; by?: TrainingBlockKind; /** Na sessão individual dele. */ solo?: true }
+export interface FmGrowth { weekAbs: number; playerId: string; overall: number; by?: TrainingBlockKind; /** Na sessão individual dele. */ solo?: true; /** Veio do fim do plano de evolução. */ plan?: true }
 
 export interface FmDiary {
   version: 1;
@@ -607,7 +609,7 @@ export interface FmDiary {
    * fora do assunto treinado (cansaço, moral, mapa, duplas).
    */
   weekTraining?: {
-    weekAbs: number; doneMask: number; applied: TrainingBlock[]; gains?: Partial<Record<FmWorkday, BlockGain[]>>; worth?: Partial<Record<FmWorkday, number>>;
+    weekAbs: number; doneMask: number; applied: TrainingBlock[]; gains?: Partial<Record<FmDay, BlockGain[]>>; worth?: Partial<Record<FmWorkday, number>>;
   };
   /** Save antigo que jogou antes de rodar a agenda: o lote roda uma vez no fechamento. */
   legacyBatchDue?: boolean;
@@ -690,6 +692,8 @@ export interface FmCupRun {
   /** A pessoa já abriu ou pulou o balanço. */
   seen?: true;
   mvpId?: string;
+  /** Copa online de domingo: o balanço dela fica na página do torneio, sem abrir sozinho. */
+  side?: true;
   /** Save que atualizou no meio do evento: faltam os primeiros jogos. */
   partial?: true;
   /** Evento antigo: só o clube e os primeiros do ranking. */

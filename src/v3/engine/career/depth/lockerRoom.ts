@@ -316,14 +316,24 @@ export function refuseOffer(state: FmCareerState, playerId: string, priceK: numb
  * Promete algo a um jogador do elenco, com prazo em semanas (2..26). Uma do mesmo tipo por vez e duas por jogador.
  * Promessa impossível (AWP para quem não é AWP, SEM_BANCO para reserva, Major com vaga na mão) devolve o mesmo estado.
  */
+/** Por que esta promessa não cabe agora: o limite, a mesma já dita, ou uma que não faz sentido para ele. */
+export type PromiseBlocker = 'LIMIT' | 'SAME' | 'NOT_AWP' | 'BENCHED' | 'AT_MAJOR';
+export function promiseBlocker(state: FmCareerState, playerId: string, kind: PlayerPromiseKind): PromiseBlocker | null {
+  const player = getUserClub(state).players.find((p) => p.id === playerId);
+  const open = activePromises(state, playerId);
+  if (open.some((p) => p.kind === kind)) return 'SAME';
+  if (open.filter((p) => !p.arcId).length >= MAX_PROMISES_PER_PLAYER) return 'LIMIT';
+  if (kind === 'TITULAR_AWP' && player?.role !== 'AWP') return 'NOT_AWP';
+  if (kind === 'SEM_BANCO' && !player?.isStarter) return 'BENCHED';
+  return kind === 'VAGA_MAJOR' && isAtMajor(state) ? 'AT_MAJOR' : null;
+}
+
 export function makePlayerPromise(
   state: FmCareerState, playerId: string, kind: PlayerPromiseKind, weeks: number = PROMISE_CATALOG[kind]?.weeks, hope: number = PROMISE_CATALOG[kind]?.hope,
 ): FmCareerState {
   const player = getUserClub(state).players.find((p) => p.id === playerId);
-  const open = activePromises(state, playerId);
   if (!player || !PROMISE_CATALOG[kind] || !Number.isInteger(weeks) || weeks < 2 || weeks > 26) return state;
-  if (open.filter((p) => !p.arcId).length >= MAX_PROMISES_PER_PLAYER || open.some((p) => p.kind === kind)) return state;
-  if ((kind === 'TITULAR_AWP' && player.role !== 'AWP') || (kind === 'SEM_BANCO' && !player.isStarter) || (kind === 'VAGA_MAJOR' && isAtMajor(state))) return state;
+  if (promiseBlocker(state, playerId, kind)) return state;
   const next = addPromise(state, player, kind, weeks, targetOf(player, kind, weeks));
   // Quem já foi enganado se anima pela metade a cada promessa quebrada.
   const trust = 2 ** -brokenPromises(state, playerId);

@@ -11,7 +11,7 @@ const own = starters(locked)[1];
 /** O mesmo dia, sem a lista de convidados: é como se o clube tivesse ficado fora. */
 const free = (s: FmCareerState): FmCareerState => ({ ...s, majorInvites: null });
 /** A mesma semana 7 em outra temporada: o sorteio é outro, e o elenco, o mesmo. */
-const at = (s: FmCareerState, day: number, season: number): FmCareerState => ({ ...s, season, diary: { ...F.getDiary(s), day, cooldownUntil: {}, events: [] } });
+const at = (s: FmCareerState, day: F.FmDay, season: number): FmCareerState => ({ ...s, season, diary: { ...F.getDiary(s), day, cooldownUntil: {}, events: [] } });
 const SEASONS = Array.from({ length: 400 }, (_, i) => i + 1);
 const sale = (s: FmCareerState) => F.pendingSale(s)?.ref ?? null;
 /** Proposta que já estava na mesa quando a trava chegou. */
@@ -47,7 +47,7 @@ describe('titular nosso, classificado para o Major', () => {
 
   it('clube nenhum liga por ele, e o sorteio dos outros é o mesmo de antes', () => {
     const seen = { same: 0, silent: 0 };
-    for (const season of SEASONS) for (const day of [1, 2, 3]) {
+    for (const season of SEASONS) for (const day of [1, 2, 3] as const) {
       const s = at(locked, day, season), was = sale(rollIncomingSale(free(s))), now = sale(rollIncomingSale(s));
       if (!was) { expect(now).toBeNull(); continue; }
       const starter = starters(s).some((p) => p.id === was.playerId);

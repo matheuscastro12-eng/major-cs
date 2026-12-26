@@ -6,6 +6,7 @@ import { ageGrowthFactor, getUserClub, mean, rngFor, startersOf, updateUserPlaye
 import type { FmCareerState, FmMatchRecord } from '../types.ts';
 import { advanceDeals, payMajorBonuses, payPrizeShares, settleBenchCuts } from './deals.ts';
 import { advanceLockerRoom, evaluatePromisesWeekly, getLanguageAdaptation, growPairs, languagePenalty } from './lockerRoom.ts';
+import { advanceGrowPlans } from './growPlan.ts';
 import { closeAntiStrat, rustPlays } from './playbook.ts';
 import { coolRivalries, recordRivalryMatch, sendPreMatchPress } from './press.ts';
 import { advanceScouts, getPersonalityTraits } from './scouting.ts';
@@ -19,6 +20,7 @@ export { FOCUS_WEEKS, focusCostK, focusDone, focusGain, giveScoutOrder, orderBlo
 export type { OrderBlocker } from './academy.ts';
 export * from './deals.ts';
 export { contractEnd, deskOpenedToday, deskPending, hasNames, heldContract, isQueued, monthEnd, queueTalk, termEnd, unqueueTalk, whoWaits } from './desk.ts';
+export * from './growPlan.ts';
 export * from './lockerRoom.ts';
 export * from './playbook.ts';
 export * from './press.ts';
@@ -37,6 +39,7 @@ export * from './window.ts';
 export { findPlayer, getDepth, hydrateDepth } from './state.ts';
 export * from '../story/effects.ts';
 export * from '../story/people.ts';
+export { fromOutside, voiceOfArc } from '../story/scenes.ts';
 export { activeArcs, answerStory, storyGone, storyOptions, voiceOf, WARNING, whoOf } from '../story/story.ts';
 export type { StoryOption } from '../story/story.ts';
 
@@ -76,7 +79,7 @@ function breakThrough(state: FmCareerState): FmCareerState {
 
 /** Fim da semana, ainda no calendário dela. */
 export const closeDepthWeek = (state: FmCareerState): FmCareerState =>
-  rustPlays(coolRivalries(pruneTies(advanceDeals(advanceScouts(breakThrough(advanceCondition(advanceLockerRoom(closeStoryWeek(chargeRiders(endRest(settleStay(evaluatePromisesWeekly(state)))))))))))));
+  rustPlays(coolRivalries(pruneTies(advanceDeals(advanceScouts(breakThrough(advanceGrowPlans(advanceCondition(advanceLockerRoom(closeStoryWeek(chargeRiders(endRest(settleStay(evaluatePromisesWeekly(state))))))))))))));
 
 /** Começo da semana nova, com adversário definido. */
 export function openDepthWeek(state: FmCareerState, isNewMonth: boolean): FmCareerState {

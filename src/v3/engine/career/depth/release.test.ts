@@ -83,7 +83,7 @@ describe('quando não dá', () => {
   });
 
   it('durante o campeonato o mercado está fechado, e do corte ao fim do Major o titular fica', () => {
-    const cup = { ...s0, diary: { ...F.getDiary(s0), day: F.MATCH_DAY } };
+    const cup: FmCareerState = { ...s0, diary: { ...F.getDiary(s0), day: F.MATCH_DAY } };
     const shut = Array.from({ length: 12 }).reduce<FmCareerState>((s) => (F.deskLock(s) ? s : { ...quiet(advance(s)), diary: { ...F.getDiary(quiet(advance(s))), day: F.MATCH_DAY } }), cup);
     expect(F.deskLock(shut)).not.toBeNull();
     expect(why(shut, club(shut).players.find((p) => !p.loan && p.contractMonths > 0 && !p.isStarter)!.id)).toBe('CLOSED');

@@ -7,6 +7,7 @@ import { DayLog } from "./FmAdvanceStrip";
 import FmHltvLeaders from "./FmHltvLeaders";
 import FmLineup from "./FmLineup";
 import { FormMark } from "./FormMark";
+import FmNews from "./FmNews";
 import FmPriorityInbox from "./FmPriorityInbox";
 import FmResults from "./FmResults";
 import { fmHref, REST, RIVAL } from "./fmRoutes";
@@ -70,11 +71,13 @@ export function SavedLine() {
 /** Início do Manager: onde o clube está, quem precisa de atenção e o que espera resposta. */
 export default function FmOverviewScreen({
   s,
+  set,
   w,
   world,
   saved = false,
 }: {
   s: F.FmCareerState;
+  set: (n: F.FmCareerState) => void;
   w: FmWeek;
   world: PortalWorld;
   /** A última mudança já está gravada. */
@@ -97,8 +100,9 @@ export default function FmOverviewScreen({
         </span>
       </div>
       <div className="fm-ov-grid">
-        <FmTournamentSummary s={s} w={w} />
+        <FmTournamentSummary s={s} set={set} w={w} />
         <FmPriorityInbox s={s} />
+        <FmNews world={world} />
         <FmLineup s={s} w={w} />
         <FmResults s={s} w={w} />
         <FmHltvLeaders world={world} />

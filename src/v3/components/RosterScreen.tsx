@@ -219,7 +219,7 @@ export default function RosterScreen({ s, set }: { s: F.FmCareerState; set: (s: 
       <tr>
         <th scope="rowgroup" colSpan={11}>
           {td(title)} <span className="fm-num">{list.length}</span>
-          {list.length > 0 && kind !== "banco" && <small>{t(kind === "base" ? "grow.baseHint" : "grow.soloHint")}</small>}
+          {list.length > 0 && kind !== "banco" && !(kind === "base" && shut) && <small>{t(kind === "base" ? "grow.baseHint" : "grow.soloHint")}</small>}
           {kind === "base" && shut && list.length > 0 && <small>{deskLine(s)}</small>}
         </th>
       </tr>

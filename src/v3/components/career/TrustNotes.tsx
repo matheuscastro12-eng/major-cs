@@ -1,4 +1,4 @@
-import { t, useI18n } from "../../i18n";
+import { t, td, useI18n } from "../../i18n";
 import * as F from "../../engine/career/fmCareer";
 import type { BoardNote } from "../../engine/career/types";
 import { signed } from "./fmText";
@@ -10,13 +10,15 @@ import "./trustNotes.css";
 const TOP = 3;
 
 /** Os números de onde a linha saiu. */
-function facts({ kind, rank, against, wins, series, balanceK }: BoardNote): string {
+function facts({ kind, rank, against, wins, series, balanceK, goal }: BoardNote): string {
   const money = `${balanceK < 0 ? "−" : ""}${cash(Math.abs(balanceK))}`;
   switch (kind) {
     case "MES": return t("board.nota.partes", { rank, expected: against, wins, series, money });
     case "VERMELHO": return t("board.nota.devendo", { money });
     case "CORTE": return t("board.nota.abaixo", { rank, start: against });
     case "VAGA": return t("board.nota.fechou", { rank });
+    case "META":
+    case "META_NAO": return goal ? `${goal.sponsor}: ${td(goal.label)}.` : "";
     case "CEDO": return t("board.nota.seguidas", { weeks: F.EARLY_ASK.weeks });
     default: return t("board.nota.terminou", { rank });
   }

@@ -10,6 +10,7 @@ import type { TrainingBlock, TrainingBlockKind } from './depth/types.ts';
 import { getDiary } from './diary.ts';
 import { absWeek, ageGrowthFactor, changeOverall, getUserClub } from './shared.ts';
 import { growthPull } from './story/effects.ts';
+import { playedSunday } from './sundayCup.ts';
 import type { FmCareerState, FmGrowth, FmLevelChange } from './types.ts';
 
 /** Chance semanal de qualquer profissional, só por jogar. É a dos rivais. */
@@ -54,7 +55,7 @@ const doneBlocks = (state: FmCareerState): readonly TrainingBlock[] | null => {
 /** A chance de um jogador do clube com estes treinos na semana. A tela mostra a mesma que decide. */
 export function growthOdds(state: FmCareerState, player: RealPlayer, blocks: readonly TrainingBlock[], extra = 0): GrowthOdds {
   if (player.overall >= player.potential) return { chance: 0, idle: 0, capped: true };
-  const pace = ageGrowthFactor(player.age) * (player.isStarter ? 1 : BENCH) * growthPull(state, player.id);
+  const pace = ageGrowthFactor(player.age) * (player.isStarter || playedSunday(state, player.id) ? 1 : BENCH) * growthPull(state, player.id);
   const base = PLAYING + (state.europeBootcamp.activeWeeks > 0 ? ABROAD : 0) + extra;
   const days = new Map<TrainingBlockKind, number>();
   const learned = new Map<string, { by: TrainingBlockKind; solo: boolean; sum: number }>();
@@ -89,7 +90,7 @@ export function growPlayer(state: FmCareerState, player: RealPlayer, rng: Rng): 
 }
 
 /** Quantas subidas o save guarda: cabe o ano inteiro de um elenco cheio e bem treinado. */
-const KEPT = 40;
+export const KEPT = 40;
 export const fileGrowth = (state: FmCareerState, list: FmGrowth[]): FmCareerState => (list.length ? { ...state, grown: [...list, ...(state.grown ?? [])].slice(0, KEPT) } : state);
 
 /** Na virada do ano, quem já tem esta idade pode perder um ponto. */

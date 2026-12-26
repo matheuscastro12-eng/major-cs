@@ -37,6 +37,7 @@ import NumberShift from "./motion/NumberShift";
 import { front, useOver, watchSpot } from "./motion/over";
 import Peek from "./motion/Peek";
 import { go, raise } from "./motion/screen";
+import { readOwnVeto } from "./viewPrefs";
 import WayBack from "./motion/WayBack";
 import { Logo } from "./PlayerJerseyPortrait";
 import { fmWorld } from "./portal/worlds";
@@ -127,9 +128,14 @@ function FmShell({
     [announce, say] = useState("");
   const onAsk = (kind: MatchAsk) => {
     if (kind === "REST") return askMatch(kind);
-    if (!s.veto.completed && !s.liveMatch) return raise(".fm-vetoshow", () => openVeto({ next: kind }));
-    if (kind === "DELEGATE") return askMatch(kind);
-    const next = F.playCurrentFixture(s, w.context.fixture?.key ?? "");
+    if (!s.veto.completed && !s.liveMatch && readOwnVeto()) return raise(".fm-vetoshow", () => openVeto({ next: kind }));
+    // Sem veto à mão, o assistente fecha os mapas, seguindo o plano da semana, e ninguém espera.
+    const ready = s.liveMatch ? s : F.completeFmVeto(s);
+    if (kind === "DELEGATE") {
+      if (ready !== s) set(ready);
+      return askMatch(kind);
+    }
+    const next = F.playCurrentFixture(ready, w.context.fixture?.key ?? "");
     if (next.liveMatch) go("#carreira/partida", () => set(next));
   };
   const adv = useAdvanceController(save, s, hash, saveStatus, () => onAsk("PLAY")),
@@ -247,7 +253,7 @@ function FmShell({
         ) : home === "tatica" ? (
           <PlaysScreen key={sub + "/" + item} s={s} set={set} w={w} initialMap={sub} initialPane={page === "staff" ? sub : item} />
         ) : page === "calendario" ? (
-          <FmCalendarScreen key={sub} s={s} focusWeek={Number(sub) || null} />
+          <FmCalendarScreen key={sub} s={s} set={set} focusWeek={Number(sub) || null} />
         ) : page === "diretoria" ? (
           <BoardFinancePanel s={s} set={set} />
         ) : page === "sala" ? (
@@ -267,7 +273,7 @@ function FmShell({
             halted={adv.view.halt === "STOP"}
           />
         ) : (
-          <FmOverviewScreen s={s} w={w} world={world} saved={saveStatus === "SAVED"} />
+          <FmOverviewScreen s={s} set={set} w={w} world={world} saved={saveStatus === "SAVED"} />
         )}
       </main>
       <dialog

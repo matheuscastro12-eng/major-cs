@@ -1,32 +1,24 @@
-// O que faz um jogador evoluir, na ficha dele: o treino individual do elenco, e na base a prioridade e o empréstimo.
+// O que faz um jogador evoluir: o dia só dele, dentro do plano de evolução, e na base a prioridade e o empréstimo.
 import { useId } from "react";
 import * as F from "../../engine/career/fmCareer";
 import type { AcademyProspect, RealPlayer } from "../../data/realTeams";
-import { useI18n } from "../../i18n";
+import { formatNumber, useI18n } from "../../i18n";
 import { go } from "../motion/screen";
 import { fmHref } from "./fmRoutes";
 import { dayFull, deskLine } from "./fmText";
 import { decimal } from "./fmWeek";
 import { focusText, orderText } from "./scoutText";
+import { soloDay } from "./soloDay";
 
 type Props = { s: F.FmCareerState; set: (next: F.FmCareerState) => void };
-type Reach = { day: F.FmWorkday; block: F.TrainingBlock };
 
-/** O dia que vira individual: o que já é dele, depois um de mira, depois um de jogada. Dia de outro jogador não se mexe. */
-export function soloDay(s: F.FmCareerState, playerId: string): Reach | undefined {
-  const { blocks } = F.getWeeklySchedule(s),
-    days = F.openDays(s).map((day): Reach => ({ day, block: blocks[day] })),
-    free = (kind: F.TrainingBlock["kind"]) => days.find(({ block }) => block.kind === kind && !block.playerId);
-  return days.find(({ block }) => block.playerId === playerId) ?? free("AIM_DM") ?? free("UTILITARIO");
-}
-
-/** Marca o dia para ele e abre esse dia na Tática. */
+/** O que acelera o plano: marca o dia para ele e abre esse dia na Tática. */
 export function TrainAlone({ s, set, p }: Props & { p: RealPlayer }) {
   const { t } = useI18n(),
     hint = useId(),
     reach = soloDay(s, p.id);
   if (!reach)
-    return <p className="fm-note">{t("grow.noDay")} <a className="fm-goto" href={fmHref("staff", String(F.openDays(s)[0]))}>{t("career.taticaETreino")}</a></p>;
+    return <p className="fm-note">{t("grow.noDay")} <a className="fm-goto" href={fmHref("staff", String(F.openDays(s)[0] ?? 1))}>{t("career.taticaETreino")}</a></p>;
   const { day, block } = reach,
     odds = (playerId?: string) => `${decimal(F.growthOdds(s, p, F.weekBlocks(s).map((d) => (d.day === day ? { ...block, playerId } : d.block))).chance * 100, 0)}%`,
     open = () => go(fmHref("staff", String(day)), () => {
@@ -35,7 +27,7 @@ export function TrainAlone({ s, set, p }: Props & { p: RealPlayer }) {
   return (
     <>
       <button aria-describedby={hint} onClick={open}>{t("grow.solo", { day: dayFull(day) })}</button>
-      <small className="fm-note" id={hint}>{p.overall >= p.potential ? t("scout.block.CEILING") : t("training.focusShare", { nick: p.nick, odds: odds(p.id), without: odds(), others: decimal(F.FOCUS_SHARE.others, 1) })}</small>
+      <small className="fm-note" id={hint}>{t("evo.session", { weeks: formatNumber(F.GROW_SESSION) })} {p.overall < p.potential && t("training.focusShare", { nick: p.nick, odds: odds(p.id), without: odds(), others: decimal(F.FOCUS_SHARE.others, 1) })}</small>
     </>
   );
 }

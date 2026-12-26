@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { getCalendarWeek, SEASON_CALENDAR } from "../../data/tournaments";
 import { advance, career, pass, playWeek, quiet } from "../../engine/career/depth/testKit";
+import { signed } from "./fmText";
 import * as F from "../../engine/career/fmCareer";
 import { getLocale, LOCALES, setLocale, t } from "../../i18n";
 import FmCalendarScreen from "./FmCalendarScreen";
@@ -56,9 +57,9 @@ describe("balanço", () => {
     expect(stopHref(s, stop!)).toBe("#carreira/diretoria/temporada");
     expect(text).toContain(t("season.title", { season: 1, from: r.fromRank, to: r.toRank }));
     expect(text).toContain(t("season.ask", { ask: r.ask!, to: r.toRank }));
-    expect(text).toContain(t(`season.verdict.${r.verdict!}`, { trust: r.trust![1], money: moneyK(r.sponsorK[1]) }));
+    expect(text).toContain(t(`season.verdict.${r.verdict!}`, { trust: r.trust![1] === r.trust![0] ? t("board.nota.igual") : signed(r.trust![1] - r.trust![0]), money: moneyK(r.sponsorK[1]) }));
     // Balanço gravado antes desta conta só sabe da posição.
-    const { ask: _, verdict: __, trust: ___, ...bare } = r;
+    const bare = { ...r, ask: undefined, verdict: undefined, trust: undefined };
     expect(page({ ...s, seasonReview: bare }, "SEASON").text).toContain(t(r.toRank <= r.askedRank ? "season.met" : "season.missed", { asked: r.askedRank, to: r.toRank }));
     expect(text).toContain(t("season.next", { season: 2, next: r.nextRank }));
     expect(text).toContain(`${r.wins}/${r.series}`);
@@ -84,11 +85,12 @@ describe("calendário e prêmio", () => {
   it("cada evento futuro diz por que abre ou não, com os pontos que faltam", () => {
     const s = career("galorys"),
       door = F.nextDoor(s)!,
-      seen = SEASON_CALENDAR.slice(1).map((w) => read(renderToStaticMarkup(<FmCalendarScreen s={s} focusWeek={w.week} />))),
+      seen = SEASON_CALENDAR.slice(1).map((w) => read(renderToStaticMarkup(<FmCalendarScreen s={s} set={noop} focusWeek={w.week} />))),
       all = seen.join(" ");
     expect(seen[0]).toContain(t("entry.door", { rank: door.rank, points: door.points, events: "" }).split(" .")[0].trim());
     expect(all).toContain(t("entry.region"));
-    expect(all).toContain(t("entry.likely"));
+    // O evento em que o clube entra sozinho vem marcado no quadro da semana.
+    expect(all).toContain(`${t("fm.overview.seeTournament")} ${t("entry.usual")}`);
     const w = SEASON_CALENDAR.find((x) => x.week > 1 && x.tournaments.some((e) => F.entryBar(s, e)?.why === "RANK"))!,
       bar = w.tournaments.map((e) => F.entryBar(s, e)).find((b) => b?.why === "RANK") as { rank: number; points: number };
     expect(seen[w.week - 2]).toContain(t("entry.rank", { rank: bar.rank, points: bar.points }));

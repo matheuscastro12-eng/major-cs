@@ -1,6 +1,6 @@
 // A avaliação do mês: mês bom não tira confiança, e tudo o que mexe na confiança fora da partida deixa a linha na Diretoria.
 import { describe, expect, it } from 'vitest';
-import { DEBT_MONTH, expectedRankNow, reviewBoardMonth } from './board.ts';
+import { closeDueGoals, DEBT_MONTH, expectedRankNow, reviewBoardMonth } from './board.ts';
 import { advance, career, quiet } from './depth/testKit.ts';
 import * as F from './fmCareer.ts';
 import type { FmCareerState } from './fmCareer.ts';
@@ -76,8 +76,16 @@ describe('descontos fora da partida', () => {
     expect(next.inbox.some((m) => m.subject === 'Caixa no vermelho')).toBe(true);
   });
 
+  it('meta de patrocínio que vence deixa a linha com quem pediu e o quê', () => {
+    const goal = base.boardroom.goals.find((g) => g.status === 'ATIVA')!,
+      s = { ...base, boardroom: { ...base.boardroom, notes: [], goals: [{ ...goal, kind: 'TITULOS' as const, deadlineAbsWeek: F.absWeek(base) - 1 }] } },
+      next = closeDueGoals(s);
+    expect(line(next, 'META_NAO')).toMatchObject({ delta: next.board.confidence - s.board.confidence, goal: { sponsor: goal.sponsor, label: goal.label } });
+    expect(next.board.confidence).toBe(s.board.confidence - goal.confidencePenalty);
+  });
+
   it('save antigo, sem a lista, abre e ganha a linha no mês seguinte', () => {
-    const { notes: _, ...boardroom } = base.boardroom,
+    const boardroom = { ...base.boardroom, notes: undefined },
       old: FmCareerState = JSON.parse(JSON.stringify({ ...base, boardroom }));
     expect(old.boardroom.notes).toBeUndefined();
     const next = quiet(advance(old, 5));

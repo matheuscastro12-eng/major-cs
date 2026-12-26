@@ -105,7 +105,7 @@ describe('antes da hora', () => {
     expect(mail).toMatchObject({ from: 'DIRETORIA', link: 'FINANCAS' });
     for (const { code } of LOCALES.filter((l) => !l.code.startsWith('pt'))) {
       void setLocale(code);
-      for (const text of [mail.subject, mail.body, three.board.expectation, 'Terminar o ano no topo do VRS']) expect([code, td(text)]).toEqual([code, expect.not.stringMatching(/Pedido|pedido|Atingir|Terminar|semanas seguidas/)]);
+      for (const text of [mail.subject, mail.body, three.board.expectation, 'Terminar o ano no topo do VRS']) expect([code, td(text)]).toEqual([code, expect.not.stringMatching(/[Pp]edido|Atingir|Terminar o|Já são/)]);
     }
     void setLocale('pt-BR');
     // Só uma vez por ano, e sem apertar a posição que a avaliação do mês espera.
@@ -132,7 +132,7 @@ describe('antes da hora', () => {
 
   it('quem começa o ano dentro da posição tem de segurar até o fim', () => {
     const inside = weeks(year({ ask: 'Atingir o top 12 do VRS', start: 8, goal: 12, rank: 8, week: 1 }), [8, 8, 8, 8, 8]);
-    expect([inside.boardroom.met, inside.inbox.length]).toEqual([undefined, base.inbox.length]);
+    expect([inside.boardroom.met, inside.inbox.some((m) => m.subject === 'Pedido do ano cumprido antes da hora')]).toEqual([undefined, false]);
   });
 
   it('o degrau seguinte é sempre acima de onde o clube está', () => {

@@ -281,7 +281,8 @@ function closeGoal(state: FmCareerState, goal: SponsorGoal, done: boolean): FmCa
     boardroom: { ...state.boardroom, goals: state.boardroom.goals.map((g) => (g.id === goal.id ? { ...goal, status: done ? 'CUMPRIDA' : 'FALHOU' } : g)) },
   };
   if (goal.advance) return closeAdvance(next, goal, done);
-  const paid = done ? book(shiftBoard(next, goal.confidenceReward), goal.sponsor === COUNCIL ? 'Meta do conselho' : `Meta de patrocínio: ${goal.sponsor}`, goal.rewardK, 'META') : shiftBoard(next, -goal.confidencePenalty);
+  const noted = noteBoard(next, done ? goal.confidenceReward : -goal.confidencePenalty, { kind: done ? 'META' : 'META_NAO', goal: { sponsor: goal.sponsor, label: goal.label } });
+  const paid = done ? book(noted, goal.sponsor === COUNCIL ? 'Meta do conselho' : `Meta de patrocínio: ${goal.sponsor}`, goal.rewardK, 'META') : noted;
   const [title, body] = done
     ? [`${goal.sponsor} paga o bônus`, `${goal.label}: cumprida. Entram ${formatMoneyK(goal.rewardK)} e a confiança da diretoria sobe ${goal.confidenceReward}.`]
     : [`${goal.sponsor}: meta não cumprida`, `${goal.label}: não deu. O bônus de ${formatMoneyK(goal.rewardK)} ficou na mesa e a confiança da diretoria cai ${goal.confidencePenalty}.`];
@@ -335,14 +336,20 @@ export function recordBoardMatch(state: FmCareerState, record: FmMatchRecord, to
   return next;
 }
 
-/** Virada da semana: prazos, ultimato novo e ultimato vencido. */
-export function advanceBoardWeek(state: FmCareerState): FmCareerState {
-  const now = absWeek(state);
-  let next = checkEarlyAsk(checkRankGoals(state));
+/** Fecha as metas com prazo antes desta semana. Na virada do ano elas fecham primeiro, e o balanço sai com a confiança certa. */
+export function closeDueGoals(state: FmCareerState, now = absWeek(state)): FmCareerState {
+  let next = checkRankGoals(state);
   for (const g of next.boardroom.goals) {
     if (g.status !== 'ATIVA' || g.deadlineAbsWeek >= now) continue;
     next = closeGoal(next, g, g.kind === 'RATING_MEDIO' && g.samples >= MIN_RATING_MAPS && g.progress >= g.target);
   }
+  return next;
+}
+
+/** Virada da semana: prazos, ultimato novo e ultimato vencido. */
+export function advanceBoardWeek(state: FmCareerState): FmCareerState {
+  const now = absWeek(state);
+  let next = checkEarlyAsk(closeDueGoals(state));
   if (isSplitStart(state.week)) {
     // Meta que atravessa o split continua valendo: só entram as que faltam.
     const running = next.boardroom.goals.filter((g) => g.status === 'ATIVA' && !g.arcId && !g.advance).map((g) => g.kind);

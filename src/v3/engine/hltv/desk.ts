@@ -8,7 +8,7 @@ import type { ColdCause, MoveReason } from '../career/depth/types.ts';
 import { CLOSING_DAY, firstDayOf } from '../career/diary.ts';
 import type { StageKey, StageKind } from '../career/formats.ts';
 import type { FmRound } from '../career/types.ts';
-import { editionOf, isInField, pickCover } from './hltvEngine.ts';
+import { editionOf, isInField, looseId, pickCover } from './hltvEngine.ts';
 import type { HltvArticle, HltvFact, HltvMetric, HltvPortal, HltvRankingRow } from './hltvEngine.ts';
 import type { HltvTrust } from './tale.ts';
 
@@ -249,8 +249,8 @@ export function looseResults(portal: HltvPortal, side: (id: string) => PortalSid
     if (seen.has([r.aId, r.bId].sort().join())) return [];
     const t = tournaments.find((x) => x.name === r.eventName);
     return [{
-      id: `rodada-${at}-${i}`, absWeek: at, status: 'FIM', stage: null, bestOf: 1, sides: [side(r.aId), side(r.bId)], score: [r.scoreA, r.scoreB],
-      won: r.scoreA > r.scoreB ? 0 : 1, mine: false, loose: true,
+      id: looseId(at, i), absWeek: at, status: 'FIM', stage: null, bestOf: 1, sides: [side(r.aId), side(r.bId)], score: [r.scoreA, r.scoreB],
+      won: r.scoreA > r.scoreB ? 0 : 1, mine: false, ...(!portal.boards?.some((b) => b.id === looseId(at, i)) && { loose: true as const }),
       event: { name: r.eventName, tier: t?.tier ?? 3, major: t?.kind === 'MAJOR', competitionId: null },
     }];
   });
@@ -321,7 +321,7 @@ export interface FrontPage {
 /** De quem é a história de mercado: o jogador do negócio, ou quem o clube deixou de lado. */
 export const dealtIn = ({ fact }: Pick<HltvArticle, 'fact'>): string[] => (fact?.kind === 'NEGOCIO' ? [fact.playerId] : fact?.kind === 'SAIDA' ? fact.playerIds : []);
 /** O mesmo assunto não sai duas vezes na capa: uma partida, um negócio, uma pessoa ou um clube no mesmo tipo de notícia. */
-const topicOf = (a: HltvArticle) => (a.matchId ? `p-${a.matchId}` : dealtIn(a).length ? `n-${dealtIn(a)[0]}` : `${a.kind}-${a.star?.nick ?? a.clubIds[0] ?? a.id}-${editionOf(a)}`);
+export const topicOf = (a: HltvArticle) => (a.matchId ? `p-${a.matchId}` : dealtIn(a).length ? `n-${dealtIn(a)[0]}` : `${a.kind}-${a.star?.nick ?? a.clubIds[0] ?? a.id}-${editionOf(a)}`);
 
 /** Um mês sem notícia encerra a história: a próxima sobre ele é outra. */
 const STORY_GAP = 4;

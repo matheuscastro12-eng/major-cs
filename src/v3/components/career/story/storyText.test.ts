@@ -6,7 +6,8 @@ import * as F from "../../../engine/career/fmCareer";
 import type { FmCareerState } from "../../../engine/career/fmCareer";
 import { ARCS } from "../../../engine/career/story/scenes";
 import { ARC_NAME } from "../../../engine/career/story/story";
-import type { ArcKind, InboxMessage, StoryArc, Who } from "../../../engine/career/types";
+import type { ArcKind, InboxMessage, StoryArc } from "../../../engine/career/types";
+import type { Names } from "./storyText";
 import { choiceKey, choiceText, deedGroups, endingKey, letterText, moodText, sceneKey, warningKey } from "./storyText";
 
 const pt = CATALOGS["pt-BR"];
@@ -14,6 +15,9 @@ const pt = CATALOGS["pt-BR"];
 const VERSIONS: Record<string, string[]> = {
   "CHAMADA.ABRE": ["ESTREIA", "NOVO", "DE_NOVO"], "CHAMADA.PEDIDO": ["BEM", "MAL"], "VAGA.ABRE": ["NIVEL", "JOVEM", "BANCO"], "CONTRATO.ABRE": ["CURTO", "LONGO"], "META.SPLIT": ["BEM", "MAL"],
   "SAIDA.ABRE": ["FASE", "RELACAO", "TITULO", "NOTICIA"], "BRIGA.ABRE": ["CALL", "ATRASO", "RECURSO"], "CORPO.ABRE": ["PUNHO", "CABECA"],
+  "TITULO.ABRE": ["PRIMEIRO", "MAJOR", "DE_NOVO1", "DE_NOVO2", "DE_NOVO3"], "QUEDA.ABRE": ["FINAL", "HUMILHADO", "CEDO"], "PROVOCA.ABRE": ["HUMILHOU", "CLASSICO", "INVEJA", "ANTES"],
+  "TRETA.ABRE": ["ROUND", "MICROFONE", "PLACAR", "UTILITARIA"], "VAZOU.ABRE": ["VIDEO", "TREINO"], "POST.ABRE": ["INDIRETA", "RECLAMA", "MEME"], "TORCIDA.ABRE": ["FESTA", "COBRANCA"],
+  "MANIA.ABRE": ["CADEIRA", "MUSICA", "LANCHE"], "MADRUGADA.ABRE": ["LIVE", "FACEIT"], "MESTRE.ABRE": ["PEDIU", "VIU"], "CONVITE.ABRE": ["SHOW", "CRIADORES"],
 };
 const kinds = Object.keys(ARCS) as ArcKind[];
 
@@ -41,7 +45,7 @@ describe("toda história tem texto", () => {
 
   it("o assunto da lista e o nome da ficha saem iguais no motor e na tela", () => {
     for (const kind of kinds) expect(pt[`story.${kind}.nome`]).toBe(ARC_NAME[kind]);
-    for (const code of ["CHAMADA", "ESTRELA_CHAMA", "PROTAGONISTA", "VITRINE", "MAGOADO", "UNIDO", "RACHADO", "DUPLA", "DOR", "DESPEDIDA", "FECHADO", "CONTRARIADO"] as const) {
+    for (const code of ["CHAMADA", "ESTRELA_CHAMA", "PROTAGONISTA", "VITRINE", "MAGOADO", "UNIDO", "RACHADO", "DUPLA", "DOR", "DESPEDIDA", "FECHADO", "CONTRARIADO", "EMBALO", "REVANCHE", "LIDO"] as const) {
       expect(moodText(code, "Zé")).toBe(F.moodName(code, "Zé"));
     }
   });
@@ -52,7 +56,7 @@ describe("toda história tem texto", () => {
     const lines: string[] = [];
     const read = (m: InboxMessage) => {
       const letter = m.story!;
-      const names: Partial<Record<Who, string>> = { SELF: String(letter.params.nick), OTHER: String(letter.params.other), BENCH: "reserva" };
+      const names: Names = { SELF: String(letter.params.nick), OTHER: String(letter.params.other), BENCH: "reserva", CLUB: letter.params.club ? String(letter.params.club) : undefined };
       lines.push(letterText(letter), ...deedGroups(letter.deeds ?? [], names).flatMap((g) => [g.label, ...g.lines]));
       if (letter.recall) lines.push(choiceText(letter.recall, letter.recall.choice, letter.params));
       for (const o of F.storyOptions(state, m)) lines.push(choiceText(letter, o.id, letter.params), ...deedGroups(o.choice.deeds, names, o.choice.next, o.fates).flatMap((g) => [g.label, ...g.lines]));

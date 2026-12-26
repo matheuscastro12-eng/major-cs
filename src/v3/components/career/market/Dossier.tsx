@@ -12,6 +12,7 @@ import { fmHref } from "../fmRoutes";
 import { languageText, monthsText, signed } from "../fmText";
 import { decimal, moneyK, weekOf } from "../fmWeek";
 import { ROLE } from "../roles";
+import { scoutShut } from "../scoutText";
 import { moneyRange, whyText } from "./marketText";
 import "./market.css";
 
@@ -101,6 +102,7 @@ export default function Dossier({ s, set, player: p, club }: Props & { player: R
             <p className="fm-note">{knows >= 100 ? t("mkt.scoutFull") : mission ? `${t("mkt.scouting", { gain: F.weeklyScoutGain(s, "JOGADOR") })} ${t("mkt.scoutCancel", { value: moneyK(F.PLAYER_SCOUT_COST_K) })}` : t("mkt.scoutGain", { gain: F.weeklyScoutGain(s, "JOGADOR") })}</p>
             {mission ? <button type="button" className="fm-choice" onClick={() => set(F.cancelScout(s, mission.id))}>{t("depth.cancelarObservacao")}</button>
               : knows < 100 && <button type="button" className="fm-choice" disabled={watch === s} onClick={() => set(watch)}>{t("mkt.scout", { value: moneyK(F.PLAYER_SCOUT_COST_K) })}</button>}
+            {!mission && knows < 100 && watch === s && <p className="fm-note">{scoutShut(s, F.PLAYER_SCOUT_COST_K)}</p>}
           </div>
         </div>
       </div>

@@ -6,13 +6,27 @@ import type { Props } from "./Depth";
 import { keys } from "./fmText";
 import { LoanForm } from "./Grow";
 import { focusText } from "./scoutText";
+import { blockText } from "./deal/dealText";
 import { sit } from "./deal/sit";
+import type { RealPlayer } from "../../data/realTeams";
 const labels = {
   majorBonusK: tk("deals.majorK"),
   prizeSharePct: tk("deals.premios"),
   releaseClauseK: tk("deals.multaK"),
   benchSalaryCutPct: tk("deals.corteNoBanco"),
 };
+/** Depois do período de teste: sentar com ele, ou por que ainda não dá. */
+function SitAfterTrial({ s, set, p }: Props & { p: RealPlayer }) {
+  const { t } = useI18n(),
+    talk = F.tableFor(s, p.id),
+    blocker = talk ? null : F.tableBlocker(s, F.tableKindOf(s, p), p.id);
+  return (
+    <>
+      <button type="button" className="action" disabled={!!blocker} onClick={() => sit({ s, set }, p.id)}>{t(talk ? "mesa.sitAgain" : "mesa.sit")}</button>
+      {blocker && <p className="fm-note">{blockText(s, blocker, p.id)}</p>}
+    </>
+  );
+}
 type Clauses = typeof F.NO_CLAUSES;
 function Terms({
   initial,
@@ -81,9 +95,7 @@ export function Deals({ s, set, focusId = "" }: Props & { focusId?: string }) {
                   }
                 >{t("deals.encerrar")}</button>
               </div>
-              {trial2.status === "CONCLUIDO" && p && (
-                <button type="button" className="action" disabled={!F.tableFor(s, p.id) && !!F.tableBlocker(s, F.tableKindOf(s, p), p.id)} onClick={() => sit({ s, set }, p.id)}>{t(F.tableFor(s, p.id) ? "mesa.sitAgain" : "mesa.sit")}</button>
-              )}
+              {trial2.status === "CONCLUIDO" && p && <SitAfterTrial s={s} set={set} p={p} />}
             </div>
           );
         })}
@@ -113,6 +125,7 @@ export function Deals({ s, set, focusId = "" }: Props & { focusId?: string }) {
                   }
                 >{t("deals.desistir")}</button>
               </div>
+              {!shut && bidK > club.balanceK && <p className="fm-note">{t("demo.faltamK", { cost: moneyK(Math.ceil(bidK - club.balanceK)) })}</p>}
               {!shut && <Terms
                 key={w.round}
                 initial={w.clauses}

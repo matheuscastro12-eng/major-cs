@@ -124,11 +124,11 @@ export default function StaffSchedulePanel({ s, set }: Props) {
               <div>
                 <small>{td(roles[c.role])}</small>
                 <b>{c.name}</b>
-                <span>{t("demo.kPorMes", { salaryK: moneyK(c.salaryK) })}</span>
+                <span>{t("staff.level", { level: c.level, max: F.MAX_STAFF_LEVEL })} · {t("demo.kPorMes", { salaryK: moneyK(c.salaryK) })}</span>
               </div>
               {stats(c.attributes)}
               <button disabled={F.hireStaffCandidate(s, c.id) === s} onClick={() => set(F.hireStaffCandidate(s, c.id))}>
-                {s.staff.some((m) => m.role === c.role) ? t("staff.cargoOcupado") : t("demo.contratarPorK", { cost: moneyK(c.signingFeeK) })}
+                {s.staff.some((m) => m.role === c.role) ? t("staff.cargoOcupado") : team.balanceK < c.signingFeeK ? t("demo.faltamK", { cost: moneyK(Math.ceil(c.signingFeeK - team.balanceK)) }) : t("demo.contratarPorK", { cost: moneyK(c.signingFeeK) })}
               </button>
             </div>
           ))}
