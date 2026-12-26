@@ -499,7 +499,15 @@ function seat(m, model, slots) {
   }
   for (const { ids, box } of pieces) {
     const middle = box.getCenter(new THREE.Vector3());
-    if (middle.z < 80 || middle.z > 106) continue;
+    if (middle.z < 50 || middle.z > 106) continue;
+    if (middle.z < 80) {
+      // A bolsa da coxa vai para dentro até a face de trás encostar na calça: a perna deste corpo é bem mais fina.
+      const dir = new THREE.Vector3(-Math.sign(middle.x), 0, 0);
+      const inner = Math.min(...ids.map((i) => Math.abs(at(i).x)));
+      const leg = cast(m, middle.clone().addScaledVector(dir, -40), dir).p;
+      for (const i of ids) at(i).addScaledVector(dir, inner - Math.abs(leg.x) + 0.7).toArray(m.position, i * 3);
+      continue;
+    }
     const push = new THREE.Vector3();
     const every = Math.max(1, Math.floor(ids.length / 24));
     const some = ids.filter((_, i) => i % every === 0);
@@ -517,14 +525,14 @@ function seat(m, model, slots) {
  * Remendo do escudo: uma grade fina que assenta no pano, com a imagem inteira nela. `ray` dá de onde sai o raio de cada ponto
  * (u para a direita de quem olha, v para baixo) e `dir` para onde ele vai.
  */
-function badge(m, { ray, dir, out = 0.35, stiff = 0.6, grid = 4 }) {
-  const hits = Array.from({ length: (grid + 1) ** 2 }, (_, i) => cast(m, ray((i % (grid + 1)) / grid, Math.floor(i / (grid + 1)) / grid), dir));
+function badge(m, { ray, dir, out = 0.35, stiff = 0.6, taut = stiff * 0.5, grid = 4, on }) {
+  const hits = Array.from({ length: (grid + 1) ** 2 }, (_, i) => cast(m, ray((i % (grid + 1)) / grid, Math.floor(i / (grid + 1)) / grid), dir, on));
   // O remendo é duro: não desce em cada costura, fica esticado por cima delas.
   const depth = hits.map(({ p }) => dir.dot(p));
   const top = Math.min(...depth);
   const face = hits.reduce((sum, { n }) => sum.add(n), new THREE.Vector3()).normalize();
   const ids = hits.map(({ p, n, pairs }, i) => vertex(m, {
-    p: p.clone().addScaledVector(dir, (top - depth[i]) * stiff * 0.5 - out), n: n.clone().lerp(face, stiff).normalize(), pairs,
+    p: p.clone().addScaledVector(dir, (top - depth[i]) * taut - out), n: n.clone().lerp(face, stiff).normalize(), pairs,
     uv: onSwatch('crest', (i % (grid + 1)) / grid, Math.floor(i / (grid + 1)) / grid),
   }));
   return Array.from({ length: grid * grid }, (_, k) => {
@@ -564,8 +572,10 @@ const WEAR = {
   /** Escudo do clube nos dois braços, logo acima da braçadeira, e nas costas. */
   crest(m) {
     const [shoulder, elbow, near, far] = [25.6, 33, -25.2, -17.2];
+    // O colete camuflado tem alças e fivelas soltas nas costas: o remendo passa por cima delas, senão elas furam o nick.
+    const high = m.name === 'CT2' ? { on: [0, 3], taut: 1, out: 0.5, grid: 8 } : {};
     const arm = (s) => badge(m, { dir: new THREE.Vector3(0, 0, -1), ray: (u, v) => new THREE.Vector3(s * (shoulder + v * (elbow - shoulder)), s < 0 ? far + u * (near - far) : near + u * (far - near), 220) });
-    return [...arm(-1), ...arm(1), ...badge(m, { dir: new THREE.Vector3(0, 1, 0), ray: (u, v) => new THREE.Vector3((u - 0.5) * 13.4, -120, 137.4 - v * 13.4), stiff: 0.9 })];
+    return [...arm(-1), ...arm(1), ...badge(m, { dir: new THREE.Vector3(0, 1, 0), ray: (u, v) => new THREE.Vector3((u - 0.5) * 13.4, -120, 137.4 - v * 13.4), stiff: 0.9, ...high })];
   },
   /** Cinto no peito e no quadril, alças por cima do ombro e três porta-carregadores com o carregador de fora. */
   rig(m) {
@@ -578,6 +588,13 @@ const WEAR = {
     }
     return out;
   },
+  /** As duas correias que prendem a bolsa na coxa: no policial elas já vêm na calça. */
+  thigh(m) {
+    const s = Math.sign(rest('LeftLeg').x);
+    return [[60.5, 63], [68, 70.5]].flatMap(([low, high]) => shell(m, { planes: [[s, 0, 0, 1], [0, 0, 1, low], [0, 0, -1, -high]], out: 0.45, swatch: 'harness' }));
+  },
+  /** Gola justa por dentro da camisa: sem ela a cabeça boiava, com o céu aparecendo entre a balaclava e a roupa. */
+  neck: (m) => solid(m, new THREE.CylinderGeometry(6.4, 8.4, 15, 12, 3, true).rotateX(Math.PI / 2).scale(1, 1.08, 1), on(0, -18.6, 150.2, 0.1), 'scarf', [[NAMES.indexOf('Neck'), 0.55], [NAMES.indexOf('Spine2'), 0.45]]),
   knees(m) {
     return ['Left', 'Right'].flatMap((name) => {
       const knee = rest(`${name}Leg`);
@@ -657,7 +674,9 @@ const WEAR = {
     return [
       ...solid(m, cup(), at(10.4), 'hard', bone('Head')), ...solid(m, cup().rotateZ(Math.PI), at(-10.4), 'hard', bone('Head')),
       ...solid(m, new THREE.TorusGeometry(11.4, 0.95, 5, 16, Math.PI).rotateX(Math.PI / 2).scale(1, 1.6, 1.22), at(0), 'hard', bone('Head')),
-      ...solid(m, new THREE.CapsuleGeometry(0.42, 10, 2, 5).rotateX(0.18).translate(-9.6, 6, -5), at(0), 'hard', bone('Head')),
+      // A haste sai da concha e contorna o rosto até a boca.
+      ...solid(m, new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[-11, 0.5, -3], [-10.4, 6, -6.4], [-7.6, 10.6, -8], [-4, 12.6, -8.2]].map(vec)), 8, 0.36, 5), at(0), 'hard', bone('Head')),
+      ...solid(m, new THREE.SphereGeometry(0.95, 7, 5).translate(-3.6, 12.6, -8.2), at(0), 'hard', bone('Head')),
     ];
   },
   /** Viseira balística levantada, com as duas dobradiças: a aba grossa por cima da testa. */
@@ -733,7 +752,9 @@ const WEAR = {
     const slope = 1.62;
     return [
       ...stick(m, pouch(27, 20, 9.5, 2.6, 2), { ...at, swatch: 'webbing', sink: 0.6 }), ...stick(m, pouch(28, 11, 11, 2.4), { ...at, up: 5.4, swatch: 'cloth', sink: 0.6 }),
-      ...shell(m, { planes: [[slope, 0, 1, 124], [-slope, 0, -1, -133], [0, 0, 1, 97], [0, 0, -1, -152]], out: 1.3, swatch: 'harness' }),
+      // Nas costas a alça passa por baixo do remendo: por cima, ela riscava o nick.
+      ...[[[0, 1, 0, -14]], [[0, -1, 0, 14], [0, 0, 1, 137.2]], [[0, -1, 0, 14], [0, 0, -1, -124.2]]].flatMap((where) => (
+        shell(m, { planes: [[slope, 0, 1, 124], [-slope, 0, -1, -133], [0, 0, 1, 97], [0, 0, -1, -152], ...where], out: 1.3, swatch: 'harness' }))),
     ];
   },
   /** Lenço enrolado no pescoço, com dobras. */
@@ -754,7 +775,7 @@ const WEAR = {
 /** O que vai colado em cada corpo e o que o jogo põe e tira por jogador. */
 const PIECES = {
   CT: { always: ['crest'], loose: ['knees', 'visor', 'mask', 'radio'] }, CT2: { always: ['crest'], loose: ['nvg', 'guards', 'collar'] },
-  TR: { always: ['rig', 'crest'], loose: ['knees', 'beanie', 'cap', 'headset', 'shemagh'] }, TR2: { always: ['rig', 'crest'], loose: ['pack', 'hood', 'satchel', 'scarf'] },
+  TR: { always: ['rig', 'thigh', 'neck', 'crest'], loose: ['knees', 'beanie', 'cap', 'headset', 'shemagh'] }, TR2: { always: ['rig', 'thigh', 'neck', 'crest'], loose: ['pack', 'hood', 'satchel', 'scarf'] },
 };
 
 // ─── O corpo no atlas ────────────────────────────────────────────────────────
@@ -857,9 +878,11 @@ function hollowed(m, index, probe = m.index) {
     }
     return false;
   };
-  const out = [];
-  for (let t = 0; t < index.length; t += 3) if (seen(t)) out.push(index[t], index[t + 1], index[t + 2]);
-  return out;
+  // Quem encosta num triângulo à vista também fica: o corpo dobra, a peça de cima anda, e sem ele se via o céu por dentro do boneco.
+  const spot = (i) => [0, 1, 2].map((k) => m.position[i * 3 + k].toFixed(2)).join();
+  const open = Array.from({ length: index.length / 3 }, (_, t) => seen(t * 3));
+  const edge = new Set(index.filter((_, i) => open[Math.floor(i / 3)]).map(spot));
+  return index.filter((_, i) => { const t = i - (i % 3); return open[t / 3] || [0, 1, 2].some((k) => edge.has(spot(index[t + k]))); });
 }
 
 /** Que ponto do corpo cai em cada texel do atlas: posição e normal em cm do Soldier. Quem pinta sabe onde está no corpo. */
@@ -1238,7 +1261,7 @@ await MeshoptSimplifier.ready;
 const police = build(OPERATORS.CT);
 police.skin = police.index.length;
 for (const [name, parts] of Object.entries(OPERATORS)) {
-  const m = build(parts);
+  const m = Object.assign(build(parts), { name });
   shed(m, parts);
   // As peças saem só da pele do corpo, nunca uma da outra.
   m.skin = m.index.length;
