@@ -198,7 +198,7 @@ describe('a jogada na engine', () => {
     const { meta } = stageOf('de_mirage');
     const sum = (mastery: PlayMastery) => {
       const all = { asked: 0, out: 0, late: 0 };
-      for (const seed of [21, 22]) for (const play of playsOf('de_mirage', 'TR')) {
+      for (const seed of [21, 22, 23, 24, 25]) for (const play of playsOf('de_mirage', 'TR')) {
         let m = buyRound(play, seed, mastery);
         while (m.roundPhase !== 'ended') m = tickLiveMatch(m, 0.2, meta);
         const { run } = m.roundLog[0].facts!;

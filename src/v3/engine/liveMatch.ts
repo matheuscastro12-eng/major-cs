@@ -2492,8 +2492,8 @@ const ENGINE_POINTS_PER_LOGIT = 43.6;
  * quem decide é só o terreno, a arma e a mão.
  */
 export const ENGINE_SIDE: Record<MapId, { hold: number; retake: number }> = {
-  de_mirage: { hold: 0.51, retake: -1 }, de_inferno: { hold: 0.2, retake: -0.43 }, de_dust2: { hold: 0.17, retake: -0.4 }, de_ancient: { hold: 0.33, retake: -0.56 },
-  de_anubis: { hold: 0.34, retake: -0.7 }, de_nuke: { hold: 0.38, retake: -1 }, de_train: { hold: 0.3, retake: -0.45 },
+  de_mirage: { hold: 0.55, retake: -1.17 }, de_inferno: { hold: 0.31, retake: -0.38 }, de_dust2: { hold: 0.33, retake: -0.75 }, de_ancient: { hold: 0.34, retake: -0.72 },
+  de_anubis: { hold: 0.44, retake: -0.7 }, de_nuke: { hold: 0.49, retake: -1.26 }, de_train: { hold: 0.2, retake: -0.15 },
 };
 
 /** O que a jogada do round já entrega em campo com os cinco no lugar certo, em logit por duelo. Não depende do treino dela. */
@@ -2661,7 +2661,8 @@ function updateDefuse(m: LiveMatchState, dt: number, meta: MapMeta, rng: Rng): v
   let close = team.filter((u) => (sim ? metres(u) < DEFUSE_REACH_M : distance(getUnitPosition(u, meta), bomb) < SITE_RADIUS));
   // Com a retomada decidida e ninguém perto da C4, vai quem já segura um posto do bomb, começando pelo menos longe.
   if (sim && !close.length && m.retakeAtC4Sec === null && !isSaving(m, 'CT')) {
-    close = team.filter((u) => postedAt(sim, m.units.indexOf(u), site)).sort((a, b) => metres(a) - metres(b));
+    // Quem já foi escolhido saiu do posto para isso: segue até ela, em vez de voltar e ser escolhido de novo.
+    close = team.filter((u) => u.id === m.defuserId || postedAt(sim, m.units.indexOf(u), site)).sort((a, b) => metres(a) - metres(b));
   }
   const current = close.find((u) => u.id === m.defuserId);
   if (current && inContact(m, current)) {
