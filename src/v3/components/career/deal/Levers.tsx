@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import type { PointerEvent, ReactNode } from "react";
 import { td, useI18n } from "../../../i18n";
 import * as F from "../../../engine/career/fmCareer";
+import { untilText } from "../fmText";
 import { ROLE } from "../roles";
 import { cash as moneyK } from "../spotText";
 import { isClubSide, LEVER, leverDefault, promiseLabel, snap, stepOf } from "./dealText";
@@ -163,7 +164,7 @@ export default function Levers({ s, view, terms, worth, onEdit, onReset }: {
         ? t(sale ? "mesa.hint.cashIn" : "mesa.hint.cash", { cash: moneyK(user.balanceK) })
         : t(player.clubId === user.id ? "mesa.hint.salaryOurs" : player.contractMonths > 0 ? "mesa.hint.salaryThere" : "mesa.hint.salaryFree", { now: moneyK(player.salaryK), club: table.clubName }))}
       {!club && (
-        <Lever label={t(LEVER.months)} locked={locked("months")} hint={t(player.age >= 28 ? "mesa.hint.monthsLong" : player.age <= 22 ? "mesa.hint.monthsShort" : "mesa.hint.monthsAny")}>
+        <Lever label={t(LEVER.months)} locked={locked("months")} hint={`${t("mesa.hint.monthsEnd", { until: untilText(s, F.termEnd(s, Number(now.months))) })} ${t(player.age >= 28 ? "mesa.hint.monthsLong" : player.age <= 22 ? "mesa.hint.monthsShort" : "mesa.hint.monthsAny")}`}>
           <span className="deal-seg" data-months>
             {F.CONTRACT_TERMS.map((m) => (
               <button key={m} type="button" aria-pressed={now.months === m} aria-label={t("mesa.piece.months", { value: m })} onClick={() => onEdit({ months: m })}>

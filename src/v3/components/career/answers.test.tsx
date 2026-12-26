@@ -1,13 +1,15 @@
 // As perguntas que o jogador faz, respondidas na tela em que ele as faz.
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { advance, career, patch, quiet, starters } from "../../engine/career/depth/testKit";
+import { advance, career, patch, quiet, setPlayers, starters } from "../../engine/career/depth/testKit";
 import * as F from "../../engine/career/fmCareer";
 import type { BoardNote } from "../../engine/career/types";
 import { getLocale, LOCALES, setLocale, t } from "../../i18n";
+import { findingText } from "./arrival/arrivalText";
 import BoardFinancePanel from "./BoardFinancePanel";
+import TableScene from "./deal/TableScene";
 import FmSaleDecision, { SaleTerms } from "./FmSaleDecision";
-import { opensText } from "./fmText";
+import { opensText, untilText } from "./fmText";
 import { moneyK } from "./fmWeek";
 import type { SaleDecision } from "./overview";
 import PlayerFile from "./PlayerFile";
@@ -155,6 +157,34 @@ describe("e se eu quiser mandar ele embora agora?", () => {
       expect([code, file(five, idol.id).split(few).length - 1]).toEqual([code, 1]);
       // No ultimato a venda fecha e a rescisão continua.
       expect([code, file(frozen, spare.id).includes(t("roster.rescindirPor", { cost: moneyK(18) }).replaceAll("\u00a0", " "))]).toEqual([code, true]);
+    }
+  });
+});
+
+describe("12 meses de contrato é até quando?", () => {
+  const s0 = career(),
+    [one, ...rest] = F.getUserClub(s0).players,
+    // Semana 13: o mês que corre fecha na 16.
+    at = (week: number, contractMonths: number) => ({ ...setPlayers(s0, (p) => ({ contractMonths: p.id === one.id ? contractMonths : 24 })), week }),
+    file = (s: F.FmCareerState) => text(<PlayerFile s={s} set={noop} id={one.id} />),
+    risk = (s: F.FmCareerState) => findingText(s, F.squadReport(s).risk);
+  it("a ficha escreve a última semana, com a temporada quando ela cai na que vem", () => {
+    expect(rest.length).toBeGreaterThan(3);
+    expect([at(1, 3), at(1, 12), at(13, 6)].map((s) => /Prazo (.*?) Valor de mercado/.exec(file(s))?.[1].trim())).toEqual([
+      "3 meses, até a semana 12", "12 meses, até a semana 22 da temporada 2", "6 meses, até a semana 10 da temporada 2",
+    ]);
+  });
+  it("a análise só diz que acaba nesta temporada quando acaba", () => {
+    expect([risk(at(1, 6)), risk(at(13, 6))].map(({ who, figure, note }) => [who, figure, note])).toEqual([
+      [one.nick, "6 meses", "O contrato acaba nesta temporada, na semana 24"], [one.nick, "6 meses", "O contrato acaba na semana 10 da temporada 2"],
+    ]);
+  });
+  it("na mesa, o prazo escolhido já diz até quando vale, em dez idiomas", () => {
+    const s = F.openTable(quiet(at(1, 3)), one.id, "RENOVACAO"),
+      [table] = F.openTables(s);
+    for (const { code } of LOCALES) {
+      setLocale(code);
+      expect([code, text(<TableScene s={s} set={noop} id={table.id} />).includes(t("mesa.hint.monthsEnd", { until: untilText(s, F.termEnd(s, table.player.months)) }))]).toEqual([code, true]);
     }
   });
 });

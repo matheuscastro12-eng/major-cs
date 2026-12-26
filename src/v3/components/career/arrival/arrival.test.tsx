@@ -9,7 +9,7 @@ import { getLocale, LOCALES, setLocale, t, td } from "../../../i18n";
 import Manager from "../../CareerFmShell";
 import { blockText } from "../deal/dealText";
 import { moneyRange } from "../market/marketText";
-import { monthsText } from "../fmText";
+import { monthsText, termText } from "../fmText";
 import { moneyK } from "../fmWeek";
 import { ARRIVAL_STEPS, arrivalHref, fmHref } from "../fmRoutes";
 import { ManagerSave } from "../managerSave";
@@ -85,14 +85,14 @@ describe("o elenco", () => {
     for (const { names } of offers.hunts) expect(text).toContain(t("mkt.count", { count: names }));
   });
 
-  it("quem veio emprestado não vai à venda, e contrato que acaba nesta temporada leva a cor do risco", () => {
+  it("quem veio emprestado não vai à venda, e contrato curto leva a cor do risco e a semana em que acaba", () => {
     const [loaned, short] = five,
       other = setPlayers(s, (p) => (p.id === loaned.id ? { loan: { fromClubId: "vitality", weeksLeft: 6 } } : { contractMonths: p.id === short.id ? 4 : 24 })),
       cards = html(<Arrival s={other} set={set} step="elenco" />).split('class="arr-player"').slice(1);
     const of = (id: string) => cards.find((x) => x.includes(`resposta-${id}`))!;
     expect(of(loaned.id).match(/disabled=""/g)).toHaveLength(1);
     expect(plain(of(loaned.id))).toContain(t("chegada.emprestado"));
-    expect(of(short.id)).toContain(`<span data-tone="down">${monthsText(4)}</span>`);
+    expect(of(short.id)).toContain(`<span data-tone="down">${termText(other, 4)}</span>`);
     expect(cards.join("")).not.toContain(`<span data-tone="down">${monthsText(24)}</span>`);
   });
 });

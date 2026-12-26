@@ -1,11 +1,10 @@
 // O elenco como gente: como cada um está com você, o que você deve, o que já disse e quanto disso entra em campo.
 import type { ReactNode } from "react";
-import { SEASON_WEEKS } from "../../../data/tournaments";
 import * as F from "../../../engine/career/fmCareer";
-import { t as text, td, useI18n } from "../../../i18n";
+import { td, useI18n } from "../../../i18n";
 import Portrait from "../../PlayerJerseyPortrait";
 import { ppText } from "../deal/dealText";
-import { languageText } from "../fmText";
+import { languageText, untilText } from "../fmText";
 import { weekOf } from "../fmWeek";
 import { ROLE } from "../roles";
 import { Bond, Face } from "./parts";
@@ -13,11 +12,6 @@ import { choiceText, moodText, personaText, pledgeText } from "./storyText";
 
 /** Quantas frases ficam à vista. As outras continuam no save e voltam citadas nas cartas. */
 const SHOWN = 6;
-/** "até a semana 3", e a temporada só quando o prazo cai na que vem. */
-const untilText = (s: F.FmCareerState, abs: number) => {
-  const season = Math.ceil(abs / SEASON_WEEKS);
-  return text(season > s.season ? "story.ui.untilSeason" : "story.ui.until", { week: weekOf(abs), season });
-};
 /** Promessas que andam aos poucos. As outras são de uma vez só, e uma barra vazia não diria nada. */
 const COUNTED = new Set<F.PlayerPromiseKind>(["TITULAR_FIXO", "TITULAR_AWP", "TREINO_INDIVIDUAL", "AUMENTO_SALARIAL"]);
 

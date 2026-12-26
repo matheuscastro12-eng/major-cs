@@ -39,6 +39,11 @@ export const monthEnd = (state: FmCareerState): number => Math.ceil(absWeek(stat
 /** O contrato que esperou o fim do torneio e ainda não foi renovado. */
 export const heldContract = (state: FmCareerState, playerId: string): boolean =>
   playerId in getDepth(state).heldContracts && getUserClub(state).players.some((p) => p.id === playerId && !p.loan && p.contractMonths === 1);
+/** Última semana absoluta de um contrato de tantos meses, contando o mês que corre. Quem já foi embora cumpre só ele. */
+export const termEnd = (state: FmCareerState, months: number): number => monthEnd(state) + (Math.max(1, months) - 1) * WEEKS_PER_MONTH;
+/** Última semana absoluta dele no clube, sem renovar. Contrato que venceu com a mesa fechada vai até a semana que ele ganhou. */
+export const contractEnd = (state: FmCareerState, player: RealPlayer): number =>
+  (heldContract(state, player.id) ? getDepth(state).heldContracts[player.id] : termEnd(state, player.contractMonths));
 /** O contrato acaba no fim desta semana: a do fechamento do mês, ou a que ele ganhou por ter vencido com a mesa fechada. Quem já foi embora sai no mesmo fechamento. */
 export function endsThisWeek(state: FmCareerState, player: RealPlayer): boolean {
   const now = absWeek(state);

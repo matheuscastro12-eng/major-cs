@@ -2,6 +2,7 @@
 import type { BenchReason } from "../../../data/marketNow";
 import { ageText } from "../../../data/realTeams";
 import type { RealPlayer } from "../../../data/realTeams";
+import { SEASON_WEEKS } from "../../../data/tournaments";
 import { t, td } from "../../../i18n";
 import type { TranslationKey } from "../../../i18n";
 import * as F from "../../../engine/career/fmCareer";
@@ -67,7 +68,7 @@ export function leftRows(s: F.FmCareerState): { players: RealPlayer[]; gone: boo
 }
 
 /** De quem ou do que o analista fala, o número e o motivo. */
-export function findingText({ code, player, role, mapId, value }: F.Finding): { who: string; figure: string; note: string; tone?: "up" | "down" } {
+export function findingText(s: F.FmCareerState, { code, player, role, mapId, value }: F.Finding): { who: string; figure: string; note: string; tone?: "up" | "down" } {
   const who = player?.nick ?? (mapId ? mapName(mapId) : role ? td(ROLE[role]) : ""),
     job = { role: role ? td(ROLE[role]) : "" };
   switch (code) {
@@ -85,8 +86,9 @@ export function findingText({ code, player, role, mapId, value }: F.Finding): { 
     case "VAGA":
       return { who, figure: "", note: t("mkt.need.VAGA") };
     case "CONTRATO": {
-      const short = value <= F.SHORT_CONTRACT;
-      return { who, figure: monthsText(value), tone: short ? "down" : undefined, note: t(short ? "chegada.nota.CURTO" : "chegada.nota.CONTRATO") };
+      const end = player ? F.contractEnd(s, player) : F.termEnd(s, value), season = Math.ceil(end / SEASON_WEEKS);
+      if (value > F.SHORT_CONTRACT) return { who, figure: monthsText(value), note: t("chegada.nota.CONTRATO") };
+      return { who, figure: monthsText(value), tone: "down", note: t(season > s.season ? "chegada.nota.CURTO_DEPOIS" : "chegada.nota.CURTO", { week: weekOf(end), season }) };
     }
     case "IDADE":
       return { who, figure: t("chegada.idade", { age: player ? ageText(player) : value }), note: t("chegada.nota.IDADE") };

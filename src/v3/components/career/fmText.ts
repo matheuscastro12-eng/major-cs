@@ -5,7 +5,7 @@ import * as F from "../../engine/career/fmCareer";
 import { playName } from "../../engine/plays";
 import type { DecisionChoice, FmStop } from "../../engine/career/fmCareer";
 import type { DecisionRef, FmDecision, FmDiaryNote, InboxMessage } from "../../engine/career/types";
-import { MAJOR_FIELD, SEASON_CALENDAR } from "../../data/tournaments";
+import { MAJOR_FIELD, SEASON_CALENDAR, SEASON_WEEKS } from "../../data/tournaments";
 import { mapDisplayName } from "../../engine/simulation";
 import type { MapId, MatchTopic } from "../../types";
 import { causeText, TOPIC_NAME } from "../causeText";
@@ -44,6 +44,13 @@ export function deskLine(s: F.FmCareerState): string {
 
 /** Prazo do contrato. Zero é de quem já foi embora e só cumpre o mês. */
 export const monthsText = (value: number) => t(value <= 0 ? "roster.meses.last" : value === 1 ? "roster.meses.one" : "roster.meses", { value });
+/** "até a semana 3", e a temporada só quando o prazo cai na que vem. */
+export const untilText = (s: F.FmCareerState, abs: number): string => {
+  const season = Math.ceil(abs / SEASON_WEEKS);
+  return t(season > s.season ? "story.ui.untilSeason" : "story.ui.until", { week: weekOf(abs), season });
+};
+/** Os meses e a última semana: "12 meses, até a semana 10 da temporada 2". */
+export const termText = (s: F.FmCareerState, months: number, end = F.termEnd(s, months)): string => t("roster.termo", { months: monthsText(months), until: untilText(s, end) });
 
 export const VERDICT = { BETTER: "work.better", SAME: "work.same", WORSE: "work.worse" } as const satisfies Record<F.FmWorkResult["verdict"], TranslationKey>;
 

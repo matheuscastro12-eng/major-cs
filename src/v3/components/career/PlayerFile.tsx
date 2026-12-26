@@ -14,7 +14,7 @@ import { blockText } from "./deal/dealText";
 import { SaleEffects } from "./deal/Effect";
 import { sit } from "./deal/sit";
 import { LaterButton } from "./Desk";
-import { deskLine, monthsText, saleReason, signed as plus } from "./fmText";
+import { deskLine, saleReason, signed as plus, termText } from "./fmText";
 import { decimal, moneyK } from "./fmWeek";
 import { lineupSwap } from "./lineupSwap";
 import type { LineupSwap } from "./lineupSwap";
@@ -105,7 +105,7 @@ export default function PlayerFile({ s, set, id }: Props & { id: string }) {
             <h3>{t("roster.contrato")}</h3>
             <dl className="fm-file-rows">
               <div><dt>{t("mkt.col.salary")}</dt><dd>{t("roster.usMilMes", { salaryK: formatNumber(p.salaryK) })}</dd></div>
-              <div data-warn={(!p.loan && p.contractMonths <= 6) || undefined}><dt>{t("roster.prazo")}</dt><dd>{monthsText(p.contractMonths)}</dd></div>
+              <div data-warn={(!p.loan && p.contractMonths <= 6) || undefined}><dt>{t("roster.prazo")}</dt><dd>{termText(s, p.contractMonths, F.contractEnd(s, p))}</dd></div>
               {p.loan
                 ? <div><dt>{t("hltv.loan")}</dt><dd>{t("roster.nSemanas", { weeks: p.loan.weeksLeft })}</dd></div>
                 : !F.hasLeft(p) && (
