@@ -160,9 +160,11 @@ const WILL = {
   BEM_TRATADO: "mesa.will.BEM_TRATADO", MAL_TRATADO: "mesa.will.MAL_TRATADO", TESTE: "mesa.will.TESTE", MORAL_ALTA: "mesa.will.MORAL_ALTA", MORAL_BAIXA: "mesa.will.MORAL_BAIXA",
   TITULAR: "mesa.will.TITULAR", BANCO: "mesa.will.BANCO", CASA: "mesa.will.CASA", RELACAO_BOA: "mesa.will.RELACAO_BOA", RELACAO_RUIM: "mesa.will.RELACAO_RUIM",
   ZEBRA: "mesa.will.ZEBRA", SEDE_PERTO: "mesa.will.SEDE_PERTO", SEDE_LONGE: "mesa.will.SEDE_LONGE",
+  JOGOU_BEM: "mesa.will.JOGOU_BEM", JOGOU_MAL: "mesa.will.JOGOU_MAL",
 } as const satisfies Record<Exclude<F.WillCode, "FORA_DOS_PLANOS">, TranslationKey>;
 export const willText = ({ code, data }: F.WillReason) => (code === "FORA_DOS_PLANOS" ? shelfText(data)
-  : t(code === "VAGA_ABERTA" && !data?.nick ? "mesa.will.VAGA_LIVRE" : code === "FIM_CONTRATO" && data?.months === 1 ? "mesa.will.contractOne" : WILL[code], data));
+  : t(code === "VAGA_ABERTA" && !data?.nick ? "mesa.will.VAGA_LIVRE" : code === "FIM_CONTRATO" && data?.months === 1 ? "mesa.will.contractOne"
+    : data?.gap === 1 && code === "RANKING_ACIMA" ? "mesa.will.aboveOne" : data?.gap === 1 && code === "RANKING_ABAIXO" ? "mesa.will.belowOne" : WILL[code], data));
 
 const MEMORY = {
   FECHOU: "mesa.memory.FECHOU", PAGOU_PEDIDO: "mesa.memory.PAGOU_PEDIDO", OFENDEU: "mesa.memory.OFENDEU", BLEFOU: "mesa.memory.BLEFOU", SAIU: "mesa.memory.SAIU",

@@ -137,6 +137,8 @@
 .st-people .portrait.sm { display: block; width: 44px; border-radius: 4px; overflow: hidden; }
 .st-people li > div > b { font: 700 20px/24px var(--display); }
 .st-people li div > span { color: var(--gray); font: 400 14px/20px var(--sans); }
+/* O motivo pesa mais que o jeito: é o que acabou de acontecer. */
+.st-people li div > p.st-why { color: var(--white); }
 .st-morale { color: var(--gray); font: 400 14px/20px var(--sans); text-align: end; }
 .st-morale strong { display: inline; margin: 0 0 0 4px; color: var(--white); font: 700 20px/24px var(--display); font-variant-numeric: tabular-nums lining-nums; }
 

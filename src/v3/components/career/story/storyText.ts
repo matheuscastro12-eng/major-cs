@@ -119,3 +119,19 @@ const MOOD: Record<F.MoodCode, TranslationKey> = {
   EMBALO: "data.mood.embalo", REVANCHE: "data.mood.revanche", LIDO: "data.mood.lido",
 };
 export const moodText = (code: F.MoodCode, nick = ""): string => t(MOOD[code], { a: nick });
+
+/** Por que a relação mudou: "Promessa quebrada: Renovar o contrato (−24)". */
+export function whyText({ code, by, about = "" }: F.BondNote): string {
+  const pledge = td(F.PROMISE_CATALOG[about as F.PlayerPromiseKind]?.label ?? "");
+  return `${t(`story.why.${code}`, { pledge, nick: about, story: code === "CONVERSA" ? t(`story.${about}.nome` as TranslationKey) : "" })} (${signed(by)})`;
+}
+/** O lance que ainda é assunto: "1v3 contra MOUZ, semana 5". */
+export const featText = ({ feat, n, rival, week }: NonNullable<ReturnType<typeof F.featOf>>): string => t(`story.feat.${feat}`, { n, rival, week });
+/** O que a relação de hoje muda, em campo e na renovação. */
+export function bondNow(s: F.FmCareerState, playerId: string): string {
+  const pp = F.storyChips(s).find((c) => c.playerId === playerId && (c.code === "FECHADO" || c.code === "CONTRARIADO"))?.pp,
+    level = F.bondLevel(F.bondOf(s, playerId)),
+    // Só entra em campo quem é titular, e o vestiário conta até três a favor e dois contra.
+    shown = pp || (level !== "FECHADO" && level !== "ROMPIDO") ? level : level === "FECHADO" ? "BEM" : "FRIO";
+  return t(`story.now.${shown}`, { pp: ppText(pp ?? 0), pct: Math.abs(Math.round(F.bondAsk(s, playerId) * 100)) });
+}

@@ -152,4 +152,4 @@ const BENCHED_BOND = -7;
 const PROMOTED_BOND = 5;
 /** Ir para o banco mexe com qualquer um; com quem não suporta o banco, o dobro. */
 export const shiftStarterBonds = (state: FmCareerState, up: RealPlayer, down: RealPlayer): FmCareerState =>
-  shiftBonds(state, { [up.id]: PROMOTED_BOND, [down.id]: BENCHED_BOND * (personOf(down).nerve === 'BANCO' ? 2 : 1) });
+  shiftBonds(shiftBonds(state, { [up.id]: PROMOTED_BOND }, { code: 'TITULAR' }), { [down.id]: BENCHED_BOND * (personOf(down).nerve === 'BANCO' ? 2 : 1) }, { code: 'BANCO' });

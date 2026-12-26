@@ -3,6 +3,8 @@ import type { RealPlayer } from '../../../data/realTeams.ts';
 import { ATTR, clamp } from '../../career.ts';
 import { getDepth, hash01, pct, withDepth } from '../depth/state.ts';
 import { getPersonalityTraits } from '../depth/scouting.ts';
+import { absWeek, clubById, getUserClub } from '../shared.ts';
+import type { BondNote, FormerPlayer } from '../depth/types.ts';
 import type { FmCareerState } from '../types.ts';
 import type { Ambition, Nerve, Person, Temper } from './types.ts';
 
@@ -56,16 +58,73 @@ export function frictionOf(a: Traits, b: Traits): number {
 // ─── Relação com o técnico ───────────────────────────────────────────────────
 
 /** 0..100. Todo mundo começa perto do meio: a relação é o que o técnico fez dela. */
-export const bondOf = (state: FmCareerState, playerId: string): number => getDepth(state).bonds[playerId] ?? 46 + Math.round(hash01(`${playerId}-tecnico`) * 12);
+export const bondOf = (state: FmCareerState, playerId: string): number => getDepth(state).bonds[playerId] ?? getDepth(state).former?.[playerId]?.bond ?? 46 + Math.round(hash01(`${playerId}-tecnico`) * 12);
 
-/** Muda a relação com vários de uma vez. Quem não está no elenco fica de fora. */
-export function shiftBonds(state: FmCareerState, change: Record<string, number>): FmCareerState {
+const LOGGED = 4;
+/** Muda a relação com vários de uma vez. Com um motivo, ele fica guardado para a tela contar; o esfriar de toda semana não tem. */
+export function shiftBonds(state: FmCareerState, change: Record<string, number>, why?: Pick<BondNote, 'code' | 'about'>): FmCareerState {
   const ids = Object.keys(change).filter((id) => change[id]);
   if (!ids.length) return state;
-  return withDepth(state, { bonds: { ...getDepth(state).bonds, ...Object.fromEntries(ids.map((id) => [id, Math.round(pct(bondOf(state, id) + change[id]))])) } });
+  const { bonds, bondLog, former } = getDepth(state);
+  const now = Object.fromEntries(ids.map((id) => [id, Math.round(pct(bondOf(state, id) + change[id]))]));
+  const next = { ...bonds, ...now };
+  if (!why) return withDepth(state, { bonds: next });
+  const known = new Set([...getUserClub(state).players.map((p) => p.id), ...Object.keys(former ?? {})]);
+  const log = Object.fromEntries(Object.entries(bondLog ?? {}).filter(([id]) => known.has(id)));
+  for (const id of ids) {
+    const by = now[id] - bondOf(state, id);
+    if (by) log[id] = [{ ...why, by, absWeek: absWeek(state) }, ...(log[id] ?? [])].slice(0, LOGGED);
+  }
+  return withDepth(state, { bonds: next, bondLog: log });
 }
+/** Por que a relação está assim, do mais novo ao mais velho. */
+export const bondNotes = (state: FmCareerState, playerId: string): BondNote[] => getDepth(state).bondLog?.[playerId] ?? [];
 
 export type BondLevel = 'FECHADO' | 'BEM' | 'NEUTRO' | 'FRIO' | 'ROMPIDO';
 export const bondLevel = (bond: number): BondLevel => (bond >= 78 ? 'FECHADO' : bond >= 60 ? 'BEM' : bond >= 42 ? 'NEUTRO' : bond >= 25 ? 'FRIO' : 'ROMPIDO');
 /** Quem está fechado com o técnico pede até 10% menos para renovar; quem rompeu, até 10% mais. */
 export const bondAsk = (state: FmCareerState, playerId: string): number => ((50 - bondOf(state, playerId)) / 50) * 0.1;
+
+// ─── Quem já jogou com o técnico ─────────────────────────────────────────────
+
+const FORMER_LIMIT = 30;
+/** Guarda como estava a relação com quem se separa do técnico agora. */
+export function rememberPlayers(state: FmCareerState, players: Pick<RealPlayer, 'id' | 'nick'>[], clubName: string): Record<string, FormerPlayer> {
+  const met = players.map((p) => [p.id, { nick: p.nick, clubName, bond: bondOf(state, p.id), absWeek: absWeek(state) }] as const);
+  const ids = new Set(met.map(([id]) => id));
+  // Quando enche, sai primeiro quem deixou a marca mais fraca.
+  const old = Object.entries(getDepth(state).former ?? {}).filter(([id]) => !ids.has(id)).sort(([, a], [, b]) => Math.abs(b.bond - 50) - Math.abs(a.bond - 50));
+  return Object.fromEntries([...met, ...old].slice(0, FORMER_LIMIT));
+}
+/** O que ficou com um jogador que hoje está fora do elenco. */
+export const formerOf = (state: FmCareerState, playerId: string): FormerPlayer | undefined =>
+  (getUserClub(state).players.some((p) => p.id === playerId) ? undefined : getDepth(state).former?.[playerId]);
+
+export interface Reunion {
+  clubName: string;
+  /** Semanas no clube, quando foi ele que o técnico deixou. */
+  weeks?: number;
+  /** Nicks de quem ainda está do lado do técnico, e de quem não quer ver. */
+  close: string[];
+  cold: string[];
+}
+/** Do outro lado está um clube que o técnico já comandou, ou gente que já jogou com ele. null quando ninguém se conhece. */
+export function reunionOf(state: FmCareerState, clubId: string | null | undefined): Reunion | null {
+  const club = clubId ? clubById(state, clubId) : undefined;
+  if (!club || club.id === state.userClubId) return null;
+  const stint = state.past?.find((x) => x.clubId === club.id);
+  const met = club.players.flatMap((p) => { const f = formerOf(state, p.id); return f ? [{ nick: p.nick, level: bondLevel(f.bond) }] : []; });
+  if (!stint && !met.length) return null;
+  return {
+    clubName: club.name, ...(stint && { weeks: stint.to - stint.from }),
+    close: met.filter((x) => x.level === 'FECHADO' || x.level === 'BEM').map((x) => x.nick), cold: met.filter((x) => x.level === 'FRIO' || x.level === 'ROMPIDO').map((x) => x.nick),
+  };
+}
+
+/** Semanas em que um lance ainda é assunto. */
+const FEAT_WEEKS = 4;
+/** O lance mais recente de um jogador nosso, com o rival e a semana. */
+export function featOf(state: FmCareerState, playerId: string) {
+  const match = state.matchHistory.find((m) => m.star?.playerId === playerId && absWeek(state) - absWeek(m) <= FEAT_WEEKS);
+  return match ? { ...match.star!, rival: match.opponentName, week: match.week } : null;
+}

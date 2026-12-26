@@ -10,8 +10,8 @@ import type { BoardReport } from '../board.ts';
 import { getDiary } from '../diary.ts';
 import { absWeek, getUserClub, mean, pushInbox, shiftBoard, shiftChemistry, updateUserPlayers } from '../shared.ts';
 import { momentOf, takesTheRoom } from '../story/aftermath.ts';
-import { personOf } from '../story/people.ts';
-import type { FmCareerState, FmMatchRecord, InboxChoice, SponsorGoal } from '../types.ts';
+import { personOf, reunionOf } from '../story/people.ts';
+import type { FmCareerState, FmMatchRecord, FmStar, InboxChoice, SponsorGoal } from '../types.ts';
 import { getPersonalityTraits } from './scouting.ts';
 import { getDepth, pct, withDepth } from './state.ts';
 import type { ClubRivalry, PressAnswer, PressConference, PressRecall, PressTone } from './types.ts';
@@ -80,7 +80,7 @@ export const PRESS_TONE_LABEL: Record<PressTone, string> = {
   BLINDAR_ELENCO: 'Blindar o elenco', COBRAR_DESEMPENHO: 'Cobrar desempenho', TRASH_TALK: 'Provocar', HUMILDE_PROFISSIONAL: 'Humildade',
 };
 
-/** Fala e consequência de cada tom, conforme o momento. */
+/** Fala e consequência de cada tom, conforme o momento. A primeira é a de sempre; as outras entram quando ela já saiu. */
 const LINES: Record<Moment, Record<PressTone, (rival: string) => [label: string, outcome: string]>> = {
   VITORIA: {
     BLINDAR_ELENCO: () => ['O mérito é todo dos jogadores', 'O elenco se fechou ainda mais.'],
@@ -104,11 +104,38 @@ const LINES: Record<Moment, Record<PressTone, (rival: string) => [label: string,
 
 const PRESS_LIMIT = 20;
 
+/** Outros jeitos de dizer a mesma coisa, para a frase e a manchete não se repetirem. Humildade não vira manchete. */
+const MORE_LINES: Record<Moment, Partial<Record<PressTone, (rival: string, star?: string) => string[]>>> = {
+  VITORIA: {
+    BLINDAR_ELENCO: (_, star) => [...(star ? [`${star} apareceu, mas a vitória é dos cinco`] : []), 'Eles acreditaram até o fim'],
+    COBRAR_DESEMPENHO: () => ['O placar foi melhor que o jogo', 'Assim não ganhamos de time grande'],
+    TRASH_TALK: (r) => [`Esperava mais de ${r}`],
+  },
+  DERROTA: {
+    BLINDAR_ELENCO: () => ['Quem escolheu o plano fui eu', 'Ninguém aqui desaprendeu a jogar'],
+    COBRAR_DESEMPENHO: () => ['Esse nível não serve para este clube', 'Quero ver reação já no próximo treino'],
+    TRASH_TALK: (r) => [`${r} não ganha da gente de novo`],
+  },
+  ANTES: {
+    BLINDAR_ELENCO: () => ['Se der errado, cobrem de mim', 'Confio em cada um dos cinco'],
+    COBRAR_DESEMPENHO: () => ['Hoje ninguém tem desculpa', 'Vaga de titular se ganha em jogo assim'],
+    TRASH_TALK: (r) => [`Quero ver ${r} falar depois do jogo`],
+  },
+};
+/** A frase que faz mais tempo que não aparece na sala. */
+function freshLabel(state: FmCareerState, moment: Moment, tone: PressTone, rival: string, star?: string): string {
+  const lines = [LINES[moment][tone](rival)[0], ...(MORE_LINES[moment][tone]?.(rival, star) ?? [])];
+  const heard = getDepth(state).press.flatMap((p) => p.answers.filter((a) => a.tone === p.answeredTone).map((a) => a.label));
+  const age = (x: string) => { const at = heard.indexOf(x); return at < 0 ? Infinity : at; };
+  return lines.reduce((best, x) => (age(x) > age(best) ? x : best));
+}
+
 /** Abre a coletiva e a carta que leva a ela. A mesma resposta vale pelos dois caminhos. */
-function openPress(state: FmCareerState, draft: Pick<PressConference, 'kind' | 'question' | 'recall'>, moment: Moment, opponent: { id: string; name: string }, sender: string, subject: string): FmCareerState {
+function openPress(state: FmCareerState, draft: Pick<PressConference, 'kind' | 'question' | 'recall'>, moment: Moment, opponent: { id: string; name: string }, sender: string, subject: string, star?: string): FmCareerState {
   const ethic = mean(getUserClub(state).players.map((p) => getPersonalityTraits(p.id).workEthic));
   const answers = TONES.map((tone): PressAnswer => {
-    const [label, outcome] = LINES[moment][tone](opponent.name);
+    const [, outcome] = LINES[moment][tone](opponent.name);
+    const label = freshLabel(state, moment, tone, opponent.name, star);
     const effects = EFFECTS[moment][tone];
     // Elenco profissional aguenta cobrança.
     return { tone, label, outcome, ...effects, morale: effects.morale + (tone === 'COBRAR_DESEMPENHO' && ethic >= 58 ? 2 : 0) };
@@ -153,11 +180,11 @@ function settleWord(state: FmCareerState, clubId: string, won: boolean): { state
 }
 
 /** Por onde a conversa começa quando o jogo virou assunto. */
-const TOPIC_QUESTION: Partial<Record<NonNullable<FmMatchRecord['topic']>, (rival: string) => string>> = {
+const TOPIC_QUESTION: Partial<Record<NonNullable<FmMatchRecord['topic']>, (rival: string, star?: FmStar) => string>> = {
   VIRADA: (r) => `Estava perdido contra ${r}. O que mudou na pausa?`,
   COLAPSO: (r) => `O jogo estava na mão contra ${r}. O que aconteceu?`,
   ZEBRA: (r) => `Quase ninguém apostava em vocês contra ${r}. O que o mundo não viu?`,
-  CLUTCH: () => 'Que clutch foi aquele? Dá para treinar um lance assim?',
+  CLUTCH: (r, star) => (star?.feat === 'CLUTCH' ? `O 1v${star.n} de ${star.nick} contra ${r} vai rodar a semana inteira. Dá para treinar um lance assim?` : 'Que clutch foi aquele? Dá para treinar um lance assim?'),
   MAJOR: () => 'É Major. O que pesa mais, a arena ou a camisa?',
 };
 
@@ -184,11 +211,11 @@ export function sendPressConference(input: FmCareerState, last: FmMatchRecord, t
   const reached = run >= 3 && run - played.length < 3;
   const question = recall ? (recall.kept ? `Você disse “${recall.label}” e cumpriu. O que diz agora?` : `Você disse “${recall.label}” e o placar respondeu. Retira a frase?`)
     : classic ? (won ? `O clássico é de vocês. Algum recado para ${match.opponentName}?` : `Perder justo para ${match.opponentName}. Como fica o vestiário?`)
-    : (match.topic && TOPIC_QUESTION[match.topic]?.(match.opponentName)) ?? (reached && (won ? `São ${run} vitórias seguidas. Até onde vai?` : `São ${run} derrotas seguidas. O que está faltando?`));
+    : (match.topic && TOPIC_QUESTION[match.topic]?.(match.opponentName, match.star)) ?? (reached && (won ? `São ${run} vitórias seguidas. Até onde vai?` : `São ${run} derrotas seguidas. O que está faltando?`));
   // Jogo sem assunto não abre a sala, e a taça, a queda e a goleada têm conversa própria.
   if (!question || (!recall && takesTheRoom(momentOf(state)))) return state;
   return openPress(state, { kind: 'POS_JOGO', ...(recall && { recall }), question: `${match.scoreUser}–${match.scoreOpponent} ${where}. ${title ? `Campeões do ${tournament.name}. Onde este time pode chegar?` : question}` }, won ? 'VITORIA' : 'DERROTA',
-    { id: match.opponentId, name: match.opponentName }, tournament.name, won ? `Coletiva: vitória sobre ${match.opponentName}` : `Coletiva: derrota para ${match.opponentName}`);
+    { id: match.opponentId, name: match.opponentName }, tournament.name, won ? `Coletiva: vitória sobre ${match.opponentName}` : `Coletiva: derrota para ${match.opponentName}`, match.star?.nick);
 }
 
 /** Coletiva antes de clássico, de reencontro com quem foi provocado, de mata-mata de Major ou de arena lotada. */
@@ -197,6 +224,14 @@ export function sendPreMatchPress(state: FmCareerState, tournament: Tournament |
   const classic = rivalryHeat(state, opponent.id) >= CLASSIC_HEAT;
   const word = lastWord(state, opponent.id);
   const label = word && answerOf(word)?.label;
+  // A primeira vez contra o clube que demitiu o técnico pede a conversa, mesmo sem clássico.
+  const stint = state.past?.find((x) => x.clubId === opponent.id);
+  const back = stint && !state.matchHistory.some((m) => m.opponentId === opponent.id) ? reunionOf(state, opponent.id) : null;
+  if (back) {
+    const mate = back.close[0] ?? back.cold[0];
+    const ask = !mate ? 'O que passa pela cabeça?' : back.close[0] ? `${mate} ainda fala bem de você. Muda alguma coisa em campo?` : `${mate} não guardou boa lembrança. Muda alguma coisa em campo?`;
+    return openPress(state, { kind: 'PRE_CLASSICO', question: `Você comandou ${opponent.name} e saiu demitido. ${ask}` }, 'ANTES', opponent, tournament.name, `Coletiva: o reencontro com ${opponent.name}`);
+  }
   if (!classic && !label && tournament.majorStage !== 'LEGENDS' && tournament.pressure !== 'MAXIMA') return state;
   const question = label ? `Da última vez você disse “${label}”. Repete?`
     : classic ? `É clássico contra ${opponent.name}. O clima esquentou de vez?`
