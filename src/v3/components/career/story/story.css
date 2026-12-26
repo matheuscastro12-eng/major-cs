@@ -59,7 +59,11 @@
 .fm-shell .st-option > button {
   grid-column: 1; min-height: 0; padding: 0; border: 0; background: none; color: var(--white); font: 600 17px/24px var(--sans); text-align: start; text-transform: none; letter-spacing: 0;
 }
-.st-option > button::after { content: ""; position: absolute; inset: 0; border-radius: 6px; }
+/* Por cima dos retratos, que também são posicionados e ficavam com o clique. */
+.st-option > button::after { content: ""; position: absolute; z-index: 1; inset: -2px 0 0; border-radius: 6px; }
+/* Apertado, quem desce é o quadro. Se o botão descesse, a área dele encolhia para o tamanho da frase e o clique no resto do quadro se perdia. */
+.fm-shell .st-option > button:active { translate: none; }
+.st-option:has(> button:active:enabled) { translate: 0 2px; }
 .fm-shell .st-option > button:focus-visible { outline: none; }
 .fm-shell .st-option > button:focus-visible::after { outline: 2px solid var(--accent); outline-offset: 2px; }
 .st-option:hover, .st-option:focus-within { border-color: var(--accent); background: var(--selected); }

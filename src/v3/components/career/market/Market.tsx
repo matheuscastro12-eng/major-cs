@@ -1,10 +1,13 @@
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { td, useI18n } from "../../../i18n";
 import type { TranslationKey } from "../../../i18n";
 import * as F from "../../../engine/career/fmCareer";
 import { ageText, PLAYER_ROLES } from "../../../data/realTeams";
 import type { RegionId } from "../../../data/realTeams";
+import { countryName } from "../../../i18n/country";
+import { RoleBadgeIcon } from "../../CsIcons";
 import Portrait from "../../PlayerJerseyPortrait";
+import { useKept, useMore } from "../../portal/lists";
 import { blockText, ppRange, willText } from "../deal/dealText";
 import { sit } from "../deal/sit";
 import { Deals } from "../Deals";
@@ -15,23 +18,15 @@ import { decimal, moneyK } from "../fmWeek";
 import { ROLE } from "../roles";
 import { focusText, orderText } from "../scoutText";
 import { feedText, moneyRange, needText, whyText } from "./marketText";
+import { HOUSE, narrowed, OPEN, seek, SORT, sortBy } from "./seek";
+import type { Look, SortKey } from "./seek";
 import "./market.css";
 
 type Props = { s: F.FmCareerState; set: (next: F.FmCareerState) => void };
 const REGIONS: RegionId[] = ["BR/SA", "EU", "CIS", "NA", "ASIA"];
 const PAGE = 12;
 const WINDOW = { ABERTA: "mkt.window.ABERTA", RETA_FINAL: "mkt.window.RETA_FINAL", TRAVADA: "mkt.window.TRAVADA" } as const satisfies Record<F.MarketPhase, TranslationKey>;
-/** Travas da casa, iguais para todo mundo: a lista fica na tela e diz o que resolver antes. */
-const HOUSE: readonly (F.TableBlocker | null)[] = ["PARTIDA", "CONGELADO", "MESAS_CHEIAS"];
-const mid = (r: readonly [number, number] | null) => (r ? (r[0] + r[1]) / 2 : 0);
-const SORT = {
-  score: { label: "mkt.sort.score", by: (x) => -x.score },
-  price: { label: "mkt.sort.price", by: (x) => mid(x.priceK) },
-  level: { label: "mkt.sort.level", by: (x) => -mid(x.view.overall) },
-  will: { label: "mkt.sort.will", by: (x) => -x.will.score },
-  age: { label: "mkt.sort.age", by: (x) => x.player.age },
-} as const satisfies Record<string, { label: TranslationKey; by: (x: F.MarketTarget) => number }>;
-type SortKey = keyof typeof SORT;
+const mid = (r: readonly [number, number]) => (r[0] + r[1]) / 2;
 
 /** O mercado em ordem de decisão: se está aberto e o dinheiro, o que espera resposta, o que falta no time e quem resolve. */
 export default function Market({ s, set, focusId = "" }: Props & { focusId?: string }) {
@@ -142,28 +137,25 @@ function Waiting({ s, set, contracts }: Props & { contracts: string[] }) {
 }
 
 function Finder({ s, set }: Props) {
-  const { t } = useI18n();
-  const [query, search] = useState(""),
-    // Quem saiu da análise à procura de uma função já chega com ela marcada.
-    [role, only] = useState<string>(() => F.huntsOf(s)[0]?.role ?? ""),
-    [affordable, afford] = useState(true),
-    [willing, reach] = useState(true),
-    [loose, release] = useState(false),
-    [order, sortBy] = useState<SortKey>("score"),
-    [shown, more] = useState(PAGE),
+  const { t, locale } = useI18n(),
+    id = useId();
+  // Quem saiu da análise à procura de uma função já chega com ela marcada. O resto do que se escolheu fica até a próxima visita.
+  const hunt = F.huntsOf(s)[0]?.role ?? "",
+    kept = `mercado/${s.userClubId}/${hunt}`,
+    [look, keep] = useKept<Look>(kept, { ...OPEN, role: hunt }),
+    [pages, more] = useMore(`${kept}/mais`, JSON.stringify(look)),
     needs = useMemo(() => F.squadNeeds(s), [s]),
-    targets = useMemo(() => F.marketTargets(s), [s]),
-    text = query.trim().toLowerCase(),
-    held = targets.find((x) => HOUSE.includes(x.blocker))?.blocker,
-    // Quem procura pelo nome quer achar, mesmo que não caiba no caixa ou não queira vir.
-    list = targets
-      .filter((x) => (text ? `${x.player.nick} ${x.club?.name ?? t("market.agenteLivre")}`.toLowerCase().includes(text)
-        : (!affordable || x.fits) && (!willing || !x.blocker || F.opensLater(x.blocker) || HOUSE.includes(x.blocker)) && (!loose || !x.club || !!F.shelfOf(s, x.player))) && (!role || x.player.role === role))
-      .sort((a, b) => SORT[order].by(a) - SORT[order].by(b));
-  const pick = (next: string) => {
-    only(next === role ? "" : next);
-    more(PAGE);
-  };
+    // O nome do país muda com o idioma.
+    { list, nations } = useMemo(() => seek(s, look), [s, look, locale]), // eslint-disable-line react-hooks/exhaustive-deps
+    held = F.marketTargets(s).find((x) => HOUSE.includes(x.blocker))?.blocker,
+    change = (next: Partial<Look>) => keep({ ...look, ...next }),
+    searching = !!look.query.trim(),
+    down = look.dir === -1,
+    head = (key: SortKey) => (
+      <th scope="col" data-cell={key} aria-sort={look.sort !== key ? undefined : down ? "descending" : "ascending"}>
+        <button type="button" aria-label={t("roster.ordenarPor", { long: t(SORT[key].label) })} onClick={() => keep(sortBy(look, key))}>{t(SORT[key].label)}</button>
+      </th>
+    );
   return (
     <>
       <div className="mkt-block">
@@ -172,7 +164,7 @@ function Finder({ s, set }: Props) {
           <ul className="mkt-needs">
             {needs.map((n) => (
               <li key={`${n.code}${n.role}`}>
-                <button type="button" aria-pressed={!!n.role && n.role === role} disabled={!n.role} onClick={() => pick(n.role ?? "")}>
+                <button type="button" aria-pressed={!!n.role && n.role === look.role} disabled={!n.role} onClick={() => change({ role: n.role && n.role !== look.role ? n.role : "" })}>
                   <b>{n.role ? td(ROLE[n.role]) : t("career.elenco")}</b>
                   <span>{needText(n)}</span>
                 </button>
@@ -182,19 +174,48 @@ function Finder({ s, set }: Props) {
         ) : <p className="fm-note">{t("mkt.needs.none")}</p>}
       </div>
       <div className="mkt-block">
-        <h2>{t("mkt.list")} <small>{t("mkt.count", { count: list.length })}</small></h2>
+        <h2>{t("mkt.list")} <small role="status">{t(list.length === 1 ? "mkt.count.one" : "mkt.count", { count: list.length })}</small></h2>
+        <div className="mkt-look">
+          <div className="mkt-pick" role="group" aria-labelledby={`${id}-funcao`}>
+            <span id={`${id}-funcao`}>{t("solo.funcao")}</span>
+            <div className="mkt-roles">
+              {["" as const, ...PLAYER_ROLES].map((r) => (
+                <button type="button" key={r} aria-pressed={r === look.role} onClick={() => change({ role: r })}>
+                  {r && <RoleBadgeIcon role={r} />} {r ? td(ROLE[r]) : t("mkt.role.any")}
+                </button>
+              ))}
+            </div>
+          </div>
+          <label className="mkt-pick">
+            <span>{t("solo.pais")}</span>
+            <select value={look.nation} onChange={(e) => change({ nation: e.target.value })}>
+              <option value="">{t("mkt.nation.any")}</option>
+              {nations.map((r) => (
+                <optgroup key={r.region} label={r.region}>
+                  {r.list.map((n) => <option key={n.code} value={n.code}>{n.name} ({n.count})</option>)}
+                </optgroup>
+              ))}
+            </select>
+          </label>
+          <div className="mkt-pick">
+            <label htmlFor={`${id}-ordem`}>{t("mkt.sort")}</label>
+            <div className="mkt-order">
+              <select id={`${id}-ordem`} value={look.sort} onChange={(e) => change({ sort: e.target.value as SortKey, dir: SORT[e.target.value as SortKey].first })}>
+                {(Object.keys(SORT) as SortKey[]).map((k) => <option key={k} value={k}>{t(SORT[k].label)}</option>)}
+              </select>
+              <button type="button" disabled={look.sort === "score"} aria-label={t(down ? "mkt.sort.down" : "mkt.sort.up")} title={t(down ? "mkt.sort.down" : "mkt.sort.up")} onClick={() => keep(sortBy(look, look.sort))}>
+                <span aria-hidden="true">{down ? "↓" : "↑"}</span>
+              </button>
+            </div>
+          </div>
+        </div>
         <div className="mkt-filters">
-          <input type="search" aria-label={t("depth.buscarJogador")} placeholder={t("market.nickClubeOuLivre")} value={query} onChange={(e) => { search(e.target.value); more(PAGE); }} />
-          <select aria-label={t("solo.funcao")} value={role} onChange={(e) => { only(e.target.value); more(PAGE); }}>
-            <option value="">{t("market.todasAsFuncoes")}</option>
-            {PLAYER_ROLES.map((r) => <option key={r} value={r}>{td(ROLE[r])}</option>)}
-          </select>
-          <select aria-label={t("mkt.sort")} value={order} onChange={(e) => sortBy(e.target.value as SortKey)}>
-            {(Object.keys(SORT) as SortKey[]).map((k) => <option key={k} value={k}>{t(SORT[k].label)}</option>)}
-          </select>
-          <label><input type="checkbox" checked={affordable} onChange={(e) => afford(e.target.checked)} /> {t("mkt.fits")}</label>
-          <label><input type="checkbox" checked={willing} onChange={(e) => reach(e.target.checked)} /> {t("mkt.wants")}</label>
-          <label><input type="checkbox" checked={loose} onChange={(e) => { release(e.target.checked); more(PAGE); }} /> {t("mkt.loose")}</label>
+          {/* Procurar pelo nome olha o circuito inteiro: função e país saem, e as caixas não valem. */}
+          <input type="search" aria-label={t("depth.buscarJogador")} placeholder={t("market.nickClubeOuLivre")} value={look.query} onChange={(e) => change({ query: e.target.value, ...(!searching && { role: "", nation: "" }) })} />
+          {([["affordable", "mkt.fits"], ["willing", "mkt.wants"], ["loose", "mkt.loose"]] as const).map(([key, label]) => (
+            <label key={key}><input type="checkbox" checked={look[key]} disabled={searching} onChange={(e) => change({ [key]: e.target.checked })} /> {t(label)}</label>
+          ))}
+          {narrowed(look) && <button type="button" className="fm-textlink" onClick={() => change({ ...OPEN, sort: look.sort, dir: look.dir })}>{t("ut.market.clear")}</button>}
         </div>
         {held && <p className="fm-note" role="status">{blockText(s, held, "")}</p>}
         {list.length ? (
@@ -202,19 +223,20 @@ function Finder({ s, set }: Props) {
             <thead>
               <tr>
                 <th scope="col">{t("mkt.col.player")}</th>
-                <th scope="col">{t("mkt.col.level")}</th>
-                <th scope="col">{t("mesa.close.field")}</th>
-                <th scope="col">{t("mkt.col.fee")}</th>
-                <th scope="col">{t("mkt.col.salary")}</th>
-                <th scope="col">{t("mkt.col.will")}</th>
+                {head("level")}
+                {head("age")}
+                {head("field")}
+                {head("price")}
+                {head("salary")}
+                {head("will")}
                 <th scope="col">{t("mkt.col.why")}</th>
                 <th scope="col"><span className="fm-sr">{t("mesa.sit")}</span></th>
               </tr>
             </thead>
-            <tbody>{list.slice(0, shown).map((x) => <Row key={x.player.id} s={s} set={set} x={x} />)}</tbody>
+            <tbody>{list.slice(0, pages * PAGE).map((x) => <Row key={x.player.id} s={s} set={set} x={x} />)}</tbody>
           </table>
-        ) : <p className="fm-note" role="status">{t(text ? "market.ninguemComEsseNomeTenteO" : "mkt.none")}</p>}
-        {list.length > shown && <button type="button" className="fm-choice" onClick={() => more(shown + PAGE)}>{t("market.mostrarMais")}</button>}
+        ) : <p className="fm-note" role="status">{t(searching ? "market.ninguemComEsseNomeTenteO" : "mkt.none")}</p>}
+        {list.length > pages * PAGE && <button type="button" className="fm-choice" onClick={more}>{t("market.mostrarMais")}</button>}
       </div>
     </>
   );
@@ -232,13 +254,15 @@ function Row({ s, set, x: { player: p, club, view, priceK, salaryK, will, intere
           <Portrait nick={p.nick} playerId={p.id} displayClubId={p.clubId} clubs={s.clubs} size="sm" />
           <span>
             <a href={fmHref("mercado", p.id)}>{p.nick}</a>
-            <small>{t("solo.anos", { role: td(ROLE[p.role]), age: ageText(p) })} · {club?.name ?? t("market.agenteLivre")}</small>
+            <small>{td(ROLE[p.role])}<span className="mkt-years"> · {t("chegada.idade", { age: ageText(p) })}</span> · <abbr title={countryName(p.nationality)}>{p.nationality}</abbr></small>
+            <small>{club?.name ?? t("market.agenteLivre")}</small>
           </span>
         </div>
       </th>
       <td data-cell="level" data-label={t("mkt.col.level")}>{F.formatScoutedRange(view.overall)}</td>
+      <td data-cell="age" data-label={t("mkt.age")}>{ageText(p)}</td>
       <td data-cell="field" data-label={t("mesa.close.field")} data-tone={low > 0 ? "up" : high < 0 ? "down" : undefined}>{ppRange(low, high)}</td>
-      <td data-cell="fee" data-label={t("mkt.col.fee")}>{priceK ? moneyRange(priceK) : t("mesa.noFee")}</td>
+      <td data-cell="price" data-label={t("mkt.col.fee")}>{priceK ? moneyRange(priceK) : t("mesa.noFee")}</td>
       <td data-cell="salary" data-label={t("mkt.col.salary")}>{moneyRange(salaryK)}</td>
       <td data-cell="will" data-label={t("mkt.col.will")} data-tone={will.score >= 60 ? "up" : will.score < 40 ? "down" : undefined}>{will.score}</td>
       <td data-cell="why">{interests[0] ? whyText(interests[0]) : keen ? willText(keen) : "—"}</td>

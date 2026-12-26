@@ -11,7 +11,7 @@ import type { HltvTrust } from "../../engine/hltv/tale";
 import { roundName } from "../career/bracket";
 import { moneyK } from "../career/fmWeek";
 import { FormMark } from "../career/FormMark";
-import AcademyPortraitSvg from "../AcademyPortraitSvg";
+import NoPhoto from "../NoPhoto";
 import { Icon } from "../CsIcons";
 import { Logo } from "../PlayerJerseyPortrait";
 import { pageHref, stageText, whenText } from "./text";
@@ -181,10 +181,10 @@ export const Kicker = ({ fact, trust, clubs }: { fact: HltvFact | null; trust?: 
   </span>
 );
 
-/** A foto inteira de quem a notícia fala, sobre a cor do clube. Sem foto, o escudo grande ou o número que é a notícia; drawn troca o escudo pelo rosto desenhado do jogo. */
+/** A foto inteira de quem a notícia fala, sobre a cor do clube. Sem foto, o escudo grande ou o número que é a notícia; drawn troca o escudo pelo retrato com a camisa do clube. */
 export function Photo({ star, clubId, clubs, mark, art, eager, drawn }: { star: Star | null; clubId: string | null; clubs: RealClub[]; mark?: string; art?: string; eager?: boolean; drawn?: boolean }) {
   const [bad, fail] = useState<string[]>([]),
-    url = star ? playerPhoto(star.nick, false, bad) : undefined;
+    url = star ? playerPhoto(star.nick, bad) : undefined;
   if (url)
     return (
       <span className="hl-photo" data-kind={isEventPhoto(url) ? "event" : "cut"}>
@@ -193,6 +193,6 @@ export function Photo({ star, clubId, clubs, mark, art, eager, drawn }: { star: 
     );
   if (art) return <span className="hl-photo" data-kind="art"><img src={art} alt="" loading={eager ? "eager" : "lazy"} decoding="async" /></span>;
   if (mark) return <span className="hl-photo" data-kind="mark" aria-hidden="true"><b>{mark}</b></span>;
-  if (drawn && star) return <span className="hl-photo" data-kind="drawn"><AcademyPortraitSvg nick={star.nick} club={clubs.find((c) => c.id === clubId)} /></span>;
+  if (drawn && star) return <span className="hl-photo" data-kind="drawn"><NoPhoto nick={star.nick} club={clubs.find((c) => c.id === clubId)} /></span>;
   return clubId ? <span className="hl-photo" data-kind="crest"><Crest id={clubId} clubs={clubs} /></span> : null;
 }
