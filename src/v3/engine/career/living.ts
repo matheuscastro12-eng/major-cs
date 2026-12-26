@@ -2,7 +2,7 @@
 import { getActiveTournamentForWeek, getCalendarWeek, SEASON_CALENDAR } from '../../data/tournaments.ts';
 import type { Tournament } from '../../data/tournaments.ts';
 import { RATINGS_REV, rebaseRated, rebaseRoster } from '../../data/ratingsRebase.ts';
-import { getAllRealPlayers, STAND_INS } from '../../data/realTeams.ts';
+import { getAllRealPlayers, getClubById, STAND_INS } from '../../data/realTeams.ts';
 import type { RealClub, RealPlayer } from '../../data/realTeams.ts';
 import type { LiveMatchState } from '../../types.ts';
 import { clamp, decimalText } from '../career.ts';
@@ -44,6 +44,7 @@ import { withKills } from './scoreboard.ts';
 import { hydrateDepth } from './depth/state.ts';
 import { currentFixtureNode, fixtureStakes, hasOwnBracket, pickemField, pickemStarted, standingsForBoard, weekResults } from './competition.ts';
 import type { FixtureNode } from './competition.ts';
+import { fileCupWeek, nodeLines } from './cupRun.ts';
 import { specOf } from './formats.ts';
 import { CLOSING_DAY, getDiary, hydrateDiary, MATCH_DAY } from './diary.ts';
 import { debutOf, reigningOf, tellChampions, tellRun } from './news.ts';
@@ -107,7 +108,7 @@ function replayHistory(hall: HallOfFameState, state: FmCareerState): HallOfFameS
  * caixa, moral, confiança nem numeração do que já existia.
  */
 export function migrateFmCareer(old: CoreFmCareer): FmCareerState {
-  const saved = withStandIns(freshRatings(old));
+  const saved = withCrests(withStandIns(freshRatings(old)));
   const { hltv, boardroom, demoRoom, meta, comms, legacy, immersion } = saved;
   if (hltv && boardroom && demoRoom && meta && comms && legacy && immersion) return hydrateDiary(upgradeBooks(hydrateDepth(freshGoalText(saved as FmCareerState))), canRunSchedule);
   const core = saved as FmCareerState;
@@ -133,6 +134,13 @@ export function migrateFmCareer(old: CoreFmCareer): FmCareerState {
   next = trackAlumni(next);
   // Carreira antiga já no Major, ou com vaga, recebe os stickers que teria ganhado.
   return hydrateDiary(upgradeBooks(hydrateDepth(withCovers(syncMajorStickers(freshGoalText(next))))), canRunSchedule);
+}
+
+/** O escudo é o do jogo de hoje, não o do dia em que a carreira começou: clube que ganhou (ou perdeu) arquivo depois vem em dia. */
+function withCrests(saved: CoreFmCareer): CoreFmCareer {
+  const now = (c: RealClub) => { const base = getClubById(c.id); return base && base.logoUrl !== c.logoUrl ? { ...c, logoUrl: base.logoUrl } : c; };
+  const clubs = saved.clubs.map(now);
+  return clubs.some((c, i) => c !== saved.clubs[i]) ? { ...saved, clubs } : saved;
 }
 
 /** Save de antes da nota por estatística de verdade: os elencos vêm para a base nova uma vez só. */
@@ -362,14 +370,7 @@ export function spreadCircuitRound(state: FmCareerState, pairings: RivalPairing[
   const mine = state.matchHistory.filter((m) => m.season === state.season && m.week === state.week);
   const brackets = weekResults(state).filter(({ node }) => node.origin === 'SUMMARY');
   // Mapa de chave também entra nos números: sem ele, quem joga os maiores eventos sumia dos líderes da temporada.
-  const night = rngFor(state, 'numeros-chaves');
-  for (const { node } of brackets) {
-    const maps = (node.bestOf ?? 1) > 1 && node.score ? node.score : node.winnerId === node.slots[0] ? [1, 0] : [0, 1];
-    for (const i of [0, 1]) {
-      const five = startersOf(state.clubs.find((c) => c.id === node.slots[i])!);
-      for (let map = 0; map < maps[0] + maps[1]; map++) lines.push(...simulateStatLines(five, map < maps[i], night));
-    }
-  }
+  for (const game of brackets) lines.push(...nodeLines(state, game));
   // Dos eventos, o mata-mata: a fase de grupos inteira não cabe na lista.
   const finals = brackets.filter(({ node, edition }) => specOf(edition)!.stages[node.stage ?? 0].key.match(/PLAYOFFS|BRACKET/));
   const results: HltvResult[] = [
@@ -377,7 +378,7 @@ export function spreadCircuitRound(state: FmCareerState, pairings: RivalPairing[
     ...finals.reverse().map(({ node, tournament }) => ({ aId: node.slots[0]!, bId: node.slots[1]!, scoreA: node.score![0], scoreB: node.score![1], eventName: tournament.name })),
     ...toResults(state, pairings),
   ];
-  return tellChampions({ ...state, hltv: publishCircuitRound(tallyStatLines(state.hltv, lines), { season: state.season, week: state.week, day: CLOSING_DAY }, results, state.clubs) });
+  return tellChampions({ ...fileCupWeek(state), hltv: publishCircuitRound(tallyStatLines(state.hltv, lines), { season: state.season, week: state.week, day: CLOSING_DAY }, results, state.clubs) });
 }
 
 /** O que o Pick'Em do Major lê da carreira. */

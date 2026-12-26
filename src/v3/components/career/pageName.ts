@@ -6,7 +6,7 @@ import * as F from "../../engine/career/fmCareer";
 import { getFmDesk } from "../../engine/career/pressDesk";
 import { playName } from "../../engine/plays";
 import { portalName, portalNameAt } from "../portal/portalName";
-import { arrivalStep, fmHref, parseFmHash, RIVAL } from "./fmRoutes";
+import { arrivalStep, cupStepOf, fmHref, parseFmHash, RIVAL } from "./fmRoutes";
 import type { PageId } from "./fmRoutes";
 import { mailSubject, tagOf } from "./fmText";
 
@@ -31,6 +31,7 @@ export function pageName(s: F.FmCareerState, hash: string): string {
   // O HLTV aberto da Central conta esta mesma carreira.
   if (hash.startsWith("#hltv")) return portalNameAt(portal, hash);
   if (arrivalStep(hash)) return t("chegada.titulo");
+  if (cupStepOf(hash)) return t("balanco.titulo");
   const { page, view, sub, item } = parseFmHash(hash);
   if (view === "torneio") return td(F.getCompetitionView(s, sub)?.name ?? t("hltv.torneios"));
   if (view === "resultado") {
@@ -57,7 +58,8 @@ export function pageName(s: F.FmCareerState, hash: string): string {
 export function afterMatch(s: F.FmCareerState): { href: string; name: string } {
   const { fixture, phase } = F.getDayContext(s),
     series = F.openSeries(s);
-  if (!fixture || phase === "PLAYED") return { href: "#carreira/hub", name: t(PAGE_NAME.hub) };
+  // Campeonato que acabou abre o balanço dele no lugar da Visão Geral.
+  if (!fixture || phase === "PLAYED") return { href: "#carreira/hub", name: t(F.cupWaits(s) ? "balanco.titulo" : PAGE_NAME.hub) };
   return {
     href: fmHref("pre-jogo", fixture.key),
     name: series?.maps.length ? t("cup.map", { map: series.maps.length + 1, bestOf: series.bestOf }) : t("cup.playNext", { tag: tagOf(s, fixture.opponentId) }),

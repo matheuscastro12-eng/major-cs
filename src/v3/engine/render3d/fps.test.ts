@@ -152,4 +152,48 @@ describe('resolução do canvas', () => {
     // Duas tentativas, cada uma desce e volta. Antes eram duas trocas a cada 30 s.
     expect(changes).toBeLessThanOrEqual(4);
   });
+
+  /**
+   * Uma tela de 60: o quadro que passa do tempo espera a volta seguinte inteira. `load(t)` é quanto ele encarece no segundo `t`, e uma parte
+   * não encolhe com a imagem. Devolve o intervalo médio e as trocas de tamanho entre `from` e `to`, e a escala do fim.
+   */
+  const screen60 = (seconds: number, cost: number, load: (t: number) => number, [from, to]: [number, number]) => {
+    const beat = 1000 / 60, g = new ResolutionGovernor();
+    let [t, sum, n, changes, last] = [0, 0, 0, 0, g.scale];
+    while (t < seconds) {
+      const gpu = cost * load(t) * (0.3 + 0.7 * g.scale ** 2), gap = beat * Math.ceil(gpu / beat);
+      g.frame(gap, 3, gpu > 14);
+      t += gap / 1000;
+      if (t >= from && t <= to) {
+        sum += gap;
+        n++;
+        if (g.scale !== last) changes++;
+      }
+      last = g.scale;
+    }
+    return { gap: sum / n, changes, scale: g.scale };
+  };
+
+  it('um degrau que não muda nada na tela de 60 não faz o governador desistir', () => {
+    // 22 ms no tamanho inteiro, 18 com um degrau a menos: os dois levam duas voltas da tela. Só o seguinte cabe em uma.
+    const end = screen60(60, 22, () => 1, [5, 60]);
+    expect(end.scale).toBe(0.74);
+    expect(end.gap).toBeLessThan(17.2);
+    // Uma tentativa de subir, que não se sustenta.
+    expect(end.changes).toBeLessThanOrEqual(2);
+  });
+
+  it('outro programa que toma metade da placa custa poucos segundos, e a imagem volta quando ele sai', () => {
+    const shared = (t: number) => (t > 30 && t < 90 ? 2 : 1);
+    expect(screen60(90, 13, shared, [35, 90]).gap).toBeLessThan(17.2);
+    const after = screen60(400, 13, shared, [90, 400]);
+    expect(after.scale).toBe(1);
+    expect(after.changes).toBeLessThanOrEqual(4);
+  });
+
+  it('placa que esquenta no meio da partida volta a correr lisa em poucos segundos', () => {
+    // Dois minutos em dia; depois cada quadro encarece até 2,2 vezes em 20 s, e fica assim.
+    const hot = (t: number) => 1 + 1.2 * Math.min(1, Math.max(0, (t - 120) / 20));
+    expect(screen60(240, 13, hot, [145, 240]).gap).toBeLessThan(17.2);
+  });
 });
