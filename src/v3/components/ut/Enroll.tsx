@@ -33,7 +33,7 @@ function tagOf(name: string): string {
 /** Os três trios da vez, cada um já em campo contra o primeiro rival do clube. */
 function draw() {
   const seed = randomSeed(),
-    cores = U.starterCores(seed, { speaks: getLocale().slice(0, 2).toUpperCase(), shows: (nick) => !!playerPhoto(nick, true) });
+    cores = U.starterCores(seed, { speaks: getLocale().slice(0, 2).toUpperCase(), shows: (nick) => !!playerPhoto(nick) });
   return {
     seed,
     options: cores.map((core) => {
