@@ -55,7 +55,11 @@ describe("balanço", () => {
       { stop, text } = page(s, "SEASON");
     expect(stopHref(s, stop!)).toBe("#carreira/diretoria/temporada");
     expect(text).toContain(t("season.title", { season: 1, from: r.fromRank, to: r.toRank }));
-    expect(text).toContain(t(r.toRank <= r.askedRank ? "season.met" : "season.missed", { asked: r.askedRank, to: r.toRank }));
+    expect(text).toContain(t("season.ask", { ask: r.ask!, to: r.toRank }));
+    expect(text).toContain(t(`season.verdict.${r.verdict!}`, { trust: r.trust![1], money: moneyK(r.sponsorK[1]) }));
+    // Balanço gravado antes desta conta só sabe da posição.
+    const { ask: _, verdict: __, trust: ___, ...bare } = r;
+    expect(page({ ...s, seasonReview: bare }, "SEASON").text).toContain(t(r.toRank <= r.askedRank ? "season.met" : "season.missed", { asked: r.askedRank, to: r.toRank }));
     expect(text).toContain(t("season.next", { season: 2, next: r.nextRank }));
     expect(text).toContain(`${r.wins}/${r.series}`);
     expect(text).toContain(t("season.start", { season: 2 }));

@@ -1,4 +1,4 @@
-import { useI18n } from "../../i18n";
+import { t, useI18n } from "../../i18n";
 import * as F from "../../engine/career/fmCareer";
 import type { BoardNote } from "../../engine/career/types";
 import { signed } from "./fmText";
@@ -9,18 +9,28 @@ import "./trustNotes.css";
 /** Linhas à vista: o resto fica recolhido. */
 const TOP = 3;
 
+/** Os números de onde a linha saiu. */
+function facts({ kind, rank, against, wins, series, balanceK }: BoardNote): string {
+  const money = `${balanceK < 0 ? "−" : ""}${cash(Math.abs(balanceK))}`;
+  switch (kind) {
+    case "MES": return t("board.nota.partes", { rank, expected: against, wins, series, money });
+    case "VERMELHO": return t("board.nota.devendo", { money });
+    case "CORTE": return t("board.nota.abaixo", { rank, start: against });
+    case "VAGA": return t("board.nota.fechou", { rank });
+    case "CEDO": return t("board.nota.seguidas", { weeks: F.EARLY_ASK.weeks });
+    default: return t("board.nota.terminou", { rank });
+  }
+}
+
 function Note({ n }: { n: BoardNote }) {
   const { t } = useI18n();
-  const { rank, against, wins, series } = n,
-    delta = signed(n.delta),
-    money = `${n.balanceK < 0 ? "−" : ""}${cash(Math.abs(n.balanceK))}`;
   return (
     <li>
-      <b className={n.delta < 0 ? "bad" : n.delta > 0 ? "good" : undefined}>{n.kind === "MES" && !n.delta ? t("board.nota.igual") : t(`board.nota.${n.kind}`, { delta })}</b>
+      <b className={n.delta < 0 ? "bad" : n.delta > 0 ? "good" : undefined}>{t(`board.nota.${n.kind}`, { delta: n.delta ? signed(n.delta) : t("board.nota.igual") })}</b>
       <small>
         {t("calendar.semana2", { week: weekOf(n.abs) })}
         {". "}
-        {n.kind === "MES" ? t("board.nota.partes", { rank, expected: against, wins, series, money }) : n.kind === "VERMELHO" ? t("board.nota.devendo", { money }) : n.kind === "CORTE" ? t("board.nota.abaixo", { rank, start: against }) : t("board.nota.fechou", { rank })}
+        {facts(n)}
         {n.weighed && ` ${t(`board.nota.pesou.${n.weighed}`)}`}
       </small>
     </li>

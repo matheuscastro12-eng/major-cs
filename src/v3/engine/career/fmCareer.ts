@@ -70,6 +70,7 @@ import {
   getUserClub, lineupStrength, lowerFirst, mean, pushInbox, pushNews, rankClubs, rngFor, shiftBoard, shiftChemistry, staffLevel,
   raceChance, startersOf, syncFinances, toClubInfo, toFreeAgent, updateClub, updateUserPlayers, vrsExpectation, winProbability,
 } from './shared.ts';
+import { closeYear } from './yearAsk.ts';
 import type {
   CreateFmCareerOptions, FmBestOf, FmCareerState, FmGrowth, FmMapResult, FmMatchRecord, FmSeries, FmUpsetRecord, HiddenMoment, MajorStickerReport,
 } from './types.ts';
@@ -93,9 +94,12 @@ export {
 } from './market.ts';
 export { absWeek, brokenPromises, computeFmTeamRating, getUserClub, MAX_ROSTER, staffLevel, toClubInfo } from './shared.ts';
 export {
-  ADVANCE, askAdvance, boardAdvance, buildFinanceReport, computeOrgPressure, DEBT_MONTH, fanRevenueK, getBoardReport, getDismissalRisk, isMarketFrozen, nextReviewWeek, RISK_LABEL, ULTIMATUM_COST,
+  ADVANCE, askAdvance, boardAdvance, buildFinanceReport, computeOrgPressure, DEBT_MONTH, EARLY_ASK, fanRevenueK, getBoardReport, getDismissalRisk, isMarketFrozen, nextReviewWeek, RISK_LABEL, ULTIMATUM_COST,
+  YEAR_TRUST, yearTerms,
 } from './board.ts';
 export type { BoardAdvance, BoardReport, FinanceReport } from './board.ts';
+export { yearAsk, yearSides } from './yearAsk.ts';
+export type { MajorAsk, YearAsk, YearSide } from './yearAsk.ts';
 export { campaignOf, CLUB_PRIZE_SHARE, clubPrizeK, cutLine, entryBar, isTitle, likelyEvent, nextDoor, seasonMajors, seasonTitles, weekCampaigns, weekMoney } from './balance.ts';
 export type { CutLine, EntryBar, FmCampaign } from './balance.ts';
 export { heldSpots, lostSpot, qualifierPrize, spotFeeK, weekQualifier } from './spots.ts';
@@ -976,7 +980,7 @@ function closeMonth(state: FmCareerState): FmCareerState {
   return next;
 }
 
-/** Aniversário, queda dos veteranos e balanço da diretoria. */
+/** Aniversário, queda dos veteranos e o pedido do ano, conferido e refeito. */
 function startNewSeason(state: FmCareerState): FmCareerState {
   const rng = rngFor(state, 'temporada');
   const birthday = <T extends RealPlayer>(p: T): T => ({ ...p, age: p.age + 1 });
@@ -992,7 +996,7 @@ function startNewSeason(state: FmCareerState): FmCareerState {
     freeAgents: state.freeAgents.map(birthday),
     academy: state.academy.map(birthday),
   };
-  const opened = openBoardYear(shiftBoard(next, club.vrsRank <= 15 ? 5 : 0));
+  const opened = openBoardYear(next, closeYear(state));
   return pushNews({ ...opened, seasonReview: reviewSeason(state, opened) }, {
     category: 'Circuito', title: `Começa a temporada ${next.season}`, body: `${club.name} abre o ano em #${club.vrsRank} no VRS.`,
   });

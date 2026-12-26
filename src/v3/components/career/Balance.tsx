@@ -82,7 +82,7 @@ export function SeasonBalance({ s, r }: { s: F.FmCareerState; r: F.FmSeasonRevie
       [t("season.titles"), titles.length],
       [t("season.prizes"), moneyK(r.prizeK)],
       ...(r.stickersK ? [[t("season.stickers"), moneyK(r.stickersK)] as [string, string]] : []),
-      [t("career.confiancaDaDiretoria"), Math.round(s.board.confidence)],
+      [t("career.confiancaDaDiretoria"), r.trust && r.trust[0] !== r.trust[1] ? `${r.trust[0]} → ${r.trust[1]}` : Math.round(s.board.confidence)],
       [t("season.sponsor"), before === now ? moneyK(now) : `${moneyK(before)} → ${moneyK(now)}`],
     ];
   return (

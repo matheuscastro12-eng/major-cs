@@ -166,14 +166,21 @@ export interface BoardroomState {
   expectedRank: number;
   /** O que mexeu na confiança fora das partidas. Mais recente primeiro; save antigo não tem. */
   notes?: BoardNote[];
+  /** Semanas seguidas com o pedido do ano cumprido. */
+  inside?: number;
+  /** O pedido do ano que veio antes da hora: o texto dele e a semana. O de agora, mais alto, só acrescenta. */
+  met?: { ask: string; abs: number };
 }
+
+/** Como o pedido da diretoria fecha o ano. CORRE: ainda tem uma temporada pela frente. */
+export type YearVerdict = 'CUMPRIU' | 'EM_PARTE' | 'NAO' | 'CORRE';
 
 /** O que pesou na avaliação do mês. */
 export type BoardWeight = 'POSICAO' | 'VITORIAS' | 'CAIXA';
 
-/** Uma linha da conta da confiança: a avaliação do mês, o corte do Major e o mês fechado no vermelho. */
+/** Uma linha da conta da confiança: a avaliação do mês, o corte do Major, o mês fechado no vermelho e o pedido do ano. */
 export interface BoardNote {
-  kind: 'MES' | 'VAGA' | 'CORTE' | 'VERMELHO';
+  kind: 'MES' | 'VAGA' | 'CORTE' | 'VERMELHO' | 'CEDO' | Exclude<YearVerdict, 'CORRE'>;
   abs: number;
   /** Quanto a confiança andou de verdade: no teto e no chão ela anda menos do que a conta manda. */
   delta: number;
@@ -200,6 +207,13 @@ export interface FmSeasonReview {
   stickersK: number;
   /** Patrocínio por mês, antes e depois da renovação do ano. */
   sponsorK: [number, number];
+  /** O pedido por escrito e como ele fechou. Balanço de save antigo só tem a posição. */
+  ask?: string;
+  verdict?: YearVerdict;
+  /** Confiança antes e depois da virada. */
+  trust?: [number, number];
+  /** O pedido veio antes da hora: o maior, que entrou no lugar, e se ele também saiu. */
+  early?: { ask: string; done: boolean };
 }
 
 // ─── Preparação ──────────────────────────────────────────────────────────────

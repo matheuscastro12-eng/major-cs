@@ -256,11 +256,20 @@ export function stopDetail(s: F.FmCareerState, stop: Pick<FmStop, "kind" | "ref"
     }
     case "SEASON": {
       const r = s.seasonReview;
-      return r ? `${t(r.toRank <= r.askedRank ? "season.met" : "season.missed", { asked: r.askedRank, to: r.toRank })} ${t("season.next", { season: s.season, next: r.nextRank })}` : "";
+      return r ? [...askLines(r), ...(r.verdict === "CORRE" ? [] : [t("season.next", { season: s.season, next: r.nextRank })])].join(" ") : "";
     }
     case "BOARD":
       return t("fm.detail.board");
   }
+}
+
+/** O que a diretoria pediu para o ano, como fechou e o que isso fez com a confiança e o patrocínio. Balanço de save antigo só tem a posição. */
+function askLines({ ask, verdict, trust, early, askedRank, toRank: to, sponsorK }: F.FmSeasonReview): string[] {
+  if (!ask || !verdict || !trust) return [t(to <= askedRank ? "season.met" : "season.missed", { asked: askedRank, to })];
+  return [
+    t("season.ask", { ask: td(ask), to }), t(`season.verdict.${verdict}`, { trust: trust[1], money: moneyK(sponsorK[1]) }),
+    ...(early ? [t(early.done ? "season.early.done" : "season.early.missed", { ask: td(early.ask) })] : []),
+  ];
 }
 
 /** O que o jogo desta semana vale. */

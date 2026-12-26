@@ -1,7 +1,10 @@
-/* A conta da confiança: o número vem no título de cada linha, e as três partes do mês, embaixo. */
-.fm-shell .trust-notes { margin-top: 20px; }
-.rtm .trust-notes h3 { margin: 0; color: var(--white); font: 700 17px/22px var(--sans); letter-spacing: 0; text-transform: none; }
-.fm-shell .trust-notes p { margin: 2px 0 8px; color: var(--gray); font: 500 14px/20px var(--sans); }
+/* A confiança por escrito: o que o pedido do ano vale, e a conta do que já mexeu nela, com o número no título de cada linha. */
+:is(.year-terms, .trust-notes) { margin-top: 20px; }
+.rtm :is(.year-terms, .trust-notes) h3 { margin: 0; color: var(--white); font: 700 17px/22px var(--sans); letter-spacing: 0; text-transform: none; }
+.fm-shell :is(.year-terms, .trust-notes) p { margin: 2px 0 8px; color: var(--gray); font: 500 14px/20px var(--sans); }
+.fm-shell .year-terms dl { margin: 6px 0 8px; }
+.fm-shell .year-terms dd b { color: var(--gray); font: inherit; }
+.fm-shell .year-terms dd b.good { color: var(--positive); }
 .trust-notes ul { margin: 0; padding: 0; list-style: none; }
 .trust-notes li { display: grid; gap: 2px; padding: 10px 0; border-top: 1px solid var(--line); }
 .fm-shell .trust-notes li b { color: var(--white); font: 600 14px/20px var(--sans); }

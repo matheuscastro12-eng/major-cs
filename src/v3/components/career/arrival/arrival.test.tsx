@@ -33,6 +33,8 @@ const old = quiet(career([...REAL_CLUBS].sort((a, b) => a.vrsRank - b.vrsRank)[1
   s = F.openFirstDay(old),
   five = starters(s),
   bench = F.getUserClub(s).players.filter((p) => !p.isStarter);
+/** O pedido do ano como a primeira tela diz: este clube tem o Major nele. */
+const asked = (state: F.FmCareerState) => t("chegada.pedido", { ask: td(state.board.expectation) });
 const but = (state: F.FmCareerState, change: F.SquadCalls = {}): F.SquadCalls => ({ ...F.currentCalls(state), ...change });
 const plan = (state: F.FmCareerState, calls: F.SquadCalls) => planOf(state, calls, F.previewCalls(state, calls));
 const save = new ManagerSave({ load: () => null, save: () => "SAVED", clear: () => undefined } as never);
@@ -56,7 +58,15 @@ describe("o clube", () => {
     expect(ladder(40, 18, 51)).toEqual([16, 17, 18, 19, 20, null, 38, 39, 40, 41, 42]);
     expect(ladder(1, 3, 51)).toEqual([1, 2, 3, 4, 5]);
     const page = read(<Arrival s={s} set={set} step="clube" />);
-    for (const text of [F.getUserClub(s).name, t("chegada.meta", { goal: F.goalRank(s) }), td(F.eventOdds(s)!.name), t("chegada.dias", { days: 5 })]) expect(page).toContain(text);
+    for (const text of [F.getUserClub(s).name, asked(s), td(F.eventOdds(s)!.name), t("chegada.dias", { days: 5 })]) expect(page).toContain(text);
+  });
+
+  it("o pedido é o da Diretoria: o que cita o Major vem inteiro, com a linha do convite; o resto é a posição", () => {
+    const small = F.openFirstDay(quiet(career([...REAL_CLUBS].sort((a, b) => a.vrsRank - b.vrsRank)[90].id)));
+    expect([s, small].map((x) => F.yearAsk(x).major)).toEqual(["PLAYOFFS", null]);
+    const page = read(<Arrival s={s} set={set} step="clube" />);
+    expect(page).toContain(`A diretoria pede: ${s.board.expectation}. Vocês estão em #${F.getUserClub(s).vrsRank}, e os convites do Major vão até o #32.`);
+    expect(read(<Arrival s={small} set={set} step="clube" />)).toContain(t("chegada.meta", { goal: F.goalRank(small) }));
   });
 });
 
@@ -95,7 +105,7 @@ describe("quem o clube já tinha deixado de lado", () => {
   it("a primeira etapa diz quem já foi embora logo abaixo do nome do clube, antes da meta; quem saiu dos planos no mesmo dia divide a linha", () => {
     const page = read(<Arrival s={gone} set={set} step="clube" />),
       pair = F.getUserClub(gone).players.filter((p) => p.id === benched.id || p.id === other.id).map((p) => p.nick).join(", "),
-      order = [F.getUserClub(gone).name, `${t("chegada.saiu", { nick: left.nick })} ${t("chegada.saiuNota", { week: 4, role: td(ROLE[left.role]) })}`, `${pair} Fora dos planos desde 9 de dezembro`, t("chegada.meta", { goal: F.goalRank(gone) })];
+      order = [F.getUserClub(gone).name, `${t("chegada.saiu", { nick: left.nick })} ${t("chegada.saiuNota", { week: 4, role: td(ROLE[left.role]) })}`, `${pair} Fora dos planos desde 9 de dezembro`, asked(gone)];
     expect(order.map((x) => page.indexOf(x))).toEqual(order.map((x) => page.indexOf(x)).filter((x) => x >= 0).sort((a, b) => a - b));
     expect(read(<Arrival s={s} set={set} step="clube" />)).not.toContain(t("chegada.jaSaiu"));
   });

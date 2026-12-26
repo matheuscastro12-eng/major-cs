@@ -87,7 +87,37 @@ describe("por que a confiança caiu?", () => {
     for (const { code } of LOCALES) {
       setLocale(code);
       const said = page(s);
-      for (const line of [t("board.nota.MES", { delta: "−4" }), t("board.nota.VERMELHO", { delta: "−8" }), t("board.nota.CORTE", { delta: "−4" }), t("board.nota.igual"), t("board.nota.pesou.POSICAO")]) expect([code, said.includes(line)]).toEqual([code, true]);
+      for (const line of [t("board.nota.MES", { delta: "−4" }), t("board.nota.VERMELHO", { delta: "−8" }), t("board.nota.CORTE", { delta: "−4" }), t("board.nota.MES", { delta: t("board.nota.igual") }), t("board.nota.pesou.POSICAO")]) expect([code, said.includes(line)]).toEqual([code, true]);
+    }
+  });
+});
+
+describe("e se eu não bater a meta do ano? e se eu bater cedo?", () => {
+  const s0 = career(),
+    page = (x: F.FmCareerState) => text(<BoardFinancePanel s={x} set={noop} />).replaceAll("\u00a0", " ");
+  it("a Diretoria mostra antes o que falta, até quando, e quanto vale cada fim", () => {
+    const said = page(s0),
+      { rank } = F.yearAsk(s0),
+      now = F.getUserClub(s0).vrsRank;
+    expect(s0.board.expectation).toBe("Título do Major e top 3 no VRS");
+    for (const line of [
+      "Pedido até o fim da temporada 1", `Posição Top ${rank}. Hoje, #${now}. Cumprido.`, "Major Levantar a taça de um Major. Ainda falta.",
+      `Se vier Confiança +10 e patrocínio de ${moneyK(F.yearTerms(s0, "CUMPRIU").sponsorK)} por mês.`,
+      `Se vier em parte Confiança igual e patrocínio de ${moneyK(F.yearTerms(s0, "EM_PARTE").sponsorK)} por mês.`,
+      `Se não vier Confiança −12 e patrocínio de ${moneyK(F.yearTerms(s0, "NAO").sponsorK)} por mês.`,
+      "Antes da hora 3 semanas seguidas com tudo cumprido, até a semana 20: confiança +6 no dia e um pedido maior.",
+    ].map((x) => x.replaceAll("\u00a0", " "))) expect(said).toContain(line);
+  });
+  it("com o pedido batido, o maior só acrescenta", () => {
+    const met = { ...s0, board: { ...s0.board, expectation: "Terminar o ano no topo do VRS" }, boardroom: { ...s0.boardroom, met: { ask: s0.board.expectation, abs: 12 } } },
+      said = page(met);
+    expect(said).toContain("O pedido do ano veio na semana 12: Título do Major e top 3 no VRS. Este é maior e só acrescenta.");
+    expect(said).toContain("Se vier Confiança +10");
+    expect(said).toContain("Se não vier Confiança +4");
+    expect(said).not.toContain("Antes da hora");
+    for (const { code } of LOCALES) {
+      setLocale(code);
+      for (const x of [s0, met]) expect([code, page(x)]).toEqual([code, expect.not.stringMatching(/board\.|undefined|NaN|\{\w+\}/)]);
     }
   });
 });

@@ -5,6 +5,7 @@ import { marketSponsorK, openBoardYear } from './board.ts';
 import { advance, career, expectHealthy, pass, playWeek, quiet, setPlayers, starters } from './depth/testKit.ts';
 import * as F from './fmCareer.ts';
 import type { FmCareerState } from './fmCareer.ts';
+import type { YearVerdict } from './types.ts';
 
 const find = (s: FmCareerState, kind: string) => F.getAdvanceStops(s).find((x) => x.kind === kind);
 const until = (s: FmCareerState, done: (x: FmCareerState) => boolean) => {
@@ -32,6 +33,8 @@ describe('virada da temporada', () => {
     });
     expect(s.board.expectation).toBe(`Atingir o top ${s.boardroom.expectedRank} do VRS`);
     expect([s.boardroom.startRank, s.boardroom.startAbsWeek]).toEqual([F.getUserClub(s).vrsRank, F.absWeek(s)]);
+    const { ask, verdict, trust, toRank, askedRank } = s.seasonReview!;
+    expect([ask, verdict, trust]).toEqual([last.board.expectation, last.boardroom.met || toRank <= askedRank ? 'CUMPRIU' : 'NAO', [expect.any(Number), s.board.confidence]]);
     const read = F.resolveDecision(s, stop.id, 'SKIP');
     expect(read.resultCode).toBe('SEEN');
     expect(find(read.state, 'SEASON')).toBeUndefined();
@@ -45,16 +48,19 @@ describe('virada da temporada', () => {
     expect(F.getDiary(pass(old)).day).toBe(1);
   });
 
-  it('o pedido do ano sai da posição de agora, e o patrocínio anda metade do caminho para cima ou para baixo', () => {
+  it('o pedido do ano sai da posição de agora, e o patrocínio sobe conforme ele fechou', () => {
     const base = career('mibr'),
-      { monthlySponsorK } = F.getUserClub(base);
+      { monthlySponsorK } = F.getUserClub(base),
+      sponsor = (rank: number, verdict: YearVerdict) => F.getUserClub(openBoardYear(atRank(base, rank), verdict)).monthlySponsorK,
+      half = (rank: number) => Math.round((monthlySponsorK + marketSponsorK(rank)) / 2);
     for (const [rank, asked] of [[4, 3], [12, 12], [20, 18], [33, 27], [44, 36]]) {
-      const next = openBoardYear(atRank(base, rank));
-      expect(next.boardroom).toMatchObject({ startRank: rank, expectedRank: asked });
-      expect(F.getUserClub(next).monthlySponsorK).toBe(Math.round((monthlySponsorK + marketSponsorK(rank)) / 2));
+      expect(openBoardYear(atRank(base, rank), 'NAO').boardroom).toMatchObject({ startRank: rank, expectedRank: asked });
+      expect(sponsor(rank, 'EM_PARTE')).toBe(half(rank));
     }
-    expect(F.getUserClub(openBoardYear(atRank(base, 1))).monthlySponsorK).toBeGreaterThan(monthlySponsorK);
-    expect(F.getUserClub(openBoardYear(atRank(base, 40))).monthlySponsorK).toBeLessThan(monthlySponsorK);
+    // Para cima, quem cumpriu recebe tudo e quem falhou não recebe nada. Para baixo, é metade do caminho em qualquer caso.
+    expect([sponsor(1, 'CUMPRIU'), sponsor(1, 'NAO')]).toEqual([marketSponsorK(1), monthlySponsorK]);
+    expect([sponsor(40, 'CUMPRIU'), sponsor(40, 'NAO')]).toEqual([half(40), half(40)]);
+    expect(half(40)).toBeLessThan(monthlySponsorK);
   });
 
   it('meta de patrocinador que fecha manda carta com o dinheiro e a confiança, e não para o relógio', () => {

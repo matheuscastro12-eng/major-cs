@@ -7,8 +7,9 @@ import { clamp, decimalText, formatMoneyK } from '../career.ts';
 import { tellDeadline } from './news.ts';
 import { absWeek, book, getUserClub, mean, pushInbox, pushNews, rungOf, shiftBoard, updateClub, updateUserPlayers, syncFinances, weekOfYear } from './shared.ts';
 import type {
-  BoardNote, BoardroomState, BoardWeight, DismissalRisk, FmCareerState, FmLedgerCategory, FmMatchRecord, SponsorGoal, SponsorGoalKind,
+  BoardNote, BoardroomState, BoardWeight, DismissalRisk, FmCareerState, FmLedgerCategory, FmMatchRecord, SponsorGoal, SponsorGoalKind, YearVerdict,
 } from './types.ts';
+import { judgeYear, yearAsk } from './yearAsk.ts';
 
 // ─── Splits ──────────────────────────────────────────────────────────────────
 
@@ -217,12 +218,56 @@ export const createBoardroom = (state: FmCareerState): BoardroomState => ({ goal
 const RANK_SPONSOR = [...REAL_CLUBS].sort((a, b) => a.vrsRank - b.vrsRank).map((c) => c.monthlySponsorK);
 export const marketSponsorK = (rank: number): number => Math.round(mean(RANK_SPONSOR.slice(Math.max(0, rank - 3), rank + 2)));
 
-/** Ano novo: pedido novo da diretoria, e o patrocínio anda metade do caminho até o que a posição do clube vale. */
-export function openBoardYear(state: FmCareerState): FmCareerState {
+// ─── O pedido do ano ─────────────────────────────────────────────────────────
+
+/** Confiança que o pedido do ano vale. Quem bate antes da hora recebe `early` no dia e o resto na virada. */
+export const YEAR_TRUST = { met: 10, missed: -12, early: 6 } as const;
+/** Antes da hora: tantas semanas seguidas com tudo cumprido, até esta semana do ano. */
+export const EARLY_ASK = { weeks: 3, until: 20 } as const;
+
+const askText = (rank: number) => (rank === 1 ? 'Terminar o ano no topo do VRS' : `Atingir o top ${rank} do VRS`);
+
+/** O que a virada faz com a confiança e com o patrocínio do mês, para cada fim do pedido, na posição de agora. */
+export function yearTerms(state: FmCareerState, verdict: YearVerdict): { trust: number; sponsorK: number } {
+  const { monthlySponsorK: now, vrsRank } = getUserClub(state);
+  const worth = marketSponsorK(vrsRank), half = Math.round((now + worth) / 2);
+  const good = { trust: YEAR_TRUST.met, sponsorK: Math.max(worth, half) };
+  // O pedido do ano já veio: falhar no maior não tira nada dele.
+  if (state.boardroom.met) return verdict === 'CUMPRIU' ? good : { ...good, trust: YEAR_TRUST.met - YEAR_TRUST.early };
+  if (verdict === 'CUMPRIU') return good;
+  return verdict === 'NAO' ? { trust: YEAR_TRUST.missed, sponsorK: Math.min(now, half) } : { trust: 0, sponsorK: half };
+}
+
+/** Virada do ano: a diretoria paga ou cobra o pedido que acabou e faz o próximo. O que ainda corre fica como está. */
+export function openBoardYear(state: FmCareerState, verdict: YearVerdict): FmCareerState {
+  const { trust, sponsorK } = yearTerms(state, verdict);
+  const next = updateClub(state, state.userClubId, (c) => ({ ...c, monthlySponsorK: sponsorK }));
+  if (verdict === 'CORRE') return next;
+  const paid = noteBoard(next, trust, { kind: state.boardroom.met ? 'CUMPRIU' : verdict });
   const target = yearTarget(state);
-  return updateClub({
-    ...state, boardroom: { ...state.boardroom, ...target }, board: { ...state.board, expectation: `Atingir o top ${target.expectedRank} do VRS` },
-  }, state.userClubId, (c) => ({ ...c, monthlySponsorK: Math.round((c.monthlySponsorK + marketSponsorK(c.vrsRank)) / 2) }));
+  return { ...paid, boardroom: { ...paid.boardroom, ...target, inside: 0, met: undefined }, board: { ...paid.board, expectation: askText(target.expectedRank) } };
+}
+
+/** O pedido maior de quem bateu o do ano: o que se pediria a um clube desta posição, ou o degrau logo acima. */
+function raisedRank(state: FmCareerState): number {
+  const { vrsRank } = getUserClub(state), goal = yearGoal(vrsRank);
+  return goal < vrsRank && goal < (yearAsk(state).rank ?? Infinity) ? goal : [...RANK_STEPS].reverse().find((r) => r < vrsRank) ?? 1;
+}
+
+/** Pedido do ano cumprido com o ano pela metade: a diretoria reconhece no dia e pede mais. Quem já começou dentro da posição tem de segurar até o fim. */
+function checkEarlyAsk(state: FmCareerState): FmCareerState {
+  const { boardroom, board } = state, { rank, major } = yearAsk(state);
+  if (boardroom.met || state.week > EARLY_ASK.until || (!major && boardroom.startRank <= rank!)) return state;
+  const inside = judgeYear(state) === 'CUMPRIU' ? (boardroom.inside ?? 0) + 1 : 0;
+  if (inside < EARLY_ASK.weeks) return inside === (boardroom.inside ?? 0) ? state : { ...state, boardroom: { ...boardroom, inside } };
+  const expectation = askText(raisedRank(state));
+  const told = noteBoard(state, YEAR_TRUST.early, { kind: 'CEDO' });
+  return pushInbox({
+    ...told, board: { ...told.board, expectation }, boardroom: { ...told.boardroom, inside: 0, met: { ask: board.expectation, abs: absWeek(state) } },
+  }, {
+    from: 'DIRETORIA', senderName: 'Conselho do clube', subject: 'Pedido do ano cumprido antes da hora', link: 'FINANCAS', choices: [],
+    body: `O pedido era: ${board.expectation}. Já são ${EARLY_ASK.weeks} semanas seguidas com ele cumprido, e a confiança sobe ${YEAR_TRUST.early}. Agora queremos mais: ${expectation}. Se não vier, nada se perde.`,
+  });
 }
 
 const GOAL_LIMIT = 18;
@@ -292,7 +337,7 @@ export function recordBoardMatch(state: FmCareerState, record: FmMatchRecord, to
 /** Virada da semana: prazos, ultimato novo e ultimato vencido. */
 export function advanceBoardWeek(state: FmCareerState): FmCareerState {
   const now = absWeek(state);
-  let next = checkRankGoals(state);
+  let next = checkEarlyAsk(checkRankGoals(state));
   for (const g of next.boardroom.goals) {
     if (g.status !== 'ATIVA' || g.deadlineAbsWeek >= now) continue;
     next = closeGoal(next, g, g.kind === 'RATING_MEDIO' && g.samples >= MIN_RATING_MAPS && g.progress >= g.target);
@@ -326,10 +371,10 @@ export function advanceBoardWeek(state: FmCareerState): FmCareerState {
   return next;
 }
 
-/** Onde o clube deveria estar hoje: do ponto de partida até a meta, em uma temporada. */
+/** Onde o clube deveria estar hoje: do ponto de partida até a meta, no prazo do pedido. O pedido maior não aperta esta conta. */
 export function expectedRankNow(state: FmCareerState): number {
   const { startRank, startAbsWeek, expectedRank } = state.boardroom;
-  const progress = clamp((absWeek(state) - startAbsWeek) / SEASON_WEEKS, 0, 1);
+  const progress = clamp((absWeek(state) - startAbsWeek) / (SEASON_WEEKS * yearAsk(state).seasons), 0, 1);
   return Math.round(startRank + (Math.max(1, expectedRank) - startRank) * progress);
 }
 
