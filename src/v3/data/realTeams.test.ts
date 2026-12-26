@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import bo3 from '../../data/bo3-2026.json' with { type: 'json' };
 import photos from '../../data/bo3-photos.json' with { type: 'json' };
+import driveLocal from './driveLocal.ts';
 import liquipediaLocal from './liquipediaLocal.ts';
 import { getUtTemplate, UT_CARD_CATALOG } from '../engine/ut/cards.ts';
 import { tierForRank } from '../engine/career/shared.ts';
@@ -132,7 +133,7 @@ describe('fotos dos jogadores', () => {
 
   it('só sai foto que está no pacote: endereço antigo do bo3 não vira pedido à rede', () => {
     for (const nick of Object.keys(photos)) expect(playerPhoto(nick) ?? '/players/').toMatch(/^\/players\//);
-    expect(playerPhoto('910', [liquipediaLocal['910']])).toBeUndefined();
+    expect(playerPhoto('910', [driveLocal['910']])).toBeUndefined();
   });
 
   it('o recorte guardado pelo nick vale mesmo com endereço morto na lista do bo3', () => {

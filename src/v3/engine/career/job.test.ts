@@ -83,6 +83,9 @@ describe('o clube novo', () => {
     expect(F.firstDayWaits(next)).toBe(true);
     expect(next.past).toMatchObject([{ clubId: 'furia', from: 1, to: F.absWeek(out), series: 4, wins: 0 }]);
     expect(F.getClubRivalries(next)[0]).toMatchObject({ clubId: 'furia', heat: 35 });
+    // A carreira é a mesma: a semente dos sorteios e o nome do save vão junto.
+    const named = F.takeJob({ ...out, seed: 'semente', matchSalt: 'semente', saveName: 'Minha volta' }, offer.club.id);
+    expect([named.seed, named.matchSalt, named.saveName]).toEqual(['semente', 'semente', 'Minha volta']);
     // Clube que não ligou não contrata.
     expect(F.takeJob(out, 'furia')).toBe(out);
     expect(F.takeJob(next, 'furia')).toBe(next);

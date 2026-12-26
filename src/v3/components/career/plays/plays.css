@@ -288,6 +288,13 @@
   .pl-week[data-day] .pl-day-card b { display: -webkit-box; overflow: hidden; font-size: 13px; line-height: 17px; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
   .pl-week[data-day] .pl-day-card .pl-about { display: none; }
 }
+/* Janela de 1280: a lista fica ao lado do mapa, e trocar de jogada não pede rolagem. */
+@container fm-work (980px <= width < 1080px) {
+  .pl-maps { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  .pl-stage { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); }
+  .pl-stage > .pl-map { grid-column: 2; }
+  .pl-stage > .pl-detail { grid-column: 1 / -1; }
+}
 @container fm-work (width < 700px) {
   .pl-head { justify-content: space-between; }
   .pl-head > p { order: 1; }

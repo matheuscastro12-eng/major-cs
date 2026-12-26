@@ -12,8 +12,8 @@ export const CLOUD_MAX_FUTURE_MS = 5 * 60_000;
 
 // Site anterior: career (slot 1, legado) e career-2..5 (CAREER_SLOTS=5), career-1 por
 // tolerância; rtp e rtp-1..9 (RtP multi-save futuro); online; ultimate.
-// v3-*: os saves do jogo novo. Um não lê o do outro, e nenhum ocupa o lugar do outro.
-const SLOT_RE = /^(career(-[1-5])?|rtp(-[1-9])?|online|ultimate|v3-(profile|manager|solo|ut))$/;
+// v3-*: os saves do jogo novo; v3-manager é a vaga 1 da Carreira, e v3-manager-2..5 as outras. Um não lê o do outro, e nenhum ocupa o lugar do outro.
+const SLOT_RE = /^(career(-[1-5])?|rtp(-[1-9])?|online|ultimate|v3-(profile|manager(-[2-5])?|solo|ut))$/;
 
 export function cloudSlotAllowed(slot: string): boolean {
   return SLOT_RE.test(slot);

@@ -329,14 +329,17 @@ export interface CanvasSurface {
   ctx: CanvasRenderingContext2D;
 }
 
-/** null em node ou navegador sem canvas 2D. Quem chama usa createPatternTexture. */
-export function tryCanvas(width: number, height: number): CanvasSurface | null {
+/**
+ * null em node ou navegador sem canvas 2D. Quem chama usa createPatternTexture. read: quem vai ler os pixels de volta pinta
+ * na memória; na placa, a leitura esperava a fila inteira de shaders da cena.
+ */
+export function tryCanvas(width: number, height: number, read = false): CanvasSurface | null {
   try {
     if (typeof document === 'undefined') return null;
     const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
-    const ctx = canvas.getContext('2d');
+    const ctx = canvas.getContext('2d', { willReadFrequently: read });
     return ctx ? { canvas, ctx } : null;
   } catch {
     return null;

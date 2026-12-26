@@ -10,14 +10,21 @@ import { makeRoom } from "../../../state/saveSpace";
 import { browserName } from "../report/reportText";
 import { isBlank, joinProfiles, noteOf } from "./profileJoin";
 import type { ProfileNote } from "./profileJoin";
+import { clearSlot, putSlotText, slotText } from "../../engine/career/careerSlots";
+import type { SlotNo } from "../../engine/career/careerSlots";
+import { slotNoOf } from "./names";
 import { notePlayed } from "./played";
 import { markOf, openProfile, reopened, SAVE_KEYS } from "./slots";
 
 /** O que o jogo aberto empresta: trocar o save que está na memória pelo que está no disco. */
-export type Game = Record<SlotId, () => void> & {
-  /** O save do Manager que só existe na memória, quando a gravação falhou. */
+export interface Game extends Record<"profile" | "solo" | "ut", () => void> {
+  /** Um save da Carreira mudou no disco. */
+  career: (n: SlotNo) => void;
+  /** A vaga da Carreira que está aberta: as outras ficam compactadas. */
+  opened: () => SlotNo;
+  /** O save da carreira aberta que só existe na memória, quando a gravação falhou. */
   loose: () => string | null;
-};
+}
 
 interface CloudState {
   views: Views;
@@ -52,21 +59,34 @@ function put(key: string, text: string): boolean {
     return false;
   }
 }
-const read = (slot: SlotId) => loose.get(slot) ?? (slot === "manager" ? game?.loose() : null) ?? disk(SAVE_KEYS[slot]);
+const isOpened = (slot: SlotId) => slotNoOf(slot) === (game?.opened() ?? 1);
+const read = (slot: SlotId) => {
+  const n = slotNoOf(slot);
+  return loose.get(slot) ?? (isOpened(slot) ? game?.loose() : null) ?? (n ? slotText(n) : disk(SAVE_KEYS[slot]));
+};
+const reloadGame = (slot: SlotId) => {
+  const n = slotNoOf(slot);
+  if (n) game?.career(n);
+  else game?.[slot as "profile" | "solo" | "ut"]();
+};
 
 /** O save como está agora, mesmo que não tenha cabido no navegador. */
 export const saveText = read;
 
 function adopt(slot: SlotId, text: string): boolean {
-  if (!makeRoom(() => put(SAVE_KEYS[slot], text))) return false;
+  const n = slotNoOf(slot);
+  if (!makeRoom(() => (n ? putSlotText(n, text, !isOpened(slot)) : put(SAVE_KEYS[slot], text)))) return false;
   unstick(slot);
+  swap(slot);
+  return true;
+}
+function swap(slot: SlotId) {
   swapping = true;
   try {
-    game?.[slot]();
+    reloadGame(slot);
   } finally {
     swapping = false;
   }
-  return true;
 }
 
 const token = () => {
@@ -85,7 +105,13 @@ export const cloud = new CloudSync(
           adopt: (text: string) => adopt(slot, text),
           mark: (text: string) => markOf(slot, text),
           // O Manager só grava quando a pessoa faz alguma coisa. Os outros regravam ao abrir.
-          opened: slot === "manager" ? undefined : (text: string) => reopened(slot, text),
+          opened: slotNoOf(slot) ? undefined : (text: string) => reopened(slot, text),
+          clear: slotNoOf(slot)
+            ? () => {
+                clearSlot(slotNoOf(slot)!);
+                swap(slot);
+              }
+            : undefined,
           join:
             slot === "profile"
               ? {
@@ -218,7 +244,7 @@ export function connect(to: Game): () => void {
       if (key === "rtm-acct-token-v1") void refreshAccount();
       const slot = SLOTS.find((id) => SAVE_KEYS[id] === key);
       // Outra aba jogou: esta segue do ponto novo, em vez de gravar o velho por cima. O Manager já pergunta por conta própria.
-      if (slot && slot !== "manager" && newValue && !loose.has(slot)) game?.[slot]();
+      if (slot && !slotNoOf(slot) && newValue && !loose.has(slot)) reloadGame(slot);
     },
     { signal },
   );

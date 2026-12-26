@@ -23,12 +23,14 @@ export interface SaveIo {
 }
 export type SaveUpdate = State | ((old: State) => State);
 
-const DISK: SaveIo = { load: () => F.loadFmCareer(), save: (s) => F.saveFmCareer(s) };
+const DISK: SaveIo = { load: () => F.openFmCareer(), save: (s) => F.saveFmCareer(s) };
 
 export class ManagerSave {
   private readonly io: SaveIo;
   private snap: SaveSnapshot;
   private listeners = new Set<() => void>();
+  /** Outra carreira tomou o lugar desta: o que ainda chegar atrasado não grava nem muda nada. */
+  private retired = false;
   constructor(io: SaveIo = DISK) {
     this.io = io;
     this.snap = { state: io.load(), revision: 0, status: "SAVED" };
@@ -50,6 +52,7 @@ export class ManagerSave {
   }
   /** true quando dá para seguir: gravou, ou a pessoa aceitou jogar só nesta sessão. */
   commit = (update: SaveUpdate): boolean => {
+    if (this.retired) return false;
     const state = typeof update === "function" ? update(this.snap.state) : update;
     if (state === this.snap.state) return this.canGoOn();
     this.publish({ state, revision: this.snap.revision + 1, status: this.write(state) });
@@ -58,17 +61,22 @@ export class ManagerSave {
   canGoOn = () => this.snap.status === "SAVED" || this.snap.status === "SESSION";
   /** Grava de novo a mesma versão. Nenhum passo se repete. */
   retry = (): boolean => {
+    if (this.retired) return false;
     if (this.snap.status !== "CONFLICT") this.publish({ status: this.write(this.snap.state) });
     return this.snap.status === "SAVED";
   };
+  retire = () => void (this.retired = true);
+  /** Põe uma carreira nova no lugar do que esta vaga tinha. */
+  begin = (state: F.FmCareerState) => this.publish({ state, revision: this.snap.revision + 1, status: this.write(state) });
   /** Segue sem gravar. */
   keepSession = () => this.publish({ status: "SESSION" });
   /** Outra aba mudou o save. */
   external = () => this.publish({ status: "CONFLICT" });
   reload = () =>
-    this.publish({ state: this.io.load(), revision: this.snap.revision + 1, status: "SAVED" });
+    !this.retired && this.publish({ state: this.io.load(), revision: this.snap.revision + 1, status: "SAVED" });
   /** Fica com a versão desta aba e grava por cima. */
   keepMine = () => {
+    if (this.retired) return;
     this.snap = { ...this.snap, status: "SAVED" };
     this.publish({ status: this.write(this.snap.state) });
   };

@@ -660,8 +660,10 @@
   .gotv-bar > details > summary { min-width: 44px; height: 44px; }
   .gotv-bar { height: 50px; }
 }
-@media (max-width: 1140px) {
+/* Até aqui, os três botões do canto com nome chegam por cima do placar: o próximo round fica no ícone e na tecla. */
+@media (max-width: 1400px) {
   .gotv .gotv-next:not(.gotv-rest) span { display: none; }
+  .gotv .gotv-rest { padding-inline: 8px; }
 }
 /* Janela pequena: cartão de duas linhas, sem bolso nem granadas */
 @media (max-width: 1000px), (max-height: 700px) {
@@ -739,7 +741,9 @@
 }
 /* Celular em pé: os times viram gaveta, aberta pelo contador de vivos, e as chamadas uma faixa em cima da barra */
 @media (max-width: 700px) {
-  .gotv { --in: 8px; --radar: 112px; --card: 58px; --read: 50px; }
+  .gotv { --in: 8px; --radar: 112px; --card: 58px; --read: 50px; --below: 320px; }
+  /* As ordens para o jogador ocupam três faixas a mais embaixo do mapa. */
+  .gotv:has(.gotv-guide) { --below: 392px; }
   .gotv-read { width: calc(100vw - 16px); min-height: 46px; margin-top: -2px; border-radius: 6px; }
   .gotv-score:has(+ .gotv-read) { border-radius: 6px; }
   .gotv-top { top: max(8px, env(safe-area-inset-top)); }
@@ -800,7 +804,7 @@
   .gotv-bottom { max-width: calc(100% - 12px); }
   .gotv[data-idle] .gotv-bottom:not(:has(.gotv-bar [open], .gotv-bar :focus-visible)) { translate: -50%; }
   .gotv-bottom .gotv-bar { margin-top: 84px; }
-  .gotv:has(.gotv-guide) .gotv-bottom .gotv-bar { margin-top: 172px; }
+  .gotv:has(.gotv-guide) .gotv-bottom .gotv-bar { margin-top: 204px; }
   .gotv-card { max-width: calc(100vw - 16px); }
   .gotv-feat { width: calc(100vw - 16px); grid-template-columns: 84px minmax(0, 1fr) auto; }
   .gotv-shout { top: calc(196px + var(--read)); }
@@ -809,13 +813,15 @@
   .gotv .gotv-bar > :is(button, details) { flex: 1 1 40px; min-width: 40px; }
   .gotv .gotv-bar > button, .gotv .gotv-bar > details > summary { min-width: 40px; }
   .gotv .gotv-bar .gotv-xray { padding-inline: 0; font-size: 12px; letter-spacing: 0; }
-  .gotv .gotv-radar[data-big] { --wide: min(100vw - 16px, 100dvh - 320px - var(--read)); top: calc(118px + var(--read)); translate: -50% 0; }
+  .gotv .gotv-radar[data-big] { --wide: min(100vw - 16px, 100dvh - var(--below) - var(--read)); top: calc(118px + var(--read)); translate: -50% 0; }
   /* O próximo round mora no canto direito do mapa: a troca de andar vai para o esquerdo. */
   .gotv .gotv-radar[data-big] button { right: auto; left: 4px; min-height: 44px; }
   /* E a ficha da semana sobe para a faixa livre ao lado do contador de vivos, fora do mapa. */
   .gotv[data-screen="radar"] .gotv-prep { top: calc(66px + var(--read)); width: calc(100vw - 112px); }
   .gotv[data-screen="radar"] .gotv-prep li { min-height: 44px; }
-  .gotv[data-screen="radar"] .gotv-kills { top: calc(126px + var(--read) + min(100vw - 16px, 100dvh - 320px - var(--read))); }
+  .gotv[data-screen="radar"] .gotv-kills { top: calc(126px + var(--read) + min(100vw - 16px, 100dvh - var(--below) - var(--read))); }
+  /* Com as ordens do jogador na tela, os abates sobem para o pé do mapa: embaixo dele começam os botões. */
+  .gotv[data-screen="radar"]:has(.gotv-guide) .gotv-kills { top: calc(30px + var(--read) + min(100vw - 16px, 100dvh - var(--below) - var(--read))); }
   .gotv-notice:has(button) { flex-wrap: nowrap; text-align: start; }
 }
 /* O aviso tem faixa própria: no 3D, embaixo do minimapa; no mapa grande, embaixo do placar. O que morava ali desce enquanto ele está na tela. */

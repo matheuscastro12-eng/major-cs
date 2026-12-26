@@ -3,6 +3,7 @@ import { useState } from "react";
 import * as F from "../../../engine/career/fmCareer";
 import { formatNumber, td, useI18n } from "../../../i18n";
 import Portrait, { Logo } from "../../PlayerJerseyPortrait";
+import { usePress } from "../deal/press";
 import { signed } from "../fmText";
 import { decimal, weekOf } from "../fmWeek";
 import { baseHref, blockLine, countryOf, money, placeName, WHY } from "./baseText";
@@ -48,7 +49,7 @@ export default function BaseScreen({ s, set, place }: Props) {
             <a key={p} href={baseHref(p)} aria-current={p === chosen ? "true" : undefined} data-home={!city || undefined}>
               {city ? <img src={`/art/arena/${city.venue}.webp`} alt="" loading="lazy" /> : <i aria-hidden="true"><Logo id={s.userClubId} clubs={s.clubs} /></i>}
               <b>{city ? placeName(s, p) : t("sede.back")}</b>
-              <small>{countryOf(s, p)}</small>
+              <small title={countryOf(s, p)}>{countryOf(s, p)}</small>
               <span>{money(F.moveCostK(s, p))}</span>
             </a>
           );
@@ -62,6 +63,8 @@ export default function BaseScreen({ s, set, place }: Props) {
 function Move({ s, set, plan }: { s: F.FmCareerState; set: Props["set"]; plan: F.MovePlan }) {
   const { t } = useI18n(),
     [asking, ask] = useState(false),
+    // A pergunta nasce em cima do comando que a abriu: o segundo clique de um duplo não paga a mudança.
+    press = usePress(String(asking)),
     { place, now, there, block, costK } = plan,
     home = place === "HOME",
     city = placeName(s, place),
@@ -87,8 +90,8 @@ function Move({ s, set, plan }: { s: F.FmCareerState; set: Props["set"]; plan: F
             <>
               <p role="alert">{t("sede.sure", { cost: money(costK), left: money(F.getUserClub(s).balanceK - costK), week: weekOf(F.absWeek(s) + plan.weeks) })}</p>
               <div className="fm-actions">
-                <button type="button" className="fm-outline" onClick={() => ask(false)}>{t("sede.no")}</button>
-                <button type="button" className="fm-cta" autoFocus onClick={sign}>{t("sede.yes")}</button>
+                <button type="button" className="fm-outline" autoFocus onClick={() => ask(false)}>{t("sede.no")}</button>
+                <button type="button" className="fm-cta" {...press(sign)}>{t("sede.yes")}</button>
               </div>
             </>
           ) : (

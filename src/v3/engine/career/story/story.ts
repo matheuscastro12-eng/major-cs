@@ -4,7 +4,7 @@ import type { RealPlayer } from '../../../data/realTeams.ts';
 import { clamp } from '../../career.ts';
 import { shiftFans } from '../../hltv/hltvEngine.ts';
 import { addPledgedGoal, expectedRankNow, isSplitStart, splitDeadline, winsGoal } from '../board.ts';
-import { bringSaleOffer, isPaused, saleBlocker } from '../depth/deals.ts';
+import { bringSaleOffer, forgetPlayer, isPaused, saleBlocker } from '../depth/deals.ts';
 import type { SaleBlocker } from '../depth/deals.ts';
 import { retirePlayer } from '../depthMechanics.ts';
 import { activePromises, breakWord, getInfluence, getPairChemistry, growPairs, pledge, PROMISE_TOLL } from '../depth/lockerRoom.ts';
@@ -15,7 +15,7 @@ import type { PlayerPromise } from '../depth/types.ts';
 import { deskLock } from '../depth/window.ts';
 import { absDay, CLOSING_DAY, firstDayOf, freeDays, getDiary, onCooldown, openDecision, setCooldown, trainedDays, wasShown, withDiary } from '../diary.ts';
 import { negotiateContractRenewal } from '../market.ts';
-import { absWeek, benchOf, book, getUserClub, pushInbox, pushNews, rngFor, rungOf, shiftBoard, startersOf, updateUserPlayers } from '../shared.ts';
+import { absWeek, benchOf, book, drawKey, getUserClub, pushInbox, pushNews, rngFor, rungOf, shiftBoard, startersOf, updateUserPlayers } from '../shared.ts';
 import type { FmCareerState, InboxMessage, SponsorGoal } from '../types.ts';
 import { easeMove } from '../base/rules.ts';
 import { addEffect, pruneEffects, ratingOf } from './effects.ts';
@@ -202,7 +202,7 @@ function applyDeed(state: FmCareerState, arc: StoryArc, deed: Deed): FmCareerSta
     case 'BOARD': return shiftBoard(state, deed.by);
     case 'FANS': return { ...state, hltv: shiftFans(state.hltv, deed.by) };
     case 'RIVAL': return shiftRivalry(state, String(arc.facts.clubId), deed.by, getDepth(state).clubRivalries[String(arc.facts.clubId)]?.reason ?? `${arc.facts.score} no ${arc.facts.event}.`);
-    case 'RETIRE': return who ? retirePlayer(state, who.id, deed.staff) : state;
+    case 'RETIRE': return who ? forgetPlayer(retirePlayer(state, who.id, deed.staff), who.id) : state;
     case 'ADAPT': return who ? easeMove(state, who.id, deed.weeks) : state;
     case 'MONEY': return arc.kind === 'MUDANCA' ? book(state, `Ajuda de custo: ${arc.facts.nick}`, deed.k, 'SEDE') : book(state, arc.kind === 'DESPEDIDA' ? 'Jogo de despedida' : `Campanha com ${arc.facts.nick}`, deed.k, 'TORCIDA');
     case 'RISK': case 'FORM': return state;
@@ -478,7 +478,7 @@ function leads(state: FmCareerState): Lead[] {
 }
 
 /** Um deles, o mesmo a semana inteira. */
-const oneOf = <T>(state: FmCareerState, topic: string, list: readonly T[]): T | undefined => list[Math.floor(hash01(`${topic}~${state.userClubId}~${absWeek(state)}`) * list.length) % Math.max(1, list.length)];
+const oneOf = <T>(state: FmCareerState, topic: string, list: readonly T[]): T | undefined => list[Math.floor(hash01(`${topic}~${drawKey(state)}~${absWeek(state)}`) * list.length) % Math.max(1, list.length)];
 const LIVELY: readonly Trait[] = ['GOZADOR', 'ESQUENTADO', 'ESTRELA', 'PRODIGIO'];
 const STREAK = 3;
 const EVERYDAY: ReadonlySet<ArcKind> = new Set(['TRETA', 'VAZOU', 'POST', 'TORCIDA', 'MANIA', 'MADRUGADA', 'MESTRE', 'CONVITE']);

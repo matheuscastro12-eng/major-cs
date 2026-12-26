@@ -20,8 +20,8 @@ test('clampUpdatedAt: futuro vira agora+5min; lixo vira agora', () => {
 });
 
 test('cloudSlotAllowed: só os slots do jogo', () => {
-  for (const ok of ['career', 'career-2', 'career-5', 'rtp', 'online', 'ultimate', 'v3-profile', 'v3-manager', 'v3-solo', 'v3-ut']) assert.ok(cloudSlotAllowed(ok), ok);
-  for (const bad of ['career-6', 'career-99', 'lixo', 'career ', '', 'ultimate2', 'v3', 'v3-', 'v3-career', 'v3-ut-2', 'x'.repeat(40)]) assert.ok(!cloudSlotAllowed(bad), bad);
+  for (const ok of ['career', 'career-2', 'career-5', 'rtp', 'online', 'ultimate', 'v3-profile', 'v3-manager', 'v3-manager-2', 'v3-manager-5', 'v3-solo', 'v3-ut']) assert.ok(cloudSlotAllowed(ok), ok);
+  for (const bad of ['career-6', 'career-99', 'lixo', 'career ', '', 'ultimate2', 'v3', 'v3-', 'v3-career', 'v3-ut-2', 'v3-manager-1', 'v3-manager-6', 'v3-solo-2', 'x'.repeat(40)]) assert.ok(!cloudSlotAllowed(bad), bad);
 });
 
 // banco de 1 linha por slot com a semântica do UPSERT condicional da rota

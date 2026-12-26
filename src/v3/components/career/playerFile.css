@@ -36,7 +36,7 @@
 .fm-shell .fm-file-sides :is(button, summary) { width: 100%; min-height: 44px; text-align: center; }
 .fm-shell .fm-player-file .fm-file-sides .fm-choice { justify-content: center; }
 .fm-file-rows > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding-block: 6px; border-top: 1px solid var(--line); }
-.fm-file-rows dt { font-size: 13px; line-height: 20px; overflow-wrap: normal; }
+.fm-file-rows dt { flex: none; font-size: 13px; line-height: 20px; overflow-wrap: normal; }
 .fm-file-rows dd { font: 600 14px/20px var(--sans); text-align: end; }
 .fm-file-rows [data-warn] dd { color: var(--negative); }
 /* A diferença aparece antes do número: depois dele já está o valor novo. */

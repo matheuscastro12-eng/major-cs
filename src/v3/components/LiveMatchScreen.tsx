@@ -393,6 +393,7 @@ export default function Live({
   useEffect(() => {
     latest.current = { checkpoint, m: live };
   }, [checkpoint, live]);
+  const checkpointNow = useRef(() => {});
   // O próximo round dos melhores momentos é gravado no tempo ocioso entre os quadros, que é a maior parte de cada um.
   useEffect(() => {
     if (!reel || online) return;
@@ -417,13 +418,32 @@ export default function Live({
     };
   }, [reel, online]);
   useEffect(() => {
-    const save = () => latest.current.checkpoint(latest.current.m);
-    const timer = setInterval(save, 5000);
+    let kept: LiveMatchState | null = null;
+    const save = () => {
+      const { m, checkpoint } = latest.current;
+      // Pausada, a partida é a mesma: não há o que gravar de novo.
+      if (m === kept) return;
+      kept = m;
+      checkpoint(m);
+    };
+    checkpointNow.current = save;
+    const timer = setInterval(save, 3000);
+    // Recarregar ou fechar a aba não desmonta a tela: sem isto, a partida voltava alguns rounds.
+    const hidden = () => document.visibilityState === "hidden" && save();
+    window.addEventListener("pagehide", save);
+    document.addEventListener("visibilitychange", hidden);
     return () => {
       clearInterval(timer);
+      window.removeEventListener("pagehide", save);
+      document.removeEventListener("visibilitychange", hidden);
       save();
     };
   }, []);
+  // Round fechado é round guardado: se o navegador cair, a volta é dentro do round que estava em jogo. Na simulação corrida, quem grava é o relógio.
+  const played = live.roundLog.length;
+  useEffect(() => {
+    if (played && !fast) checkpointNow.current();
+  }, [played, fast]);
   const { venueId, arenaLabel, city, stakes } = m.venueContext ?? {};
   useEffect(() => {
     audio.startArenaAmbience(
@@ -531,11 +551,12 @@ export default function Live({
   }
   // Quem sobrou sozinho aparece na tela antes de a pessoa decidir por ele.
   useEffect(() => {
-    if (!bracing) return;
+    // Com a pergunta de sair aberta, o lance espera a resposta: ele abria por cima dela.
+    if (!bracing || asking) return;
     audio.playSlowIn();
     const id = setTimeout(() => brace(m.round), BRACE_MS);
     return () => clearTimeout(id);
-  }, [bracing, m.round]);
+  }, [bracing, asking, m.round]);
   function pickReel(on: boolean) {
     setReel(on);
     saveReel(on);
@@ -894,6 +915,8 @@ export default function Live({
         key={stage3d.build}
         ref={flat ? undefined : viewport}
         quality={stage3d.quality}
+        // A cartela final também tampa tudo; o replay pedido nela acorda a cena.
+        resting={!!fast || (!!climax.over && !cup && !replay)}
         style={flat ? { position: "absolute", inset: 0, visibility: "hidden" } : undefined}
         onDown={(why, opening) => {
           toRadar();

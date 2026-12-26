@@ -288,7 +288,10 @@ export function forgetPlayer(state: FmCareerState, playerId: string): FmCareerSt
     delete rest.playerId;
     return rest;
   };
-  return withDepth(state, {
+  const plan = state.workPlan;
+  // O plano da revisão guarda a semana que tomou emprestada: sem limpar a cópia, o treino voltaria com ela.
+  const base = plan?.schedule ? { ...state, workPlan: { ...plan, schedule: { ...plan.schedule, blocks: plan.schedule.blocks.map(open) as typeof plan.schedule.blocks } } } : state;
+  return withDepth(base, {
     clauses, ...(who && { bonds, former: rememberPlayers(state, [who], getUserClub(state).name) }),
     ...(depth.growPlans && { growPlans: depth.growPlans.filter((p) => p.playerId !== playerId) }),
     promises: depth.promises.map((p) => ({
@@ -300,6 +303,17 @@ export function forgetPlayer(state: FmCareerState, playerId: string): FmCareerSt
       ...book, ctAnchors: { A: book.ctAnchors.A === playerId ? null : book.ctAnchors.A, B: book.ctAnchors.B === playerId ? null : book.ctAnchors.B },
     }])),
   });
+}
+
+/** Contrato, empréstimo e multa também levam gente embora: na virada da semana, a preparação larga quem não está mais no elenco. */
+export function forgetGone(state: FmCareerState): FmCareerState {
+  const mine = new Set(getUserClub(state).players.map((p) => p.id));
+  const { schedule, growPlans = [], promises } = getDepth(state);
+  const named = [
+    ...[...schedule.blocks, ...(state.workPlan?.schedule?.blocks ?? [])].map((b) => b.playerId),
+    ...growPlans.map((p) => p.playerId), ...promises.filter((p) => p.status === 'ATIVA').map((p) => p.playerId),
+  ];
+  return [...new Set(named)].reduce<FmCareerState>((s, id) => (id && !mine.has(id) ? forgetPlayer(s, id) : s), state);
 }
 
 const settleLetter = (state: FmCareerState, messageId: string, answerSummary: string): FmCareerState =>

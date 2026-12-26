@@ -76,7 +76,7 @@ export default async function handler(
   if (!acc.length) { res.status(401).json({ error: 'conta não encontrada' }); return; }
   if (!acc[0].paid) { res.status(403).json({ error: 'unpaid', message: 'Este recurso faz parte da conta com save na nuvem.' }); return; }
 
-  // [O0-29] só slots conhecidos (career, career-2..5, rtp, online, ultimate).
+  // [O0-29] só slots conhecidos (career, career-2..5, rtp, online, ultimate, v3-*).
   const slot = String(body.slot ?? 'career').slice(0, 40);
   if (!cloudSlotAllowed(slot)) { res.status(400).json({ error: 'slot inválido' }); return; }
 

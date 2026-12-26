@@ -66,3 +66,17 @@
 - Corrigido na revisão: rosto cortado no celular, comando passando da largura em 390, nick partido no resultado, rótulos da régua cortados entre 768 e 1099, estilo global de `header` vazando na proposta.
 - Revisão: 1440, 1280, 820 e 390 em claro e escuro nas cinco telas, sem rolagem lateral; alvos de 44 px no celular (no Radar o alvo é a linha inteira) e contraste medido.
 - Não testado: celular e leitor de tela reais, zoom de 200%. `/unslop` não foi rodado.
+
+## 26/12/2026: carreiras salvas, limite do plano e parada da temporada 2 (modo autônomo)
+- Pedido: até cinco carreiras lado a lado, com o limite de cada plano à vista, e a recuperação do save que não abriu. Não é redesign: fontes, tokens, botões e a barra/miolo/rodapé da escolha de clube ficam como estão.
+- Público e uso: quem já joga e volta para trocar de história. A primeira coisa a ver é qual carreira está aberta e onde cada uma parou.
+- Composição: uma coluna larga de fichas, uma por carreira, e ao lado a coluna do plano. A ficha tem o escudo no tamanho da análise do elenco, o nome em Barlow e a régua das 26 semanas, que é o mesmo jeito de contar tempo da Visão Geral. Os números (ranking, caixa, títulos, último acesso) ficam em linha, sem cartões dentro de cartões.
+- O plano é uma tabela de duas colunas, grátis e vitalícia, com o preço do servidor e um botão só. A linha das temporadas só aparece quando a trava está ligada: a tela não promete limite que não existe.
+- Apagar pergunta no mesmo lugar, com o nome e a semana da carreira, e o botão que confirma não ouve o segundo clique de um duplo.
+- Direções descartadas, sem código: grade de cinco cartões iguais (vaga vazia pesa tanto quanto carreira) e uma gaveta por cima do jogo (não cabe a recuperação).
+- Estados: nenhuma carreira, uma, cinco, partida aberta, sem espaço, save que não abriu, conta fora do ar, renomeando e apagando.
+- Movimento: só o que a tela de escolha já tem; nada novo.
+- Revisão: dez cenas em 1280×800, 1440×900 e 390×844, claro e escuro, sem rolagem lateral, sem erro no console e com o contraste do texto medido acima de 4,5:1 (3:1 nos títulos grandes). A foto da parada da temporada 2 não entra nessa conta: lá os números ficam sobre um fundo escuro próprio.
+- Corrigido na revisão: linhas e molduras herdadas dentro da lista, régua das semanas em pontos soltos, preço que não aparecia quando se chegava direto na tela, "Sem limite" encostado no número ao lado e números da temporada sobre a foto.
+- `/unslop` não foi rodado como passo à parte: a linguagem visual não mudou.
+- Não testado: celular e leitor de tela reais.

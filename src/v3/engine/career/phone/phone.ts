@@ -13,7 +13,7 @@ import { rivalryHeat, shiftRivalry } from '../depth/press.ts';
 import { getDepth, hash01, withDepth } from '../depth/state.ts';
 import { deskLock } from '../depth/window.ts';
 import { absDay, firstDayOf, getDiary, MATCH_DAY } from '../diary.ts';
-import { absWeek, benchOf, book, getUserClub, mean, shiftBoard, startersOf, updateUserPlayers } from '../shared.ts';
+import { drawKey, absWeek, benchOf, book, getUserClub, mean, shiftBoard, startersOf, updateUserPlayers } from '../shared.ts';
 import { bondOf, formerOf, shiftBonds } from '../story/people.ts';
 import type { FmCareerState, FmMatchRecord } from '../types.ts';
 import { choicesAfter, ENDINGS, fxOf, MISS_COST, readFx, SCRIPTS } from './scripts.ts';
@@ -86,7 +86,7 @@ export const storyOf = (state: FmCareerState): PhoneStory => (state.immersion as
 const keep = (state: FmCareerState, story: PhoneStory): FmCareerState => ({
   ...state, immersion: { ...state.immersion, phone: { ...state.immersion.phone, story: { ...story, calls: story.calls.slice(0, CALL_LIMIT), threads: story.threads.slice(0, THREAD_LIMIT) } } },
 });
-const salt = (state: FmCareerState) => `${state.matchSalt ?? ''}-${state.userClubId}`;
+const salt = (state: FmCareerState) => `${state.matchSalt ?? ''}-${drawKey(state)}`;
 const dice = (state: FmCareerState, topic: string, day = absDay(state)): Rng => makeRng(hashSeed(`${salt(state)}-fone-${day}-${topic}`));
 
 /** Tira uma frase do grupo, sempre entre as que menos saíram. null: o grupo já deu o que tinha nesta temporada. */
