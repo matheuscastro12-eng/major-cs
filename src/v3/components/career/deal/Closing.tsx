@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { useI18n } from "../../../i18n";
 import * as F from "../../../engine/career/fmCareer";
 import type { RealPlayer } from "../../../data/realTeams";
-import { clubOf, languageText, saleReason, signed } from "../fmText";
+import { clubOf, languageText, saleReason, signed, termText } from "../fmText";
 import { cash as moneyK } from "../spotText";
 import { LEVER, pieceText, ppRange, ppText, promiseLabel, signProblemText, toneOf, wishText } from "./dealText";
 import { Effect, SaleEffects, WordEffects } from "./Effect";
@@ -30,7 +30,7 @@ function Paper({ s, table, player, children }: Props & { children: ReactNode }) 
   }
   if (!sale) {
     rows.push([t(LEVER.salaryK), moneyK(table.kind === "EMPRESTIMO" ? player.salaryK : deal.salaryK)]);
-    rows.push([t(LEVER.months), table.kind === "EMPRESTIMO" ? t("mesa.paper.weeks", { n: F.loanWeeks(s) }) : t("mesa.piece.months", { value: deal.months })]);
+    rows.push([t(LEVER.months), table.kind === "EMPRESTIMO" ? t("mesa.paper.weeks", { n: F.loanWeeks(s) }) : termText(s, deal.months)]);
     if (table.kind !== "EMPRESTIMO") {
       if (deal.signingK) rows.push([t(LEVER.signingK), moneyK(deal.signingK)]);
       if (deal.releaseClauseK) rows.push([t(LEVER.releaseClauseK), moneyK(deal.releaseClauseK)]);

@@ -157,12 +157,14 @@ const nextRoundOf = (m: LiveMatchState): number => m.round + (m.roundPhase === '
 export const styleOf = (m: LiveMatchState, side: Side): TeamStyle =>
   (!m.coach ? 'PADRAO' : side === m.userSide ? m.coach.plans[side].style : m.coach.rivalStyle);
 
+/** A semana estudou este rival. */
+export const isStudied = (m: LiveMatchState): boolean => m.antiStratBonus > 0 || m.prep?.some((c) => c.source === 'STUDY' || c.source === 'HABIT') === true;
+
 /** O estilo do rival, se o IGL já leu. null = ainda lendo. */
 export function rivalRead(m: LiveMatchState): TeamStyle | null {
   if (!m.coach) return null;
   const known = m.round - m.coach.rivalSince >= READ_ROUNDS || (m.round - m.coach.rivalSince === READ_ROUNDS - 1 && m.roundPhase === 'ended');
-  const studied = m.antiStratBonus > 0 || m.prep?.some((c) => c.source === 'STUDY' || c.source === 'HABIT') === true;
-  return known || studied || m.coach.plans[planSide(m)].style === 'ANTI_STRAT' ? m.coach.rivalStyle : null;
+  return known || isStudied(m) || m.coach.plans[planSide(m)].style === 'ANTI_STRAT' ? m.coach.rivalStyle : null;
 }
 
 /** Pontos percentuais do técnico neste round: confronto de estilos mais o que as decisões deixaram valendo. */
@@ -190,11 +192,12 @@ function dropPlan(m: LiveMatchState): void {
   for (const side of ['TR', 'CT'] as const) if (plans[side].economy === 'AGRESSIVA') plans[side] = { ...plans[side], economy: 'EQUILIBRADA' };
 }
 
-export type CoachOrder = { style: TeamStyle } | { economy: CoachEconomy } | { buy: BuyType | null };
+export type CoachOrder = { style: TeamStyle } | { economy: CoachEconomy } | { buy: BuyType | null } | { play: string | null };
 
 /** Ordem do banco, a qualquer hora. Estilo novo no meio do round vale na hora para a trocação e no próximo para o ritmo. */
 export function giveOrder(m: LiveMatchState, order: CoachOrder): void {
   if ('buy' in order) m.coach!.buy = order.buy;
+  else if ('play' in order) m.coach!.play = order.play;
   else setPlan(m, order);
 }
 

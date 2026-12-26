@@ -216,6 +216,22 @@ describe('prazo não corre com o mercado fechado', () => {
     expectHealthy(pass(last));
   });
 
+  it('a última semana dita no começo é a última semana dele no clube', () => {
+    const [one, two, three, loose] = F.getUserClub(career(LAST)).players.map((p) => p.id), months: Record<string, number> = { [one]: 1, [two]: 2, [three]: 3 };
+    let s = quiet(setPlayers(career(LAST), (p) => ({ contractMonths: months[p.id] ?? 24 })));
+    const at = (id: string) => F.getUserClub(s).players.find((p) => p.id === id);
+    expect([one, two, three, loose].map((id) => F.contractEnd(s, at(id)!))).toEqual([4, 8, 12, 96]);
+    for (const [id, end] of [[one, 4], [two, 8], [three, 12]] as const) {
+      while (F.absWeek(s) < end) s = quiet(advance(s));
+      expect([id, F.contractEnd(s, at(id)!), !!at(id)]).toEqual([id, end, true]);
+      s = quiet(advance(s));
+      expect([id, !!at(id)]).toEqual([id, false]);
+    }
+    // Com a mesa fechada no fim do mês, a semana que ele ganhou entra na conta.
+    const held = patch(setPlayers(s, (p) => ({ contractMonths: p.id === loose ? 1 : 24 })), { heldContracts: { [loose]: F.absWeek(s) + 1 } });
+    expect(F.contractEnd(held, F.getUserClub(held).players.find((p) => p.id === loose)!)).toBe(F.absWeek(s) + 1);
+  });
+
   it('disputa, empréstimo e promessa de renovar ganham a semana que o campeonato tomou', () => {
     const player = others(before).find((p) => F.isValuedPlayer(p) && F.openBiddingWar(before, p.id, 1) !== before)!;
     const war = F.openBiddingWar(before, player.id, 1);

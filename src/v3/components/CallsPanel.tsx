@@ -5,21 +5,29 @@ import type { CallRecord, GuideDuty, LiveMatchState } from "../types";
 import { INTERMISSION_SECONDS } from "../engine/liveMatch";
 import { callLines, callName } from "../engine/callStory";
 import type { CallsView, GuideView } from "./callsView";
+import { glue } from "./gotvView";
 import * as audio from "../audio/soundEngine";
 
 /** Quanto um aviso fica na tela, em ms: o último, e o que já tem outro esperando a vez. */
 const SHOUT_MS = 2800;
 const SHOUT_LEAST_MS = 1300;
 
-/** A letra do bomb anda com a palavra anterior, para não sobrar sozinha na linha de baixo. */
-const glue = (text: string) => text.replace(/ ([AB])\b/g, "\u00a0$1");
+/** Combinado de chamar pouco: quantas já saíram do banco neste mapa. */
+export interface Pledge { nick: string; limit: number; used: number }
+export function PledgeLine({ pledge }: { pledge: Pledge }) {
+  const { t } = useI18n();
+  return (
+    <p className="gotv-pledge" data-tone={pledge.used > pledge.limit ? "bad" : pledge.used === pledge.limit ? "edge" : undefined}>
+      {t(pledge.used > pledge.limit ? "live.pledgeBroken" : pledge.used === pledge.limit ? "live.pledgeLast" : "live.pledge", { ...pledge })}
+    </p>
+  );
+}
 
 /** Chamadas do round, sempre à mão: o que dá para pedir, o que pesa em cada uma agora e no que a última deu. */
 export function CallsPanel({ view, side, pledge, onCall, children }: {
   view: CallsView;
   side: "TR" | "CT";
-  /** Combinado de chamar pouco: quantas já saíram do banco neste mapa. */
-  pledge?: { nick: string; limit: number; used: number };
+  pledge?: Pledge;
   onCall: (key: string) => void;
   /** A orientação de um jogador só, em cima dos botões do time. */
   children?: ReactNode;
@@ -49,11 +57,7 @@ export function CallsPanel({ view, side, pledge, onCall, children }: {
           {wait > 0 && <li className="gotv-track-wait">{t("live.callAgain", { sec: wait })}</li>}
         </ol>
       )}
-      {pledge && (
-        <p className="gotv-pledge" data-tone={pledge.used > pledge.limit ? "bad" : pledge.used === pledge.limit ? "edge" : undefined}>
-          {t(pledge.used > pledge.limit ? "live.pledgeBroken" : pledge.used === pledge.limit ? "live.pledgeLast" : "live.pledge", pledge)}
-        </p>
-      )}
+      {pledge && <PledgeLine pledge={pledge} />}
     </section>
   );
 }

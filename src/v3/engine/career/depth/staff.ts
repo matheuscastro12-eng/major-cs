@@ -1,7 +1,7 @@
 // Comissão com atributos, agenda da semana, scrims, burnout e jetlag.
 import { MAP_IDS } from '../../../data/maps.ts';
 import type { RealClub, RealPlayer } from '../../../data/realTeams.ts';
-import { getActiveTournamentForWeek, isHomeWeek } from '../../../data/tournaments.ts';
+import { getActiveTournamentForWeek, homeRegion, isHomeWeek } from '../../../data/tournaments.ts';
 import type { VenueThemeId } from '../../../data/tournaments.ts';
 import type { MapId, PlayerAttributes } from '../../../types.ts';
 import { playById } from '../../../data/plays.ts';
@@ -127,7 +127,7 @@ const hoursApart = (a: number, b: number) => Math.min(Math.abs(a - b), 24 - Math
 export function timezoneOfWeek(state: FmCareerState): number {
   const tournament = getActiveTournamentForWeek(state);
   if (tournament?.lan && tournament.venue !== 'bootcamp') return VENUE_UTC[tournament.venue];
-  return state.europeBootcamp.activeWeeks > 0 ? REGION_UTC.EU : REGION_UTC[getUserClub(state).region];
+  return state.europeBootcamp.activeWeeks > 0 ? REGION_UTC.EU : REGION_UTC[homeRegion(state)];
 }
 
 /** Viagem no começo da semana. Voltar para casa pesa metade. */
@@ -136,7 +136,7 @@ export function applyTravel(state: FmCareerState): FmCareerState {
   const to = timezoneOfWeek(state);
   const hours = hoursApart(timezone, to);
   if (!hours) return state;
-  const weight = to === REGION_UTC[getUserClub(state).region] ? 0.5 : 1;
+  const weight = to === REGION_UTC[homeRegion(state)] ? 0.5 : 1;
   return withDepth(changeCondition(state, (c) => ({ ...c, jetlag: c.jetlag + hours * JETLAG_PER_HOUR * weight })), { timezone: to });
 }
 
@@ -176,6 +176,9 @@ export const TRAINING_BLOCKS: Record<TrainingBlockKind, { label: string; effect:
   DESCANSO: { label: 'Descanso', effect: 'Tira fadiga, burnout e jetlag. Moral sobe.', fatigue: -8, burnout: -5 },
   MEDIA_DAY: { label: 'Dia de mídia', effect: 'Torcida e verba de patrocínio. O elenco cansa das câmeras.', fatigue: 1, burnout: 1.5 },
 };
+/** Um dia de câmeras: torcida, moral e uma fatia do patrocínio do mês. */
+export const MEDIA_DAY = { fans: 2, morale: -1, share: 0.04 } as const;
+export const mediaDayK = (state: FmCareerState): number => Math.max(1, Math.round(getUserClub(state).monthlySponsorK * MEDIA_DAY.share));
 /** Em degraus de ranking. */
 const SCRIM_RANK_GAP = 18;
 /** Carga de um bloco. Scrim interna rende metade da scrim contra outro time, e cansa metade. */
@@ -408,12 +411,12 @@ function runBlock(state: FmCareerState, block: TrainingBlock, day: number): FmCa
       next = trainAttributes(shiftProficiency(next, { retake: 3 }), `retake-${day}`, [ATTR.POSICIONAMENTO, ATTR.CLUTCH], coach);
       break;
     case 'MEDIA_DAY':
-      next = book({ ...next, hltv: shiftFans(next.hltv, 2) }, 'Dia de mídia', Math.max(1, Math.round(getUserClub(next).monthlySponsorK * 0.04)), 'PATROCINIO');
+      next = book({ ...next, hltv: shiftFans(next.hltv, MEDIA_DAY.fans) }, 'Dia de mídia', mediaDayK(next), 'PATROCINIO');
       break;
     case 'DESCANSO':
   }
   if (block.playerId) next = creditIndividualTraining(next, block.playerId);
-  const morale = block.kind === 'DESCANSO' ? 1 : block.kind === 'MEDIA_DAY' ? -1 : again ? SAME_AGAIN.morale : 0;
+  const morale = block.kind === 'DESCANSO' ? 1 : block.kind === 'MEDIA_DAY' ? MEDIA_DAY.morale : again ? SAME_AGAIN.morale : 0;
   next = updateUserPlayers(next, (p) => ({ ...p, fatigue: pct(p.fatigue + load.fatigue), morale: pct(p.morale + morale) }));
   return changeCondition(next, (c) => ({ burnoutRisk: c.burnoutRisk + load.burnout, jetlag: c.jetlag - (block.kind === 'DESCANSO' ? 12 : 0) }));
 }

@@ -2,6 +2,7 @@
 import type { Play } from "../../../data/plays";
 import { currentVetoAction } from "../../../engine/career";
 import * as F from "../../../engine/career/fmCareer";
+import { edgeLine } from "../../../engine/playRead";
 import { playName } from "../../../engine/plays";
 import { t, td, tk } from "../../../i18n";
 import type { TranslationKey } from "../../../i18n";
@@ -37,11 +38,14 @@ const share = (key: "plays.vs.share" | "plays.vs.aim", what: string, r: F.PlayRe
 
 /** O que eles fazem e esta jogada pune, ou alimenta: "defesa que roda cedo". */
 export function edgeText(e: F.PlayEdge): string {
-  if (e.habit) return t(`plays.vs.habit.${e.habit}` as TranslationKey);
-  if (e.style) return t(`plays.vs.style.${e.style}` as TranslationKey);
-  return t(e.of === "LEAN" ? "plays.vs.hits" : e.pp > 0 ? "plays.vs.light" : "plays.vs.full", { site: e.site ?? "" });
+  const { key, params } = edgeLine(e);
+  return t(key, params);
 }
 export const edgesText = (edges: readonly F.PlayEdge[]): string => first(edges.map(edgeText).join(", "));
+
+/** O que ela fez da última vez: os rounds, as granadas e os atrasos. */
+export const lastText = ({ won, total, asked, out, late }: { won: number; total: number; asked?: number; out?: number; late?: number }): string =>
+  [t("plays.tallyOf", { won, total }), asked && t("live.run.nades", { out: out ?? 0, asked }), late && t("live.run.lateTimes", { n: late, total })].filter(Boolean).join(", ");
 
 /** De onde vêm os pontos da jogada, uma parcela por linha. */
 export function reasonText(s: F.FmCareerState, p: F.PlayOn, r: F.PlayReason): string {
@@ -60,14 +64,14 @@ export function reasonText(s: F.FmCareerState, p: F.PlayOn, r: F.PlayReason): st
     case "FRESH":
       return t(r.pp > 0.3 ? "plays.why.fresh" : r.pp < -0.3 ? "plays.why.known" : "plays.why.seen");
     case "REPEAT":
-      return t("plays.why.repeat", { n: Math.max(1, Math.round(p.calls)) });
+      return r.site ? t("plays.why.crowded", { site: r.site }) : t("plays.why.repeat", { n: Math.max(1, Math.round(p.calls)) });
   }
 }
 
 /** O motivo que mais marca a jogada como boa contra este adversário, ou vazio. */
 export function bestAgainst(p: F.PlayOn): F.PlayEdge | null {
-  const [top] = p.reasons.filter((r) => r.pp >= 1 && (r.of === "LIGHT" || r.of === "LEAN" || r.of === "HABIT" || r.of === "STYLE")).sort((a, b) => b.pp - a.pp);
-  return top ? { of: top.of as F.PlayEdge["of"], habit: top.habit, style: top.style, site: top.site, pp: top.pp } : null;
+  const edge = F.mainEdge(p.reasons);
+  return edge && edge.pp > 0 ? edge : null;
 }
 
 /** "Rampa → Bomb A": de onde ele sai e onde ele chega. */

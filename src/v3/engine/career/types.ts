@@ -2,10 +2,11 @@
 import type { BenchedPlayer } from '../../data/marketNow.ts';
 import type { AcademyProspect, RealClub, RealPlayer, RegionId } from '../../data/realTeams.ts';
 import type { BrazilMilestone, CalendarState, FormatId, MajorStage, Tournament, VenueThemeId } from '../../data/tournaments.ts';
-import type { FormResult, LiveMatchState, MapId, MatchOdds, MatchTopic, NewsItem, PlayerRole, PrepCard, RoundEndReason, Side, TeamStyle, TopicTallies, TopicTally, UpsetPath, VetoState, WeaponId } from '../../types.ts';
+import type { FormResult, LiveMatchState, MapId, MatchOdds, MatchTopic, NewsItem, PlayerRole, PlayRow, PrepCard, RoundEndReason, Side, TeamStyle, TopicTallies, TopicTally, UpsetPath, VetoState, ViceKind, WeaponId } from '../../types.ts';
 import type { HltvInterviewTopic, HltvPortal, HltvStatLine } from '../hltv/hltvEngine.ts';
 import type { ImmersionState } from '../immersion/immersion.ts';
 import type { PlanFacts } from '../planRead.ts';
+import type { BaseCity, ClubBase } from './base/rules.ts';
 import type { BlockGain } from './depth/blockGains.ts';
 import type { DeskLetter, FmDepthState, PlayerPromiseKind, StaffAttributes, TrainingBlock, TrainingBlockKind, WeekBlocks } from './depth/types.ts';
 import type { StoryLetter } from './story/types.ts';
@@ -79,7 +80,9 @@ export type FmLedgerCategory =
   /** Bônus de meta de patrocinador. */
   | 'META'
   /** Loja e bilheteria. */
-  | 'TORCIDA';
+  | 'TORCIDA'
+  /** Mudança e conta da sede fora do país de origem. */
+  | 'SEDE';
 
 export interface FmLedgerEntry {
   id: string;
@@ -164,6 +167,36 @@ export interface BoardroomState {
   startAbsWeek: number;
   /** Onde a diretoria quer estar depois de uma temporada. */
   expectedRank: number;
+  /** O que mexeu na confiança fora das partidas. Mais recente primeiro; save antigo não tem. */
+  notes?: BoardNote[];
+  /** Semanas seguidas com o pedido do ano cumprido. */
+  inside?: number;
+  /** O pedido do ano que veio antes da hora: o texto dele e a semana. O de agora, mais alto, só acrescenta. */
+  met?: { ask: string; abs: number };
+}
+
+/** Como o pedido da diretoria fecha o ano. CORRE: ainda tem uma temporada pela frente. */
+export type YearVerdict = 'CUMPRIU' | 'EM_PARTE' | 'NAO' | 'CORRE';
+
+/** O que pesou na avaliação do mês. */
+export type BoardWeight = 'POSICAO' | 'VITORIAS' | 'CAIXA';
+
+/** Uma linha da conta da confiança: a avaliação do mês, o corte do Major, o mês fechado no vermelho, a meta de patrocínio e o pedido do ano. */
+export interface BoardNote {
+  kind: 'MES' | 'VAGA' | 'CORTE' | 'VERMELHO' | 'CEDO' | 'META' | 'META_NAO' | Exclude<YearVerdict, 'CORRE'>;
+  abs: number;
+  /** Quanto a confiança andou de verdade: no teto e no chão ela anda menos do que a conta manda. */
+  delta: number;
+  rank: number;
+  /** MES: a posição esperada para a data. CORTE: a do começo do ano. */
+  against: number;
+  wins: number;
+  series: number;
+  balanceK: number;
+  /** Só na meta de patrocínio: quem pediu e o quê. */
+  goal?: { sponsor: string; label: string };
+  /** Só na avaliação que mudou alguma coisa. */
+  weighed?: BoardWeight;
 }
 
 /** O ano que acabou e o que a diretoria pede para o próximo. Taças e Major a tela lê do histórico. */
@@ -179,7 +212,17 @@ export interface FmSeasonReview {
   stickersK: number;
   /** Patrocínio por mês, antes e depois da renovação do ano. */
   sponsorK: [number, number];
+  /** O pedido por escrito e como ele fechou. Balanço de save antigo só tem a posição. */
+  ask?: string;
+  verdict?: YearVerdict;
+  /** Confiança antes e depois da virada. */
+  trust?: [number, number];
+  /** O pedido veio antes da hora: o maior, que entrou no lugar, e se ele também saiu. */
+  early?: { ask: string; done: boolean };
+  /** Do elenco que virou o ano: quem subiu de overall durante ele, e quem a idade derrubou na virada. */
+  levels?: { up: FmLevelChange[]; down: FmLevelChange[] };
 }
+export interface FmLevelChange { playerId: string; nick: string; from: number; to: number }
 
 // ─── Preparação ──────────────────────────────────────────────────────────────
 
@@ -241,9 +284,7 @@ export interface EuropeBootcampState {
   costK: number;
 }
 
-export type ViceKind =
-  | 'ROTACIONA_CEDO' | 'FORCA_ECO' | 'AWP_REPETE' | 'EXECUCAO_REPETIDA' | 'ENTRADA_SEM_FLASH' | 'PAUSA_PREVISIVEL'
-  | 'LURK_TARDIO' | 'RETAKE_EM_FILA' | 'MEIO_ABANDONADO';
+export type { ViceKind } from '../../types.ts';
 
 export interface HiddenVice {
   id: string;
@@ -340,7 +381,7 @@ export interface LegacyStaffState {
 export type InboxSender = 'DIRETORIA' | 'JOGADOR' | 'OLHEIRO' | 'IMPRENSA' | 'TECNICO' | 'TORNEIO';
 
 /** Destino interno de um recado. A interface resolve a rota; o motor nunca lê o assunto. */
-export type InboxLink = 'FINANCAS' | 'TATICA' | 'DEMO' | 'CALENDARIO' | 'ELENCO' | 'MERCADO' | 'HLTV' | 'AGENDA';
+export type InboxLink = 'FINANCAS' | 'TATICA' | 'DEMO' | 'CALENDARIO' | 'ELENCO' | 'MERCADO' | 'HLTV' | 'AGENDA' | 'SEDE';
 
 /** Tipo do informe, quando a mensagem não pede decisão. */
 export type InboxKind = 'PRE_JOGO' | 'SCOUT' | 'AGENDA' | 'SESSAO_LIVRE' | 'DEMO_PROPRIA';
@@ -436,6 +477,11 @@ export interface FmMatchRecord {
   result: FormResult;
   prizeK: number;
   vrsDelta: number;
+  /** Quanto a confiança da diretoria e a torcida andaram com o jogo, quando andaram. Registro antigo não guarda. */
+  board?: number;
+  fans?: number;
+  /** O mesmo com a moral média dos titulares, na série inteira. */
+  morale?: number;
   /** false quando o assistente comandou porque a semana virou sem jogo. */
   playedLive: boolean;
   /** Registro antigo não tem o dia. */
@@ -452,6 +498,8 @@ export interface FmMatchRecord {
   tallies?: TopicTallies;
   /** O que cada preparo rendeu, nos jogos recentes. */
   prep?: FmPrepReceipt[];
+  /** O que cada jogada do livro fez, nos últimos jogos. */
+  plays?: PlayRow[];
   /** Veredito do trabalho que foi testado nesta partida. */
   work?: FmWorkResult;
   /** Jogo em que o rival era favorito, ou em que o time levou um plano. */
@@ -550,7 +598,7 @@ export interface FmDecision {
 
 export interface FmDiaryNote { at: number; code: string; refId?: string; delta?: number }
 /** Um jogador do clube que subiu de nível: o overall novo e o treino da semana que mais puxou. */
-export interface FmGrowth { weekAbs: number; playerId: string; overall: number; by?: TrainingBlockKind; /** Na sessão individual dele. */ solo?: true }
+export interface FmGrowth { weekAbs: number; playerId: string; overall: number; by?: TrainingBlockKind; /** Na sessão individual dele. */ solo?: true; /** Veio do fim do plano de evolução. */ plan?: true }
 
 export interface FmDiary {
   version: 1;
@@ -667,6 +715,8 @@ export interface FmMapResult {
   tallies?: TopicTallies;
   /** O que cada preparo rendeu neste mapa. Só na série em andamento: o registro guarda a soma. */
   prep?: FmPrepReceipt[];
+  /** O que cada jogada fez neste mapa. Só na série em andamento, como o preparo. */
+  plays?: PlayRow[];
   /** Só na série em andamento e no último relatório: o histórico guarda o placar. */
   lines?: HltvStatLine[];
   /** Com o jogo sem controle: a aposta pegou neste mapa. */
@@ -686,6 +736,8 @@ export interface FmSeries {
   fixtureKey: string;
   bestOf: FmBestOf;
   maps: FmMapResult[];
+  /** A moral média dos titulares antes do primeiro mapa. */
+  moraleFrom?: number;
   /** No confronto, antes do primeiro mapa. */
   odds?: MatchOdds;
 }
@@ -749,6 +801,10 @@ export interface FmCareerState extends CalendarState {
   comms: LeakedComms[];
   legacy: LegacyStaffState;
   immersion: ImmersionState;
+  /** Onde o clube mora. Sem ela, onde nasceu. */
+  base?: ClubBase;
+  /** Última semana absoluta em que a diretoria escreveu sobre a sede. */
+  baseHint?: number;
   /** Planos de prancheta. Save antigo não tem. */
   tactics?: FmTactics;
   /** Olheiros, vestiário, livro de táticas, agenda, mercado e imprensa. Ler com getDepth. */
@@ -781,6 +837,8 @@ export interface CustomClubInput {
   region: RegionId;
   primaryColor: string;
   secondaryColor: string;
+  /** Onde ele nasce morando. Sem ela, no país de origem. */
+  base?: BaseCity;
 }
 
 export interface CreateFmCareerOptions {

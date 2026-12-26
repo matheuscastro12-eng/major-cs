@@ -10,10 +10,11 @@ import type { KillLine } from "../engine/hltv/hltvEngine";
 import { mapDisplayName } from "../engine/simulation";
 import { formatNumber, td, useI18n } from "../i18n";
 import type { PlanFacts } from "../engine/planRead";
-import type { HighlightClip, MapId, MatchOdds, RoundEndReason, TopicTallies } from "../types";
+import type { HighlightClip, MapId, MatchOdds, RoundEndReason, PlayRow, TopicTallies } from "../types";
 import { Icon } from "./CsIcons";
 import Portrait, { Logo } from "./PlayerJerseyPortrait";
 import MatchCauses from "./MatchCauses";
+import PlayRecap from "./PlayRecap";
 import PlanVerdict from "./PlanVerdict";
 import BoardPick from "./BoardPick";
 import ScoreTable from "./ScoreTable";
@@ -47,6 +48,8 @@ export interface FinaleMatch {
   you?: { best: boolean; duel?: { nick: string; rating: number; won: boolean } };
   /** O que aconteceu em cada situação. Ausente em partida de save antigo. */
   tallies?: TopicTallies | null;
+  /** O que cada jogada do livro fez. Vazio fora da carreira. */
+  plays?: PlayRow[];
   /** No que o plano contra o favorito deu, e a chance que havia. */
   plan?: PlanFacts | null;
   odds?: MatchOdds;
@@ -186,7 +189,7 @@ export default function MatchFinale({ m, clips = [], onReplay, onDone, doneLabel
     n = story.rounds.length,
     headline = useHeadline(story, m.zebra),
     [at, run] = useState(() => (calmMotion() ? n : 0)),
-    [view, show] = useState<"BOARD" | "STORY">("BOARD"),
+    [view, show] = useState<"BOARD" | "PLAYS" | "STORY">("BOARD"),
     [tab, setTab] = useState(readTab),
     whole = m.lines.every((l) => l.board),
     done = at >= n,
@@ -255,7 +258,7 @@ export default function MatchFinale({ m, clips = [], onReplay, onDone, doneLabel
         <h2 id="finale-title">{headline}</h2>
         {m.plan && <PlanVerdict plan={m.plan} won={story.won} odds={m.odds} />}
         <div className="finale-tabs" role="group">
-          {([["BOARD", "tab.title"], ["STORY", "finale.story"]] as const)
+          {([["BOARD", "tab.title"], ...(m.plays?.length ? [["PLAYS", "plays.title"] as const] : []), ["STORY", "finale.story"]] as const)
             .map(([id, key]) => <button key={id} aria-pressed={view === id} onClick={() => show(id)}>{t(key)}</button>)}
         </div>
         {view === "BOARD" ? (
@@ -267,7 +270,7 @@ export default function MatchFinale({ m, clips = [], onReplay, onDone, doneLabel
               ))}
             </div>
           </div>
-        ) : (
+        ) : view === "PLAYS" ? <PlayRecap rows={m.plays!} /> : (
           <>
             <ChanceChart story={story} upTo={at} />
             <StoryNotes story={story} tags={[sides[0].tag, sides[1].tag]}>

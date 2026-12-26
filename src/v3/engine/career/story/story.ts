@@ -17,6 +17,7 @@ import { absDay, CLOSING_DAY, firstDayOf, freeDays, getDiary, onCooldown, openDe
 import { negotiateContractRenewal } from '../market.ts';
 import { absWeek, benchOf, book, getUserClub, pushInbox, pushNews, rngFor, rungOf, shiftBoard, startersOf, updateUserPlayers } from '../shared.ts';
 import type { FmCareerState, InboxMessage, SponsorGoal } from '../types.ts';
+import { easeMove } from '../base/rules.ts';
 import { addEffect, pruneEffects, ratingOf } from './effects.ts';
 import { bondOf, frictionOf, personOf, shiftBonds } from './people.ts';
 import { tellPaper } from './papers.ts';
@@ -202,7 +203,8 @@ function applyDeed(state: FmCareerState, arc: StoryArc, deed: Deed): FmCareerSta
     case 'FANS': return { ...state, hltv: shiftFans(state.hltv, deed.by) };
     case 'RIVAL': return shiftRivalry(state, String(arc.facts.clubId), deed.by, getDepth(state).clubRivalries[String(arc.facts.clubId)]?.reason ?? `${arc.facts.score} no ${arc.facts.event}.`);
     case 'RETIRE': return who ? retirePlayer(state, who.id, deed.staff) : state;
-    case 'MONEY': return book(state, arc.kind === 'DESPEDIDA' ? 'Jogo de despedida' : `Campanha com ${arc.facts.nick}`, deed.k, 'TORCIDA');
+    case 'ADAPT': return who ? easeMove(state, who.id, deed.weeks) : state;
+    case 'MONEY': return arc.kind === 'MUDANCA' ? book(state, `Ajuda de custo: ${arc.facts.nick}`, deed.k, 'SEDE') : book(state, arc.kind === 'DESPEDIDA' ? 'Jogo de despedida' : `Campanha com ${arc.facts.nick}`, deed.k, 'TORCIDA');
     case 'RISK': case 'FORM': return state;
   }
 }
@@ -223,7 +225,7 @@ export const ARC_NAME: Record<ArcKind, string> = {
   BRIGA: 'Os dois não se falam', CORPO: 'O corpo pediu', DESPEDIDA: 'A última temporada', MOMENTO: 'A melhor fase',
   TITULO: 'Entrevista de campeão', QUEDA: 'Entrevista depois da queda', PROVOCA: 'O outro lado falou',
   TRETA: 'Gritaria no treino', VAZOU: 'Vazou jogada nossa', POST: 'O post da noite', TORCIDA: 'A torcida na porta', MANIA: 'A mania da sorte',
-  MADRUGADA: 'Live até de madrugada', MESTRE: 'Uma hora a mais', CONVITE: 'Convite para um evento',
+  MADRUGADA: 'Live até de madrugada', MESTRE: 'Uma hora a mais', CONVITE: 'Convite para um evento', MUDANCA: 'A mudança',
 };
 
 const letterFrom = (state: FmCareerState, arc: StoryArc) => {
@@ -592,6 +594,17 @@ export function openFirstStories(state: FmCareerState): FmCareerState {
   const captain = leads(state).find((l) => l.kind === 'CHAMADA');
   return openArc(captain ? openArc(state, captain) : state, { kind: 'META', playerId: '' });
 }
+
+/** Quem não quer mudar de país pede para conversar: o primeiro hoje, o outro na semana que vem. */
+export const openMoveStories = (state: FmCareerState, ids: string[], facts: StoryParams): FmCareerState => ids.reduce((s, playerId, i) => {
+  if (!i) return openArc(s, { kind: 'MUDANCA', playerId, facts });
+  const now = absWeek(s);
+  const arc: StoryArc = {
+    id: `historia-${s.nextSerial}`, kind: 'MUDANCA', playerId, openedAbsWeek: now, scene: ARCS.MUDANCA.first, dueAbsWeek: now + i, path: [], status: 'ATIVA',
+    facts: { ...facts, nick: mine(s, playerId)!.nick },
+  };
+  return withDepth({ ...s, nextSerial: s.nextSerial + 1 }, { arcs: [arc, ...getDepth(s).arcs].slice(0, ARC_LIMIT) });
+}, state);
 
 const openMoment = (state: FmCareerState, { kind, facts }: Moment): FmCareerState => openArc(state, { kind, playerId: '', facts });
 /** A sala de imprensa depois da taça ou da queda, e o recado do outro lado. Para o dia na hora. */

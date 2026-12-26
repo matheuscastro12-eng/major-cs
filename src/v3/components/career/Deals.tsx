@@ -4,14 +4,29 @@ import { useState } from "react";
 import * as F from "../../engine/career/fmCareer";
 import type { Props } from "./Depth";
 import { keys } from "./fmText";
+import { LoanForm } from "./Grow";
 import { focusText } from "./scoutText";
+import { blockText } from "./deal/dealText";
 import { sit } from "./deal/sit";
+import type { RealPlayer } from "../../data/realTeams";
 const labels = {
   majorBonusK: tk("deals.majorK"),
   prizeSharePct: tk("deals.premios"),
   releaseClauseK: tk("deals.multaK"),
   benchSalaryCutPct: tk("deals.corteNoBanco"),
 };
+/** Depois do período de teste: sentar com ele, ou por que ainda não dá. */
+function SitAfterTrial({ s, set, p }: Props & { p: RealPlayer }) {
+  const { t } = useI18n(),
+    talk = F.tableFor(s, p.id),
+    blocker = talk ? null : F.tableBlocker(s, F.tableKindOf(s, p), p.id);
+  return (
+    <>
+      <button type="button" className="action" disabled={!!blocker} onClick={() => sit({ s, set }, p.id)}>{t(talk ? "mesa.sitAgain" : "mesa.sit")}</button>
+      {blocker && <p className="fm-note">{blockText(s, blocker, p.id)}</p>}
+    </>
+  );
+}
 type Clauses = typeof F.NO_CLAUSES;
 function Terms({
   initial,
@@ -80,9 +95,7 @@ export function Deals({ s, set, focusId = "" }: Props & { focusId?: string }) {
                   }
                 >{t("deals.encerrar")}</button>
               </div>
-              {trial2.status === "CONCLUIDO" && p && (
-                <button type="button" className="action" disabled={!F.tableFor(s, p.id) && !!F.tableBlocker(s, F.tableKindOf(s, p), p.id)} onClick={() => sit({ s, set }, p.id)}>{t(F.tableFor(s, p.id) ? "mesa.sitAgain" : "mesa.sit")}</button>
-              )}
+              {trial2.status === "CONCLUIDO" && p && <SitAfterTrial s={s} set={set} p={p} />}
             </div>
           );
         })}
@@ -112,6 +125,7 @@ export function Deals({ s, set, focusId = "" }: Props & { focusId?: string }) {
                   }
                 >{t("deals.desistir")}</button>
               </div>
+              {!shut && bidK > club.balanceK && <p className="fm-note">{t("demo.faltamK", { cost: moneyK(Math.ceil(bidK - club.balanceK)) })}</p>}
               {!shut && <Terms
                 key={w.round}
                 initial={w.clauses}
@@ -132,54 +146,11 @@ export function Deals({ s, set, focusId = "" }: Props & { focusId?: string }) {
           <summary>{t("deals.emprestimosDaBaseAtivos", { count: d.academyLoans.length })}</summary>
           {s.academy.length ? <p className="fm-note">{t("deals.loanOdds")}</p> : t("deals.nenhumProspectoRevelado")}
           {s.academy.map((a) => {
-            const l = F.getAcademyLoan(s, a.id),
-              busy = d.academyFocus?.prospectId === a.id,
-              clubs = F.loanDestinations(s, a.id);
+            const busy = d.academyFocus?.prospectId === a.id;
             return (
               <div className="drow" key={a.id}>
                 <b>{a.nick}</b>
-                {l ? (
-                  <>{t("deals.sem", { clubName: l.clubName, weeksLeft: l.weeksLeft })}<button
-                      disabled={F.recallAcademyProspect(s, a.id) === s}
-                      onClick={() => set(F.recallAcademyProspect(s, a.id))}
-                    >{t("deals.chamarDeVolta")}</button>
-                  </>
-                ) : busy ? (
-                  <span>{focusText(d.academyFocus!)}</span>
-                ) : (
-                  <form
-                    className="dline"
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      const data = new FormData(e.currentTarget);
-                      set(
-                        F.loanAcademyProspect(
-                          s,
-                          a.id,
-                          String(data.get("club")),
-                          Number(data.get("weeks")),
-                        ),
-                      );
-                    }}
-                  >
-                    <select name="club" aria-label={t("deals.destino")}>
-                      {clubs.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name} · {Math.round(F.loanOdds(a, c) * 100)}%
-                        </option>
-                      ))}
-                    </select>
-                    <input
-                      name="weeks"
-                      type="number"
-                      aria-label={t("deals.semanas")}
-                      required
-                      min={4}
-                      max={26}
-                      defaultValue={8}
-                    />{t("deals.sem2")}<button disabled={shut || !clubs.length}>{t("deals.emprestar")}</button>
-                  </form>
-                )}
+                {busy ? <span>{focusText(d.academyFocus!)}</span> : <LoanForm s={s} set={set} p={a} className="dline" />}
               </div>
             );
           })}

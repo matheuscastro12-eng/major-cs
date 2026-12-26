@@ -5,6 +5,7 @@ import { Icon } from "./CsIcons";
 import { useEffect, useMemo, useRef, useState, useId } from "react";
 import type { ReactNode } from "react";
 import * as F from "../engine/career/fmCareer";
+import BaseScreen from "./career/base/BaseScreen";
 import BoardFinancePanel from "./career/BoardFinancePanel";
 import DemoRoomPanel from "./career/DemoRoomPanel";
 import FmAdvanceStrip, { DayNow, WeekRuler } from "./career/FmAdvanceStrip";
@@ -17,7 +18,7 @@ import FmResultScreen from "./career/FmResultScreen";
 import FmTournamentScreen from "./career/FmTournamentScreen";
 import Arrival from "./career/arrival/Arrival";
 import Campaign from "./career/campaign/Campaign";
-import { arrivalStep, atStop, cupStepOf, fmHref, itemMissing, parseFmHash, PHONE } from "./career/fmRoutes";
+import { arrivalStep, atStop, BASE_SUB, cupStepOf, fmHref, itemMissing, parseFmHash, PHONE } from "./career/fmRoutes";
 import type { PageId } from "./career/fmRoutes";
 import CareerView from "./career/CareerView";
 import { PAGE_NAME, pageName } from "./career/pageName";
@@ -255,7 +256,7 @@ function FmShell({
         ) : page === "calendario" ? (
           <FmCalendarScreen key={sub} s={s} set={set} focusWeek={Number(sub) || null} />
         ) : page === "diretoria" ? (
-          <BoardFinancePanel s={s} set={set} />
+          sub === BASE_SUB ? <BaseScreen s={s} set={set} place={item} /> : <BoardFinancePanel s={s} set={set} />
         ) : page === "sala" ? (
           <DemoRoomPanel s={s} set={set} focusId={sub} />
         ) : page === "mercado" ? (
@@ -273,7 +274,7 @@ function FmShell({
             halted={adv.view.halt === "STOP"}
           />
         ) : (
-          <FmOverviewScreen s={s} set={set} w={w} world={world} />
+          <FmOverviewScreen s={s} set={set} w={w} world={world} saved={saveStatus === "SAVED"} />
         )}
       </main>
       <dialog
@@ -394,7 +395,7 @@ function SideNav({
           <b className="fm-club-name" title={c.name}>
             {c.name}
           </b>
-          <small title={t("career.oRankingDaHltvNoPortal")}>{t("career.vrsHltv", { vrsRank: c.vrsRank, rank: hltvRow?.rank ?? c.vrsRank })}</small>
+          <small title={t("fm.overview.follows")}>{t("career.vrsHltv", { vrsRank: c.vrsRank, rank: hltvRow?.rank ?? c.vrsRank })}</small>
         </div>
         <dl>
           <div>

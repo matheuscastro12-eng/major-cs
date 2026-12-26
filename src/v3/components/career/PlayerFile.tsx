@@ -11,10 +11,12 @@ import NumberShift from "../motion/NumberShift";
 import Portrait from "../PlayerJerseyPortrait";
 import { StayWord } from "./arrival/Remembered";
 import { blockText } from "./deal/dealText";
+import { SaleEffects } from "./deal/Effect";
 import { sit } from "./deal/sit";
 import { LaterButton } from "./Desk";
-import { deskLine, monthsText, signed as plus } from "./fmText";
+import { clubOf, deskLine, saleReason, signed as plus, termText, untilText } from "./fmText";
 import { decimal, moneyK } from "./fmWeek";
+import { BaseCare } from "./Grow";
 import GrowPlan from "./GrowPlan";
 import { lineupSwap } from "./lineupSwap";
 import type { LineupSwap } from "./lineupSwap";
@@ -32,13 +34,22 @@ const bar = (value: number) => ({ "--at": Math.max(0, Math.min(1, value / 100)) 
 export default function PlayerFile({ s, set, id }: Props & { id: string }) {
   const { t } = useI18n();
   // O que acabou de acontecer com ele, dito no lugar do clique.
-  const [said, say] = useState<{ key: "roster.trocou" | "roster.subiu"; nick: string; nick2: string }>();
+  const [said, say] = useState<{ key: "roster.trocou" | "roster.subiu"; nick: string; nick2: string }>(),
+    [gone, leave] = useState("");
   const club = F.getUserClub(s),
     mine = club.players.find((x) => x.id === id),
-    p = mine ?? s.academy.find((x) => x.id === id);
-  if (!p) return <p role="status" className="fm-note">{t("roster.jogadorNaoEncontradoNoElenco")}</p>;
+    prospect = mine ? undefined : s.academy.find((x) => x.id === id),
+    p = mine ?? prospect;
+  if (!p)
+    return (
+      <p role="status" tabIndex={-1} data-fm-focus className="fm-note">
+        {gone ? t("roster.rescindiu", { nick: gone, value: moneyK(s.finances.monthlyPayrollK) }) : t("roster.jogadorNaoEncontradoNoElenco")}
+      </p>
+    );
   const delta = F.playerMetaDelta(p, s.meta.current),
-    arrival = F.getDepth(s).arrivals.find((a) => a.playerId === p.id);
+    arrival = F.getDepth(s).arrivals.find((a) => a.playerId === p.id),
+    clauseK = F.getPlayerClauses(s, p.id).releaseClauseK,
+    settling = F.baseOf(s).adapting?.[p.id];
   return (
     <div className="fm-player-file">
       <div className="fm-file-head">
@@ -51,6 +62,7 @@ export default function PlayerFile({ s, set, id }: Props & { id: string }) {
             <RoleBadgeIcon role={p.role} /> {td(ROLE[p.role])}
             {p.role === "ANCHOR" && (" " + t("roster.ancoraNaDefesa"))}
           </span>
+          <small>{t("roster.funcaoFixa")}</small>
         </div>
         <p className="fm-file-ovr"><b>{p.overall}</b> {t("roster.ovrPotencial", { potential: p.potential })}</p>
       </div>
@@ -64,6 +76,7 @@ export default function PlayerFile({ s, set, id }: Props & { id: string }) {
           <dd><NumberShift value={Math.round(p.morale)} /></dd>
         </div>
         <div style={bar(p.fatigue)} data-bar={p.fatigue > 65 ? "bad" : ""}><dt>{t("roster.fadiga")}</dt><dd>{Math.round(p.fatigue)}</dd></div>
+        {!!settling && <div><dt>{t("sede.adaptShort")}</dt><dd>{settling}</dd></div>}
         {delta !== 0 && <div><dt>{t("roster.patch2")}</dt><dd className={delta > 0 ? "good" : "bad"}>{signed(delta)}</dd></div>}
       </dl>
       <dl className="fm-file-attrs">
@@ -83,18 +96,25 @@ export default function PlayerFile({ s, set, id }: Props & { id: string }) {
             : <Promote s={s} p={p} go={(next) => { say({ key: "roster.subiu", nick: p.nick, nick2: "" }); set(next); }} />}
           <p role="status" className="fm-file-said">{said && t(said.key, { nick: said.nick, nick2: said.nick2 })}</p>
         </section>
+        {prospect && <BaseCare s={s} set={set} p={prospect} />}
         {mine && (
           <section>
             <h3>{t("roster.contrato")}</h3>
             <dl className="fm-file-rows">
               <div><dt>{t("mkt.col.salary")}</dt><dd>{t("roster.usMilMes", { salaryK: formatNumber(p.salaryK) })}</dd></div>
-              <div data-warn={(!p.loan && p.contractMonths <= 6) || undefined}><dt>{t("roster.prazo")}</dt><dd>{monthsText(p.contractMonths)}</dd></div>
+              <div data-warn={(!p.loan && p.contractMonths <= 6) || undefined}><dt>{t("roster.prazo")}</dt><dd>{termText(s, p.contractMonths, F.contractEnd(s, p))}</dd></div>
               {p.loan
-                ? <div><dt>{t("hltv.loan")}</dt><dd>{t("roster.nSemanas", { weeks: p.loan.weeksLeft })}</dd></div>
-                : !F.hasLeft(p) && <div><dt>{t("mesa.lever.releaseClauseK")}</dt><dd>{moneyK(p.buyoutK)}</dd></div>}
+                ? <div><dt>{t("hltv.loan")}</dt><dd>{t("roster.termo", { months: t("roster.nSemanas", { weeks: p.loan.weeksLeft }), until: untilText(s, F.loanEnd(s, p.loan)) })}</dd></div>
+                : !F.hasLeft(p) && (
+                  <>
+                    <div><dt>{t("roster.valorDeMercado")}</dt><dd>{moneyK(p.buyoutK)}</dd></div>
+                    <div><dt>{t("mesa.lever.releaseClauseK")}</dt><dd>{clauseK ? moneyK(clauseK) : t("roster.semMulta")}</dd></div>
+                  </>
+                )}
             </dl>
+            {p.loan && <p className="fm-note">{t("roster.emprestadoVolta", { club: clubOf(s, p.loan.ownerClubId)?.name ?? "" })}</p>}
             <StayWord s={s} id={p.id} />
-            {!p.loan && <Deal p={p} s={s} set={set} />}
+            {!p.loan && <Deal p={p} s={s} set={set} onLeave={() => leave(p.nick)} />}
           </section>
         )}
       </div>
@@ -162,8 +182,8 @@ function SinceArrival({ arrival }: { arrival: F.Arrival }) {
   );
 }
 
-/** Renovar abre a mesa com ele; colocar à venda custa moral e traz propostas. */
-function Deal({ p, s, set }: Props & { p: RealPlayer }) {
+/** Renovar abre a mesa com ele; colocar à venda custa moral e traz propostas; rescindir custa caixa e tira ele na hora. */
+function Deal({ p, s, set, onLeave }: Props & { p: RealPlayer; onLeave: () => void }) {
   const { t } = useI18n();
   const talk = F.tableFor(s, p.id),
     blocker = talk ? null : F.tableBlocker(s, "RENOVACAO", p.id),
@@ -173,7 +193,10 @@ function Deal({ p, s, set }: Props & { p: RealPlayer }) {
     clubs = F.listingClubs(s, p).length,
     worth = F.saleValueK(s, p),
     [cheap, fair] = F.LISTED_PRICE,
-    morale = `−${Math.abs(F.listingMorale(p))}`;
+    morale = `−${Math.abs(F.listingMorale(p))}`,
+    shut = F.releaseBlocker(s, p),
+    // O motivo que a renovação ou a venda já escreveu não se repete.
+    told = shut === "MAJOR" ? closed === "MAJOR" : shut === "CLOSED" && (F.opensLater(blocker) || (closed === "CLOSED" && !listed));
   return (
     <>
       {F.opensLater(blocker) ? <LaterButton s={s} set={set} id={p.id} /> : (
@@ -185,14 +208,14 @@ function Deal({ p, s, set }: Props & { p: RealPlayer }) {
       {listed ? (
         <>
           <button onClick={() => set(F.unlistPlayer(s, p.id))}>{t("roster.vitrineSair")}</button>
-          <small className="fm-note">{t("roster.vitrineAberta")}</small>
+          <small className="fm-note">{closed === "MAJOR" ? blockText(s, "TRAVA", p.id) : t("roster.vitrineAberta")}</small>
         </>
       ) : closed ? (
         <>
           <button disabled>{t("roster.vitrine")}</button>
           {/* Mercado fechado, ou jogador que já foi embora: o motivo já está logo acima, no contrato. */}
           {!(F.hasLeft(p) || (closed === "CLOSED" && F.opensLater(blocker))) && (
-            <small className="fm-note">{closed === "FROZEN" ? t("fm.reason.frozen") : closed === "CLOSED" ? deskLine(s) : t("roster.vitrineSemValor", { weeks: F.RESALE_LOCK })}</small>
+            <small className="fm-note">{closed === "FROZEN" ? t("fm.reason.frozen") : closed === "MAJOR" ? blockText(s, "TRAVA", p.id) : closed === "CLOSED" ? deskLine(s) : t("roster.vitrineSemValor", { weeks: F.RESALE_LOCK })}</small>
           )}
         </>
       ) : F.canList(s, p) && (
@@ -202,6 +225,29 @@ function Deal({ p, s, set }: Props & { p: RealPlayer }) {
           <button onClick={() => set(F.listPlayer(s, p.id))}>{t("roster.vitrine")}</button>
         </details>
       )}
+      {F.hasLeft(p) ? null : shut ? (
+        <>
+          <button disabled>{t("roster.rescindir")}</button>
+          {!told && <small className="fm-note">{shut === "MAJOR" ? blockText(s, "TRAVA", p.id) : shut === "CLOSED" ? deskLine(s) : saleReason(shut)}</small>}
+        </>
+      ) : <Release p={p} s={s} go={() => { onLeave(); set(F.releasePlayer(s, p.id)); }} />}
     </>
+  );
+}
+
+/** Rescindir em dois passos: o que custa, a folha nova e quem sente, e só depois o botão. */
+function Release({ p, s, go }: { p: RealPlayer; s: F.FmCareerState; go: () => void }) {
+  const { t } = useI18n();
+  const costK = F.severanceK(p),
+    cost = moneyK(costK),
+    left = F.getUserClub(s).balanceK - costK;
+  return (
+    <details>
+      <summary>{t("roster.rescindir")}</summary>
+      <p>{t("roster.rescindirConta", { cost, count: formatNumber(F.severanceMonths(p)), rest: moneyK(p.salaryK * p.contractMonths) })}</p>
+      <SaleEffects s={s} player={p} cashK={-costK} />
+      {left < 0 && <p className="bad">{t("staff.demitirVermelho", { balance: moneyK(left), value: F.DEBT_MONTH })}</p>}
+      <button onClick={go}>{t("roster.rescindirPor", { cost })}</button>
+    </details>
   );
 }

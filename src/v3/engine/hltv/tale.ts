@@ -26,6 +26,8 @@ export type TaleCode =
   | 'CAMPEAO_BIS' | 'PASSA_BIS' | 'VAGA_BIS' | 'VICE_BIS' | 'VENCE_BIS' | 'PERDE_BIS' | 'PROVOCA_BIS'
   // A sequência do clube, e quem foi o melhor em campo.
   | 'SEQ_V' | 'SEQ_D' | 'SEM_PERDER' | 'SEM_VENCER' | 'MVP'
+  // A sede do clube: a mudança assinada, a chegada, a volta e o primeiro resultado na casa nova.
+  | 'SEDE_ANUNCIA' | 'SEDE_CHEGA' | 'SEDE_RETORNO' | 'SEDE_CASA' | 'SEDE_VITORIA' | 'SEDE_TITULO'
   // As histórias do nosso clube que chegam à imprensa (career/story/papers.ts): a sala cheia depois da taça ou da queda...
   | 'H_CHORA' | 'H_ELENCO' | 'H_CUTUCA' | 'H_PROXIMA' | 'H_CULPA' | 'H_COBRA' | 'H_PACTO' | 'H_SAI' | 'H_VOLTA' | 'H_NAO_VOLTOU'
   // ... a provocação e o reencontro, e o dia a dia do time.

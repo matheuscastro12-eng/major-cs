@@ -42,6 +42,12 @@
 /* A diferença aparece antes do número: depois dele já está o valor novo. */
 .fm-player-file .fm-file-rows .shift[data-on="float"] > .shift-note { inset-inline: auto calc(100% + 6px); }
 
+/* Emprestar da base: o clube na linha inteira, o prazo e o comando embaixo. */
+.fm-file-loan { display: grid; grid-template-columns: 72px auto minmax(0, 1fr); align-items: center; gap: 8px; }
+.fm-file-loan > select { grid-column: 1 / -1; width: 100%; min-width: 0; }
+.fm-shell .fm-file-loan > :is(select, input) { min-height: 44px; margin: 0; }
+div.fm-file-loan { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+
 /* Quem entra e quem sai, com a troca no meio. */
 .fm-file-swap { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px; color: var(--gray); }
 .fm-file-swap > span { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: center; gap: 8px; }

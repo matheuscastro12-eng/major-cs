@@ -5,12 +5,13 @@ import type { Play, PlayKind, PlayNade } from '../data/plays.ts';
 import { PLAY_THROWS } from '../data/playThrows.ts';
 import type { PlayThrow } from '../data/playThrows.ts';
 import type { TranslationKey } from '../i18n/types.ts';
-import type { BoardPlay, LiveMatchState, LiveUnit, PlayBeat, PlayCall, PlayerRole, PlayMastery, Side, TeamBoard, UtilityId } from '../types.ts';
+import type { BoardPlay, LiveMatchState, LiveUnit, PlayBeat, PlayCall, PlayerRole, PlayMastery, PlayRun, Side, TeamBoard, UtilityId } from '../types.ts';
 import type { LineUp } from './cs/ground.ts';
 import { atDoor, KEPT } from './cs/state.ts';
 import type { Stage } from './cs/state.ts';
 import type { EngineWorld } from './cs/world.ts';
 import { habitRoll } from './habits.ts';
+import { addressOf, awaitedAt, callOdds, seenLately } from './playMemory.ts';
 
 /** A chave do nome da jogada nos textos. */
 export const playName = (id: string): TranslationKey => `play.${id}` as TranslationKey;
@@ -87,15 +88,6 @@ export function beat(m: LiveMatchState, step: PlayBeat): boolean {
   return true;
 }
 
-/** Quantas vezes a jogada já saiu neste mapa. */
-export const timesCalled = ({ roundLog }: Pick<LiveMatchState, 'roundLog'>, id: string): number => roundLog.filter((r) => r.facts?.play === id).length;
-
-/** Cada vez que uma jogada sai, a chance de ela sair de novo cai para esta parte: o IGL varia, para o rival não decorar. */
-export const AGAIN = 0.75;
-
-/** O que a repetição vale, em pontos no round: a primeira vez no mapa surpreende, e cada uma depois dela vale um ponto a menos. */
-export const repeatPp = (times: number): number => 0.8 - times;
-
 /**
  * Quanto organizar os cinco já rende em campo a mais do que o jogo solto das demos, em pontos no round, com times iguais e
  * compra cheia. Sai da força de duelo de quem joga a jogada, para o mesmo valor não entrar duas vezes: por uma em que ninguém
@@ -105,26 +97,30 @@ export const repeatPp = (times: number): number => 0.8 - times;
 const FIELD: Record<Side, number> = { TR: 4, CT: 2 };
 export const fieldPp = ({ side }: Pick<Play, 'side'>): number => FIELD[side];
 
-/** A jogada que o IGL chama neste round. Pistol e eco não têm: ali não há arma nem granada para executar nada. */
+/** As jogadas do livro para este lado do mapa. */
+export const sideBook = (m: LiveMatchState, side: Side): BoardPlay[] =>
+  (m.board?.plays ?? []).filter(({ id }) => { const play = playById(id); return play?.mapId === m.mapId && play.side === side; });
+
+/** A jogada deste round: a que o banco escolheu no intervalo ou, sem escolha, a que o IGL sorteia. Pistol e eco não têm: ali não há arma nem granada para executar nada. */
 export function drawPlay(m: LiveMatchState): PlayCall | null {
   const side = m.userSide;
   const buy = m.roundBuy?.[side];
-  const book = (m.board?.plays ?? []).filter(({ id }) => { const play = playById(id); return play?.mapId === m.mapId && play.side === side; });
+  const book = sideBook(m, side);
   if (!book.length || buy === 'pistol' || buy === 'eco') return null;
-  const chances = book.map((p) => (p.weight ?? 1) * AGAIN ** timesCalled(m, p.id));
-  let left = habitRoll(m, 'play') * chances.reduce((a, b) => a + b, 0);
-  let k = 0;
-  while (k < book.length - 1 && left >= chances[k]) left -= chances[k++];
+  const picked = book.findIndex((p) => p.id === m.coach?.play);
+  let k = Math.max(0, picked);
+  if (picked < 0) {
+    const chances = book.map((p) => callOdds(m, p));
+    let left = habitRoll(m, 'play') * chances.reduce((a, b) => a + b, 0);
+    while (k < book.length - 1 && left >= chances[k]) left -= chances[k++];
+  }
   const { id, mastery, who } = book[k];
-  return { id, side, mastery, times: timesCalled(m, id), men: castPlay(playById(id)!, m.units.filter((u) => u.side === side), who, m.board?.anchors) };
+  const play = playById(id)!, address = addressOf(play);
+  return {
+    id, side, mastery, times: seenLately(m, id), men: castPlay(play, m.units.filter((u) => u.side === side), who, m.board?.anchors),
+    ...(address && awaitedAt(m, side) === address && { awaited: true }), ...(picked >= 0 && { picked: true }),
+  };
 }
-
-/** Vezes a partir da segunda em que o time já entrou neste bomb com uma jogada do livro: o rival passa a esperar ali. */
-export const repeatedHits = (m: LiveMatchState, site: 'A' | 'B'): number =>
-  Math.max(0, m.roundLog.filter((r) => { const play = playById(r.facts?.play); return play?.side === 'TR' && play.kind !== 'DEFAULT' && play.site === site; }).length - 1);
-/** O mesmo do reforço de CT: quantas vezes, da segunda em diante, eles viram este bomb cheio. */
-export const repeatedStacks = (m: LiveMatchState, site: 'A' | 'B'): number =>
-  Math.max(0, m.roundLog.filter((r) => { const play = playById(r.facts?.play); return play?.kind === 'STACK' && play.site === site; }).length - 1);
 
 // ─── Granadas ────────────────────────────────────────────────────────────────
 
@@ -150,7 +146,7 @@ export function keepNades(m: LiveMatchState, { world }: Stage): void {
   if (!play || !m.sim || m.play!.mastery === 'RAW') return;
   const at = OPENING_SEC[play.kind];
   const when = at ? { at, until: at + ASK_SEC, hold: 0 } : { at: KEPT };
-  m.sim.asks.push(...play.nades.map((n, k) => ({ side: play.side, kind: n.kind, landmark: n.at, by: thrower(m, n), ...when, pro: playThrow(world, n, PLAY_THROWS[play.id][k], play.kind === 'RETAKE') })));
+  m.sim.asks.push(...play.nades.map((n, k) => ({ side: play.side, kind: n.kind, landmark: n.at, by: thrower(m, n), ...when, ...(n.early && { early: true }), pro: playThrow(world, n, PLAY_THROWS[play.id][k], play.kind === 'RETAKE') })));
 }
 
 /** Ainda não chegou ao lugar da granada que ele guarda para a porta. */
@@ -159,13 +155,19 @@ export function carriesDoor({ sim, units }: LiveMatchState, u: LiveUnit): boolea
   return !!sim && !atDoor(sim.bots[i]) && sim.asks.some(({ at, by }) => at === KEPT && by === i);
 }
 
-/** Chegou a hora das granadas da largada, ou das da porta. `hold` faz quem entra esperar a fumaça abrir. */
-export function throwNades(m: LiveMatchState, step: 'EARLY' | 'DOOR', hold = false): void {
+/**
+ * Chegou a hora das granadas da largada, ou das da porta. `hold` faz quem entra esperar a fumaça abrir. Com `near`, cada uma
+ * tem a hora dela: sai quando chega alguém na porta que ela fecha.
+ */
+export function throwNades(m: LiveMatchState, step: 'EARLY' | 'DOOR', hold = false, near?: (nade: PlayNade) => boolean): void {
   const play = livePlay(m, m.userSide);
-  if (!play || !m.sim || !beat(m, step)) return;
+  if (!play || !m.sim || !(near || beat(m, step))) return;
   const { t, asks } = m.sim;
   const raw = m.play!.mastery === 'RAW';
-  const due = play.nades.filter((n) => (step === 'EARLY') === (n.early === true)).map((n) => ({ ...n, by: thrower(m, n) }));
+  const due = play.nades
+    .filter((n, k) => (step === 'EARLY') === (n.early === true) && (!near || (near(n) && beat(m, `DOOR${k}`))))
+    .map((n) => ({ ...n, by: thrower(m, n) }));
+  if (!due.length) return;
   const now = (kind: UtilityId) => {
     const at = t + (kind === 'flash' && hold ? craftOf(m, play.side).flash : 0);
     return { at, until: at + ASK_SEC, ...((!hold || raw) && { hold: 0 }) };
@@ -173,4 +175,47 @@ export function throwNades(m: LiveMatchState, step: 'EARLY' | 'DOOR', hold = fal
   m.sim.asks = raw
     ? [...asks, ...due.filter(({ by, kind }) => m.units[by]?.alive && m.units[by].utilities.includes(kind)).map(({ by, kind, at }) => ({ side: play.side, kind, landmark: at, by, ...now(kind) }))]
     : asks.map((ask) => (ask.at === KEPT && due.some((n) => n.by === ask.by && n.kind === ask.kind && n.at === ask.landmark) ? { ...ask, ...now(ask.kind) } : ask));
+}
+
+// ─── Como ela saiu ───────────────────────────────────────────────────────────
+
+/** Metros do callout em que a granada ainda fecha o que a jogada pede. */
+const ON_SPOT_M = 9;
+
+/** Quais granadas da jogada já deviam ter saído. */
+const askedNow = ({ nades }: Play, { done = {} }: PlayCall, out: readonly number[]): number[] =>
+  nades.flatMap((n, k) => (done[n.early ? 'EARLY' : 'DOOR'] || done[`DOOR${k}`] || out.includes(k) ? [k] : []));
+
+/** Anota o que da jogada aconteceu neste passo. Só olha: nada do round depende disto. */
+export function watchPlay(m: LiveMatchState, { world }: Stage): void {
+  const play = livePlay(m, m.userSide);
+  if (!play || !m.sim) return;
+  const { nades, last, asked, at, late } = m.play!.seen ?? { nades: [], last: 0, asked: 0, at: 0 };
+  const fresh = m.sim.nades.filter((n) => n.id > last);
+  const out = [...nades];
+  for (const n of fresh) {
+    if (m.units[n.by]?.side !== play.side) continue;
+    const k = play.nades.findIndex((x, i) => {
+      if (x.kind !== n.kind || out.includes(i)) return false;
+      const spot = world.at(world.anchor(x.at));
+      return Math.hypot(n.tx - spot.x, n.tz - spot.z) < ON_SPOT_M;
+    });
+    if (k >= 0) out.push(k);
+  }
+  const due = askedNow(play, m.play!, out).length;
+  const left = late === undefined && play.side === 'TR' && m.roundPhase === 'execute';
+  if (!fresh.length && due === asked && !left) return;
+  m.play = { ...m.play!, seen: {
+    nades: out, last: Math.max(last, ...fresh.map((n) => n.id)), asked: due, at: due !== asked || out.length !== nades.length ? m.roundElapsedSec : at,
+    ...(left ? { late: Math.round(Math.max(0, ...m.units.filter((u) => u.alive && u.side === 'TR').map((u) => lateBy(m, u)))) } : late !== undefined && { late }),
+  } };
+}
+
+/** Como a jogada saiu até agora. null sem jogada ou sem o 3D, em que não há granada para contar. */
+export function playRun(m: LiveMatchState): PlayRun | null {
+  if (!m.play || !m.sim) return null;
+  const { mastery, dropped, seen } = m.play, play = playById(m.play.id);
+  if (!play || dropped) return play ? { mastery, asked: 0, out: 0, dropped: true } : null;
+  const out = seen?.nades ?? [];
+  return { mastery, asked: askedNow(play, m.play, out).length, out: out.length, ...(seen?.late !== undefined && { late: seen.late }) };
 }

@@ -30,7 +30,7 @@ function say(key: string, v: string | number): string {
     if (key === "nth") return NTH[getLocale()]?.(v) ?? String(v);
     return MONEY.test(key) ? formatMoneyK(v) : RATING.test(key) ? formatDecimal(v, 2) : key === "adr" ? formatDecimal(v, 1) : formatNumber(v);
   }
-  return key === "event" ? td(v) : key === "since" ? formatDate(v, { day: "numeric", month: "long", timeZone: "UTC" }) : v;
+  return key === "event" || key === "city" ? td(v) : key === "since" ? formatDate(v, { day: "numeric", month: "long", timeZone: "UTC" }) : v;
 }
 function spoken({ quote, ...w }: TaleWords): Record<string, string> {
   const words = Object.fromEntries(Object.entries(w).map(([k, v]) => [k, say(k, v)]));

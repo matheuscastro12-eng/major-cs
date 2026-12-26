@@ -30,7 +30,9 @@ export type ArcKind = 'CHAMADA' | 'VAGA' | 'CONTRATO' | 'META' | 'SAIDA' | 'CRIS
   /** Depois do jogo: a imprensa na taça e na queda, e o jogador do outro time que resolveu falar. */
   | 'TITULO' | 'QUEDA' | 'PROVOCA'
   /** O dia a dia do time. */
-  | 'TRETA' | 'VAZOU' | 'POST' | 'TORCIDA' | 'MANIA' | 'MADRUGADA' | 'MESTRE' | 'CONVITE';
+  | 'TRETA' | 'VAZOU' | 'POST' | 'TORCIDA' | 'MANIA' | 'MADRUGADA' | 'MESTRE' | 'CONVITE'
+  /** Quem não quer mudar de país com o clube. */
+  | 'MUDANCA';
 /** Quem puxa a conversa. */
 export type ArcVoice = 'JOGADOR' | 'DIRETORIA' | 'IMPRENSA' | 'RIVAL';
 
@@ -66,7 +68,10 @@ export type Deed =
   | { do: 'RIVAL'; by: number }
   /** Para de jogar e sai do elenco. */
   | { do: 'RETIRE'; who: Who; staff: boolean }
+  /** Negativo sai do caixa. */
   | { do: 'MONEY'; k: number }
+  /** Semanas a menos de adaptação na sede nova. */
+  | { do: 'ADAPT'; who: Who; weeks: number }
   /** O que ele tem que entregar no servidor até o fim do prazo: rating médio nos mapas. */
   | { do: 'FORM'; rating: number; weeks: number }
   /** Sorteio à vista: chance de dar errado. */

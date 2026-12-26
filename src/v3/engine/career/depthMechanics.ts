@@ -169,7 +169,7 @@ export function createMeta(season: number, week: number): MetaState {
   return {
     current: {
       id: 'patch-base', version: '2.0', season, week, title: 'Temporada de referência',
-      notes: ['Sem mudança de balanceamento. A próxima vem no fim do split.'],
+      notes: ['Sem mudança de balanceamento. A próxima vem no fim deste terço da temporada.'],
       weapons: { ...BASE_WEAPONS }, weaponDeltas: {}, roles: {}, tactics: { utility: 0, retake: 0, antiEco: 0 }, focus: null,
     },
     history: [],

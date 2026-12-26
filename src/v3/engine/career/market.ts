@@ -6,6 +6,8 @@ import {
   benchOf, book, brokenPromises, ensureFiveStarters, getUserClub, hiredStaffLevel, MAX_ROSTER, pushInbox, pushNews, rngFor, rungOf, shiftChemistry,
   staffLevel, startersOf, syncFinances, updateClub, updateUserPlayers, absWeek, mean, weekOfYear,
 } from './shared.ts';
+import { homeRegion } from '../../data/tournaments.ts';
+import { isAway } from './base/rules.ts';
 import { askShift, shiftStarterBonds } from './story/effects.ts';
 import { getDepth, withDepth } from './depth/state.ts';
 import { REACH, shelfOf } from './depth/shelf.ts';
@@ -209,6 +211,9 @@ export function tellLeft(before: FmCareerState, after: FmCareerState, gone: read
   }, after);
 }
 
+/** Última semana absoluta do emprestado no clube. Se cair no meio de um campeonato, ele fica até o fim. */
+export const loanEnd = (state: FmCareerState, loan: NonNullable<RealPlayer['loan']>): number => absWeek(state) + Math.max(1, loan.weeksLeft) - 1;
+
 const LOAN_OVER = 'O jogador voltou ao clube de origem.';
 /** Devolve os emprestados cujo prazo acabou. Chamado na virada da semana. No meio de um campeonato, a última semana se repete. */
 export function settleLoans(state: FmCareerState): FmCareerState {
@@ -305,9 +310,11 @@ export function hiddenProspects(state: FmCareerState, region: RegionId) {
 }
 
 /** O que uma missão de base traz com o olheiro-chefe de hoje: em quantas semanas e até quantos nomes. */
-export const missionPlan = (state: FmCareerState): { weeks: number; names: number } => {
+export const missionPlan = (state: FmCareerState, region?: RegionId): { weeks: number; names: number } => {
   const level = staffLevel(state, 'OLHEIRO_CHEFE');
-  return { weeks: Math.max(1, 3 - Math.floor(level / 2)), names: 2 + Math.floor(level / 3) };
+  // Quem mora fora procura perto da casa nova em menos tempo, e na região de origem em mais.
+  const reach = !region || !isAway(state) ? 0 : region === homeRegion(state) ? -1 : region === getUserClub(state).region ? 1 : 0;
+  return { weeks: Math.max(1, 3 - Math.floor(level / 2) + reach), names: 2 + Math.floor(level / 3) };
 };
 
 /** Até duas missões ao mesmo tempo, uma por região. Sem caixa ou região esgotada, não muda nada. */
@@ -315,7 +322,7 @@ export function launchScoutingMission(state: FmCareerState, region: RegionId): F
   const blocked = state.scoutingMissions.length >= MAX_MISSIONS || state.scoutingMissions.some((m) => m.region === region)
     || getUserClub(state).balanceK < SCOUTING_COST_K || !hiddenProspects(state, region).length;
   if (blocked) return state;
-  const { weeks: weeksLeft } = missionPlan(state);
+  const { weeks: weeksLeft } = missionPlan(state, region);
   const mission: ScoutingMission = { id: `scout-${state.nextSerial}`, region, weeksLeft, costK: SCOUTING_COST_K };
   return pushNews(
     book({ ...state, scoutingMissions: [...state.scoutingMissions, mission] }, `Observação de base: ${region}`, -SCOUTING_COST_K, 'OLHEIRO'),

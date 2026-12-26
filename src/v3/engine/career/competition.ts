@@ -1,5 +1,5 @@
 // Campeonatos da carreira: quem entra, a edição da semana, o próximo jogo do clube e a história. As regras de cada formato ficam em formats.ts.
-import { getActiveTournamentForWeek, getCalendarWeek, isCashCup, isSundayCup, MAJOR_FIELD, opensTwoWeeks, planFor, SEASON_CALENDAR, stepsBelowUsual } from '../../data/tournaments.ts';
+import { getActiveTournamentForWeek, getCalendarWeek, homeRegion, isCashCup, isSundayCup, MAJOR_FIELD, opensTwoWeeks, planFor, SEASON_CALENDAR, stepsBelowUsual } from '../../data/tournaments.ts';
 import type { FormatId, Tournament } from '../../data/tournaments.ts';
 import type { RealClub } from '../../data/realTeams.ts';
 import type { SwissStanding } from '../immersion/pickemBoard.ts';
@@ -95,7 +95,7 @@ function pickField(state: FmCareerState, t: Tournament, userIn: boolean): FmComp
   const invited = t.majorCycle && state.majorInvites?.cycle === t.majorCycle ? state.majorInvites.clubIds : null;
   // Quem ganhou a vaga num qualificatório entra antes do ranking.
   const spots = new Set((state.spots ?? []).filter((x) => x.season === state.season && x.tournamentId === t.id).map((x) => x.clubId));
-  const home = t.tier === 3 ? [user.region] : t.regions;
+  const home = t.tier === 3 ? [homeRegion(state)] : t.regions;
   const rng = makeRng(hashSeed(`${saltOf(state)}-convites-${state.season}-${t.id}`));
   // Só o evento que o técnico pôs no lugar do padrão, ou a copa em que ele entrou no domingo. O qualificatório fica como é: nele está quem quer subir.
   const picked = isSundayCup(state) || planFor(state, state.week)?.tournamentId === t.id;

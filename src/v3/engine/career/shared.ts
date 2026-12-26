@@ -7,6 +7,7 @@ import { SEASON_WEEKS } from '../../data/tournaments.ts';
 import type { BrazilMilestone } from '../../data/tournaments.ts';
 import type { ClubInfo, NewsItem, PlayerAttributes } from '../../types.ts';
 import { clamp, hashSeed } from '../career.ts';
+import { sponsorK } from './base/rules.ts';
 import type { BoardStatus, FmCareerState, FmLedgerCategory, InboxMessage, LegacyRole, StaffRole } from './types.ts';
 
 export const MAX_ROSTER = 8;
@@ -73,7 +74,7 @@ export function syncFinances(state: FmCareerState): FmCareerState {
       balanceK: club.balanceK,
       monthlyPayrollK: club.players.reduce((s, p) => s + p.salaryK, 0),
       monthlyStaffK: [...state.staff, ...state.legacy.hired].reduce((s, m) => s + m.salaryK, 0),
-      monthlySponsorK: club.monthlySponsorK,
+      monthlySponsorK: sponsorK(state),
     },
   };
 }

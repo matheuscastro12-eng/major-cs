@@ -7,7 +7,7 @@ import { career, quiet } from './depth/testKit.ts';
 import type { TrainingBlock, TrainingBlockKind } from './depth/types.ts';
 import * as F from './fmCareer.ts';
 import type { FmCareerState } from './fmCareer.ts';
-import { growPlayer } from './growth.ts';
+import { growPlayer, fileGrowth, KEPT } from './growth.ts';
 
 const base = quiet(career('mibr'));
 type Player = ReturnType<typeof F.getUserClub>['players'][number];
@@ -102,7 +102,8 @@ describe('o que a tela promete é o que acontece', () => {
     let s = quiet(career('mibr'));
     for (let i = 0; i < 40; i++) s = F.advanceCareerWeek(s);
     expect(s.grown!.length).toBeGreaterThan(4);
-    expect(s.grown!.length).toBeLessThanOrEqual(16);
+    expect(s.grown!.length).toBeLessThanOrEqual(KEPT);
+    expect(fileGrowth(s, Array.from({ length: 100 }, () => s.grown![0])).grown).toHaveLength(KEPT);
     expect(s.grown![0].weekAbs).toBeGreaterThanOrEqual(s.grown!.at(-1)!.weekAbs);
   });
 });
