@@ -2,7 +2,7 @@ import { useI18n, td, tk, formatNumber } from "../i18n";
 import { ScoutingPanel, LockerRoomPanel } from "./career/Depth";
 import StaffSchedulePanel from "./career/StaffSchedulePanel";
 import { Icon } from "./CsIcons";
-import { useEffect, useMemo, useRef, useState, useId } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, useId } from "react";
 import type { ReactNode } from "react";
 import * as F from "../engine/career/fmCareer";
 import BaseScreen from "./career/base/BaseScreen";
@@ -45,6 +45,8 @@ import { Logo } from "./PlayerJerseyPortrait";
 import { fmWorld } from "./portal/worlds";
 import type { PortalWorld } from "./portal/worlds";
 import RosterScreen from "./RosterScreen";
+/** O celular e as falas dele baixam depois da tela. */
+const PhoneRise = lazy(() => import("./phone/PhoneRise"));
 type Props = {
   s: F.FmCareerState | null;
   set: (n: F.FmCareerState) => void;
@@ -310,6 +312,9 @@ function FmShell({
       <Peek name={(href) => pageName(s, href)} lead={<MainButton adv={adv} />}>
         {(href) => <CareerView href={href} s={s} set={set} world={world} stops={stops} halted={adv.view.halt === "STOP"} />}
       </Peek>
+      <Suspense fallback={null}>
+        <PhoneRise key={s.userClubId} s={s} set={set} busy={!!ask || !!veto || !!s.liveMatch || stops.length > 0 || page === "mercado"} />
+      </Suspense>
       {veto && w.opponent && (
         <FmVetoStage
           s={s}
@@ -354,7 +359,7 @@ function SideNav({
     board = w.board,
     hltvRow = world.ranking.find((r) => r.clubId === c.id),
     unreadPhone =
-      world.life?.immersion.phone.messages.filter((m) => !m.read).length ?? 0,
+      (world.life?.immersion.phone.messages.filter((m) => !m.read).length ?? 0) + F.waitingCalls(s).length,
     expiring = c.players.some((p) => !p.loan && p.contractMonths <= 6),
     counts: Partial<
       Record<PageId, { n?: number; label: string; risk?: boolean }>

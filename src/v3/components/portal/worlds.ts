@@ -50,6 +50,8 @@ export interface PortalLife {
   /** Carreira solo: o que a resposta mexe e põe na chance do próximo jogo, em etiquetas, e o que ele cobra dela. */
   answerWeight?: (id: string, answerId: string) => { tags: EffectTag[]; atStake: string | null };
   readPhone: (id: string) => void;
+  /** Só a carreira de técnico: o celular dela lê ligações e comentários direto do save. */
+  career?: { s: F.FmCareerState; set: (s: F.FmCareerState) => void };
   setPickem: (boards: PickemBoard[]) => void;
   equip: (slot: StickerSlot, stickerId: string | null) => void;
 }
@@ -161,6 +163,7 @@ export function fmWorld(
       phoneMoves: (id, reply) => F.previewFmPhone(s, id, reply),
       pressureNote: weighs("backstage.pesaNoElenco", pressureMoraleShift(s.immersion.phone), 0),
       readPhone: (id) => set(F.readFmPhone(s, id)),
+      career: { s, set },
       setPickem: (boards) => set(F.setFmPickem(s, boards)),
       equip: (slot, id) => set(F.equipFmSticker(s, slot, id)),
     },

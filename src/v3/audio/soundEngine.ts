@@ -279,6 +279,13 @@ export function playClimax(headshot: boolean): void {
   });
 }
 
+/** O celular toca: dois trinados curtos, baixos o bastante para não assustar. */
+export function playPhoneRing(): void {
+  withAudio((o) => {
+    for (const at of [0, 0.42]) for (let i = 0; i < 4; i++) tone(o, { freq: i % 2 ? 1180 : 940, at: at + i * 0.07, duration: 0.075, gain: 0.07, type: 'triangle' });
+  });
+}
+
 /** A vinheta que entra e sai do replay. */
 export function playWipe(): void {
   withAudio((o) => burst(o, { duration: 0.42, gain: 0.2, filter: 'bandpass', freq: 1500, q: 0.7, attack: 0.18 }));

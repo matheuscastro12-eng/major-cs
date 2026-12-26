@@ -15,7 +15,7 @@ import {
 import type { HltvCoverage, HltvLeaderboard, HltvMetric, HltvRankingRow, HltvReport, HltvResult, HltvStatTable, MatchStory } from '../hltv/hltvEngine.ts';
 import type { MatchTable, Rerun } from '../hltv/newsroom.ts';
 import { advancePhoneWeek, answerPhoneMessage, createBackstagePhone, markPhoneRead, phoneMoves, pressureMoraleShift, reactToMatch } from '../immersion/backstagePhone.ts';
-import type { PhoneContext, PhoneEffects, PhoneFact, PhoneReply } from '../immersion/backstagePhone.ts';
+import type { BackstagePhone, PhoneContext, PhoneEffects, PhoneFact, PhoneReply } from '../immersion/backstagePhone.ts';
 import { archiveCovers, recordHallMatch, savePlays } from '../immersion/fragmovie.ts';
 import type { HallOfFameState } from '../immersion/fragmovie.ts';
 import { addGraffiti, clutchSizeOf, detectGraffiti } from '../immersion/graffiti.ts';
@@ -38,6 +38,9 @@ import { openTaunt, rivalryHeat, shiftRivalry } from './depth/press.ts';
 import { KEPT_INSIDE, makePlayerPromise, PROMISE_CATALOG } from './depth/lockerRoom.ts';
 import { getPlayerKnowledge, raiseKnowledge } from './depth/scouting.ts';
 import { bondLevel, bondNotes, bondOf, shiftBonds } from './story/people.ts';
+import { isStale, noteSaid, openThread, phoneTexts, sceneOf } from './phone/phone.ts';
+import type { NetScene } from './phone/phone.ts';
+import type { StoryFacts } from './phone/types.ts';
 import { canRunSchedule } from './depth/staff.ts';
 import { deskLock } from './depth/window.ts';
 import { quickMatchReport, seriesLines } from './quickMatch.ts';
@@ -48,7 +51,7 @@ import { currentFixtureNode, fixtureStakes, hasOwnBracket, pickemField, pickemSt
 import type { FixtureNode } from './competition.ts';
 import { fileCupWeek, looseBoard, nodeBoard, nodeLines } from './cupRun.ts';
 import { specOf } from './formats.ts';
-import { CLOSING_DAY, getDiary, hydrateDiary, MATCH_DAY } from './diary.ts';
+import { CLOSING_DAY, firstDayOf, getDiary, hydrateDiary, MATCH_DAY } from './diary.ts';
 import { debutOf, reigningOf, tellChampions, tellRun } from './news.ts';
 import {
   absWeek, benchOf, getUserClub, lineupStrength, mean, pushInbox, rngFor, shiftBoard, startersOf, updateUserPlayers, vrsExpectation, winProbability,
@@ -95,7 +98,7 @@ function phoneContext(state: FmCareerState): PhoneContext {
   const rival = state.clubs.find((c) => c.id === state.nextOpponentId);
   return {
     season: state.season, week: state.week, protagonist: getUserClub(state).name, seed: `${state.userClubId}-tecnico`,
-    rival: rival ? { name: rival.name, star: starOf(rival).nick } : null, facts: phoneFacts(state),
+    rival: rival ? { name: rival.name, star: starOf(rival).nick } : null, facts: phoneFacts(state), stale: isStale(state),
   };
 }
 
@@ -375,7 +378,7 @@ export function spreadFmMatch(
       season: before.season, week: before.week, protagonist: user.name, opponentName: opponent.name, won, upset: drama.upset !== null,
       comeback: drama.comebackFrom > 0, major: story.major, score: `${record.scoreUser}–${record.scoreOpponent}`,
       ...(trophy && { trophy: tournament.name, ...(next.matchHistory.slice(1).some((m) => m.place?.[1] === 1) && { oneMore: true as const }) }), ...(!won && record.place?.[0] === 2 && { lostFinal: true as const }), ...(star && { star }),
-    }, record.id) }),
+    }, record.id, isStale(before)) }),
     pickem: recordPickem(immersion.pickem, {
       matchId: record.id, season: before.season, week: before.week, opponentName: opponent.name, userPct: pickem.userPct, won,
     }),
@@ -384,8 +387,18 @@ export function spreadFmMatch(
       scoreUser: record.scoreUser, scoreOpponent: record.scoreOpponent, club: user, opponent, playerIds: mineIds,
     }),
   });
+  if (news) state = netAfter(immersion.phone, state, last && sceneOf(state, state.matchHistory[0], drama.upset !== null));
   state = recordBoardMatch(last ? tellRun(state) : state, record, tournament, teamRating);
   return withCovers(maybeLeakComms(syncMajorStickers(state)));
+}
+
+/** O que o celular ganhou agora: conta as frases que saíram e abre os comentários da postagem nova. */
+function netAfter(before: BackstagePhone, state: FmCareerState, talk: { scene: NetScene; facts: StoryFacts } | false, day?: number): FmCareerState {
+  const { posts, messages } = state.immersion.phone;
+  const isNew = <T extends { id: string }>(list: T[], old: T[]) => list.slice(0, Math.max(0, list.findIndex((x) => x.id === old[0]?.id)));
+  const fresh = isNew(posts, before.posts);
+  const said = noteSaid(state, phoneTexts(fresh, isNew(messages, before.messages)));
+  return talk && fresh.length ? openThread(said, talk.scene, talk.facts, day) : said;
 }
 
 // ─── Virada da semana ────────────────────────────────────────────────────────
@@ -490,7 +503,12 @@ export function advanceFmWorld(state: FmCareerState, ended: Pick<FmCareerState, 
   }
   next = trackAlumni(expireComms(advanceBoardWeek(next)));
   if (isNewMonth) next = reviewBoardMonth(next);
-  next = withImmersion(next, { phone: advancePhoneWeek(next.immersion.phone, phoneContext(next)), pickem: settlePickem(next) });
+  const { phone } = next.immersion;
+  next = withImmersion(next, { phone: advancePhoneWeek(phone, phoneContext(next)), pickem: settlePickem(next) });
+  const rival = next.clubs.find((c) => c.id === next.nextOpponentId);
+  const [post] = next.immersion.phone.posts;
+  // A semana já virou, mas o relógio ainda marca o domingo: o comentário nasce na segunda.
+  next = netAfter(phone, next, post?.kind === 'TRETA' && rival ? { scene: 'RIVAL', facts: { rival: rival.name, rivalId: rival.id } } : { scene: 'ANY', facts: {} }, firstDayOf(absWeek(next)));
   return withCovers(syncMajorStickers(next));
 }
 
