@@ -64,8 +64,7 @@ export default function BoardFinancePanel({ s, set }: { s: F.FmCareerState; set:
         </section>
       )}
       <div className="split trust">
-        <div className="fm-credit">
-          <section>
+        <section>
             <h2>{t("board.confianca")}{" "}<small>{td(board.riskLabel)}</small>
             </h2>
             <Bar
@@ -83,10 +82,9 @@ export default function BoardFinancePanel({ s, set }: { s: F.FmCareerState; set:
             <p>{t("board.hojeNoVrsEsperadoParaEsta", { expectation: td(s.board.expectation), currentRank: board.currentRank, expectedRank: board.expectedRank })}</p>
             <YearTerms s={s} />
             <TrustNotes s={s} />
-          </section>
-          <BoardAdvance s={s} set={set} />
-        </div>
-        <section>
+        </section>
+        <div className="fm-credit">
+          <section>
           <h2>{t("board.metasDosPatrocinadores")}</h2>
           {board.goals.length === 0 && (
             <p>{t("board.asMetasChegamNoComecoDo")}</p>
@@ -121,7 +119,9 @@ export default function BoardFinancePanel({ s, set }: { s: F.FmCareerState; set:
               {g.kind === "TOP_VRS" && g.status === "ATIVA" && g.progress > g.target && <><br /><small>{t(pointsAway(s, g.target) === 1 ? "board.faltaPonto" : "board.faltamPontos", { points: pointsAway(s, g.target), rank: g.target })}</small></>}
             </div>
           ))}
-        </section>
+          </section>
+          <BoardAdvance s={s} set={set} />
+        </div>
       </div>
       <div className="split">
         <section className="ledger">

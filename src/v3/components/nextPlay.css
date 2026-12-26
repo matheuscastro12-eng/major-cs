@@ -84,6 +84,8 @@
 }
 /* Telefone deitado: a faixa das chamadas, embaixo do placar, com o nome e o número de cada uma. */
 @media (min-width: 701px) and (max-height: 480px) {
+  /* A faixa ocupa o lugar da linha do estúdio. */
+  .gotv:has(.gotv-nextplay) .gotv-pause { visibility: hidden; }
   .gotv .gotv-nextplay-last { padding-block: 2px 3px; }
   .gotv .gotv-nextplay-last > small { display: none; }
   .gotv .gotv-nextplay-head { justify-self: center; padding: 1px 9px; }

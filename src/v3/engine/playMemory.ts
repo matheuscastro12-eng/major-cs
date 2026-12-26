@@ -68,18 +68,21 @@ export const AWAITED_PP: Record<Side, number> = { TR: 2, CT: 2 };
 
 /** A média, por chamada, do que `cost` diz para cada tamanho da memória deles. `goes`: a chance de ela sair num round, com a memória em k. */
 function remembered(size: number, up: number, goes: (k: number) => number, cost: (k: number) => number): number {
-  let odds = Array.from({ length: size + 1 }, (_, k) => Number(!k));
-  let [calls, sum] = [0, 0];
+  const chance = new Float64Array(size + 1), price = new Float64Array(size + 1);
+  for (let k = 0; k <= size; k++) [chance[k], price[k]] = [goes(k), cost(k)];
+  let odds = new Float64Array(size + 1), next = new Float64Array(size + 1);
+  odds[0] = 1;
+  let calls = 0, sum = 0;
   for (let round = 0; round < HALFTIME_AFTER_ROUND; round++) {
-    const next = odds.map(() => 0);
-    odds.forEach((o, k) => {
-      const out = o * goes(k);
+    next.fill(0);
+    for (let k = 0; k <= size; k++) {
+      const out = odds[k] * chance[k];
       calls += out;
-      sum += out * cost(k);
+      sum += out * price[k];
       next[Math.min(size, k + up)] += out;
-      next[Math.max(0, k - 1)] += o - out;
-    });
-    odds = next;
+      next[Math.max(0, k - 1)] += odds[k] - out;
+    }
+    [odds, next] = [next, odds];
   }
   return calls ? sum / calls : 0;
 }
