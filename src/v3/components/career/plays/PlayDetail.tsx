@@ -14,7 +14,7 @@ import { tenths } from "../prepText";
 import { ROLE } from "../roles";
 import type { Man } from "./PlayRadar";
 import { placeText } from "./places";
-import { edgesText, pathText, reasonText, TEMPO, trainingName } from "./playText";
+import { edgesText, lastText, pathText, reasonText, TEMPO, trainingName } from "./playText";
 
 /** A jogada escolhida por extenso: quanto vale e por quê, quem faz o quê, contra quem serve, e o treino dela a um toque. */
 export default function PlayDetail({ s, set, on, men, spots, stops, light, children }: {
@@ -98,6 +98,7 @@ export default function PlayDetail({ s, set, on, men, spots, stops, light, child
         {good.length > 0 && <div><dt>{t("plays.good")}</dt><dd>{edgesText(good)}</dd></div>}
         {bad.length > 0 && <div><dt>{t("plays.bad")}</dt><dd>{edgesText(bad)}</dd></div>}
         {tally && <div><dt>{t("plays.tally")}</dt><dd>{t("plays.tallyOf", { won: tally.won, total: tally.total })}</dd></div>}
+        {tally && <div><dt>{t("live.run.last")}</dt><dd>{lastText(tally.last)}</dd></div>}
       </dl>
       <div className="pl-actions">
         <button type="button" className={change !== null && change < 0 ? "pl-train" : "pl-train fm-cta"} disabled={!best} onClick={() => best && train(best.next)}>

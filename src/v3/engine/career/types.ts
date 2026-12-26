@@ -2,7 +2,7 @@
 import type { BenchedPlayer } from '../../data/marketNow.ts';
 import type { AcademyProspect, RealClub, RealPlayer, RegionId } from '../../data/realTeams.ts';
 import type { BrazilMilestone, CalendarState, FormatId, MajorStage, Tournament, VenueThemeId } from '../../data/tournaments.ts';
-import type { FormResult, LiveMatchState, MapId, MatchOdds, MatchTopic, NewsItem, PlayerRole, PrepCard, RoundEndReason, Side, TeamStyle, TopicTallies, TopicTally, UpsetPath, VetoState, WeaponId } from '../../types.ts';
+import type { FormResult, LiveMatchState, MapId, MatchOdds, MatchTopic, NewsItem, PlayerRole, PlayRow, PrepCard, RoundEndReason, Side, TeamStyle, TopicTallies, TopicTally, UpsetPath, VetoState, ViceKind, WeaponId } from '../../types.ts';
 import type { HltvInterviewTopic, HltvPortal, HltvStatLine } from '../hltv/hltvEngine.ts';
 import type { ImmersionState } from '../immersion/immersion.ts';
 import type { PlanFacts } from '../planRead.ts';
@@ -241,9 +241,7 @@ export interface EuropeBootcampState {
   costK: number;
 }
 
-export type ViceKind =
-  | 'ROTACIONA_CEDO' | 'FORCA_ECO' | 'AWP_REPETE' | 'EXECUCAO_REPETIDA' | 'ENTRADA_SEM_FLASH' | 'PAUSA_PREVISIVEL'
-  | 'LURK_TARDIO' | 'RETAKE_EM_FILA' | 'MEIO_ABANDONADO';
+export type { ViceKind } from '../../types.ts';
 
 export interface HiddenVice {
   id: string;
@@ -452,6 +450,8 @@ export interface FmMatchRecord {
   tallies?: TopicTallies;
   /** O que cada preparo rendeu, nos jogos recentes. */
   prep?: FmPrepReceipt[];
+  /** O que cada jogada do livro fez, nos últimos jogos. */
+  plays?: PlayRow[];
   /** Veredito do trabalho que foi testado nesta partida. */
   work?: FmWorkResult;
   /** Jogo em que o rival era favorito, ou em que o time levou um plano. */
@@ -667,6 +667,8 @@ export interface FmMapResult {
   tallies?: TopicTallies;
   /** O que cada preparo rendeu neste mapa. Só na série em andamento: o registro guarda a soma. */
   prep?: FmPrepReceipt[];
+  /** O que cada jogada fez neste mapa. Só na série em andamento, como o preparo. */
+  plays?: PlayRow[];
   /** Só na série em andamento e no último relatório: o histórico guarda o placar. */
   lines?: HltvStatLine[];
   /** Com o jogo sem controle: a aposta pegou neste mapa. */

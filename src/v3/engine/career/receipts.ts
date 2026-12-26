@@ -6,7 +6,7 @@ import { roundPar } from '../matchCauses.ts';
 import { opensHalf } from '../overtime.ts';
 import { TELLS_AFTER } from '../coach.ts';
 import { averagePp, ppNow } from '../prep.ts';
-import { creditPlays } from './depth/playbook.ts';
+import { creditPlays, getMapPlaybook, levelOf } from './depth/playbook.ts';
 import { bookShare, matchPace, styleCards } from './prepCards.ts';
 import type { WeekCard } from './prepCards.ts';
 import { quickRounds } from './quickMatch.ts';
@@ -111,9 +111,17 @@ export function delegatedReceipts(state: FmCareerState, opponent: RealClub, mapI
   return [...cards, ...paceReceipts(styleCards(state, opponent, mapId), played)].sort(byWeight);
 }
 
-/** O que cada jogada do livro fez na série: o time aprende com ela, e a demo fica para os próximos. */
-export const creditCalls = (state: FmCareerState, maps: readonly FmMapResult[]): FmCareerState =>
-  maps.reduce((s, m) => creditPlays(s, m.mapId, (m.prep ?? []).flatMap(({ play, total, won }) => (play ? [{ id: play, total, won }] : []))), state);
+/** Em quantos jogos o registro ainda conta as jogadas uma a uma. */
+const PLAYS_KEPT = 4;
+/** O que cada jogada do livro fez na série: o time aprende com ela, a demo fica para os próximos, e o registro guarda o antes e o depois. */
+export function creditCalls(state: FmCareerState, maps: readonly FmMapResult[]): FmCareerState {
+  const next = maps.reduce((s, m) => creditPlays(s, m.mapId, (m.prep ?? []).flatMap(({ play, total, won }) => (play ? [{ ...m.plays?.find((r) => r.id === play), id: play, total, won }] : []))), state);
+  const [record, ...past] = next.matchHistory;
+  const level = (s: FmCareerState, mapId: MapId, id: string) => Math.round(levelOf(getMapPlaybook(s, mapId), id));
+  const plays = maps.flatMap(({ mapId, plays: rows = [] }) => rows.map((r) => ({ ...r, from: level(state, mapId, r.id), to: level(next, mapId, r.id) })));
+  if (!record || !plays.length) return next;
+  return { ...next, matchHistory: [{ ...record, plays }, ...past.map((m, i) => (m.plays && i >= PLAYS_KEPT - 1 ? { ...m, plays: undefined } : m))] };
+}
 
 /** Guarda no registro do jogo o recibo da série inteira. */
 export function fileReceipts(state: FmCareerState, maps: readonly FmMapResult[]): FmCareerState {
@@ -124,8 +132,9 @@ export function fileReceipts(state: FmCareerState, maps: readonly FmMapResult[])
   return { ...state, matchHistory: [{ ...record, prep }, ...past.map((m, i) => (m.prep && i >= RECENT ? old(m) : m))] };
 }
 
-/** As fichas que o resultado lista. A do plano tem um bloco só dela. */
-export const listedReceipts = ({ prep, upset }: FmMatchRecord): FmPrepReceipt[] | undefined => (upset?.plan ? prep?.filter((r) => r.source !== 'PLAN') : prep);
+/** As fichas que o resultado lista. A do plano tem um bloco só dela, e as jogadas também, enquanto o registro as conta uma a uma. */
+export const listedReceipts = ({ prep, plays, upset }: FmMatchRecord): FmPrepReceipt[] | undefined =>
+  (upset?.plan || plays ? prep?.filter((r) => !(upset?.plan && r.source === 'PLAN') && !(plays && r.play)) : prep);
 
 /** O recibo da semana inteira: é o que o domingo presta contas. */
 export const weekReceipts = (state: FmCareerState): FmPrepReceipt[] =>
