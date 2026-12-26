@@ -78,11 +78,11 @@ describe("o nome do campeonato", () => {
   it.each(codes)("sai uma vez só em %s", async (lang) => {
     await setLocale(lang);
     expect(stageName("Circuito de Academias", "CIRCUITO DE ACADEMIAS")).toBe("");
-    const phase = stageName("IEM Katowice", "IEM KATOWICE • SEMIFINAL");
-    expect(phase.toLowerCase()).not.toContain("katowice");
+    const phase = stageName("IEM Kraków", "IEM KRAKÓW • SEMIFINAL");
+    expect(phase.toLowerCase()).not.toContain("kraków");
     expect(phase).not.toBe("");
     // Sem o nome na frente, a fase fica como veio.
-    expect(stageName("IEM Katowice", "SELETIVA")).toBe(td("SELETIVA"));
+    expect(stageName("IEM Kraków", "SELETIVA")).toBe(td("SELETIVA"));
     await setLocale("pt-BR");
   });
 });
