@@ -20,7 +20,7 @@ const until = (s: FmCareerState, done: (x: FmCareerState) => boolean): FmCareerS
   expect(done(next)).toBe(true);
   return next;
 };
-/** Segunda-feira do Katowice, que dura duas semanas. O clube entra direto e o mercado ainda está aberto. */
+/** Segunda-feira do Kraków, que dura duas semanas. O clube entra direto e o mercado ainda está aberto. */
 const before = quiet(advance(career(LEADER)));
 /** Vence a primeira semana inteira: sábado à noite, vivo. */
 const alive = (s: FmCareerState) => playWeek(until(s, (x) => day(x) === SATURDAY), true);

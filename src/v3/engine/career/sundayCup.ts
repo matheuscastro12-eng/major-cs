@@ -1,10 +1,11 @@
 // A copa online de domingo: quem caiu no sábado antes da final ainda pode jogar a copa aberta da semana, com o time de sempre
 // ou com o banco em campo. Ninguém entra sozinho: sem resposta, o domingo é de descanso.
 import type { RealPlayer } from '../../data/realTeams.ts';
-import { getActiveTournamentForWeek, getEntryEventsForWeek, isCashCup, isSundayCup } from '../../data/tournaments.ts';
+import { getActiveTournamentForWeek, getEntryEventsForWeek, isCashCup, isDip, isSundayCup } from '../../data/tournaments.ts';
 import type { Tournament } from '../../data/tournaments.ts';
 import { enterSunday } from './competition.ts';
 import { CLOSING_DAY, getDiary } from './diary.ts';
+import { dipNear, noteDip } from './dips.ts';
 import { absWeek, benchOf, getUserClub, startersOf, updateUserPlayers } from './shared.ts';
 import type { FmCareerState } from './types.ts';
 
@@ -14,6 +15,8 @@ export interface SundayOffer {
   event: Tournament;
   /** Quem entraria com o banco em campo. Vazio em clube sem reserva. */
   subs: SundaySub[];
+  /** A copa não nos aceita hoje: a semana em que já jogamos, ou marcamos, outro evento abaixo do nosso nível. */
+  shut?: number;
 }
 
 /** O banco inteiro em campo: cada reserva entra na função dele e poupa o mais cansado dela; sem ninguém nela, o mais cansado do time. */
@@ -34,7 +37,9 @@ export function sundayCup(state: FmCareerState): SundayOffer | null {
   const { place } = state.matchHistory[0];
   if (!played || played.kind === 'MAJOR' || isCashCup(played) || !place || place[0] <= 2) return null;
   const event = getEntryEventsForWeek(state, state.week).find(isCashCup);
-  return event ? { event, subs: benchPlan(state) } : null;
+  if (!event) return null;
+  const shut = isDip(state, event) && dipNear(state, state.week, true);
+  return { event, subs: benchPlan(state), ...(shut && { shut }) };
 }
 
 const swapIn = (state: FmCareerState, pairs: readonly { in: string; out: string }[]): FmCareerState => {
@@ -47,8 +52,9 @@ export const fielded = (state: FmCareerState, { subs }: SundayOffer): FmCareerSt
 /** Inscreve o clube na copa de hoje. O jogo ainda precisa ser aberto por quem chama. */
 export function enterSundayCup(state: FmCareerState, bench: boolean): FmCareerState {
   const offer = sundayCup(state);
-  if (!offer || (bench && !offer.subs.length)) return state;
-  return bench ? enterSunday(fielded(state, offer), offer.event, offer.subs.map((x) => ({ in: x.in.id, out: x.out.id }))) : enterSunday(state, offer.event, undefined);
+  if (!offer || offer.shut || (bench && !offer.subs.length)) return state;
+  const noted = isDip(state, offer.event) ? noteDip(state) : state;
+  return bench ? enterSunday(fielded(noted, offer), offer.event, offer.subs.map((x) => ({ in: x.in.id, out: x.out.id }))) : enterSunday(noted, offer.event, undefined);
 }
 
 /** A copa acabou: quem foi poupado volta ao time titular. Se a escalação mudou no meio dela, fica como o técnico deixou. */

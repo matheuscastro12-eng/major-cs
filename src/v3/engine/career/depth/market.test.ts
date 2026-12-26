@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { getCalendarWeek, VENUE_THEMES } from '../../../data/tournaments.ts';
 import type { SaveStorage } from '../../storage.ts';
 import * as F from '../fmCareer.ts';
-import { advance, atDesk, career, expectHealthy, patch, playWeek, rich, setPlayers, starters } from './testKit.ts';
+import { advance, atDesk, career, expectHealthy, interviewed, patch, playWeek, rich, setPlayers, starters } from './testKit.ts';
 
 const bench = (s: F.FmCareerState) => F.getUserClub(s).players.find((p) => !p.isStarter)!;
 
@@ -177,7 +177,7 @@ describe('disputa de propostas', () => {
 
 describe('coletivas, rivalidade e pressão', () => {
   it('quatro tons depois do jogo; a carta e a função dão o mesmo resultado, uma vez', () => {
-    const s = playWeek(career(), true);
+    const s = playWeek(interviewed(career()), true);
     const [press] = F.getOpenPress(s);
     expect(press.answers.map((a) => a.tone)).toEqual(['BLINDAR_ELENCO', 'COBRAR_DESEMPENHO', 'TRASH_TALK', 'HUMILDE_PROFISSIONAL']);
     const card = s.inbox.find((m) => m.pressId === press.id)!;
@@ -218,7 +218,7 @@ describe('coletivas, rivalidade e pressão', () => {
   });
 
   it('campeão responde pela taça, ainda que o clássico tenha ficado no caminho; LAN de estúdio não vira cidade', () => {
-    const s = patch(career(), { clubRivalries: {}, press: [] });
+    const s = interviewed(patch(career(), { clubRivalries: {}, press: [] }));
     const weekOf = (x: F.FmCareerState) => x.matchHistory.filter((m) => m.season === s.season && m.week === s.week);
     const [final, ...before] = weekOf(playWeek(s, true));
     const early = before.find((m) => m.opponentId !== final.opponentId)!;
@@ -233,7 +233,7 @@ describe('coletivas, rivalidade e pressão', () => {
   });
 
   it('pergunta que ficou sem resposta vence com o jogo seguinte', () => {
-    const s = playWeek(career(), true);
+    const s = playWeek(interviewed(career()), true);
     const [press] = F.getOpenPress(s);
     const kept = advance(s);
     expect(F.getOpenPress(kept).map((p) => p.id)).toContain(press.id);

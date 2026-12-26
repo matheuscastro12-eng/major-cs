@@ -4,7 +4,7 @@ import type { CSSProperties } from "react";
 import * as F from "../../engine/career/fmCareer";
 import { ageText } from "../../data/realTeams";
 import type { RealPlayer } from "../../data/realTeams";
-import { formatNumber, td, tk, useI18n } from "../../i18n";
+import { formatNumber, td, useI18n } from "../../i18n";
 import type { TranslationKey } from "../../i18n";
 import { Icon, RoleBadgeIcon } from "../CsIcons";
 import NumberShift from "../motion/NumberShift";
@@ -15,25 +15,15 @@ import { sit } from "./deal/sit";
 import { LaterButton } from "./Desk";
 import { deskLine, monthsText, signed as plus } from "./fmText";
 import { decimal, moneyK } from "./fmWeek";
+import GrowPlan from "./GrowPlan";
 import { lineupSwap } from "./lineupSwap";
 import type { LineupSwap } from "./lineupSwap";
-import { ROLE } from "./roles";
+import { ATTRS, ROLE } from "./roles";
 import "./playerFile.css";
 
 type Props = { s: F.FmCareerState; set: (s: F.FmCareerState) => void };
 
 const signed = (n: number) => (n > 0 ? "+" : "") + decimal(n, 1);
-const ATTRS = [
-  tk("roster.mira"),
-  tk("roster.reflexo"),
-  tk("roster.posicionamento"),
-  tk("roster.utilitaria"),
-  tk("roster.clutch"),
-  tk("roster.comunicacao"),
-  tk("roster.lideranca"),
-  tk("roster.consistencia"),
-  tk("roster.mental"),
-];
 const VERDICT = { VALEU: "mesa.verdict.VALEU", NORMAL: "mesa.verdict.NORMAL", PESOU: "mesa.verdict.PESOU" } as const satisfies Record<NonNullable<F.Arrival["verdict"]>, TranslationKey>;
 
 /** Barra de 0 a 100 embaixo do número. */
@@ -84,6 +74,7 @@ export default function PlayerFile({ s, set, id }: Props & { id: string }) {
           </div>
         ))}
       </dl>
+      {mine && !F.hasLeft(mine) && <GrowPlan key={mine.id} s={s} set={set} p={mine} />}
       <div className="fm-file-sides">
         <section>
           <h3>{t("roster.lugar")} <small>{t(!mine ? "roster.academia" : p.isStarter ? "solo.titular" : "solo.reserva")}</small></h3>

@@ -22,6 +22,7 @@ import { readSave, writeSave } from '../storage.ts';
 import type { SaveStorage } from '../storage.ts';
 import { clubPrizeK, reviewSeason } from './balance.ts';
 import { DEBT_MONTH, fanRevenueK, openBoardYear } from './board.ts';
+import { rivalMood } from './rivalForm.ts';
 import { drawnChance, isUnderdog, mapOfWeek, matchChance, oddsOf, seriesChance } from './chance.ts';
 import type { MatchChance } from './chance.ts';
 import { openDemoReview, rivalLean } from './demo.ts';
@@ -50,7 +51,7 @@ import { mapScore } from '../overtime.ts';
 import { zebraSpoils } from '../planRead.ts';
 import { advanceNews, openPostMatchStory } from './dailyEvents.ts';
 import { creditRatings, creditStoryRounds, storyShine } from './story/effects.ts';
-import { settleStories } from './story/story.ts';
+import { settleDuels, settleStories } from './story/story.ts';
 import { endsThisWeek, heldContract, WEEKS_PER_MONTH } from './depth/desk.ts';
 import { benchCalls, creditBenchCalls } from './depth/lockerRoom.ts';
 import { openShelf, shelfOf } from './depth/shelf.ts';
@@ -104,6 +105,7 @@ export type { CutLine, EntryBar, FmCampaign } from './balance.ts';
 export { bestUse, chooseEntry, entryAdvice, entryResult, entryVoice, HOME_HABIT, homeToll, nextChoice, weekEntry } from './entryChoice.ts';
 export type { EntryAdvice, EntryOption, EntryResult, WeekEntry } from './entryChoice.ts';
 export { forecastEvent, forecastHome, forecastSunday, nextStakes, seedAmong } from './forecast.ts';
+export { DIP_WEEKS } from './dips.ts';
 export { fielded, sundayCup } from './sundayCup.ts';
 export type { SundayOffer, SundaySub } from './sundayCup.ts';
 export type { EarlyExit, EventForecast, HomeForecast, SeriesStakes } from './forecast.ts';
@@ -587,6 +589,7 @@ export function startFmCareerMatch(input: FmCareerState, mapId?: MapId): FmCaree
   const odds = oddsOf(state, (s) => matchChance(s, opponent, map).chance);
   const won = series.maps.filter((m) => m.scoreUser > m.scoreOpponent).length;
   const shine = storyShine(state);
+  const theirMood = rivalMood(state, opponent);
   const liveMatch = createLiveMatchFromLineups({
     id,
     ...(state.matchSalt && { seed: hashSeed(`${state.matchSalt}-${id}`) }),
@@ -594,7 +597,7 @@ export function startFmCareerMatch(input: FmCareerState, mapId?: MapId): FmCaree
     opponent: toClubInfo(opponent),
     stageLabel: tournament.name,
     user: startersOf(user).map((p) => ({ id: p.id, nick: p.nick, role: p.role, age: p.age, skill: p.overall + teamBonus + mapEdge + playerMetaDelta(p, patch) + userSkillDelta(state, p, tournament.lan) + shine[p.id], attributes: p.attributes, tiltFactor: tiltFactorOf(p.id) })),
-    rival: startersOf(opponent).map((p) => ({ id: p.id, nick: p.nick, role: p.role, age: p.age, skill: p.overall + playerMetaDelta(p, patch) + rivalSkillDelta(p, tournament.lan), attributes: p.attributes, tiltFactor: tiltFactorOf(p.id) })),
+    rival: startersOf(opponent).map((p) => ({ id: p.id, nick: p.nick, role: p.role, age: p.age, skill: p.overall + theirMood + playerMetaDelta(p, patch) + rivalSkillDelta(p, tournament.lan), attributes: p.attributes, tiltFactor: tiltFactorOf(p.id) })),
     userMorale,
     startRound: 1,
     venueContext: {
@@ -655,7 +658,7 @@ function recordMap(input: FmCareerState, tournament: Tournament, opponent: RealC
   next = trackArrivals(creditCalls(fileReceipts(reviewMatch(state, spreadFmMatch(state, next, tournament, opponent, maps, { ...(bestOf === 1 && match && { match }), last: !following }), maps), maps), maps));
   // A final do clube encerra o evento: os números dos outros jogos entram já, e o balanço abre com a taça.
   if (edition && edition.phase === 'CLOSED') next = fileCupWeek(next, edition.id);
-  next = syncDecisions(addNote(next, { code: next.matchHistory[0].result === 'V' ? 'MATCH_WON' : 'MATCH_LOST', refId: id }));
+  next = settleDuels(syncDecisions(addNote(next, { code: next.matchHistory[0].result === 'V' ? 'MATCH_WON' : 'MATCH_LOST', refId: id })));
   return following ? openFixture({ ...next, nextOpponentId: following.opponentId }) : endSundayCup(openPostMatchStory(next));
 }
 

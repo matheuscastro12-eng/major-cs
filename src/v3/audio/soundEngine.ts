@@ -554,7 +554,7 @@ export interface ArenaTheme {
 
 export const ARENA_THEMES: Record<ArenaSoundId, ArenaTheme> = {
   rio: { id: 'rio', label: 'Rio de Janeiro', reverb: 1.9, murmur: 720, rumble: 0.05, chant: [196, 196, 247, 220, 196, 165], bpm: 132, groove: 'batucada', passion: 1 },
-  katowice: { id: 'katowice', label: 'Katowice, Spodek', reverb: 4.6, murmur: 380, rumble: 0.13, chant: [110, 110, 131, 98], bpm: 84, groove: 'stomps', passion: 0.85 },
+  katowice: { id: 'katowice', label: 'Cracóvia, TAURON Arena', reverb: 4.6, murmur: 380, rumble: 0.13, chant: [110, 110, 131, 98], bpm: 84, groove: 'stomps', passion: 0.85 },
   cologne: { id: 'cologne', label: 'Colônia, Lanxess', reverb: 5.4, murmur: 460, rumble: 0.09, chant: [147, 175, 196, 175, 147], bpm: 96, groove: 'claps', passion: 0.95 },
   copenhagen: { id: 'copenhagen', label: 'Copenhague, Royal Arena', reverb: 2.8, murmur: 600, rumble: 0.05, chant: [165, 165, 220, 196], bpm: 108, groove: 'claps', passion: 0.75 },
   paris: { id: 'paris', label: 'Paris, Accor Arena', reverb: 3.2, murmur: 660, rumble: 0.07, chant: [175, 220, 262, 220, 175], bpm: 116, groove: 'drums', passion: 0.95 },
@@ -572,7 +572,7 @@ export const ARENA_THEMES: Record<ArenaSoundId, ArenaTheme> = {
 };
 
 const ARENA_ALIASES: [RegExp, ArenaSoundId][] = [
-  [/paris|accor|bercy/, 'paris'], [/rio|jeunesse|farmasi/, 'rio'], [/katowice|spodek/, 'katowice'], [/col[oô]nia|cologne|lanxess/, 'cologne'],
+  [/paris|accor|bercy/, 'paris'], [/rio|jeunesse|farmasi/, 'rio'], [/crac[oó]via|krak[oó]w|tauron|katowice|spodek/, 'katowice'], [/col[oô]nia|cologne|lanxess/, 'cologne'],
   [/copen|royal arena/, 'copenhagen'], [/xangai|shanghai|oriental/, 'shanghai'], [/budapest|mvm/, 'budapest'], [/austin|moody/, 'austin'], [/riad|riyadh|boulevard/, 'riyadh'], [/malta/, 'malta'],
 ];
 
