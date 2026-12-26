@@ -419,8 +419,14 @@ export default function Live({
   useEffect(() => {
     const save = () => latest.current.checkpoint(latest.current.m);
     const timer = setInterval(save, 5000);
+    // Recarregar ou fechar a aba não desmonta a tela: sem isto, a partida voltava alguns rounds.
+    const hidden = () => document.visibilityState === "hidden" && save();
+    window.addEventListener("pagehide", save);
+    document.addEventListener("visibilitychange", hidden);
     return () => {
       clearInterval(timer);
+      window.removeEventListener("pagehide", save);
+      document.removeEventListener("visibilitychange", hidden);
       save();
     };
   }, []);

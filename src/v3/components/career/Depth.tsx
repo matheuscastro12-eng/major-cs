@@ -11,6 +11,7 @@ import { scoutShut } from "./scoutText";
 import { toneOf } from "./deal/dealText";
 import { MoraleWeek } from "./MoraleWeek";
 import { Effect } from "./deal/Effect";
+import { once } from "./deal/press";
 import { Ledger, People } from "./story/People";
 import { pledgeText } from "./story/storyText";
 import "./depth.css";
@@ -87,11 +88,11 @@ export function Report({ s, set, p }: { p: RealPlayer } & Props) {
         </div>
       </details>
       {mission ? (
-        <button onClick={() => set(F.cancelScout(s, mission.id))}>{t("depth.cancelarObservacao")}</button>
+        <button {...once(() => set(F.cancelScout(s, mission.id)))}>{t("depth.cancelarObservacao")}</button>
       ) : (
         v.knowledge < 100 && (
           <>
-            <button disabled={!!shut} onClick={() => set(F.assignScoutToPlayer(s, p.id))}>{t("depth.observarJogadorK", { playerScoutCostK: moneyK(F.PLAYER_SCOUT_COST_K) })}</button>
+            <button disabled={!!shut} {...once(() => set(F.assignScoutToPlayer(s, p.id)))}>{t("depth.observarJogadorK", { playerScoutCostK: moneyK(F.PLAYER_SCOUT_COST_K) })}</button>
             {shut && <small className="fm-note">{shut}</small>}
           </>
         )
@@ -143,7 +144,7 @@ export function ScoutingPanel({ s, set }: Props) {
           </select>
           <button
             disabled={!!shut}
-            onClick={() => set(F.startCircuitScouting(s, c))}
+            {...once(() => set(F.startCircuitScouting(s, c)))}
           >{t("depth.enviarSemK", { weeks: spec.weeks, costK: moneyK(spec.costK) })}</button>
         </div>
         {shut && <p className="fm-note">{shut}</p>}
@@ -158,6 +159,7 @@ export function ScoutingPanel({ s, set }: Props) {
       <div className="drow">
         <h2>{t("depth.relatorios", { count: list.length })}</h2>
         <input
+          aria-label={t("depth.buscarJogador")}
           placeholder={t("depth.buscarJogador")}
           value={q}
           onChange={(e) => search(e.target.value)}

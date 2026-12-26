@@ -11,6 +11,7 @@ import { loadProfile } from "../../../engine/profile";
 import { Icon } from "../../CsIcons";
 import { go } from "../../motion/screen";
 import { Logo } from "../../PlayerJerseyPortrait";
+import { usePress } from "../deal/press";
 import { arrivalHref, fmHref, OWN_CLUB, pickedClub, pickHref } from "../fmRoutes";
 import { moneyK } from "../fmWeek";
 import ClubSheet from "./ClubSheet";
@@ -67,6 +68,7 @@ export default function ClubPicker({ s, set, brazil, hash }: Props) {
     [order, sortBy] = useState<SortKey>("rank"),
     [org, setOrg] = useState(blankOrg),
     [asking, ask] = useState(""),
+    [unread] = useState(() => !s && F.hasUnreadCareer()),
     here = offers.filter((x) => !region || x.club.region === region),
     // A busca vale para o circuito todo: quem digita um nome não quer saber de filtro.
     hits = query.trim() ? findClubs(offers, query) : [...here].sort((a, b) => SORT[order](a) - SORT[order](b)).map((offer): Hit => ({ offer })),
@@ -83,6 +85,8 @@ export default function ClubPicker({ s, set, brazil, hash }: Props) {
     sheet = useDeferredValue(career),
     page = useRef<HTMLDivElement>(null);
   const pick = (id: string) => { ask(""); go(pickHref(brazil, id), undefined, { instead: twoSides() }); };
+  // A pergunta nasce em cima do comando que a abriu: o segundo clique de um duplo não apaga a carreira.
+  const press = usePress(asking);
   const start = () => go(arrivalHref("clube"), () => set(career));
   /** Carreira salva não some num clique: o mesmo lugar pergunta antes. */
   const take = () => (s ? ask(chosen) : start());
@@ -114,6 +118,7 @@ export default function ClubPicker({ s, set, brazil, hash }: Props) {
             <p className="fm-note">{t(brazil ? "pick.brazilAbout" : "pick.worldAbout", {
               count: brazil ? BRAZIL_JOURNEY_MILESTONES.length : offers.length, cash: moneyK(CUSTOM_CASH_K[brazil ? "brazil" : "world"]),
             })}</p>
+            {unread && <p role="alert" className="pick-unread">{t("pick.unread")}</p>}
             {!query.trim() && (
               <div className="pick-starts" role="group" aria-label={t("pick.starts")}>
                 {startsOf(here).map(({ label, offer: { club } }) => (
@@ -139,8 +144,8 @@ export default function ClubPicker({ s, set, brazil, hash }: Props) {
               <span>{t("pick.goal")}</span>
             </div>
             {hits.map((hit) => <Row key={hit.offer.club.id} hit={hit} on={marked === hit.offer.club.id} region={!brazil && (!region || !!query)} pick={pick} />)}
+            <p role="status">{!hits.length && t("pick.none", { query })}</p>
           </div>
-          <p role="status">{!hits.length && t("pick.none", { query })}</p>
         </div>
         <div className="pick-sheet">
           <ClubSheet s={sheet}>
@@ -153,8 +158,8 @@ export default function ClubPicker({ s, set, brazil, hash }: Props) {
         {asking === chosen && now ? (
           <>
             <p role="alert">{t("pick.wipe", { club: now.name, week: s.week })}</p>
-            <button type="button" className="fm-choice" onClick={() => ask("")}>{t("pick.wipeNo")}</button>
-            <button type="button" className="fm-cta" autoFocus onClick={start}>{t("pick.wipeYes")} <Icon name="Avançar" size={20} /></button>
+            <button type="button" className="fm-choice" autoFocus onClick={() => ask("")}>{t("pick.wipeNo")}</button>
+            <button type="button" className="fm-cta" {...press(start)}>{t("pick.wipeYes")} <Icon name="Avançar" size={20} /></button>
           </>
         ) : (
           <>
