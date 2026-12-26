@@ -255,7 +255,8 @@ export function stopDetail(s: F.FmCareerState, stop: Pick<FmStop, "kind" | "ref"
     case "REVIEW":
       return [titleOf(s) && causeText({ topic: ref.topic, ...ref.tally }), t("fm.detail.review")].filter(Boolean).join(" · ");
     case "WEEK":
-      return t("week.detail");
+      // Cair na estreia é o assunto da semana, mesmo sem um erro que se destaque.
+      return t(F.weekCampaigns(s).some((c) => c.place && !c.wins) ? "week.detailOut" : "week.detail");
     case "CUT": {
       const cut = F.cutLine(s, s.week - 1);
       return !cut ? "" : cut.inside

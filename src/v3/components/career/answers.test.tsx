@@ -10,13 +10,20 @@ import { SeasonBalance, WeekBalance } from "./Balance";
 import BoardFinancePanel from "./BoardFinancePanel";
 import { LockerRoomPanel } from "./Depth";
 import TableScene from "./deal/TableScene";
+import FmHltvLeaders from "./FmHltvLeaders";
+import { SavedLine } from "./FmOverviewScreen";
 import FmResultScreen from "./FmResultScreen";
 import FmSaleDecision, { SaleTerms } from "./FmSaleDecision";
-import { noteText, opensText, signed, untilText } from "./fmText";
+import { blockText } from "./deal/dealText";
+import { noteText, opensText, signed, stopDetail, untilText } from "./fmText";
 import { moneyK } from "./fmWeek";
 import type { SaleDecision } from "./overview";
 import PlayerFile from "./PlayerFile";
 import DayOptions from "./plays/DayOptions";
+import { Pressure } from "./Pressure";
+import OwnOrg from "./pick/OwnOrg";
+import { blankOrg } from "./pick/pickText";
+import { careerWorld } from "../portal/worlds";
 import StaffSchedulePanel from "./StaffSchedulePanel";
 import { pledgeText } from "./story/storyText";
 
@@ -331,7 +338,7 @@ describe("meu veterano perdeu nível e ninguém avisou", () => {
 });
 
 describe("ganhamos tudo e a moral caiu no domingo: por quê?", () => {
-  const s0 = playWeek(quiet(setPlayers(career(), () => ({ morale: 90, contractMonths: 24 })))),
+  const s0 = playWeek(quiet(setPlayers(career(), () => ({ morale: 90, contractMonths: 24 }))), true),
     { now, games, routine } = F.moraleWeek(s0);
   it("o Vestiário e o balanço da semana separam os jogos da rotina, em dez idiomas", () => {
     expect([games === null, routine < 0]).toEqual([false, true]);
@@ -346,5 +353,62 @@ describe("ganhamos tudo e a moral caiu no domingo: por quê?", () => {
   it("jogo de save antigo não guardou a moral, e a tela abre", () => {
     const old = { ...s0, matchHistory: s0.matchHistory.map(({ morale: _, ...m }) => m) };
     expect(F.moraleWeek(old).games).toBe(0);
+  });
+});
+
+describe("para que serve este número?", () => {
+  const s = career();
+  it("torcida, pressão, ultimato e VRS dizem o que fazem, em dez idiomas", () => {
+    for (const { code } of LOCALES) {
+      setLocale(code);
+      const board = text(<BoardFinancePanel s={s} set={noop} />);
+      expect([code, text(<Pressure s={s} />).includes(t("press.torcidaServe", { money: moneyK(F.fanRevenueK(s)) }))]).toEqual([code, true]);
+      expect([code, board.includes(t("board.pressaoServe", { limit: 65, now: signed(F.orgMoraleShift(s)) })), board.includes(t("board.ultimatoLimite", { limit: 18 }))]).toEqual([code, true, true]);
+      expect([code, text(<FmHltvLeaders world={careerWorld(s)} />).includes(t("fm.overview.follows"))]).toEqual([code, true]);
+    }
+  });
+  it("a pressão alta diz quanto de moral ela tira", () => {
+    const hot = { ...s, board: { ...s.board, confidence: 0 } };
+    expect(F.orgMoraleShift(hot)).toBeLessThan(0);
+    expect(text(<BoardFinancePanel s={hot} set={noop} />)).toContain(`Hoje: ${signed(F.orgMoraleShift(hot))}.`);
+  });
+});
+
+describe("salvou? posso fechar a aba?", () => {
+  it("sem conta, a Visão Geral diz onde a carreira está", () => {
+    expect(text(<SavedLine />)).toContain("Carreira salva neste navegador.");
+  });
+});
+
+describe("quando o emprestado volta, e dá para comprar?", () => {
+  const s0 = career(),
+    lender = s0.clubs.find((c) => c.id !== s0.userClubId && c.players.length > 5)!,
+    p = lender.players[5],
+    loan = { ownerClubId: lender.id, weeksLeft: 3 },
+    s = {
+      ...s0,
+      clubs: s0.clubs.map((c) => c.id === s0.userClubId ? { ...c, players: [...c.players.slice(0, 6), { ...p, isStarter: false, clubId: c.id, loan }] }
+        : c.id === lender.id ? { ...c, players: c.players.filter((x) => x.id !== p.id) } : c),
+    };
+  it("a ficha e a mesa dizem a semana, e a ficha diz onde comprar", () => {
+    for (const { code } of LOCALES) {
+      setLocale(code);
+      const until = untilText(s, 3),
+        page = text(<PlayerFile s={s} set={noop} id={p.id} />);
+      expect([code, page.includes(until), page.includes(t("roster.emprestadoVolta", { club: lender.name })), page.includes(t("roster.funcaoFixa"))]).toEqual([code, true, true, true]);
+      expect(blockText(s, "EMPRESTADO", p.id)).toBe(t("mesa.block.EMPRESTADO", { until }));
+    }
+  });
+});
+
+describe("perguntas de uma frase", () => {
+  it("quem cai na estreia lê que caiu", () => {
+    const s = playWeek(quiet(career()), false),
+      out = F.weekCampaigns(s).some((c) => c.place && !c.wins);
+    expect(out).toBe(true);
+    expect(stopDetail(s, { kind: "DECISION", ref: { kind: "WEEK", sourceId: s.matchHistory[0].id } } as never)).toBe(t("week.detailOut"));
+  });
+  it("criar a organização avisa que o nome fica", () => {
+    expect(text(<OwnOrg org={blankOrg()} onChange={noop} onCreate={noop} id="f" />)).toContain(t("career.org.fixed"));
   });
 });

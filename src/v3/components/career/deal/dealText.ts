@@ -6,7 +6,7 @@ import type { BenchReason } from "../../../data/marketNow";
 import { marketBuyoutK } from "../../../data/realTeams";
 import type { RealPlayer } from "../../../data/realTeams";
 import { decimal, weekOf } from "../fmWeek";
-import { nickOf, opensText } from "../fmText";
+import { nickOf, opensText, untilText } from "../fmText";
 import { ROLE } from "../roles";
 import { cash as moneyK } from "../spotText";
 
@@ -149,6 +149,7 @@ export function blockText(s: F.FmCareerState, blocker: F.TableBlocker, playerId:
   if (blocker === "NAO_QUER" && player && club?.id === s.userClubId) return goneText(s, player);
   return t(BLOCK[blocker], {
     days: F.tableCoolDays(s, playerId), week: weekOf(F.renewalWeek(s, playerId)), club: club?.name ?? "", event: td(lock?.name ?? ""), opens: lock ? opensText(s, lock) : "",
+    until: player?.loan ? untilText(s, F.loanEnd(s, player.loan)) : "",
   });
 }
 

@@ -1,4 +1,5 @@
 import { useI18n, td, tk } from "../../i18n";
+import { signed } from "./fmText";
 import { decimal, moneyK } from "./fmWeek";
 import BoardAdvance from "./BoardAdvance";
 import { TrustNotes } from "./TrustNotes";
@@ -72,11 +73,13 @@ export default function BoardFinancePanel({ s, set }: { s: F.FmCareerState; set:
               value={board.confidence}
               tone={board.confidence < 40 ? "bad" : "good"}
             />
+            {!board.ultimatum && <p className="fm-note">{t("board.ultimatoLimite", { limit: F.ULTIMATUM_BELOW })}</p>}
             <Bar
               label={t("board.pressaoDaOrganizacao")}
               value={board.orgPressure}
               tone={board.orgPressure > 60 ? "bad" : undefined}
             />
+            <p className="fm-note">{t("board.pressaoServe", { limit: F.PRESSURE_LIMIT, now: signed(F.orgMoraleShift(s)) })}</p>
             <p>{t("board.hojeNoVrsEsperadoParaEsta", { expectation: td(s.board.expectation), currentRank: board.currentRank, expectedRank: board.expectedRank })}</p>
             <YearTerms s={s} />
             <TrustNotes s={s} />

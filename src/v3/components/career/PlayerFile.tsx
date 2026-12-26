@@ -14,7 +14,7 @@ import { blockText } from "./deal/dealText";
 import { SaleEffects } from "./deal/Effect";
 import { sit } from "./deal/sit";
 import { LaterButton } from "./Desk";
-import { deskLine, saleReason, signed as plus, termText } from "./fmText";
+import { clubOf, deskLine, saleReason, signed as plus, termText, untilText } from "./fmText";
 import { decimal, moneyK } from "./fmWeek";
 import { lineupSwap } from "./lineupSwap";
 import type { LineupSwap } from "./lineupSwap";
@@ -69,6 +69,7 @@ export default function PlayerFile({ s, set, id }: Props & { id: string }) {
             <RoleBadgeIcon role={p.role} /> {td(ROLE[p.role])}
             {p.role === "ANCHOR" && (" " + t("roster.ancoraNaDefesa"))}
           </span>
+          <small>{t("roster.funcaoFixa")}</small>
         </div>
         <p className="fm-file-ovr"><b>{p.overall}</b> {t("roster.ovrPotencial", { potential: p.potential })}</p>
       </div>
@@ -107,7 +108,7 @@ export default function PlayerFile({ s, set, id }: Props & { id: string }) {
               <div><dt>{t("mkt.col.salary")}</dt><dd>{t("roster.usMilMes", { salaryK: formatNumber(p.salaryK) })}</dd></div>
               <div data-warn={(!p.loan && p.contractMonths <= 6) || undefined}><dt>{t("roster.prazo")}</dt><dd>{termText(s, p.contractMonths, F.contractEnd(s, p))}</dd></div>
               {p.loan
-                ? <div><dt>{t("hltv.loan")}</dt><dd>{t("roster.nSemanas", { weeks: p.loan.weeksLeft })}</dd></div>
+                ? <div><dt>{t("hltv.loan")}</dt><dd>{t("roster.termo", { months: t("roster.nSemanas", { weeks: p.loan.weeksLeft }), until: untilText(s, F.loanEnd(s, p.loan)) })}</dd></div>
                 : !F.hasLeft(p) && (
                   <>
                     <div><dt>{t("roster.valorDeMercado")}</dt><dd>{moneyK(p.buyoutK)}</dd></div>
@@ -115,6 +116,7 @@ export default function PlayerFile({ s, set, id }: Props & { id: string }) {
                   </>
                 )}
             </dl>
+            {p.loan && <p className="fm-note">{t("roster.emprestadoVolta", { club: clubOf(s, p.loan.ownerClubId)?.name ?? "" })}</p>}
             <StayWord s={s} id={p.id} />
             {!p.loan && <Deal p={p} s={s} set={set} onLeave={() => leave(p.nick)} />}
           </section>

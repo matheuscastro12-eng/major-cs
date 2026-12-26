@@ -2,6 +2,7 @@ import { useState } from "react";
 import { t, useI18n } from "../../i18n";
 import * as F from "../../engine/career/fmCareer";
 import type { PortalWorld } from "../portal/worlds";
+import { useCloud } from "../account/cloud";
 import { DayLog } from "./FmAdvanceStrip";
 import FmHltvLeaders from "./FmHltvLeaders";
 import FmLineup from "./FmLineup";
@@ -59,15 +60,25 @@ function Tip({ s, w }: { s: F.FmCareerState; w: FmWeek }) {
   );
 }
 
+/** Onde a carreira está gravada agora. Quando a gravação falha, quem fala é o aviso no alto da página. */
+export function SavedLine() {
+  const { t } = useI18n(),
+    phase = useCloud((c) => c.views.manager.phase);
+  return <p className="fm-note">{t(phase === "saved" ? "fm.saved.account" : phase === "waiting" || phase === "sending" ? "fm.saved.going" : "fm.saved.here")}</p>;
+}
+
 /** Início do Manager: onde o clube está, quem precisa de atenção e o que espera resposta. */
 export default function FmOverviewScreen({
   s,
   w,
   world,
+  saved = false,
 }: {
   s: F.FmCareerState;
   w: FmWeek;
   world: PortalWorld;
+  /** A última mudança já está gravada. */
+  saved?: boolean;
 }) {
   const { t } = useI18n();
   return (
@@ -92,6 +103,7 @@ export default function FmOverviewScreen({
         <FmResults s={s} w={w} />
         <FmHltvLeaders world={world} />
       </div>
+      {saved && <SavedLine />}
     </div>
   );
 }

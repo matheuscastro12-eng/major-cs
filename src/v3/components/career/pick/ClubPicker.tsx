@@ -4,7 +4,9 @@ import { useDeferredValue, useEffect, useId, useMemo, useRef, useState, useSyncE
 import { useI18n } from "../../../i18n";
 import * as F from "../../../engine/career/fmCareer";
 import { randomSeed } from "../../../../engine/rng";
+import { CUSTOM_CASH_K } from "../../../data/realTeams";
 import type { RegionId } from "../../../data/realTeams";
+import { BRAZIL_JOURNEY_MILESTONES } from "../../../data/tournaments";
 import { loadProfile } from "../../../engine/profile";
 import { Icon } from "../../CsIcons";
 import { go } from "../../motion/screen";
@@ -109,6 +111,9 @@ export default function ClubPicker({ s, set, brazil, hash }: Props) {
             <h1>{t("career.escolhaSeuClube")}</h1>
             <input type="search" aria-label={t("ut.market.search")} placeholder={t("ut.market.search")} value={query} onChange={(e) => search(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter" && query.trim() && hits[0]) pick(hits[0].offer.club.id); }} />
+            <p className="fm-note">{t(brazil ? "pick.brazilAbout" : "pick.worldAbout", {
+              count: brazil ? BRAZIL_JOURNEY_MILESTONES.length : offers.length, cash: moneyK(CUSTOM_CASH_K[brazil ? "brazil" : "world"]),
+            })}</p>
             {!query.trim() && (
               <div className="pick-starts" role="group" aria-label={t("pick.starts")}>
                 {startsOf(here).map(({ label, offer: { club } }) => (

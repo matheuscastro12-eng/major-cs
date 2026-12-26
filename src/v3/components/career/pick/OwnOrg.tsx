@@ -27,7 +27,7 @@ export default function OwnOrg({ org, onChange, onCreate, id }: { org: Org; onCh
         ))}
         <input type="color" aria-label={t("career.org.other")} title={t("career.org.other")} value={org.color} onChange={(e) => onChange({ ...org, color: e.target.value })} />
       </fieldset>
-      <p id={note}>{t("career.org.start")}</p>
+      <p id={note}>{t("career.org.start")} {t("career.org.fixed")}</p>
     </form>
   );
 }

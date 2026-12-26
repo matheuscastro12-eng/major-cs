@@ -20,7 +20,7 @@ export const isSplitStart = (week: number) => week === 1 || SPLIT_ENDS.includes(
 
 // ─── Risco e pressão ─────────────────────────────────────────────────────────
 
-const ULTIMATUM_BELOW = 18;
+export const ULTIMATUM_BELOW = 18;
 const ULTIMATUM_WEEKS = 4;
 const ULTIMATUM_WINS = 2;
 /** O que o prazo vencido tira: por cento do patrocínio e pontos de moral de cada jogador. A carta e a página dizem estes números. */
@@ -57,7 +57,8 @@ export function getDismissalRisk(state: FmCareerState): DismissalRisk {
 export const DEBT_MONTH = 8;
 
 /** Moral que a cobrança tira do time quando passa do ponto. */
-export const orgMoraleShift = (state: FmCareerState): number => -Math.round(Math.max(0, computeOrgPressure(state) - 65) * 0.15);
+export const PRESSURE_LIMIT = 65;
+export const orgMoraleShift = (state: FmCareerState): number => -Math.round(Math.max(0, computeOrgPressure(state) - PRESSURE_LIMIT) * 0.15);
 
 /** No ultimato a diretoria não assina cheque: compra, troca, empréstimo e agente livre param. */
 export const isMarketFrozen = (state: FmCareerState) => state.boardroom.ultimatum !== null;
