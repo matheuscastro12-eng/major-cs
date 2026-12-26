@@ -7423,6 +7423,7 @@ header .venuePicker span {
 .fm-matchday > div { display: grid; align-content: start; gap: 28px; min-width: 0; }
 .fm-shell .fm-matchday :is(section, .fm-rates) { margin: 0; padding: 0; border: 0; background: none; }
 .fm-shell .fm-matchday h2 { margin: 0 0 12px; }
+.fm-face-again { margin: 0 0 12px; color: var(--white); font: 500 15px/22px var(--sans); }
 .fm-faceoff ol { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .fm-faceoff li { display: grid; grid-template-columns: 52px minmax(0, 1fr) 40px 76px 40px minmax(0, 1fr) 52px; align-items: center; gap: 12px; min-height: 60px; background: var(--panel); }
 .fm-faceoff .portrait.sm { width: 52px; height: auto; align-self: end; }

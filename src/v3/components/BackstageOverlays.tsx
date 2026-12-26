@@ -26,9 +26,12 @@ function Moves({ moves, none, first = [] }: { moves: PhoneEffects; none: string;
       [t("solo.confiancaDoCoach"), moves.trust ?? 0, 1],
     ],
     rows = all.filter(([, by]) => by);
+  // Conversa sobre um jogador: o nome vai junto, para ninguém achar que foi o elenco inteiro.
+  if (moves.one) rows.unshift(...([[t("backstage.moralOf", { nick: moves.one.nick }), moves.one.morale, 1], [t("backstage.bondWith", { nick: moves.one.nick }), moves.one.bond, 1]] as typeof all).filter(([, by]) => by));
   return (
     <span className="fm-effects">
       {first.map(({ text, tone }) => <span key={text} data-tone={tone}>{text}</span>)}
+      {moves.one?.weeks && <span data-tone="flat">{t("backstage.renew", { nick: moves.one.nick, weeks: moves.one.weeks })}</span>}
       {rows.length ? rows.map(([label, by, good]) => (
         <span key={label} data-tone={good ? (by * good > 0 ? "up" : "down") : "flat"}>
           {label} {(by > 0 ? "+" : "−") + Math.abs(by)}

@@ -11,7 +11,7 @@ import { absWeek, benchOf, brokenPromises, clubById, computeFmTeamRating, getUse
 import type { FmCareerState } from '../types.ts';
 import { duoAverage, PP_STRENGTH } from '../prepCards.ts';
 import { askShift } from '../story/effects.ts';
-import { bondLevel, bondOf } from '../story/people.ts';
+import { bondLevel, bondOf, formerOf } from '../story/people.ts';
 import { getLanguageAdaptation, isAtMajor, languagePenalty, tenureWeeks } from './lockerRoom.ts';
 import { getPlayerKnowledge } from './scouting.ts';
 import { SHELF_DROP, SHELF_PRICE, SHELF_WILL, shelfOf } from './shelf.ts';
@@ -79,7 +79,8 @@ export const knowsTemper = (state: FmCareerState, player: RealPlayer) => getPlay
 export type WillCode =
   | 'RANKING_ACIMA' | 'RANKING_ABAIXO' | 'VAGA_ABERTA' | 'DISPUTA_VAGA' | 'MESMO_IDIOMA' | 'OUTRO_IDIOMA' | 'PALAVRA' | 'FASE_BOA' | 'FASE_RUIM' | 'MAJOR'
   | 'RESERVA' | 'CRISE' | 'FIM_CONTRATO' | 'SEM_CLUBE' | 'APEGO' | 'BEM_TRATADO' | 'MAL_TRATADO' | 'TESTE'
-  | 'MORAL_ALTA' | 'MORAL_BAIXA' | 'TITULAR' | 'BANCO' | 'CASA' | 'RELACAO_BOA' | 'RELACAO_RUIM' | 'FORA_DOS_PLANOS' | 'ZEBRA' | 'SEDE_PERTO' | 'SEDE_LONGE';
+  | 'MORAL_ALTA' | 'MORAL_BAIXA' | 'TITULAR' | 'BANCO' | 'CASA' | 'RELACAO_BOA' | 'RELACAO_RUIM' | 'FORA_DOS_PLANOS' | 'ZEBRA' | 'SEDE_PERTO' | 'SEDE_LONGE'
+  | 'JOGOU_BEM' | 'JOGOU_MAL';
 export interface WillReason { code: WillCode; delta: number; data?: Record<string, string | number> }
 export interface PlayerWill {
   /** 0..100. Abaixo de WILL_REFUSES nem senta. */
@@ -174,6 +175,8 @@ export function getPlayerWill(state: FmCareerState, player: RealPlayer): PlayerW
     if (getDepth(state).trials.some((t) => t.playerId === player.id && t.status === 'CONCLUIDO')) add('TESTE', 10);
     add('ZEBRA', ground.zebra.pull, { club: ground.zebra.club });
   }
+  const met = formerOf(state, player.id);
+  if (met && bondLevel(met.bond) !== 'NEUTRO') add(met.bond > 50 ? 'JOGOU_BEM' : 'JOGOU_MAL', (met.bond - 50) * 0.4, { club: met.clubName });
   const memory = dealMemoryOf(state, player.id);
   if (memory) add(memory.score > 0 ? 'BEM_TRATADO' : 'MAL_TRATADO', clamp(memory.score * 0.5, -20, 14));
   return {

@@ -95,6 +95,26 @@ export interface PlayerPromise {
   swapped?: { day: number; block: TrainingBlock }[];
 }
 
+/** O que mexeu na relação de um jogador com o técnico. */
+export type BondWhy = 'BANCO' | 'TITULAR' | 'CUMPRIU' | 'QUEBROU' | 'AMIGO' | 'FICOU' | 'CONVERSA' | 'CELULAR';
+export interface BondNote {
+  code: BondWhy;
+  by: number;
+  absWeek: number;
+  /** O tipo da promessa, a história da conversa ou o nick de quem foi enganado. */
+  about?: string;
+}
+
+/** Quem já jogou com o técnico e saiu, ou ficou num clube que ele deixou. */
+export interface FormerPlayer {
+  nick: string;
+  /** O clube em que os dois trabalharam. */
+  clubName: string;
+  /** Relação no dia em que se separaram, e o que a conversa de depois mexeu. */
+  bond: number;
+  absWeek: number;
+}
+
 export interface PairChemistry {
   aId: string;
   bId: string;
@@ -729,6 +749,10 @@ export interface FmDepthState {
   // Histórias do elenco (../story).
   /** Relação de cada jogador com o técnico, 0..100. Só quem já mudou: ler com bondOf. */
   bonds: Record<string, number>;
+  /** Por que cada relação está assim, do mais novo ao mais velho. Save antigo não tem. */
+  bondLog?: Record<string, BondNote[]>;
+  /** Por jogador. Save antigo não tem: ler com formerOf. */
+  former?: Record<string, FormerPlayer>;
   effects: StoryEffect[];
   /** Mais recente primeiro. */
   arcs: StoryArc[];

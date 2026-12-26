@@ -63,13 +63,17 @@ export function Report({ s, set, p }: { p: RealPlayer } & Props) {
   return (
     <div className="depth">
       <Meter label={t("depth.conhecimento")} value={v.knowledge} />
-      <div className="dline">
-        {traits.map(([k, label]) => (
-          <small key={k}>
-            {label} <b>{v.traits[k] ?? "?"}</b>
-          </small>
-        ))}
-      </div>
+      <dl className="dtraits">
+        {traits.map(([k, label]) => {
+          const value = v.traits[k];
+          return (
+            <div key={k}>
+              <dt>{label} <b>{value ?? "?"}</b></dt>
+              <dd>{value === null ? t("depth.trait.unknown") : k !== "hiddenPotential" && <strong>{td(F.traitLabel(k, value))}</strong>} {t(`depth.trait.${k}`)}</dd>
+            </div>
+          );
+        })}
+      </dl>
       {next && (
         <p className="fm-note">
           {t("depth.tudoEm", { gain: F.weeklyScoutGain(s, "JOGADOR"), weeks: F.weeksToKnow(s, p) })}{" "}

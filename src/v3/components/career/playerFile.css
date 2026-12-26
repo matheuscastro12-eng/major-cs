@@ -32,15 +32,21 @@
 .fm-player-file [data-bar="bad"] dd { color: var(--negative); }
 
 .fm-file-sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); align-items: start; gap: 24px 28px; }
-.fm-file-sides > section { display: grid; gap: 10px; }
+.fm-file-sides section { display: grid; gap: 10px; }
 .fm-shell .fm-file-sides :is(button, summary) { width: 100%; min-height: 44px; text-align: center; }
 .fm-shell .fm-player-file .fm-file-sides .fm-choice { justify-content: center; }
 .fm-file-rows > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding-block: 6px; border-top: 1px solid var(--line); }
-.fm-file-rows dt { font-size: 13px; line-height: 20px; }
+.fm-file-rows dt { font-size: 13px; line-height: 20px; overflow-wrap: normal; }
 .fm-file-rows dd { font: 600 14px/20px var(--sans); text-align: end; }
 .fm-file-rows [data-warn] dd { color: var(--negative); }
 /* A diferença aparece antes do número: depois dele já está o valor novo. */
 .fm-player-file .fm-file-rows .shift[data-on="float"] > .shift-note { inset-inline: auto calc(100% + 6px); }
+
+/* Por que a relação está assim: fica embaixo da vaga, com o contrato ao lado. */
+.fm-file-sides > div { display: grid; gap: 24px; min-width: 0; }
+.fm-shell .fm-file-why { display: grid; margin: 0; padding: 0; list-style: none; }
+.fm-file-why li { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding-block: 6px; border-top: 1px solid var(--line); font: 500 14px/20px var(--sans); }
+.fm-shell .fm-file-why small { flex: none; color: var(--gray); font: 500 12px/16px var(--sans); }
 
 /* Emprestar da base: o clube na linha inteira, o prazo e o comando embaixo. */
 .fm-file-loan { display: grid; grid-template-columns: 72px auto minmax(0, 1fr); align-items: center; gap: 8px; }

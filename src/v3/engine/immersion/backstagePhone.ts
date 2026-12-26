@@ -1,6 +1,7 @@
 // Celular de bastidor: DMs de agentes, insiders e rivais, e a rede social da cena. Resposta mexe em moral, pressão e hype.
 import { makeRng, pick } from '../../../engine/rng.ts';
 import type { Rng } from '../../../engine/rng.ts';
+import { SEASON_WEEKS } from '../../data/tournaments.ts';
 import { clamp, hashSeed } from '../career.ts';
 
 export type PhoneSender = 'AGENTE' | 'INSIDER' | 'RIVAL' | 'AMIGO';
@@ -15,6 +16,8 @@ export interface PhoneEffects {
   scouted?: number;
   /** Confiança do coach. Só a carreira solo tem. */
   trust?: number;
+  /** A conversa é sobre um jogador só: o que muda nele. `weeks` é o prazo da renovação prometida. Só a carreira de técnico tem. */
+  one?: { nick: string; morale: number; bond: number; weeks?: number };
 }
 
 export interface PhoneReply {
@@ -35,6 +38,8 @@ export interface PhoneMessage {
   /** Vazio em mensagem só informativa. */
   replies: PhoneReply[];
   answeredId: string | null;
+  /** De quem se fala. Conversa antiga não guarda. */
+  playerId?: string;
   /** O que a resposta mexeu, já com os limites. Ausente em conversa respondida antes de o save guardar isto. */
   moved?: PhoneEffects;
 }
@@ -72,10 +77,17 @@ const NEUTRAL_HYPE = 30;
 
 /** Fatos do save. O celular só espalha boato com um pé na verdade. */
 export type PhoneFact =
-  | { kind: 'CONTRATO'; nick: string; months: number }
-  | { kind: 'MORAL'; nick: string }
+  | { kind: 'CONTRATO'; nick: string; months: number; playerId?: string }
+  | { kind: 'MORAL'; nick: string; playerId?: string }
+  /** Jogou com o técnico em outro clube e quer vir. */
+  | { kind: 'ANTIGO'; nick: string; clubName: string; playerId: string }
   | { kind: 'ALVO'; nick: string; clubName: string }
-  | { kind: 'INTERESSE'; clubName: string; pct: number };
+  | { kind: 'INTERESSE'; clubName: string; pct: number }
+  | Gossip;
+/** O que rende boato na rede, mas ninguém pergunta por mensagem. */
+type Gossip = { kind: 'PALAVRA'; nick: string } | { kind: 'SAIDA'; nick: string };
+type AgentFact = Exclude<PhoneFact, Gossip>;
+const isForAgent = (fact: PhoneFact): fact is AgentFact => fact.kind !== 'PALAVRA' && fact.kind !== 'SAIDA';
 
 export interface PhoneContext {
   season: number;
@@ -103,7 +115,7 @@ const post = (phone: BackstagePhone, ctx: Pick<PhoneContext, 'season' | 'week'>,
 /** Um torcedor comenta algo que o clube fez. */
 export const postFan = (phone: BackstagePhone, at: Pick<PhoneContext, 'season' | 'week'>, body: string, rng: Rng): BackstagePhone => post(phone, at, 'TORCIDA', body, rng);
 
-const dm = (phone: BackstagePhone, ctx: Pick<PhoneContext, 'season' | 'week'>, draft: Pick<PhoneMessage, 'from' | 'senderName' | 'body' | 'replies'>): BackstagePhone => ({
+const dm = (phone: BackstagePhone, ctx: Pick<PhoneContext, 'season' | 'week'>, draft: Pick<PhoneMessage, 'from' | 'senderName' | 'body' | 'replies' | 'playerId'>): BackstagePhone => ({
   ...phone, nextId: phone.nextId + 1,
   messages: [{ ...draft, id: `dm-${phone.nextId}`, season: ctx.season, week: ctx.week, read: false, answeredId: null }, ...phone.messages].slice(0, MESSAGE_LIMIT),
 });
@@ -118,8 +130,15 @@ export const shiftPhone = (phone: BackstagePhone, pressure: number, hype: number
 /** Meses de contrato: um só pede o verbo no singular. */
 const monthsLeft = (months: number, one: string, many: string) => (months === 1 ? one : many);
 
-const agentMessage = (fact: PhoneFact): Pick<PhoneMessage, 'from' | 'senderName' | 'body' | 'replies'> => {
+/** Com o jogador na conversa, a resposta mexe com ele e não com os cinco. */
+const about = (fact: { nick: string; playerId?: string }, base: PhoneReply, morale: number, bond: number, weeks?: number): PhoneReply =>
+  (fact.playerId ? { ...base, effects: { ...base.effects, morale: 0, one: { nick: fact.nick, morale, bond, ...(weeks && { weeks }) } } } : base);
+/** Prazo de quem ouviu "conversamos esta semana". */
+const RENEW_WEEKS = 3;
+
+const agentMessage = (fact: AgentFact): Pick<PhoneMessage, 'from' | 'senderName' | 'body' | 'replies' | 'playerId'> => {
   const senderName = 'Otávio Prado, agente';
+  const who = 'playerId' in fact && fact.playerId ? { playerId: fact.playerId } : {};
   switch (fact.kind) {
     case 'ALVO': return {
       from: 'AGENTE', senderName, body: `${fact.nick} (${fact.clubName}) toparia ouvir um projeto. Posso dizer que você perguntou?`,
@@ -128,11 +147,18 @@ const agentMessage = (fact: PhoneFact): Pick<PhoneMessage, 'from' | 'senderName'
         reply('negar', 'Confio no elenco que tenho', [3, 0, 0], 'O print chegou ao vestiário, e caiu bem.'),
       ],
     };
-    case 'CONTRATO': return {
-      from: 'AGENTE', senderName, body: `${monthsLeft(fact.months, 'Falta 1 mês', `Faltam ${fact.months} meses`)} de contrato para ${fact.nick}. Tem clube me ligando. Só avisando.`,
+    case 'ANTIGO': return {
+      from: 'AGENTE', senderName, ...who, body: `${fact.nick} (${fact.clubName}) perguntou de você. Jogaria com você de novo, se houver vaga.`,
       replies: [
-        reply('segurar', 'Ele é nosso. Conversamos esta semana', [3, 1, 0], `${fact.nick} soube da resposta antes do treino.`),
-        reply('blefe', 'Se tiver proposta, manda', [-4, 3, 3], 'O agente achou graça. O jogador, não.'),
+        about(fact, reply('chamar', 'Diz que a porta está aberta', [0, 1, 3], `${fact.nick} leu a resposta em voz alta para o agente.`), 0, 5),
+        about(fact, reply('agora-nao', 'Agora não, tenho um time para montar', [0, -2, 0], `${fact.nick} respondeu com um joinha. Só um joinha.`), 0, -5),
+      ],
+    };
+    case 'CONTRATO': return {
+      from: 'AGENTE', senderName, ...who, body: `${monthsLeft(fact.months, 'Falta 1 mês', `Faltam ${fact.months} meses`)} de contrato para ${fact.nick}. Tem clube me ligando. Só avisando.`,
+      replies: [
+        about(fact, reply('segurar', 'Ele é nosso. Conversamos esta semana', [3, 1, 0], `${fact.nick} soube da resposta antes do treino.`), 6, 3, RENEW_WEEKS),
+        about(fact, reply('blefe', 'Se tiver proposta, manda', [-4, 3, 3], 'O agente achou graça. O jogador, não.'), -8, -6),
       ],
     };
     case 'INTERESSE': return {
@@ -143,10 +169,10 @@ const agentMessage = (fact: PhoneFact): Pick<PhoneMessage, 'from' | 'senderName'
       ],
     };
     case 'MORAL': return {
-      from: 'AGENTE', senderName, body: `${fact.nick} me ligou ontem. Longo. Vale uma conversa sua antes da próxima partida.`,
+      from: 'AGENTE', senderName, ...who, body: `${fact.nick} me ligou ontem. Longo. Vale uma conversa sua antes da próxima partida.`,
       replies: [
-        reply('conversar', 'Vou falar com ele hoje', [4, -2, 0], 'Meia hora de conversa e um treino diferente.'),
-        reply('ignorar', 'Todo mundo tem fase ruim', [-4, 2, 0], 'A resposta foi parar no grupo.'),
+        about(fact, reply('conversar', 'Vou falar com ele hoje', [4, -2, 0], 'Meia hora de conversa e um treino diferente.'), 10, 4),
+        about(fact, reply('ignorar', 'Todo mundo tem fase ruim', [-4, 2, 0], 'A resposta foi parar no grupo.'), -8, -6),
       ],
     };
   }
@@ -157,6 +183,9 @@ const rumorText = (fact: PhoneFact, protagonist: string): string => {
     case 'ALVO': return `Me contaram que ${protagonist} perguntou por ${fact.nick} (${fact.clubName}). Guardem este post.`;
     case 'CONTRATO': return `${fact.nick} tem ${monthsLeft(fact.months, '1 mês', `${fact.months} meses`)} de contrato e ninguém falou em renovar. Fica a dica.`;
     case 'MORAL': return `Clima estranho em ${protagonist}: ${fact.nick} saiu do servidor sem dar tchau.`;
+    case 'ANTIGO': return `${fact.nick} seguiu ${protagonist} aqui. Coincidência, dizem.`;
+    case 'PALAVRA': return `${fact.nick} esperava uma coisa do técnico e ouviu outra. O clima em ${protagonist} azedou.`;
+    case 'SAIDA': return `Ainda não aprendi a ver ${protagonist} sem ${fact.nick}.`;
     case 'INTERESSE': return `Olheiro da ${fact.clubName} foi visto assistindo ${protagonist}. Mais de uma vez.`;
   }
 };
@@ -168,7 +197,8 @@ const TAUNTS = [
 /** Provocação da véspera. Responder na mesma moeda dá hype e cobra em pressão. */
 function trashTalk(phone: BackstagePhone, ctx: PhoneContext, rng: Rng): BackstagePhone {
   if (!ctx.rival) return phone;
-  const taunt = pick(rng, TAUNTS);
+  const heard = phone.messages.filter((m) => m.from === 'RIVAL').slice(0, TAUNTS.length - 1).map((m) => m.body);
+  const taunt = pick(rng, TAUNTS.filter((x) => !heard.includes(x)));
   const next = post(phone, ctx, 'TRETA', `Fã-clube de ${ctx.rival.name} já marcou ${ctx.protagonist}: “${taunt}”`, rng);
   return dm(next, ctx, {
     from: 'RIVAL', senderName: `Torcida de ${ctx.rival.name}`, body: taunt,
@@ -190,17 +220,24 @@ export function createBackstagePhone(ctx: PhoneContext): BackstagePhone {
     from: 'AMIGO', senderName: 'Bia (lan do bairro)', body: 'Vi teu nome na HLTV e gritei no ônibus. Não esquece da gente quando chegar lá.',
     replies: [reply('abraco', 'Vocês vão de convidados no Major', [3, -2, 1], 'Já tem gente escolhendo a camisa.'), reply('correria', 'Correria aqui, depois te ligo', [-1, -4, 0], 'Ela entendeu. Mais ou menos.')],
   });
-  const [fact] = ctx.facts;
+  const [fact] = ctx.facts.filter(isForAgent);
   if (fact) phone = dm(post(phone, ctx, 'RUMOR', rumorText(fact, ctx.protagonist), rng), ctx, agentMessage(fact));
   return trashTalk(phone, ctx, rng);
 }
+
+const ECHO_WEEKS = 8;
+const weekOf = ({ season, week }: { season: number; week: number }) => season * SEASON_WEEKS + week;
 
 /** Virada da semana: hype e pressão voltam aos poucos ao normal, e chega coisa nova. */
 export function advancePhoneWeek(phone: BackstagePhone, ctx: PhoneContext): BackstagePhone {
   const rng = makeRng(hashSeed(`${ctx.seed}-celular-${ctx.season}-${ctx.week}`));
   let next = shiftPhone(phone, (NEUTRAL_PRESSURE - phone.pressure) * 0.2, (NEUTRAL_HYPE - phone.hype) * 0.1);
-  if (ctx.facts.length && rng() < 0.45) next = post(next, ctx, 'RUMOR', rumorText(pick(rng, ctx.facts), ctx.protagonist), rng);
-  if (ctx.facts.length && rng() < 0.35) next = dm(next, ctx, agentMessage(pick(rng, ctx.facts)));
+  // O mesmo boato e a mesma pergunta só voltam depois de um tempo.
+  const heard = new Set([...phone.posts, ...phone.messages].filter((x) => weekOf(ctx) - weekOf(x) < ECHO_WEEKS).map((x) => x.body));
+  const rumors = ctx.facts.map((f) => rumorText(f, ctx.protagonist)).filter((x) => !heard.has(x));
+  const talks = ctx.facts.filter(isForAgent).map(agentMessage).filter((x) => !heard.has(x.body));
+  if (rumors.length && rng() < 0.45) next = post(next, ctx, 'RUMOR', pick(rng, rumors), rng);
+  if (talks.length && rng() < 0.35) next = dm(next, ctx, pick(rng, talks));
   if (rng() < 0.5) next = trashTalk(next, ctx, rng);
   return next;
 }
@@ -215,17 +252,42 @@ export interface PhoneMatch {
   comeback: boolean;
   major: boolean;
   score: string;
+  /** O campeonato que acabou de ser vencido. */
+  trophy?: string;
+  /** Já tinha outra taça neste clube. */
+  oneMore?: true;
+  lostFinal?: true;
+  /** O dono do lance do jogo. */
+  star?: { nick: string; feat: 'CLUTCH' | 'ACE' | 'MVP'; n: number };
 }
+
+/** O que a torcida diz, do assunto maior ao menor: a taça, a zebra, a virada, o lance e o placar. */
+function fanLines({ protagonist: us, opponentName: them, ...m }: PhoneMatch): string[] {
+  if (m.trophy) return m.major ? [`${us} CAMPEÃO DO MAJOR. Liguei chorando para a agenda inteira.`]
+    : [`Vi ${us} levantar a taça do ${m.trophy} e ainda não dormi.`, ...(m.oneMore ? [`Mais uma na estante de ${us}: ${m.trophy}. Vai faltar prateleira.`] : [])];
+  if (m.lostFinal) return [`Final perdida para ${them}. Dói mais que dez derrotas na fase de grupos.`];
+  if (m.won) {
+    if (m.upset) return [`EU FALEI. ${us} ${m.score} ${them}. Quem apostou contra apaga a conta.`];
+    if (m.comeback) return [`Desliguei no intervalo e me arrependo até agora. ${us} virou.`];
+    if (m.star?.feat === 'CLUTCH' && m.star.n >= 3) return [`Esse 1v${m.star.n} de ${m.star.nick} contra ${them} virou meu papel de parede.`];
+    if (m.star?.feat === 'ACE') return [`Ace de ${m.star.nick} contra ${them}. Já vi doze vezes e vou ver de novo.`];
+    return [
+      `${m.score}. ${us} passeou ou eu estou emocionado?`, `Dormir tranquilo hoje. Valeu, ${us}.`, `${us} ganhou e eu já estou fazendo conta do ranking.`,
+      ...(m.star ? [`${m.star.nick} jogou outro jogo hoje. ${them} ainda está procurando.`] : []),
+    ];
+  }
+  if (m.upset) return [`Perder para ${them} era a única coisa que não podia.`, `${them} nem era favorito e levou. Hoje eu não abro a rede.`, `Alguém me explica ${m.score} para ${them}? Sem pressa.`];
+  return [`${m.score} para ${them}. Amanhã eu paro de assistir. Mentira.`, `Alguém leva uma smoke para ${us}, por favor.`, `Derrota para ${them}. Quem viu até o fim merece desconto na camisa.`];
+}
+const FAN_ECHO = 6;
 
 /** A rede depois do jogo. */
 export function reactToMatch(phone: BackstagePhone, m: PhoneMatch, seed: string): BackstagePhone {
   const rng = makeRng(hashSeed(`${seed}-rede`));
-  const text = m.won
-    ? m.upset ? `EU FALEI. ${m.protagonist} ${m.score} ${m.opponentName}. Quem apostou contra apaga a conta.`
-      : m.comeback ? `Desliguei no intervalo e me arrependo até agora. ${m.protagonist} virou.`
-        : pick(rng, [`${m.score}. ${m.protagonist} passeou ou eu estou emocionado?`, `Dormir tranquilo hoje. Valeu, ${m.protagonist}.`])
-    : m.upset ? `Perder para ${m.opponentName} era a única coisa que não podia.`
-      : pick(rng, [`${m.score} para ${m.opponentName}. Amanhã eu paro de assistir. Mentira.`, `Alguém leva uma smoke para ${m.protagonist}, por favor.`]);
+  const lines = fanLines(m);
+  const said = phone.posts.filter((p) => p.kind === 'TORCIDA').slice(0, FAN_ECHO).map((p) => p.body);
+  const fresh = lines.filter((x) => !said.includes(x));
+  const text = pick(rng, fresh.length ? fresh : lines);
   const weight = m.major ? 2 : 1;
   return shiftPhone(
     post(phone, m, 'TORCIDA', text, rng),
