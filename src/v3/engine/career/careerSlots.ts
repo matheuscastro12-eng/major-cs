@@ -34,7 +34,7 @@ export interface SlotCard {
   brazil: boolean;
   /** Há uma partida aberta. */
   live: boolean;
-  /** Última vez que o save mudou, no relógio deste aparelho. null: gravado antes de a ficha existir. */
+  /** Última vez que a carreira foi aberta ou mudou, no relógio deste aparelho. null: gravado antes de a ficha existir. */
   at: number | null;
 }
 export type SlotStatus = 'empty' | 'save' | 'unread';
@@ -130,6 +130,9 @@ export function saveSlot(n: SlotNo, state: FmCareerState, disk: SaveStorage = lo
   fileCard(n, cardOfCareer(state, at), disk);
   return true;
 }
+
+/** Anota na ficha que esta carreira foi aberta agora. */
+export const stampSlot = (n: SlotNo, state: FmCareerState, disk: SaveStorage = localDisk()): void => fileCard(n, cardOfCareer(state, Date.now()), disk);
 
 export function slotInfo(n: SlotNo, disk: SaveStorage = localDisk()): SlotInfo {
   const text = get(disk, slotKey(n));

@@ -67,7 +67,7 @@ export default function MatchDialog({
           {t("depth.cancelar")}
         </button>
         {/* O segundo clique de um duplo, no botão que abriu a pergunta ou neste, não simula nada. */}
-        <button className="action" onClick={(e) => { if (e.detail < 2) run(); }}>
+        <button className="action" onClick={(e) => { if (e.detail < 2) run(); }} onKeyDown={(e) => { if (e.repeat) e.preventDefault(); }}>
           {t(ask === "REST" ? "cup.simRest" : "fm.sim.start")}
         </button>
       </div>

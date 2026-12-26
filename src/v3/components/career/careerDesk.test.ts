@@ -74,6 +74,19 @@ describe("várias carreiras", () => {
     expect(desk.read().slots.slice(0, 3).map((x) => x.card?.week)).toEqual([5, 1, 9]);
   });
 
+  it("a mesma carreira pedida duas vezes nasce uma vez só", () => {
+    const { desk } = setup();
+    expect([desk.create(one, paid.saves), desk.create(one, paid.saves)]).toEqual([null, null]);
+    expect(desk.read().slots.filter((x) => x.status === "save")).toHaveLength(1);
+  });
+
+  it("abrir conta como último acesso, também no save de antes", () => {
+    const disk = new Shelf(), from = Date.now();
+    disk.setItem(F.FM_SAVE_KEY, JSON.stringify(one));
+    const { desk } = setup(disk);
+    expect(desk.read().slots[0].card!.at).toBeGreaterThanOrEqual(from);
+  });
+
   it("a gravação da que saiu está fechada: um passo atrasado dela não chega a lugar nenhum", () => {
     const { desk, disk } = setup();
     desk.create(one, paid.saves);

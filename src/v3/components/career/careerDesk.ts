@@ -34,7 +34,9 @@ export class CareerDesk {
   constructor({ disk = C.localDisk(), tab, room = (write) => write(), touched = () => {}, erased = () => {} }: Hooks = {}) {
     this.io = { disk, tab, room, touched, erased };
     const slot = C.openedSlot(disk, tab);
-    this.view = { slot, save: this.saveOf(slot), ...this.look() };
+    const save = this.saveOf(slot);
+    this.visited(slot, save);
+    this.view = { slot, save, ...this.look() };
   }
   subscribe = (fn: () => void) => {
     this.listeners.add(fn);
@@ -76,7 +78,13 @@ export class CareerDesk {
     C.parkSlot(slot, this.io.disk);
     return true;
   }
+  /** Abrir conta como acesso, mesmo que nada mude no save. */
+  private visited(slot: SlotNo, save: ManagerSave) {
+    const { state, status } = save.read();
+    if (state && status === "SAVED") C.stampSlot(slot, state, this.io.disk);
+  }
   private enter(slot: SlotNo, save = this.saveOf(slot)) {
+    this.visited(slot, save);
     C.rememberSlot(slot, this.io.disk, this.io.tab);
     this.publish({ slot, save });
   }
@@ -107,8 +115,10 @@ export class CareerDesk {
    * lugar da que está aberta.
    */
   create = (state: F.FmCareerState, limit: number, over = false): Refused | null => {
-    const { slot, save } = this.view,
-      to = over && save.read().state ? slot : C.freeSlot(limit, this.io.disk);
+    const { slot, save } = this.view;
+    // A mesma carreira pedida de novo, por um clique repetido, é a que já está aberta.
+    if (state.seed && save.read().state?.seed === state.seed) return null;
+    const to = over && save.read().state ? slot : C.freeSlot(limit, this.io.disk);
     if (!to) return "full";
     if (to !== slot && !this.leave()) return "unsaved";
     if (to === slot) save.retire();

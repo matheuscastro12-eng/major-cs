@@ -31,7 +31,7 @@ describe("a lista de carreiras", () => {
   it("cada linha diz clube, temporada, semana, ranking, caixa e o que dá para fazer, nos dez idiomas", () => {
     account(true);
     const desk = deskWith(one);
-    desk.create({ ...one, saveName: "A volta", season: 3, week: 12 }, PLANS.paid.saves);
+    desk.create({ ...one, seed: "volta", saveName: "A volta", season: 3, week: 12 }, PLANS.paid.saves);
     for (const { code } of LOCALES) {
       setLocale(code);
       const text = plain(screen(desk));
@@ -54,7 +54,7 @@ describe("a lista de carreiras", () => {
   it("vitalícia com as cinco ocupadas: diz o que fazer, e não oferece compra", () => {
     account(true);
     const desk = deskWith(null);
-    for (let i = 0; i < PLANS.paid.saves; i++) desk.create(one, PLANS.paid.saves);
+    for (let i = 0; i < PLANS.paid.saves; i++) desk.create({ ...one, seed: `v${i}` }, PLANS.paid.saves);
     const markup = screen(desk);
     expect(plain(markup)).toContain(t("saves.full", { limit: 5 }));
     expect([markup.includes(`href="${pickHref(false)}"`), markup.includes("#entrar")]).toEqual([false, false]);
