@@ -1,7 +1,7 @@
 // As perguntas que o jogador faz, respondidas na tela em que ele as faz.
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { advance, career, patch, playSeries, playWeek, quiet, setPlayers, starters } from "../../engine/career/depth/testKit";
+import { advance, career, patch, playSeries, playWeek, quiet, rich, setPlayers, starters } from "../../engine/career/depth/testKit";
 import * as F from "../../engine/career/fmCareer";
 import type { BoardNote } from "../../engine/career/types";
 import { getLocale, LOCALES, setLocale, t } from "../../i18n";
@@ -15,6 +15,7 @@ import { opensText, signed, untilText } from "./fmText";
 import { moneyK } from "./fmWeek";
 import type { SaleDecision } from "./overview";
 import PlayerFile from "./PlayerFile";
+import StaffSchedulePanel from "./StaffSchedulePanel";
 import { pledgeText } from "./story/storyText";
 
 const noop = () => {};
@@ -251,5 +252,29 @@ describe("se eu prometer a vaga e não cumprir, o que acontece?", () => {
   it("com a promessa feita, a conta sai do botão e vira o que se deve", () => {
     const said = room(F.makePlayerPromise(s0, one.id, "TITULAR_FIXO"));
     expect([said.includes(t("depth.promIfKept")), said.includes(pledgeText("TITULAR_FIXO", one.nick, 8))]).toEqual([false, true]);
+  });
+});
+
+describe("contratar o analista custa uma vez ou todo mês?", () => {
+  const s0 = { ...career(), staff: [] },
+    k = "ANALISTA_DEMO" as const,
+    page = (s: F.FmCareerState) => text(<StaffSchedulePanel s={s} set={noop} />),
+    pay = (s: F.FmCareerState) => s.staff.find((m) => m.role === k)?.salaryK ?? 0;
+  it("ao contratar e ao subir de nível, a frase diz o que sai agora e o que entra na folha", () => {
+    const hired = F.hireOrUpgradeStaff(s0, k),
+      raised = F.hireOrUpgradeStaff(hired, k);
+    for (const [now, next, action] of [[s0, hired, "demo.contratar"], [hired, raised, "demo.subirDeNivel"]] as const) {
+      const cost = F.getUserClub(now).balanceK - F.getUserClub(next).balanceK;
+      expect([cost > 0, pay(next) > pay(now)]).toEqual([true, true]);
+      for (const { code } of LOCALES) {
+        setLocale(code);
+        expect([code, page(now).includes(`${t(action)} ${t("staff.custo", { cost: moneyK(cost), salary: moneyK(pay(next) - pay(now)) })}`)]).toEqual([code, true]);
+      }
+    }
+    setLocale("pt-BR");
+    expect(page(s0)).toContain("Contratar US$ 12 mil agora e mais US$ 2 mil por mês");
+  });
+  it("sem caixa, o botão diz quanto falta e o preço continua à vista", () => {
+    expect(page(rich(s0, 5))).toContain("Faltam US$ 7 mil US$ 12 mil agora e mais US$ 2 mil por mês");
   });
 });
