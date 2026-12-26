@@ -2,6 +2,7 @@ import { useI18n, td } from "../../i18n";
 import { useMemo, useState } from "react";
 import * as F from "../../engine/career/fmCareer";
 import { getActiveTournamentForWeek, getCalendarWeek, planFor, SEASON_CALENDAR, VENUE_THEMES } from "../../data/tournaments";
+import { regionGate } from "./base/baseText";
 import { fmHref } from "./fmRoutes";
 import { mapName } from "./fmWeek";
 import { DeskStrip } from "./Desk";
@@ -134,7 +135,8 @@ export default function FmCalendarScreen({
                 id = F.competitionIdOf(s.season, event),
                 // Semana de playoffs de um evento em que o clube já caiu.
                 out = !mine && second && when !== "futuro" && F.getCompetitionView(s, id)?.status === "ELIMINATED",
-                venue = VENUE_THEMES[event.venue];
+                venue = VENUE_THEMES[event.venue],
+                gate = when === "futuro" ? regionGate(s, event) : null;
               return (
                 <li key={event.id} data-eligible={ok || undefined}>
                   <b><a href={fmHref("torneio", id)}>{event.name}</a></b>
@@ -142,6 +144,7 @@ export default function FmCalendarScreen({
                   <span>
                     {mine ? <b>{t("fm.bracket.campaign")}</b>
                       : out ? t("fm.status.eliminated")
+                      : gate ? <><span>{gate.text}</span>{gate.href && <a href={gate.href}>{t("sede.hintLink")}</a>}</>
                       : when === "futuro" ? entryLines(s, event, week).map((x) => <span key={x}>{x}</span>) : ""}
                   </span>
                 </li>

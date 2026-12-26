@@ -2,6 +2,7 @@
 // A confiança mora em state.board.confidence; aqui ficam as metas e o ultimato.
 import { REAL_CLUBS, yearGoal } from '../../data/realTeams.ts';
 import { SEASON_WEEKS } from '../../data/tournaments.ts';
+import { gatePct, rentK } from './base/rules.ts';
 import type { Tournament } from '../../data/tournaments.ts';
 import { clamp, decimalText, formatMoneyK } from '../career.ts';
 import { tellDeadline } from './news.ts';
@@ -433,12 +434,13 @@ export function reviewBoardMonth(state: FmCareerState): FmCareerState {
 /** Loja e bilheteria do mês: torcida, assunto na rede e tamanho do clube. */
 export function fanRevenueK(state: FmCareerState): number {
   const base = { 1: 24, 2: 12, 3: 5 }[getUserClub(state).tier];
-  return Math.round((base * (state.hltv.fanSupport * 0.65 + state.immersion.phone.hype * 0.35)) / 50);
+  const full = Math.round((base * (state.hltv.fanSupport * 0.65 + state.immersion.phone.hype * 0.35)) / 50);
+  return Math.round((full * gatePct(state)) / 100);
 }
 
 export interface FinanceReport {
   balanceK: number;
-  monthly: { sponsorK: number; fansK: number; payrollK: number; staffK: number; netK: number };
+  monthly: { sponsorK: number; fansK: number; payrollK: number; staffK: number; netK: number; /** Conta da sede, para quem mora fora. */ baseK?: number };
   /** Soma da temporada por categoria. Saída é negativa. */
   season: Partial<Record<FmLedgerCategory, number>>;
   /** Média de premiação por mês nesta temporada, sem prometer que ela continue. */
@@ -453,13 +455,14 @@ export interface FinanceReport {
 export function buildFinanceReport(state: FmCareerState): FinanceReport {
   const { balanceK, monthlyPayrollK, monthlyStaffK, monthlySponsorK, ledger } = state.finances;
   const fansK = fanRevenueK(state);
-  const netK = monthlySponsorK + fansK - monthlyPayrollK - monthlyStaffK;
+  const baseK = rentK(state);
+  const netK = monthlySponsorK + fansK - monthlyPayrollK - monthlyStaffK - baseK;
   const season: FinanceReport['season'] = {};
   for (const l of ledger) if (l.season === state.season) season[l.category] = (season[l.category] ?? 0) + l.amountK;
   const runwayMonths = netK < 0 ? Math.max(0, Math.floor(balanceK / -netK)) : null;
   return {
     balanceK, season,
-    monthly: { sponsorK: monthlySponsorK, fansK, payrollK: monthlyPayrollK, staffK: monthlyStaffK, netK },
+    monthly: { sponsorK: monthlySponsorK, fansK, payrollK: monthlyPayrollK, staffK: monthlyStaffK, netK, ...(baseK && { baseK }) },
     averagePrizeK: Math.round((season.PREMIACAO ?? 0) / Math.max(1, state.week / 4)),
     projection: Array.from({ length: 6 }, (_, i) => ({ month: i + 1, balanceK: balanceK + netK * (i + 1) })),
     runwayMonths,

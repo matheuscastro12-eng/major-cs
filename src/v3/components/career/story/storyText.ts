@@ -1,5 +1,5 @@
 // As frases das histórias. O motor guarda códigos e números; a chave do texto sai da cena, da versão e da escolha.
-import { CATALOGS, formatNumber, t } from "../../../i18n";
+import { CATALOGS, formatNumber, t, td } from "../../../i18n";
 import type { TranslationKey, TranslationParams } from "../../../i18n";
 import * as F from "../../../engine/career/fmCareer";
 import type { Deed, NextStep, StoryLetter, StoryParams, Trait, Who } from "../../../engine/career/types";
@@ -22,7 +22,7 @@ const RATING = { minimumFractionDigits: 2, maximumFractionDigits: 2 };
 const rating = (n: number) => formatNumber(n, RATING);
 /** Dinheiro, mapa e rating no formato do idioma de agora. */
 const shown = (params: StoryParams): TranslationParams => Object.fromEntries(Object.entries(params).map(([k, v]) => [
-  k, typeof v === "string" ? (k === "map" ? mapName(v) : v) : k.endsWith("K") ? cash(v) : k === "rating" ? rating(v) : formatNumber(v),
+  k, typeof v === "string" ? (k === "map" ? mapName(v) : k === "city" ? td(v) : v) : k.endsWith("K") ? cash(v) : k === "rating" ? rating(v) : formatNumber(v),
 ]));
 
 /** O que a pessoa escreveu: a cena, o final ou a cobrança. */
@@ -88,7 +88,8 @@ export function deedGroups(deeds: Deed[], names: Names, next?: NextStep, fates?:
       case "BOARD": return [[side(d.by > 0), t("story.deed.BOARD", { by: signed(d.by) })]];
       case "FANS": return [[side(d.by > 0), t("story.deed.FANS", { by: signed(d.by) })]];
       case "RIVAL": return [["change", t("story.deed.RIVAL", { club: names.CLUB ?? "—", by: signed(d.by) })]];
-      case "MONEY": return [["gain", t("story.deed.MONEY", { k: cash(d.k) })]];
+      case "MONEY": return [d.k < 0 ? ["cost", t("story.deed.PAY", { k: cash(-d.k) })] : ["gain", t("story.deed.MONEY", { k: cash(d.k) })]];
+      case "ADAPT": return [["gain", t("story.deed.ADAPT", { nick: nameOf(d.who), weeks: d.weeks })]];
       case "RISK": return [["risk", t("story.deed.RISK", { pct: d.pct })], ...fate("story.deed.FALLS", fates?.bad), ...fate("story.deed.LANDS", fates?.good)];
       case "FORM": return [["stake", t("story.deed.FORM", { nick: nameOf("SELF"), rating: rating(d.rating), weeks: d.weeks })]];
       case "RETIRE": return [["change", t(d.staff ? "story.deed.RETIRE_STAFF" : "story.deed.RETIRE", { nick: nameOf(d.who) })]];

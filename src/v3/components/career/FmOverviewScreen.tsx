@@ -10,7 +10,8 @@ import { FormMark } from "./FormMark";
 import FmNews from "./FmNews";
 import FmPriorityInbox from "./FmPriorityInbox";
 import FmResults from "./FmResults";
-import { fmHref, REST, RIVAL } from "./fmRoutes";
+import { placeName } from "./base/baseText";
+import { BASE, fmHref, REST, RIVAL } from "./fmRoutes";
 import FmTournamentSummary from "./FmTournamentSummary";
 import { mapName } from "./fmWeek";
 import type { FmWeek } from "./fmWeek";
@@ -90,6 +91,7 @@ export default function FmOverviewScreen({
         <h1 data-fm-focus tabIndex={-1}>{t("fm.overview.title")}</h1>
         <Tip s={s} w={w} />
         {F.getDiary(s).log.length > 0 && <DayLog s={s} />}
+        <a className="fm-textlink fm-ov-base" href={BASE}>{t("sede.short", { place: placeName(s, F.baseOf(s).city) })}</a>
         <span className="fm-ov-form" title={t("fm.overview.formHelp")}>
           {t("roster.forma")}
           <span className="fm-formline" role="group" aria-label={t("inbox.formaRecenteMaisRecenteADireita")}>

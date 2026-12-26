@@ -426,7 +426,7 @@ describe("perguntas de uma frase", () => {
     expect(stopDetail(s, { kind: "DECISION", ref: { kind: "WEEK", sourceId: s.matchHistory[0].id } } as never)).toBe(t("week.detailOut"));
   });
   it("criar a organização avisa que o nome fica", () => {
-    expect(text(<OwnOrg org={blankOrg} onChange={noop} onCreate={noop} id="f" />)).toContain(t("career.org.fixed"));
+    expect(text(<OwnOrg s={null} org={blankOrg} onChange={noop} onCreate={noop} id="f" />)).toContain(t("career.org.fixed"));
   });
 });
 

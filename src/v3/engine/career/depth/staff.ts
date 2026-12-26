@@ -1,7 +1,7 @@
 // Comissão com atributos, agenda da semana, scrims, burnout e jetlag.
 import { MAP_IDS } from '../../../data/maps.ts';
 import type { RealClub, RealPlayer } from '../../../data/realTeams.ts';
-import { getActiveTournamentForWeek, isHomeWeek } from '../../../data/tournaments.ts';
+import { getActiveTournamentForWeek, homeRegion, isHomeWeek } from '../../../data/tournaments.ts';
 import type { VenueThemeId } from '../../../data/tournaments.ts';
 import type { MapId, PlayerAttributes } from '../../../types.ts';
 import { playById } from '../../../data/plays.ts';
@@ -127,7 +127,7 @@ const hoursApart = (a: number, b: number) => Math.min(Math.abs(a - b), 24 - Math
 export function timezoneOfWeek(state: FmCareerState): number {
   const tournament = getActiveTournamentForWeek(state);
   if (tournament?.lan && tournament.venue !== 'bootcamp') return VENUE_UTC[tournament.venue];
-  return state.europeBootcamp.activeWeeks > 0 ? REGION_UTC.EU : REGION_UTC[getUserClub(state).region];
+  return state.europeBootcamp.activeWeeks > 0 ? REGION_UTC.EU : REGION_UTC[homeRegion(state)];
 }
 
 /** Viagem no começo da semana. Voltar para casa pesa metade. */
@@ -136,7 +136,7 @@ export function applyTravel(state: FmCareerState): FmCareerState {
   const to = timezoneOfWeek(state);
   const hours = hoursApart(timezone, to);
   if (!hours) return state;
-  const weight = to === REGION_UTC[getUserClub(state).region] ? 0.5 : 1;
+  const weight = to === REGION_UTC[homeRegion(state)] ? 0.5 : 1;
   return withDepth(changeCondition(state, (c) => ({ ...c, jetlag: c.jetlag + hours * JETLAG_PER_HOUR * weight })), { timezone: to });
 }
 

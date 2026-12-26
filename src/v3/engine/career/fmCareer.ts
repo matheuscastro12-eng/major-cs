@@ -9,7 +9,7 @@ import {
 import type { RealClub, RealPlayer } from '../../data/realTeams.ts';
 import { RATINGS_REV } from '../../data/ratingsRebase.ts';
 import {
-  BRAZIL_JOURNEY_MILESTONES, getActiveTournamentForWeek, getCalendarWeek, isSundayCup, SEASON_WEEKS, VENUE_THEMES,
+  BRAZIL_JOURNEY_MILESTONES, getActiveTournamentForWeek, getCalendarWeek, homeRegion, isSundayCup, SEASON_WEEKS, VENUE_THEMES,
 } from '../../data/tournaments.ts';
 import type { MajorStage, Tournament, VenueThemeId } from '../../data/tournaments.ts';
 import type { CoachPlan, FormResult, LiveMatchState, MapId, PlayerAttributes, Side, UpsetPath } from '../../types.ts';
@@ -21,6 +21,8 @@ import { simulateStatLines } from '../hltv/hltvEngine.ts';
 import { readSave, writeSave } from '../storage.ts';
 import type { SaveStorage } from '../storage.ts';
 import { clubPrizeK, reviewSeason } from './balance.ts';
+import { advanceBase, hintBase, tellFirsts } from './base/move.ts';
+import { cityOffer, moveCostK, rentK } from './base/rules.ts';
 import { closeDueGoals, DEBT_MONTH, fanRevenueK, noteBoard, openBoardYear } from './board.ts';
 import { rivalMood } from './rivalForm.ts';
 import { drawnChance, isUnderdog, mapOfWeek, matchChance, oddsOf, seriesChance } from './chance.ts';
@@ -144,6 +146,10 @@ export type { PlanWeek, UpsetDay, UpsetDetail, UpsetOffer, UpsetSum, UpsetView }
 export { weekChange, weekWorth } from './weekWorth.ts';
 export type { DayWorth, WeekWorth } from './weekWorth.ts';
 export type { BoardFix } from './review.ts';
+export { baseOf, FANS_LEFT, MOVE_WAIT, moveBlock, movePlan, placesFor, regionOfPlace, requestMove } from './base/move.ts';
+export type { BaseLife, CircuitChange, MoveBlock, MovePlan, Mover } from './base/move.ts';
+export { CITIES, cityOffer, GATE_AWAY, HOMESICK, isAway, moveCostK, rentAt, rentK, SPONSOR_GAP } from './base/rules.ts';
+export type { AdaptReason, BaseCity, BasePlace, ClubBase } from './base/rules.ts';
 export { boardFix, drillDays, dropWorkPlan, isPlanReady, MIN_TEST, openWorkPlan, planFocus, reviewPlayerId, TALK_BOND, TOPIC_BLOCK, topicMatch, weekCauses } from './review.ts';
 export { fixtureKeyOf, getAdvanceStops, getDayContext, getDecisionChoices, getDeferredDecisions, isLineupValid, leaveSaleTable, resolveDecision, syncDecisions, trainingNeed } from './decisions.ts';
 export type { DecisionChoice, DecisionResult, FmDayContext, FmFixture, FmPhase, FmStop, FmStopKind } from './decisions.ts';
@@ -209,11 +215,13 @@ export function createFmCareer(clubIdOrCustom: string, options: CreateFmCareerOp
   const careerMode = requested === 'BRASIL_MAJOR' && club.region === 'BR/SA' ? 'BRASIL_MAJOR' : 'GLOBAL';
   const best = MAP_IDS.reduce((a, b) => (club.mapWinrates[b] > club.mapWinrates[a] ? b : a));
 
+  const city = customClub?.base ? cityOffer(customClub.base) : null;
   const base: CoreFmCareer = {
+    ...(city && city.region !== club.region && { base: { city: city.id, region: city.region, since: 1, born: true as const } }),
     ...(matchSalt && { matchSalt }), ratingsRev: RATINGS_REV,
     careerMode, season: 1, week: 1, userClubId, clubs, freeAgents,
     staff: [],
-    academy: structuredClone(ACADEMY_PROSPECTS_POOL.filter((p) => p.region === club.region).slice(-2)),
+    academy: structuredClone(ACADEMY_PROSPECTS_POOL.filter((p) => p.region === (city?.region ?? club.region)).slice(-2)),
     scoutingMissions: [], negotiations: [],
     finances: {
       balanceK: 0, monthlyPayrollK: 0, monthlyStaffK: 0, monthlySponsorK: 0, prizeMoneyK: 0, stickerMoneyK: 0, ledger: [],
@@ -242,7 +250,8 @@ export function createFmCareer(clubIdOrCustom: string, options: CreateFmCareerOp
   });
   const started = openWorldRumors(withDepth(sendWelcomeInbox(opened), { shelf: shelved.shelf }));
   const told = tellShelf(started, shelved.shelf, (p) => priceRange(started, p)?.[0] ?? 0);
-  return { ...told, diary: createDiary(told) };
+  const settled = told.base ? book(told, `Instalação da sede: ${VENUE_THEMES[city!.venue].city}`, -moveCostK(told, city!.id), 'SEDE') : told;
+  return { ...settled, diary: createDiary(settled) };
 }
 
 // ─── Adversário e veto ───────────────────────────────────────────────────────
@@ -332,7 +341,7 @@ const BOOTCAMP_COOLDOWN_WEEKS = 8;
 /** Duas semanas de scrims contra times Tier 1 da Europa. Sem caixa, em andamento ou em espera, não muda nada. */
 export function startEuropeBootcamp(state: FmCareerState): FmCareerState {
   const { activeWeeks, cooldownWeeks, costK } = state.europeBootcamp;
-  if (activeWeeks > 0 || cooldownWeeks > 0 || getUserClub(state).balanceK < costK) return state;
+  if (homeRegion(state) === 'EU' || activeWeeks > 0 || cooldownWeeks > 0 || getUserClub(state).balanceK < costK) return state;
   return pushNews(
     book({ ...state, europeBootcamp: { ...state.europeBootcamp, activeWeeks: BOOTCAMP_WEEKS } }, 'Bootcamp na Europa', -costK, 'BOOTCAMP'),
     {
@@ -661,6 +670,7 @@ function recordMap(input: FmCareerState, tournament: Tournament, opponent: RealC
     id, bestOf, maps, scoreUser, scoreOpponent, fixture, last: !following, place: edition ? placeOf(edition, state.userClubId) : null,
     ...(series.odds && (plan || isUnderdog(series.odds)) && { upset: { ...series.odds, ...(plan && { plan }) } }),
   });
+  next = tellFirsts(next, next.matchHistory[0]);
   next = trackArrivals(creditCalls(fileReceipts(reviewMatch(state, spreadFmMatch(state, next, tournament, opponent, maps, { ...(bestOf === 1 && match && { match }), last: !following }), maps), maps), maps));
   // O total do jogo, com o que ele puxou junto: a meta que fechou, o clássico, o ultimato vencido.
   const board = next.board.confidence - state.board.confidence;
@@ -979,6 +989,7 @@ function closeMonth(state: FmCareerState): FmCareerState {
   next = book(next, 'Loja e bilheteria', fanRevenueK(state), 'TORCIDA');
   next = book(next, 'Folha do elenco', -monthlyPayrollK, 'FOLHA');
   if (monthlyStaffK) next = book(next, 'Folha da comissão', -monthlyStaffK, 'FOLHA');
+  if (rentK(state)) next = book(next, 'Conta da sede', -rentK(state), 'SEDE');
   next = settleDebts(next);
   // Com a mesa fechada não dava para renovar: o contrato espera o fim do campeonato e ganha a semana seguinte.
   const shut = !!deskLock(state, undefined, 0);
@@ -1057,8 +1068,10 @@ function closeSettledWeek(state: FmCareerState): FmCareerState {
   next = endHeldContracts(checkRankMilestone(next));
 
   next = next.week >= SEASON_WEEKS ? retireVeterans(startNewSeason(closeDueGoals(next, absWeek(next) + 1))) : { ...next, week: next.week + 1 };
+  next = advanceBase(next);
   const isNewMonth = (absWeek(next) - 1) % WEEKS_PER_MONTH === 0;
-  next = isNewMonth ? closeMonth(next) : syncFinances(next);
+  // O patrocínio de quem se mudou depende da semana: ele é relido antes de o mês fechar.
+  next = isNewMonth ? hintBase(closeMonth(next.base ? syncFinances(next) : next)) : syncFinances(next);
   next = closeEntry(arriveBySpot(tellSpots(prepareWeek(advanceMarket(next)), { season, week })));
   const tournament = getActiveTournamentForWeek(next);
   // A vaga já rende stickers: o dinheiro entra na semana em que o Major começa.

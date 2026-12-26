@@ -513,6 +513,43 @@ const MOMENTO: ArcSpec = {
   },
 };
 
+// ─── Mudar de país ───────────────────────────────────────────────────────────
+
+/** Quem recebe ajuda para se instalar, e o que ela vale em salários. */
+const HELP_SALARIES = 3;
+const MUDANCA: ArcSpec = {
+  from: 'JOGADOR', first: 'ABRE', gap: 0, again: 0,
+  scenes: {
+    ABRE: {
+      silence: 'ORDEM', facts: (c) => {
+        const offer = c.arc.facts.clubId ? null : caller(c);
+        const facts: StoryParams = {};
+        return offer ? { clubId: offer.club.id, clubName: offer.club.name, priceK: offer.priceK } : facts;
+      },
+      choices: (c) => ({
+        AJUDA: {
+          self: 8, hates: ['CONTRATO'],
+          deeds: [{ do: 'MONEY', k: -Math.max(3, Math.round(c.self!.salaryK * HELP_SALARIES)) }, { do: 'ADAPT', who: 'SELF', weeks: 3 }], next: { end: 'VAI' },
+        },
+        FOLGA: {
+          self: 4, likes: ['CANSACO', 'CASA'], hates: ['METODICO'],
+          deeds: [{ do: 'PLEDGE', who: 'SELF', kind: 'FOLGA', weeks: 6, target: 2 }, { do: 'ADAPT', who: 'SELF', weeks: 2 }], next: { wait: 'PLEDGE', kept: 'EM_CASA', broken: 'SOZINHO' },
+        },
+        ORDEM: {
+          self: -12, likes: ['TITULO'], hates: ['CASA'],
+          deeds: [market('SELF', 2.5, 10)], next: { later: 'LONGE', weeks: 8 },
+        },
+        ...(c.arc.facts.clubId && { LIBERA: { self: 4, hates: ['TITULO', 'LIDER'], deeds: [call(c)], next: { end: 'SAIU' } } as SceneChoice }),
+      }),
+    },
+  },
+  endings: {
+    EM_CASA: () => ({ good: true, self: 4, deeds: [ask(-0.05, 20)] }),
+    SOZINHO: () => ({ good: false, deeds: [field('MAGOADO', -1, 4, 'SELF')] }),
+    LONGE: () => ({ good: false, deeds: [ask(0.08, 20)] }),
+  },
+};
+
 // ─── Campeão ─────────────────────────────────────────────────────────────────
 
 /** Semanas em que a frase ainda espera o reencontro. */
@@ -737,7 +774,7 @@ const CONVITE: ArcSpec = {
 };
 
 export const ARCS: Record<ArcKind, ArcSpec> = {
-  CHAMADA, VAGA, CONTRATO, META, SAIDA, CRISE, BRIGA, CORPO, DESPEDIDA, MOMENTO, TITULO, QUEDA, PROVOCA, TRETA, VAZOU, POST, TORCIDA, MANIA, MADRUGADA, MESTRE, CONVITE,
+  CHAMADA, VAGA, CONTRATO, META, SAIDA, CRISE, BRIGA, CORPO, DESPEDIDA, MOMENTO, TITULO, QUEDA, PROVOCA, TRETA, VAZOU, POST, TORCIDA, MANIA, MADRUGADA, MESTRE, CONVITE, MUDANCA,
 };
 /** Quem puxa esta conversa. */
 export const voiceOfArc = (kind: ArcKind): ArcVoice => ARCS[kind].from;
