@@ -2,8 +2,9 @@
 import { describe, expect, it } from 'vitest';
 import { MeshRay } from '../../src/v3/engine/render3d/meshRay.ts';
 import type { GroundGrid } from '../../src/v3/engine/render3d/dressing/format.ts';
+import { Kit } from '../../src/v3/engine/render3d/dressing/kit.ts';
 import { playedCells } from './eyes.ts';
-import { drawnRay, findCracks, findFlaps, findHoles, findRims, lonePanes, looseScraps, quilt } from './gaps.ts';
+import { drawnRay, findCracks, findFlaps, findHoles, findRims, lonePanes, looseScraps, onLid, quilt } from './gaps.ts';
 import { closeVoids, sinkGround } from './ground.ts';
 
 type P = [number, number, number];
@@ -151,6 +152,29 @@ describe('rasgo no piso', () => {
     const front = rims.filter((r) => Math.abs(r.a[0] - 4) < 0.01 && r.n[0] > 0.9);
     expect(front.reduce((s, r) => s + r.long, 0)).toBeGreaterThan(2.8);
     for (const r of rims) expect(Math.max(...r.drop)).toBeLessThan(0.8);
+  });
+});
+
+describe('caixote desenhado no lugar da malha', () => {
+  // Pátio de 6x4 m com um caixote de 1,3 m de lado e 1,5 de altura no meio. Pisa-se em volta e no tampo, até rente à borda.
+  const lid = cells(2.4, 1.4, 3.6, 2.6, 1.5);
+  const walk = [...cells(0.2, 0.2, 2, 3.8, 0), ...cells(4, 0.2, 5.8, 3.8, 0), ...lid];
+  const room = mesh(floor(0, 0, 6, 4, 0));
+  const pieces = new Kit().at(3, 0, 2).box('wood', [1.3, 1.5, 1.3], '#fff', [0, 0.75, 0]).since(0);
+  const patches = (more: number[]) => {
+    const { holes, bare } = findHoles({ metre: 1, walk }, drawnRay(room, more), CELL);
+    return [...holes, ...bare].filter((h) => h.y > 1);
+  };
+
+  it('sem contar com ele, o tampo inteiro virava remendo', () => {
+    expect(patches([]).length).toBeGreaterThanOrEqual(lid.length / 3);
+  });
+
+  it('com ele, só a borda pede remendo, e ali o tampo já é o piso', () => {
+    const rim = patches(pieces);
+    expect(rim.length).toBeGreaterThan(0);
+    expect(rim.length).toBeLessThan(lid.length / 3);
+    expect(rim.filter((h) => !onLid(h, new MeshRay(pieces), 1))).toEqual([]);
   });
 });
 

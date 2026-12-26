@@ -238,6 +238,9 @@ export function findFeet(faces: WallFace[], ray: MeshRay, metre: number): Foot[]
 /** Rasgo no piso: casa sem chão entre dois pisos, ou entre o piso e uma parede. */
 export interface Hole { x: number; z: number; y: number }
 
+/** Neste nível já há o tampo de um caixote ou de uma mureta (`pieces`)? O remendo por cima dele passava da borda. */
+export const onLid = ({ x, y, z }: Hole, pieces: MeshRay, metre: number): boolean => pieces.hit({ x, y: y + 0.12 * metre, z }, { x, y: y - 0.12 * metre, z }) !== null;
+
 /** Junta casas vizinhas da mesma altura em placas de até `piece` casas de lado: x0, z0, x1, z1 e a altura. */
 export function quilt(cells: Hole[], cell: number, piece: number): [x0: number, z0: number, x1: number, z1: number, y: number][] {
   if (!cells.length) return [];

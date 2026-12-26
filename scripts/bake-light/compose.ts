@@ -10,7 +10,7 @@ import type { PbrKind } from '../../src/v3/engine/render3d/mapThemes.ts';
 import { seeded } from '../../src/v3/engine/render3d/textures.ts';
 import { findBoxes, shared, tighten } from './boxes.ts';
 import type { Box } from './boxes.ts';
-import { drawnRay, findCracks, findFeet, findFlaps, findHoles, findRims, findScraps, lonePanes, looseScraps, quilt } from './gaps.ts';
+import { drawnRay, findCracks, findFeet, findFlaps, findHoles, findRims, findScraps, lonePanes, looseScraps, onLid, quilt } from './gaps.ts';
 import { closeVoids } from './ground.ts';
 import type { Levels } from './ground.ts';
 import { FACE, scanWalls } from './openings.ts';
@@ -260,9 +260,14 @@ export function compose({ pos, planeOf, table, filled = Infinity, skinOf, open, 
     return long;
   };
 
+  /** Os triângulos do que se desenhou no lugar da malha, muretas e caixotes: quem procura fresta conta com eles como com ela. */
+  const stood: number[] = [];
+  const stand = (from: number) => { for (const v of kit.since(from)) stood.push(v); };
+
   // ── Muretas: onde a malha virou caco, um muro baixo de pedra ──
   {
     let [gone, long] = [0, 0];
+    const first = kit.triangles;
     const lines = style.ledges.map(({ a, b, w, h, side = 1 }) => {
       const [dx, dz] = [b[0] - a[0], b[2] - a[2]];
       const l = Math.hypot(dx, dz);
@@ -288,6 +293,7 @@ export function compose({ pos, planeOf, table, filled = Infinity, skinOf, open, 
       // Capa por cima, com aba para a frente.
       row([a[0], a[1] + 0.05 * metre, a[2]], [b[0], b[1] + 0.05 * metre, b[2]], n, 0.02, [0.05, 0.05], 0.045, w, 0.8, style.frame, 0.016);
     }
+    stand(first);
     if (style.ledges.length) log.push(`muretas: ${long.toFixed(0)} m, ${gone} triângulos a menos`);
   }
 
@@ -592,6 +598,7 @@ export function compose({ pos, planeOf, table, filled = Infinity, skinOf, open, 
     return Math.min(...gaps);
   };
   let sunk = 0;
+  const first = kit.triangles;
   for (const { swap, b: raw } of chosen) {
     // A decimação come o pé do caixote e ele ficava no ar: desce até onde encosta.
     const gap = swap.model === 'woodCrate' && !swap.box ? hang(raw) : 0;
@@ -619,6 +626,7 @@ export function compose({ pos, planeOf, table, filled = Infinity, skinOf, open, 
       y += h * metre;
     }
   }
+  stand(first);
   for (const p of style.put) put(p.model, p.at, p.yaw * DEG, p.options);
   log.push(`caixas: ${boxes.length} na malha, ${chosen.length} trocadas, ${lost} não achadas, ${twins} repetidas, ${spared} em cima de passagem deixadas, ${sunk} no ar assentadas, ${gone} triângulos a menos`);
 
@@ -921,7 +929,7 @@ export function compose({ pos, planeOf, table, filled = Infinity, skinOf, open, 
   {
     let [kerbs, feet, base] = [0, 0, 0];
     // Rasgo no piso: um lençol de chão um dedo abaixo do nível, que só aparece onde falta malha.
-    const { holes, bare } = findHoles({ metre, walk, played: onFoot }, drawnRay({ pos, open, hidden }), cell);
+    const { holes, bare } = findHoles({ metre, walk, played: onFoot }, drawnRay({ pos, open, hidden }, stood), cell);
     const sheet = new Map<string, { x: number; z: number; y: number }>();
     for (const h of holes) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
       const [x, z] = [h.x + a * cell, h.z + b * cell];
@@ -933,6 +941,8 @@ export function compose({ pos, planeOf, table, filled = Infinity, skinOf, open, 
       const id = `${Math.round(h.x / cell)},${Math.round(h.z / cell)},${Math.round(h.y / metre)}`;
       if (!sheet.has(id)) sheet.set(id, h);
     }
+    const lids = new MeshRay(stood);
+    for (const [id, q] of sheet) if (onLid(q, lids, metre)) sheet.delete(id);
     const corners = new Map<string, { x: number; z: number; sum: number; n: number }>();
     const cornerOf = (q: { x: number; z: number; y: number }, a: number, b: number) => `${Math.round(q.x / cell) * 2 + a},${Math.round(q.z / cell) * 2 + b},${Math.round(q.y / metre / 0.6)}`;
     const AROUND = [[-1, -1], [-1, 1], [1, 1], [1, -1]];
@@ -945,7 +955,7 @@ export function compose({ pos, planeOf, table, filled = Infinity, skinOf, open, 
     }
     // Vão que dá no nada: piso no buraco, e nicho com parede no fundo onde faltou a parede da sala.
     const flat: number[] = [];
-    const shut = ground ? closeVoids({ walk, metre, ray: drawnRay({ pos, open, hidden }, [], true) }, ground, 0.25 * metre) : { slabs: [], panels: [] };
+    const shut = ground ? closeVoids({ walk, metre, ray: drawnRay({ pos, open, hidden }, stood, true) }, ground, 0.25 * metre) : { slabs: [], panels: [] };
     const walls: number[] = [];
     let patched = 0;
     for (const { x0, z0, x1, z1, y, up } of shut.slabs) {
@@ -991,7 +1001,7 @@ export function compose({ pos, planeOf, table, filled = Infinity, skinOf, open, 
       kit.add('carved', g, style.soil);
     }
     log.push(`rasgos: ${holes.length} casas, ${(sheet.size * (cell / metre) ** 2).toFixed(0)} m² de lençol; ${patched.toFixed(0)} m² de piso e ${shut.panels.length} paredes sobre o nada`);
-    let drawn = drawnRay({ pos, open, hidden }, [...flat, ...walls].map((v) => v * metre));
+    let drawn = drawnRay({ pos, open, hidden }, [...stood, ...[...flat, ...walls].map((v) => v * metre)]);
     // Fresta entre paredes: uma tira do mesmo material de lado a lado.
     const strips: number[] = [];
     let slit = 0;
@@ -1020,7 +1030,7 @@ export function compose({ pos, planeOf, table, filled = Infinity, skinOf, open, 
       }
     }
     log.push(`frestas de parede: ${slit.toFixed(0)} m de altura`);
-    drawn = drawnRay({ pos, open, hidden }, [...flat, ...walls, ...strips].map((v) => v * metre));
+    drawn = drawnRay({ pos, open, hidden }, [...stood, ...[...flat, ...walls, ...strips].map((v) => v * metre)]);
     for (const r of findRims({ pos, open, seen, hidden, metre, walk, played: onFoot }, drawn)) {
       if (skipped((r.a[0] + r.b[0]) / 2, (r.a[2] + r.b[2]) / 2)) continue;
       const low = Math.max(...r.drop);
@@ -1065,7 +1075,7 @@ export function compose({ pos, planeOf, table, filled = Infinity, skinOf, open, 
   }
 
   // ── Pé da parede: mato, areia, pedra solta ──
-  const solid = drawnRay({ pos, open, hidden });
+  const solid = drawnRay({ pos, open, hidden }, stood);
   const used = new Map<WallFace, [number, number][]>();
   const count = new Map<string, number>();
   for (const f of faces) {
