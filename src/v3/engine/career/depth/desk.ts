@@ -97,8 +97,8 @@ export function syncDesk(state: FmCareerState): FmCareerState {
   const closedDay = absDay(state);
   return withDepth(state, {
     desk: { closedDay, name: lock.name },
-    // A carta já saiu e a conversa não começou: o nome sai da fila.
-    deskQueue: deskQueue.filter((q) => q.toldDay === undefined),
+    // A carta já saiu e a conversa não começou: o nome sai da fila. Com a carta de hoje não houve tempo, e ele volta a esperar.
+    deskQueue: deskQueue.flatMap((q) => (q.toldDay === undefined ? q : q.toldDay === closedDay ? { playerId: q.playerId } : [])),
     tables: tables.map((t) => (isWaiting(t) && t.heldSince === undefined && talkLock(state, t.kind, t.clubId) ? { ...t, heldSince: closedDay } : t)),
   });
 }

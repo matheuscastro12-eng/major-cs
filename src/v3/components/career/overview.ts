@@ -59,4 +59,4 @@ export function suggestionFor(s: F.FmCareerState, fatigue: number): Suggestion {
 
 /** Coletiva desta semana ainda sem resposta. */
 export const openPressMail = (s: F.FmCareerState) =>
-  s.inbox.find((m) => m.pressId && !m.answered && m.season === s.season && m.week === s.week);
+  s.inbox.find((m) => (m.pressId || (m.story && F.fromOutside(m.story.kind) && m.choices.length > 0)) && !m.answered && m.season === s.season && m.week === s.week);

@@ -4,6 +4,7 @@ import { weightedIndex } from '../../../engine/rng.ts';
 import { MAP_UNIT_POSITIONS } from '../../data/maps.ts';
 import type { LethalNade, LiveMatchState, LiveUnit, Side, UtilityId } from '../../types.ts';
 import { callInForce, isBait, isFooled, isSent } from '../calls.ts';
+import { guideNow } from '../guide.ts';
 import { craftOf } from '../plays.ts';
 import { guardedByCt, guardedByTr, throwTime } from '../tactics/demoPlaybooks.ts';
 import { BARE, exposed, share } from './brain.ts';
@@ -121,7 +122,7 @@ export function stepEngine(m: LiveMatchState, s: Sim, st: Stage, waiting: Readon
   if (s.asks.length) hand(s, st);
   m.units.forEach((u, i) => {
     const b = s.bots[i];
-    if (b.alive && !u.alive) return fall(s, b);
+    if (b.alive && !u.alive) return fall(s, b, m.c4State === 'exploded');
     if (!b.alive) return;
     // Conta cara: refaz a cada segundo, e a toda hora para quem está na briga.
     if (b.foe >= 0 || (s.tick / TICKS + i) % 10 < 1) b.skill = hooks.sharpness(u, b.foe >= 0 ? m.units[b.foe] : null);
@@ -158,13 +159,16 @@ function resumeLog(m: LiveMatchState, s: Sim, st: Stage): void {
   if (s.bomb) note(s, { k: s.bomb.planted ? 'planted' : 'drop', t: s.t, by: -1, x: s.bomb.x, y: s.bomb.y, z: s.bomb.z });
 }
 
-/** Caiu num abate decidido fora da engine (momento-chave da carreira solo). */
-function fall(s: Sim, b: Bot): void {
+/** Caiu fora da troca de tiro: no momento-chave da carreira solo ou na explosão da C4. */
+function fall(s: Sim, b: Bot, blown: boolean): void {
   b.alive = false;
   b.hp = 0;
   b.vx = b.vz = 0;
   dropC4(s, b);
-  note(s, { k: 'kill', t: s.t, by: -1, to: b.i, gun: b.gun, headshot: false, dx: Math.sin(b.yaw), dz: Math.cos(b.yaw) });
+  // Na explosão o corpo é jogado para longe dela.
+  const { bomb } = s;
+  const away = blown && bomb ? Math.atan2(b.x - bomb.x, b.z - bomb.z) : b.yaw;
+  note(s, { k: 'kill', t: s.t, by: -1, to: b.i, gun: b.gun, headshot: false, dx: Math.sin(away), dz: Math.cos(away) });
 }
 
 // ─── Ordens ──────────────────────────────────────────────────────────────────
@@ -216,21 +220,26 @@ function order(m: LiveMatchState, s: Sim, st: Stage, u: LiveUnit, b: Bot, wait: 
     }
     passBy(st, u, b);
   }
+  const duty = guideNow(m, u);
   const held = b.wait;
   b.wait = door >= 0 ? b.arrived : wait;
   // Execução, retomada e troca são correndo; o resto do round respeita o barulho.
   // Troca de bomb por chamada é no shift até o CT perceber; quem faz barulho corre, e quem acreditou nele também.
   const quiet = m.hushed === true && u.side === 'TR' && !isBait(m, u);
-  b.rush = (execute && u.side === 'TR' && !quiet) || (planted && u.side === 'CT' && m.retakeAtC4Sec === null) || (u.side === 'CT' && !b.arrived && (m.ctRotated || isFooled(m, u) || isSent(m, u)));
-  if (u.side === 'CT' && execute && !planted && alone(m, s, st, b)) b.wait = true;
-  if (u.side === 'TR' && execute && s.t < s.pack.TR && !b.toss && b.foe < 0 && w.distance(w.field(w.anchor(site)), b.cell) < 30) b.wait = true;
+  b.rush = u.fleeing !== undefined || (execute && u.side === 'TR' && !quiet) || (planted && u.side === 'CT' && m.retakeAtC4Sec === null) || (u.side === 'CT' && !b.arrived && (m.ctRotated || isFooled(m, u) || isSent(m, u)));
+  // A orientação do técnico para este jogador passa na frente do ritmo do time.
+  b.still = duty === 'SEGURA';
+  if (duty) b.rush = duty !== 'SEGURA';
+  if (duty && duty !== 'SEGURA') b.brave = Math.max(b.brave, s.t + 1);
+  if (!duty && u.side === 'CT' && execute && !planted && alone(m, s, st, b)) b.wait = true;
+  if (!duty && u.side === 'TR' && execute && s.t < s.pack.TR && !b.toss && b.foe < 0 && w.distance(w.field(w.anchor(site)), b.cell) < 30) b.wait = true;
   // Solta a espera, e cada um arranca no seu tempo.
   if (held && !b.wait && b.mode === 'hold') b.until = Math.max(b.until, s.t + between(s, 0, craftOf(m, u.side).start));
   // Na saída todo mundo corre, para passar antes de o outro lado ter tempo de olhar.
   const late = planted ? m.c4TimerSec < LATE_SEC : execute ? m.roundClockSec < LATE_SEC : s.t < OPENING_SEC;
   b.shy = quiet ? 1 : late ? 0 : u.side === 'CT' && !planted && b.rush ? 0.1 : SHY[planted ? 'postplant' : execute ? 'execute' : 'setup'][u.side];
   if (quiet && !b.sneak) b.gaitUntil = s.t;
-  if (door < 0) utility(m, s, st, u, b);
+  if (door < 0 && u.fleeing === undefined) utility(m, s, st, u, b);
 }
 
 /** Parte do caminho que os profissionais fazem no shift em cada momento do round, com a arma na mão, nas demos do Major. */

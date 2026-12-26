@@ -416,7 +416,7 @@ export interface FmQuickMatch {
   /** Só na vitória de zebra: quanto a diretoria e a torcida subiram, e quanto cresceu a vontade de quem o mercado quer. */
   spoils?: { board: number; fans: number; will: number };
   /** Série: um por mapa, na ordem. `rounds` acima é o do último. */
-  maps?: Pick<FmMapResult, 'mapId' | 'rounds' | 'reasons'>[];
+  maps?: (Pick<FmMapResult, 'mapId' | 'rounds' | 'reasons'> & { /** Relatório de save antigo não tem. */ lines?: FmQuickMatch['lines'] })[];
 }
 
 export interface FmMatchRecord {
@@ -564,7 +564,7 @@ export interface FmDiary {
    * fora do assunto treinado (cansaço, moral, mapa, duplas).
    */
   weekTraining?: {
-    weekAbs: number; doneMask: number; applied: TrainingBlock[]; gains?: Partial<Record<FmWorkday, BlockGain[]>>; worth?: Partial<Record<FmWorkday, number>>;
+    weekAbs: number; doneMask: number; applied: TrainingBlock[]; gains?: Partial<Record<FmDay, BlockGain[]>>; worth?: Partial<Record<FmWorkday, number>>;
   };
   /** Save antigo que jogou antes de rodar a agenda: o lote roda uma vez no fechamento. */
   legacyBatchDue?: boolean;
@@ -628,6 +628,31 @@ export interface FmHonour {
   runnerUpId: string;
   /** Colocação do clube do usuário. Sem ela, ele não disputou. */
   place?: [number, number];
+}
+
+/** Soma do jogador no campeonato: nick, clube, mapas, rating, ADR, KAST, clutches, abates, assistências, mortes e abates na cabeça. */
+export type FmCupRow = [string, string, number, number, number, number, number, number, number, number, number];
+/** O melhor mapa de um jogador do clube no campeonato. */
+export interface FmCupBest { mapId: MapId; opponentId: string; rating: number; kills?: number; deaths?: number }
+/** Os números de um campeonato que o clube jogou. */
+export interface FmCupRun {
+  /** Edição do evento (FmCompetition.id). */
+  id: string;
+  season: number;
+  rows: Record<string, FmCupRow>;
+  /** Só jogadores do clube. */
+  best: Record<string, FmCupBest>;
+  /** O campeão saiu e a conta fechou. */
+  done?: true;
+  /** A pessoa já abriu ou pulou o balanço. */
+  seen?: true;
+  mvpId?: string;
+  /** Copa online de domingo: o balanço dela fica na página do torneio, sem abrir sozinho. */
+  side?: true;
+  /** Save que atualizou no meio do evento: faltam os primeiros jogos. */
+  partial?: true;
+  /** Evento antigo: só o clube e os primeiros do ranking. */
+  slim?: true;
 }
 
 /** Um mapa da série da carreira. */
@@ -740,6 +765,8 @@ export interface FmCareerState extends CalendarState {
   competitions?: FmCompetition[];
   /** Mais recente primeiro. */
   honours?: FmHonour[];
+  /** Números por campeonato, do mais recente ao mais antigo. Ler com cupRun.ts. */
+  cupRuns?: FmCupRun[];
   /** O último ano fechado. Save antigo ganha na próxima virada. */
   seasonReview?: FmSeasonReview;
   /** null entre séries. */

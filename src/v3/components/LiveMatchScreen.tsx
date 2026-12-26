@@ -7,6 +7,7 @@ import type {
   MapMeta,
   CoachTimeoutSpeech,
   HighlightClip,
+  GuideDuty,
 } from "../types";
 import * as E from "../engine/liveMatch";
 import * as S from "../engine/solo/soloCareer";
@@ -23,7 +24,7 @@ import { adrOf, bareLine, justFell, roundStreaks } from "./gotvView";
 import { GotvRadar2D } from "./GotvRadar2D";
 import { MatchRadarStage } from "./MatchRadarStage";
 import { CoachPanel, CoachRecord } from "./CoachPanel";
-import { CallShout, CallsPanel, NextRound } from "./CallsPanel";
+import { CallShout, CallsPanel, GuidePanel, NextRound, SimulateRest } from "./CallsPanel";
 import { NextPlay, OwnPlay } from "./NextPlay";
 import { pickOf } from "./nextPlayView";
 import { RoundPanel } from "./RoundPanel";
@@ -33,7 +34,7 @@ import { aloneFeat, featOf } from "./featOf";
 import { useClimax } from "./useClimax";
 import type { Leap } from "./RoundPanel";
 import { readLeap } from "../engine/roundRead";
-import { callsView } from "./callsView";
+import { callsView, guideView } from "./callsView";
 import { SPEECHES } from "./coachText";
 import NumberShift from "./motion/NumberShift";
 import { PrepStrip } from "./PrepStrip";
@@ -115,9 +116,9 @@ const PRESSURE = { BAIXA: tk("live.baixa"), MÉDIA: tk("live.media"), ALTA: tk("
   string,
   string
 >;
-const SkipIcon = ({ end = false }: { end?: boolean }) => (
+const SkipIcon = () => (
   <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden>
-    <path fill="currentColor" d={end ? "M1 2.5 7 8l-6 5.500zM7 2.500 13 8l-6 5.500zM13 2.500h2v11h-2z" : "M3 2.500 10.500 8 3 13.500zM11 2.500h2.200v11H11z"} />
+    <path fill="currentColor" d="M3 2.500 10.500 8 3 13.500zM11 2.500h2.200v11H11z" />
   </svg>
 );
 const minutes = (sec: number) =>
@@ -192,7 +193,8 @@ export default function Live({
   solo: S.SoloCareerState | null;
   saveSolo: (s: S.SoloCareerState) => void;
   manager: boolean;
-  finish: (m: LiveMatchState) => void;
+  /** `plan`: em vez de abrir o próximo mapa da série, volta ao pré-jogo. */
+  finish: (m: LiveMatchState, plan?: boolean) => void;
   /** O nome da tela que vem depois da partida, para o botão do placar final. */
   leadsTo?: (m: LiveMatchState) => string | undefined;
   /** Sai da transmissão sem encerrar a partida. */
@@ -270,6 +272,8 @@ export default function Live({
   }
   const m = useMemo(() => holdHits(live, held), [live, held]);
   const [pov, watch] = useState(() => B.defaultPov(m));
+  /** Quem o painel de orientação está ouvindo, quando a pessoa escolheu. */
+  const [guided, guideTo] = useState<string | null>(null);
   const viewport = useRef<ViewportHandle>(null),
     beforeReplay = useRef({ view, pov }),
     caster = useRef(new audio.CasterQueue()),
@@ -718,8 +722,8 @@ export default function Live({
     ),
     choosing = fast || entering || (replay && !climax.encore) ? null : upNext,
     marked = choosing?.picked ? { play: playById(choosing.picked)!, spots: live.board?.plays?.find((p) => p.id === choosing.picked)?.spots } : null;
-  const held = online ? null : heldPlay(live),
-    own = held ?? (live.play?.picked ? live.play.id : null),
+  const waits = online ? null : heldPlay(live),
+    own = waits ?? (live.play?.picked ? live.play.id : null),
     called = benchCalls(live),
     orders = callsView(live, !!replay || entering || (still && !live.paused)),
     tags = m.units.map((u) => {
@@ -744,7 +748,6 @@ export default function Live({
       ask(true);
       leaving.current?.showModal();
     },
-    skipTo: startSkip,
     // N: no replay da transmissão volta para a partida; fora dele, vai ao próximo round.
     next: () => (climax.encore ? climax.leave(endReplay) : startSkip("ROUND")),
     leaveEncore: () => {
@@ -775,6 +778,10 @@ export default function Live({
       else set((x) => E.applyLiveQuickCall(x, x.userSide, o.call, o.wanted));
       return true;
     },
+    guide: (id: string, duty: GuideDuty) => {
+      audio.playRadio();
+      set((x) => E.applyGuide(x, id, duty));
+    },
     clip: () => void (recording ? stopClip() : startClip()),
     report: () => {
       if (!online) set((x) => (x.finished ? x : { ...x, paused: true }));
@@ -788,6 +795,7 @@ export default function Live({
       );
     },
   };
+  const guiding = guideView(live, guided, !!online || !!replay || entering || (still && !live.paused));
   const act = useRef(handlers);
   useLayoutEffect(() => {
     act.current = handlers;
@@ -1104,6 +1112,7 @@ export default function Live({
                 off={!B.canWatch(m, i) && !replay && u.id !== onAir}
                 onPick={(id) => {
                   watch(id);
+                  if (u.side === m.userSide) guideTo(id);
                   look("GOTV_FPS");
                   showTeams(false);
                 }}
@@ -1123,13 +1132,16 @@ export default function Live({
       )}
       {!choosing && !m.finished && !replay && (
         <Frozen
-          deps={[t, m.userSide, JSON.stringify(orders), called, life?.pledge?.nick, life?.pledge?.limit]}
-          render={() => <CallsPanel view={orders} side={m.userSide} pledge={life?.pledge && { ...life.pledge, used: called }} onCall={(key) => act.current.call(key)} />}
+          deps={[t, m.userSide, JSON.stringify(orders), JSON.stringify(guiding), called, life?.pledge?.nick, life?.pledge?.limit]}
+          render={() => <CallsPanel view={orders} side={m.userSide} pledge={life?.pledge && { ...life.pledge, used: called }} onCall={(key) => act.current.call(key)}>
+            {guiding && <GuidePanel view={guiding} onPick={guideTo} onGuide={(id, duty) => act.current.guide(id, duty)} />}
+          </CallsPanel>}
         />
       )}
       {!replay && !fast && !entering && <CallShout m={live} call={openCall(live, live.userSide)} />}
-      {!replay && !fast && own && live.roundPhase !== "ended" && live.roundElapsedSec < OWN_PLAY_SEC && !openCall(live, live.userSide) && <OwnPlay key={live.round} id={own} side={live.userSide} held={own === held} />}
+      {!replay && !fast && own && live.roundPhase !== "ended" && live.roundElapsedSec < OWN_PLAY_SEC && !openCall(live, live.userSide) && <OwnPlay key={live.round} id={own} side={live.userSide} held={own === waits} />}
       {!online && !m.finished && !replay && <NextRound m={live} busy={!!fast || entering} onNext={() => startSkip("ROUND")} />}
+      {!online && !m.finished && !replay && <SimulateRest busy={!!fast || entering} onGo={() => startSkip("END")} />}
       {climax.encore && (
         <button className="gotv-next" aria-label={t("live.skipReplay")} aria-keyshortcuts="N" onClick={() => act.current.next()}>
           <kbd aria-hidden="true">N</kbd>
@@ -1217,10 +1229,6 @@ export default function Live({
               >
                 {m.speed}x
               </button>
-              <button className="gotv-skip" data-wide disabled={!!fast || m.finished} title={t("live.simularResto")} onClick={() => act.current.skipTo("END")}>
-                <SkipIcon end />
-                <span>{t("live.simularResto")}</span>
-              </button>
               <hr />
             </>
           )}
@@ -1300,9 +1308,6 @@ export default function Live({
                   {k === "3D" ? "3D" : t("live.minimapa")}
                 </button>
               ))}
-              {!online && !m.finished && (
-                <button className="gotv-screen-menu" onClick={() => act.current.skipTo("END")}>{t("live.simularResto")}</button>
-              )}
               {!online && !replay && [true, false].map((on) => (
                 <button key={String(on)} className="gotv-reel-menu" aria-pressed={reel === on} onClick={() => pickReel(on)}>
                   {on ? t("live.melhoresMomentos") : t("live.mapaInteiro")}
@@ -1502,6 +1507,7 @@ export default function Live({
           onDone={() => finish(live)}
           doneLabel={t(online ? "live.voltarAoHub" : "hall.continuar")}
           doneTo={leadsTo?.(live)}
+          aside={manager && series && Math.max(series.user + Number(story.won), series.opponent + Number(!story.won)) <= series.bestOf / 2 ? { label: t("finale.plan"), go: () => finish(live, true) } : null}
           series={series && series.bestOf > 1 ? { user: series.user + Number(story.won), opponent: series.opponent + Number(!story.won), bestOf: series.bestOf } : undefined}
           hidden={!!replay}
           cut={climax.over === "cut"}

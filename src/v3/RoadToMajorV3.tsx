@@ -219,7 +219,7 @@ function Game() {
     [stop, stopAt] = useState("#hub");
   if (!entering && stop !== (hash || "#hub")) stopAt(hash || "#hub");
   const door = <AccountDoor here={entering} />;
-  function finish(m: LiveMatchState) {
+  function finish(m: LiveMatchState, plan = false) {
     const lines = computeHltvPostMatchSummary(m).players.filter(
       (l) => l.team === "USER",
     );
@@ -241,9 +241,11 @@ function Game() {
       const done = closeFm(m);
       if (!done) return;
       const { open, n, next } = done;
-      go(next.href, () => {
+      // No meio da série o próximo mapa abre direto; quem quer mexer no plano passa antes pelo pré-jogo.
+      const on = !plan && F.openSeries(n)?.maps.length ? F.playCurrentFixture(n, F.getDayContext(n).fixture?.key ?? "") : n;
+      go(on.liveMatch ? "#carreira/partida" : next.href, () => {
         closed.current = null;
-        fm(n);
+        fm(on);
         record({
           ...result,
           mode: "MANAGER",

@@ -49,6 +49,7 @@ export const VERDICT = { BETTER: "work.better", SAME: "work.same", WORSE: "work.
 
 export const signed = (n: number) =>
   (n > 0 ? "+" : n < 0 ? "−" : "") + formatNumber(Math.abs(n));
+export const signedDecimal = (n: number, digits = 2) => (n > 0 ? "+" : n < 0 ? "−" : "") + decimal(Math.abs(n), digits);
 
 /** O atleta pode já ter mudado de clube: procura no mundo inteiro. */
 export function findPlayer(s: F.FmCareerState, id: string) {
@@ -265,8 +266,9 @@ export function stopDetail(s: F.FmCareerState, stop: Pick<FmStop, "kind" | "ref"
 
 /** O que o jogo desta semana vale. */
 export function stakes(s: F.FmCareerState): string {
-  const at = F.fixtureStakes(s);
-  if (at) return t("cup.stakes", { win: stakeText(at.win), lose: stakeText(at.lose) });
+  const at = F.fixtureStakes(s),
+    points = F.fixturePoints(s);
+  if (at) return [t("cup.stakes", { win: stakeText(at.win), lose: stakeText(at.lose) }), points && t("cup.points", { win: signed(points.win), loss: signed(points.loss) })].filter(Boolean).join(" ");
   // Save antigo, sem chave: só o prêmio e os pontos.
   return F.currentCompetitionId(s) ? t("fm.bracket.conditionWeek") : "";
 }
@@ -424,6 +426,8 @@ export const growthCause = ({ by, solo }: Pick<F.FmGrowth, "by" | "solo">): stri
   return solo ? t("fm.note.grewSolo", { label }) : label;
 };
 
+const GROW_NAME = { PLAN_MIRA: "roster.mira", PLAN_UTILITARIA: "roster.utilitaria", PLAN_CLUTCH: "roster.clutch", PLAN_LIDERANCA: "roster.lideranca" } as const;
+
 /** Linha do registro. */
 export function noteText(s: F.FmCareerState, n: FmDiaryNote): string {
   const nick = nickOf(s, n.refId ?? "");
@@ -445,6 +449,11 @@ export function noteText(s: F.FmCareerState, n: FmDiaryNote): string {
         line = t("fm.note.grew", { nick, overall: g?.overall ?? F.getUserClub(s).players.find((p) => p.id === n.refId)?.overall });
       return [line, g && growthCause(g)].filter(Boolean).join(" · ");
     }
+    case "PLAN_MIRA":
+    case "PLAN_UTILITARIA":
+    case "PLAN_CLUTCH":
+    case "PLAN_LIDERANCA":
+      return t("evo.done", { nick, topic: t(GROW_NAME[n.code]), overall: n.delta ?? 0 });
     case "FREE_SESSION":
       return t("fm.note.freeSession");
     case "CONTRACT_ENDING":

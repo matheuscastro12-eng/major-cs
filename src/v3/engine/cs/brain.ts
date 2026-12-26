@@ -71,7 +71,7 @@ export function think(st: Stage, s: Sim, b: Bot): void {
   }
   if (b.toss && prepare(st, s, b, near)) return;
   if (b.task === 'hold' && !b.rush && s.t >= b.moveAt && b.hand === 'gun') {
-    if (b.wait && linger(st, s, b)) return gaze(st, s, b);
+    if (b.wait && !b.still && linger(st, s, b)) return gaze(st, s, b);
     if (b.arrived && !b.wait) wander(st, s, b);
   }
   const was = b.mode;

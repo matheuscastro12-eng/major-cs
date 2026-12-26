@@ -32,7 +32,11 @@ function say(key: string, v: string | number): string {
   }
   return key === "event" ? td(v) : key === "since" ? formatDate(v, { day: "numeric", month: "long", timeZone: "UTC" }) : v;
 }
-const spoken = (w: TaleWords) => Object.fromEntries(Object.entries(w).map(([k, v]) => [k, say(k, v)]));
+function spoken({ quote, ...w }: TaleWords): Record<string, string> {
+  const words = Object.fromEntries(Object.entries(w).map(([k, v]) => [k, say(k, v)]));
+  // A frase da história chama de clube o outro lado.
+  return quote ? { ...words, quote: t(quote as TranslationKey, { ...words, club: words.rival }) } : words;
+}
 
 /** Frases que só dizem o preço: com ele no título, sobram. */
 const PRICE_ONLY = new Set(["custou", "multa"]);

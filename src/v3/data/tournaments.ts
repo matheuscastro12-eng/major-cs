@@ -1,5 +1,6 @@
 // Calendário anual de CS2 em 26 semanas, temas de arena e a trilha "Jornada Brasil → Major".
 import type { ClubTier, RegionId } from './realTeams.ts';
+import type { TrainingBlock } from '../engine/career/depth/types.ts';
 import type { VenueContext } from '../types.ts';
 
 export type VenueThemeId =
@@ -18,7 +19,7 @@ export interface VenueTheme {
 
 export const VENUE_THEMES: Record<VenueThemeId, VenueTheme> = {
   rio: { id: 'rio', city: 'Rio de Janeiro', arena: 'Farmasi Arena', eventTag: 'IEM Rio', accent: '#F2B441', accentSoft: '#1F8A5B', atmosphere: 'Ouro quente e esmeralda. A torcida canta do aquecimento ao último round.' },
-  katowice: { id: 'katowice', city: 'Katowice', arena: 'Spodek Arena', eventTag: 'IEM Katowice', accent: '#7FA6C9', accentSoft: '#C9D3DC', atmosphere: 'Azul-aço e cromo gelado. O disco do Spodek no inverno polonês.' },
+  katowice: { id: 'katowice', city: 'Cracóvia', arena: 'TAURON Arena', eventTag: 'IEM Kraków', accent: '#7FA6C9', accentSoft: '#C9D3DC', atmosphere: 'Azul-aço e cromo gelado. A maior arena da Polônia, no inverno.' },
   cologne: { id: 'cologne', city: 'Colônia', arena: 'Lanxess Arena', eventTag: 'IEM Cologne', accent: '#C2273D', accentSoft: '#8D949C', atmosphere: 'Carmim e aço. A Catedral do Counter-Strike com a casa cheia.' },
   copenhagen: { id: 'copenhagen', city: 'Copenhague', arena: 'Royal Arena', eventTag: 'BLAST Copenhagen', accent: '#3D7FD9', accentSoft: '#CFE3F2', atmosphere: 'Azul nórdico e gelo. Público técnico, barulho na hora certa.' },
   austin: { id: 'austin', city: 'Austin', arena: 'Moody Center', eventTag: 'Major Austin', accent: '#C9713A', accentSoft: '#E8B65A', atmosphere: 'Cobre do deserto e âmbar. Major em solo texano.' },
@@ -96,6 +97,8 @@ export interface CalendarWeek {
 type Edition = Pick<Tournament, 'name'> & Partial<Pick<Tournament, 'venue' | 'crowdSize' | 'pressure'>>;
 type Template = Omit<Tournament, 'id' | 'opensAt'> & {
   secondWeek?: true;
+  /** O nome que o evento tinha: o id de todo save sai dele. */
+  key?: string;
   /** Evento que volta no mesmo ano: o nome que a n-ésima edição mostra, contando de 1. O id continua saindo de `name`, porque mora no save. */
   edition?: (n: number) => Edition;
 };
@@ -159,7 +162,7 @@ const T2 = {
   closed: event('Closed Qualifier', 2, 'QUALIFICATORIO', 'bootcamp', 30, 0, 'CUP_8', numbered('Closed Qualifier')),
 };
 const T1 = {
-  katowice: event('IEM Katowice', 1, 'LAN', 'katowice', 1000, 11500, 'MASTERS_24', { maxVrsRank: 24 }),
+  katowice: event('IEM Kraków', 1, 'LAN', 'katowice', 1000, 15000, 'MASTERS_24', { maxVrsRank: 24, key: 'IEM Katowice' }),
   cologne: event('IEM Cologne', 1, 'LAN', 'cologne', 1000, 16000, 'MASTERS_24', { maxVrsRank: 24 }),
   rio: event('IEM Rio', 1, 'LAN', 'rio', 1000, 15000, 'MASTERS_16'),
   blast: event('BLAST Open Copenhagen', 1, 'LAN', 'copenhagen', 425, 12000, 'MASTERS_16', named('BLAST Open Spring', 'BLAST Open Fall')),
@@ -193,8 +196,8 @@ function major(majorCycle: Cycle, majorStage: 'CHALLENGERS' | 'LEGENDS'): Templa
 
 const WEEKS: [label: string, tournaments: Template[], cutFor?: Cycle][] = [
   ['Abertura em Copenhague', [T1.blast, T2.thunderpick, T3.cctSa, T3.cctEu, T3.eclNa, T3.eclAp, T3.cash]],
-  ['Inverno em Katowice', [T1.katowice, T2.closed, T3.gc, T3.eclEu, T3.cash]],
-  ['Playoffs no Spodek', [second(T1.katowice), T2.eclMalta, T3.dust2, T3.cctEu, T3.cash]],
+  ['Inverno em Cracóvia', [T1.katowice, T2.closed, T3.gc, T3.eclEu, T3.cash]],
+  ['Playoffs na TAURON Arena', [second(T1.katowice), T2.eclMalta, T3.dust2, T3.cctEu, T3.cash]],
   ['Copenhague', [T1.rivals, T2.elisa, T3.eclSa, T3.eclEu, T3.eclNa, T3.eclAp, T3.cash]],
   ['Reta final do VRS', [T1.epl, T2.closed, T3.open]],
   ['Corte do VRS • Major Austin', CUT_WEEK, 'austin'],
@@ -233,10 +236,10 @@ export const SEASON_CALENDAR: CalendarWeek[] = WEEKS.map(([label, tournaments, c
   week: i + 1,
   label,
   ...(cutFor && { cutFor }),
-  tournaments: tournaments.map(({ secondWeek, edition, ...t }) => {
+  tournaments: tournaments.map(({ secondWeek, edition, key, ...t }) => {
     const n = (held.get(t.name) ?? 0) + Number(!secondWeek);
     held.set(t.name, n);
-    return { ...t, ...edition?.(n), id: eventId(i + 1, t.name), ...(secondWeek && { opensAt: eventId(i, t.name) }) };
+    return { ...t, ...edition?.(n), id: eventId(i + 1, key ?? t.name), ...(secondWeek && { opensAt: eventId(i, key ?? t.name) }) };
   }),
 }));
 
@@ -295,6 +298,17 @@ export interface EventSpot {
   from: { tournamentId: string; name: string; season: number; week: number; place: 1 | 2 };
 }
 
+/** A escolha do técnico para uma semana, no lugar do evento que o calendário daria. Sem torneio, a semana é de treino, em casa. */
+export interface EventPlan {
+  season: number;
+  week: number;
+  tournamentId: string | null;
+  /** O que o padrão daria em média, medido na segunda-feira em que a inscrição fechou. */
+  usual?: { tournamentId: string; prizeK: number; points: number };
+  /** O treino do sábado em casa: ele ainda vale no jogo da semana seguinte. */
+  work?: TrainingBlock;
+}
+
 /** O mínimo do save que o calendário lê. FmCareerState atende. */
 export interface CalendarState {
   /** Só quem guarda vagas de qualificatório precisa dizer a temporada. */
@@ -310,11 +324,21 @@ export interface CalendarState {
   /** Quem foi convidado para o próximo Major. Antes do corte, vale o ranking do dia. */
   majorInvites?: { cycle: NonNullable<Tournament['majorCycle']>; clubIds: string[] } | null;
   /** Torneio que o clube já está disputando nesta semana: o ranking muda, a inscrição não. `rank` é a posição com que ele entrou. */
-  entry?: { week: number; tournamentId: string | null; rank?: number } | null;
+  entry?: {
+    week: number; tournamentId: string | null; rank?: number;
+    /** Só de quem caiu no sábado e entrou na copa de domingo: o evento de sábado. O torneio em curso passa a ser a copa. */
+    saturday?: string;
+    /** Na copa de domingo, cada reserva em campo e o titular que ele poupa. */
+    subs?: { in: string; out: string }[];
+  } | null;
   /** Evento de duas semanas em que o clube segue vivo. `undefined` = quem lê não acompanha chave. */
   aliveIn?: string | null;
   /** Vagas de qualificatório ainda por usar, do clube e dos rivais. */
   spots?: EventSpot[];
+  /** Semanas em que o técnico trocou o evento ou ficou em casa. Fora delas vale o padrão. */
+  plans?: EventPlan[];
+  /** Semanas, contadas desde o começo da carreira, em que o clube jogou um evento abaixo do nível dele. Só as que ainda fecham a porta do próximo. */
+  dips?: number[];
 }
 
 /** A vaga de qualificatório que o clube do save tem para uma semana da temporada em curso. */
@@ -331,7 +355,36 @@ export function getOpenEventsForWeek(state: CalendarState, week: number): Tourna
   return won && !byRank.includes(won) ? [...byRank, won].sort(byWorth) : byRank;
 }
 
-/** Torneio que o clube do usuário disputa na semana, ou null na pausa. */
+/** Os eventos em que o clube pode se inscrever numa semana, do mais forte ao mais fraco: o primeiro é o padrão. O Major é por convite, e a segunda semana de um evento é de quem passou pela primeira. */
+export const getEntryEventsForWeek = (state: CalendarState, week: number): Tournament[] =>
+  getOpenEventsForWeek(state, week).filter((t) => t.kind !== 'PAUSA' && t.kind !== 'MAJOR' && !t.opensAt);
+
+/** O que o técnico escolheu para uma semana da temporada em curso. undefined = vale o padrão. */
+export const planFor = (state: CalendarState, week: number): EventPlan | undefined =>
+  state.plans?.find((x) => x.season === state.season && x.week === week);
+
+/** A semana em que o técnico escolheu ficar em casa. Pausa e semana sem evento aberto não contam: ali ninguém escolheu. */
+export const isHomeWeek = (state: CalendarState): boolean => planFor(state, state.week)?.tournamentId === null && !getActiveTournamentForWeek(state);
+
+/** A copa online de toda semana, o degrau de baixo do circuito. */
+export const isCashCup = (t: Tournament): boolean => seriesOf(t.id) === 'cash-cup';
+/** Degraus do topo do circuito até o evento: o Tier 1 é 0, a base é 2 e a copa da semana é 3. */
+const circuitStep = (t: Tournament): number => t.tier - 1 + Number(isCashCup(t));
+/** Quantos degraus o evento escolhido fica abaixo do que o ranking daria. Vaga de qualificatório não conta: ela abre uma porta a mais, e a de sempre continua do mesmo tamanho. */
+export function stepsBelowUsual(state: CalendarState, t: Tournament, week = state.week): number {
+  const [usual] = getEntryEventsForWeek({ ...state, spots: [] }, week);
+  return usual ? Math.max(0, circuitStep(t) - circuitStep(usual)) : 0;
+}
+/** Evento da base do circuito abaixo do que o ranking daria: ali o clube entra sobrando. Trocar o Tier 1 pelo Tier 2 é escolha de quem ainda não chegou lá, e fica livre. */
+export const isDip = (state: CalendarState, t: Tournament, week = state.week): boolean => t.tier === 3 && stepsBelowUsual(state, t, week) > 0;
+
+/** O clube caiu no sábado e voltou a jogar na copa de domingo. */
+export const isSundayCup = (state: CalendarState): boolean => state.entry?.week === state.week && !!state.entry.saturday;
+/** O evento de sábado. Para quem está na copa de domingo, o torneio em curso já é outro. */
+export const getSaturdayEvent = (state: CalendarState): Tournament | null =>
+  (isSundayCup(state) ? getCalendarWeek(state.week).tournaments.find((t) => t.id === state.entry!.saturday) ?? null : getActiveTournamentForWeek(state));
+
+/** Torneio que o clube do usuário disputa na semana, ou null na pausa e na semana em casa. */
 export function getActiveTournamentForWeek(state: CalendarState): Tournament | null {
   const club = state.clubs.find((c) => c.id === state.userClubId);
   if (!club) return null;
@@ -350,5 +403,9 @@ export function getActiveTournamentForWeek(state: CalendarState): Tournament | n
   }
   // Quem passou da primeira semana joga a segunda, onde quer que o ranking o tenha deixado.
   const second = tournaments.find((t) => t.opensAt && t.opensAt === state.aliveIn);
-  return second ?? eligible.find((t) => t.kind !== 'MAJOR' && (!t.opensAt || state.aliveIn === undefined || state.aliveIn === t.opensAt)) ?? null;
+  if (second) return second;
+  const open = eligible.filter((t) => t.kind !== 'MAJOR' && (!t.opensAt || state.aliveIn === undefined || state.aliveIn === t.opensAt));
+  const plan = planFor(state, state.week);
+  // Escolha que o ranking não deixa mais cumprir: volta o padrão.
+  return plan?.tournamentId === null ? null : open.find((t) => t.id === plan?.tournamentId) ?? open[0] ?? null;
 }

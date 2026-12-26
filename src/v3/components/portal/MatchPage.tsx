@@ -1,4 +1,5 @@
 // A partida: o confronto, os mapas com o placar de cada lado, quem jogou melhor e como cada um chegou até ela.
+import { useState } from "react";
 import type { CSSProperties } from "react";
 import { td, useI18n } from "../../i18n";
 import type { PortalMatch, PortalSide } from "../../engine/hltv/desk";
@@ -9,7 +10,9 @@ import { recordOf } from "../career/bracket";
 import { signed } from "../career/fmText";
 import { decimal, mapName, moneyK } from "../career/fmWeek";
 import Portrait, { Logo } from "../PlayerJerseyPortrait";
+import BoardPick from "../BoardPick";
 import ScoreTable from "../ScoreTable";
+import { readTab, saveTab } from "../viewPrefs";
 import { Gone, Go, MatchRow, Photo, RivalRow, Score } from "./bits";
 import { Block } from "./Front";
 import { StoryList } from "./StoryList";
@@ -53,7 +56,24 @@ const Maps = ({ maps }: { maps: MatchSheet["maps"] }) => (
   </ol>
 );
 
-const lineOf = ([id, nick, , kills, assists, deaths, adr, , rating]: HltvReportLine) => ({ id, nick, kills, assists, deaths, adr, rating });
+const lineOf = ([id, nick, , kills, assists, deaths, adr, kast, rating, hs]: HltvReportLine) => ({ id, nick, kills, assists, deaths, adr, kast, rating, ...(hs !== undefined && { hs }) });
+
+/** A tabela dos dois times: a série ou um mapa dela, por desempenho ou como no TAB. */
+function Boards({ m, maps, lines, world, base }: Page & { m: PortalMatch } & Pick<MatchSheet, "maps" | "lines">) {
+  const [tab, setTab] = useState(readTab),
+    [at, pick] = useState<number | null>(null),
+    each = maps.every((x) => x.lines) ? maps : [],
+    shown = (at !== null && each[at]?.lines) || lines;
+  return (
+    <div className="hl-match-boards">
+      <BoardPick tab={tab} show={(on) => { saveTab(on); setTab(on); }} maps={each} at={at} pick={pick} />
+      {m.sides.map((s, i) => (
+        <ScoreTable key={s.clubId} tab={tab} head={<span className="hl-side"><Logo id={s.clubId} clubs={world.clubs} /><span className="hl-name" title={s.name}>{tab ? s.tag : s.name}</span></span>}
+          lines={shown.filter((l) => l[2] === (i ? 0 : 1)).map(lineOf)} name={(l) => <Go href={pageHref(base, "jogador", l.id)}>{l.nick}</Go>} />
+      ))}
+    </div>
+  );
+}
 
 /** Sem tabela guardada, os titulares de hoje e o que cada um vem jogando. */
 function LineUps({ m, world, base }: Page & { m: PortalMatch }) {
@@ -117,10 +137,7 @@ export default function MatchPage({ world, base, id }: Page & { id: string }) {
       <div className="hl-story">
         <Duel m={m} world={world} base={base} />
         {maps.length > 0 && <Maps maps={maps} />}
-        {lines.length > 0 ? m.sides.map((s, i) => (
-          <ScoreTable key={s.clubId} head={<span className="hl-side"><Logo id={s.clubId} clubs={world.clubs} /><span className="hl-name">{s.name}</span></span>}
-            lines={lines.filter((l) => l[2] === (i ? 0 : 1)).map(lineOf)} name={(l) => <Go href={pageHref(base, "jogador", l.id)}>{l.nick}</Go>} />
-        )) : (
+        {lines.length > 0 ? <Boards key={m.id} m={m} maps={maps} lines={lines} world={world} base={base} /> : (
           <>
             <LineUps m={m} world={world} base={base} />
             {before}

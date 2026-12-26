@@ -18,6 +18,7 @@ import PrepMoves from "./PrepMoves";
 import SeriesMaps from "./SeriesMaps";
 import { weekSpotLines } from "./spotText";
 import UpsetPlan from "./UpsetPlan";
+import VetoChoice from "./VetoChoice";
 import WatchChoice from "../WatchChoice";
 
 /** Preparação do confronto da semana. Só abre a partida no dia dela, e só pelo botão. */
@@ -136,7 +137,9 @@ export default function FmPreMatchScreen({
             {/* Jogar é o botão da barra, o mesmo que trouxe até aqui. Embaixo do cartaz fica o que muda o jeito de jogar. */}
             {ready && (
               <div className="fm-kickoff-go">
-                <WatchChoice map={s.liveMatch?.mapId ?? (s.veto.completed ? w.mapId : null)} venue={w.venue?.id} />
+                {!s.liveMatch && !s.veto.completed && <VetoChoice />}
+                {/* Com o assistente no veto, o mapa já é conhecido: ele carrega enquanto a pessoa lê a tela. */}
+                <WatchChoice map={s.liveMatch?.mapId ?? (s.veto.completed ? w.mapId : F.completeFmVeto(s).veto.pickedMaps[0])} venue={w.venue?.id} />
                 <div className="fm-actions">
                   <button className="fm-outline" onClick={() => onAsk("DELEGATE")}>
                     {t("fm.sim.title")}

@@ -62,7 +62,7 @@ describe("simulação rápida do Manager", () => {
     expect(restored.matchHistory).toHaveLength(1);
     expect(restored.finances).toEqual(after.finances);
     expect(restored.hltv.tallies).toEqual(after.hltv.tallies);
-    expect(JSON.stringify(restored.quickMatch).length).toBeLessThan(3000);
+    expect(JSON.stringify(restored.quickMatch).length).toBeLessThan(9000);
   });
 
   it("veto pela metade mantém a previsão e não joga antes da confirmação", () => {
