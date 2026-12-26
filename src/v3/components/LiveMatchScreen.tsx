@@ -551,11 +551,12 @@ export default function Live({
   }
   // Quem sobrou sozinho aparece na tela antes de a pessoa decidir por ele.
   useEffect(() => {
-    if (!bracing) return;
+    // Com a pergunta de sair aberta, o lance espera a resposta: ele abria por cima dela.
+    if (!bracing || asking) return;
     audio.playSlowIn();
     const id = setTimeout(() => brace(m.round), BRACE_MS);
     return () => clearTimeout(id);
-  }, [bracing, m.round]);
+  }, [bracing, asking, m.round]);
   function pickReel(on: boolean) {
     setReel(on);
     saveReel(on);
