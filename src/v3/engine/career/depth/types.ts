@@ -296,6 +296,11 @@ export interface AcademyLoan {
   startOverall: number;
 }
 
+/** O lado do jogo que um plano de evolução trabalha. */
+export type GrowTopic = 'MIRA' | 'UTILITARIA' | 'CLUTCH' | 'LIDERANCA';
+/** Plano de evolução de um jogador do elenco. `done` e `weeks` em semanas de trabalho. */
+export interface GrowPlan { playerId: string; topic: GrowTopic; weeks: number; done: number; startedAbsWeek: number }
+
 /** Trabalho individual com um prospecto, um por vez. */
 export interface AcademyFocus {
   prospectId: string;
@@ -680,6 +685,7 @@ export interface FmDepthState {
   trials: PlayerTrial[];
   academyLoans: AcademyLoan[];
   academyFocus?: AcademyFocus;
+  growPlans?: GrowPlan[];
   clauses: Record<string, ContractClauses>;
   biddingWars: TransferBiddingWar[];
   /** Negócios entre os outros clubes, mais recente primeiro. */

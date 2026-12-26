@@ -7,6 +7,7 @@ import type {
   MapMeta,
   CoachTimeoutSpeech,
   HighlightClip,
+  GuideDuty,
 } from "../types";
 import * as E from "../engine/liveMatch";
 import * as S from "../engine/solo/soloCareer";
@@ -23,7 +24,7 @@ import { adrOf, bareLine, justFell, roundStreaks } from "./gotvView";
 import { GotvRadar2D } from "./GotvRadar2D";
 import { MatchRadarStage } from "./MatchRadarStage";
 import { CoachPanel, CoachRecord } from "./CoachPanel";
-import { CallShout, CallsPanel, NextRound } from "./CallsPanel";
+import { CallShout, CallsPanel, GuidePanel, NextRound } from "./CallsPanel";
 import { RoundPanel } from "./RoundPanel";
 import { ClubWipe } from "./ClubWipe";
 import { RoundFeat } from "./RoundFeat";
@@ -31,7 +32,7 @@ import { aloneFeat, featOf } from "./featOf";
 import { useClimax } from "./useClimax";
 import type { Leap } from "./RoundPanel";
 import { readLeap } from "../engine/roundRead";
-import { callsView } from "./callsView";
+import { callsView, guideView } from "./callsView";
 import { SPEECHES } from "./coachText";
 import NumberShift from "./motion/NumberShift";
 import { PrepStrip } from "./PrepStrip";
@@ -262,6 +263,8 @@ export default function Live({
   }
   const m = useMemo(() => holdHits(live, held), [live, held]);
   const [pov, watch] = useState(() => B.defaultPov(m));
+  /** Quem o painel de orientação está ouvindo, quando a pessoa escolheu. */
+  const [guided, guideTo] = useState<string | null>(null);
   const viewport = useRef<ViewportHandle>(null),
     beforeReplay = useRef({ view, pov }),
     caster = useRef(new audio.CasterQueue()),
@@ -746,6 +749,10 @@ export default function Live({
       else set((x) => E.applyLiveQuickCall(x, x.userSide, o.call, o.wanted));
       return true;
     },
+    guide: (id: string, duty: GuideDuty) => {
+      audio.playRadio();
+      set((x) => E.applyGuide(x, id, duty));
+    },
     clip: () => void (recording ? stopClip() : startClip()),
     report: () => {
       if (!online) set((x) => (x.finished ? x : { ...x, paused: true }));
@@ -759,6 +766,7 @@ export default function Live({
       );
     },
   };
+  const guiding = guideView(live, guided, !!online || !!replay || entering || (still && !live.paused));
   const act = useRef(handlers);
   useLayoutEffect(() => {
     act.current = handlers;
@@ -1074,6 +1082,7 @@ export default function Live({
                 off={!B.canWatch(m, i) && !replay && u.id !== onAir}
                 onPick={(id) => {
                   watch(id);
+                  if (u.side === m.userSide) guideTo(id);
                   look("GOTV_FPS");
                   showTeams(false);
                 }}
@@ -1087,8 +1096,10 @@ export default function Live({
       />
       {!m.finished && !replay && (
         <Frozen
-          deps={[t, m.userSide, JSON.stringify(orders), called, life?.pledge?.nick, life?.pledge?.limit]}
-          render={() => <CallsPanel view={orders} side={m.userSide} pledge={life?.pledge && { ...life.pledge, used: called }} onCall={(key) => act.current.call(key)} />}
+          deps={[t, m.userSide, JSON.stringify(orders), JSON.stringify(guiding), called, life?.pledge?.nick, life?.pledge?.limit]}
+          render={() => <CallsPanel view={orders} side={m.userSide} pledge={life?.pledge && { ...life.pledge, used: called }} onCall={(key) => act.current.call(key)}>
+            {guiding && <GuidePanel view={guiding} onPick={guideTo} onGuide={(id, duty) => act.current.guide(id, duty)} />}
+          </CallsPanel>}
         />
       )}
       {!replay && !fast && !entering && <CallShout m={live} call={openCall(live, live.userSide)} />}

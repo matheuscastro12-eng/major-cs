@@ -4,6 +4,7 @@ import { weightedIndex } from '../../../engine/rng.ts';
 import { MAP_UNIT_POSITIONS } from '../../data/maps.ts';
 import type { LethalNade, LiveMatchState, LiveUnit, Side, UtilityId } from '../../types.ts';
 import { callInForce, isBait, isFooled, isSent } from '../calls.ts';
+import { guideNow } from '../guide.ts';
 import { craftOf } from '../plays.ts';
 import { guardedByCt, guardedByTr, throwTime } from '../tactics/demoPlaybooks.ts';
 import { BARE, exposed, share } from './brain.ts';
@@ -219,14 +220,19 @@ function order(m: LiveMatchState, s: Sim, st: Stage, u: LiveUnit, b: Bot, wait: 
     }
     passBy(st, u, b);
   }
+  const duty = guideNow(m, u);
   const held = b.wait;
   b.wait = door >= 0 ? b.arrived : wait;
   // Execução, retomada e troca são correndo; o resto do round respeita o barulho.
   // Troca de bomb por chamada é no shift até o CT perceber; quem faz barulho corre, e quem acreditou nele também.
   const quiet = m.hushed === true && u.side === 'TR' && !isBait(m, u);
   b.rush = u.fleeing !== undefined || (execute && u.side === 'TR' && !quiet) || (planted && u.side === 'CT' && m.retakeAtC4Sec === null) || (u.side === 'CT' && !b.arrived && (m.ctRotated || isFooled(m, u) || isSent(m, u)));
-  if (u.side === 'CT' && execute && !planted && alone(m, s, st, b)) b.wait = true;
-  if (u.side === 'TR' && execute && s.t < s.pack.TR && !b.toss && b.foe < 0 && w.distance(w.field(w.anchor(site)), b.cell) < 30) b.wait = true;
+  // A orientação do técnico para este jogador passa na frente do ritmo do time.
+  b.still = duty === 'SEGURA';
+  if (duty) b.rush = duty !== 'SEGURA';
+  if (duty && duty !== 'SEGURA') b.brave = Math.max(b.brave, s.t + 1);
+  if (!duty && u.side === 'CT' && execute && !planted && alone(m, s, st, b)) b.wait = true;
+  if (!duty && u.side === 'TR' && execute && s.t < s.pack.TR && !b.toss && b.foe < 0 && w.distance(w.field(w.anchor(site)), b.cell) < 30) b.wait = true;
   // Solta a espera, e cada um arranca no seu tempo.
   if (held && !b.wait && b.mode === 'hold') b.until = Math.max(b.until, s.t + between(s, 0, craftOf(m, u.side).start));
   // Na saída todo mundo corre, para passar antes de o outro lado ter tempo de olhar.

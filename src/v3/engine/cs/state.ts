@@ -105,6 +105,8 @@ export interface Bot extends Body {
   watch: Watch[];
   /** O time mandou esperar aqui. */
   wait: boolean;
+  /** O técnico mandou este segurar: espera quieto, sem mostrar o ombro. */
+  still?: boolean;
   arrived: boolean;
   /** Parte do caminho que se faz no shift neste momento do round: a tática diz. */
   shy: number;
