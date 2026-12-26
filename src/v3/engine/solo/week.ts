@@ -7,6 +7,7 @@ import { readTeam, usualLean } from '../teamStyle.ts';
 import type { StyleRead } from '../teamStyle.ts';
 import { averageCard, STRENGTH_PER_PP, STYLE_ANSWER } from '../rivalCards.ts';
 import type { SoloAction, SoloCareerState } from './types.ts';
+import { allYouths } from './youths.ts';
 
 /** A segunda sessão igual na semana. */
 export const SOLO_REPEAT_YIELD = 0.6;
@@ -34,14 +35,16 @@ export const STUDY_NAME: Record<TeamStyle, string> = {
 
 const PROSPECT_ROLE = new Map(ACADEMY_PROSPECTS_POOL.map((p) => [p.id, p.role]));
 const YOUTH_LEAN = usualLean(ACADEMY_PROSPECTS_POOL);
+const BASE_LEAN = usualLean(allYouths());
+const isBase = ({ id }: LineupUnit) => id.startsWith('rival-base-');
 /**
- * O jeito de jogar do quinteto que está do outro lado, e quem puxa. No mix e na academia cada jovem joga onde sobrou vaga:
- * a ficha dele é a da função de origem, e o normal é o dos outros jovens.
+ * O jeito de jogar do quinteto que está do outro lado, e quem puxa. No mix cada jovem joga onde sobrou vaga: a ficha dele é a
+ * da função de origem, e o normal é o dos outros jovens. Na academia o normal é o das outras bases.
  */
 export function readRival(rival: LineupUnit[]): StyleRead {
   const from = rival.map((u) => PROSPECT_ROLE.get(u.id.replace(/^rival-/, '')));
   const five = rival.map(({ id, nick, role, attributes }, i) => ({ id, nick, role: from[i] ?? role, attributes: attributes as PlayerAttributes }));
-  return readTeam(five, from.every(Boolean) ? YOUTH_LEAN : undefined);
+  return readTeam(five, rival.some(isBase) ? BASE_LEAN : from.every(Boolean) ? YOUTH_LEAN : undefined);
 }
 
 /**

@@ -34,6 +34,7 @@ import {
 import type { CoreSoloCareer, SoloPairing } from './living.ts';
 import { advanceRivals, computeHltvRace, createRace, emptyTally, repairRace, tallyWeek, trophyPointsFor } from './race.ts';
 import { getSoloMajorMove, rowsBetween, soloSkillLevels, withReceipt } from './receipts.ts';
+import { academyFive } from './youths.ts';
 import { AIM_FORM, readRival, RIVAL_WEEK, SOLO_REPEAT_YIELD, soloCards, studyAverage, tacticAverage, weekWork } from './week.ts';
 import type {
   CreateSoloInput, ScoutRadarEntry, ScoutRequirement, SoloAction, SoloAward, SoloBuyId, SoloCareerState, SoloChance, SoloChanceKey, SoloClubStanding, SoloContract,
@@ -915,14 +916,16 @@ function buildLineups(state: SoloCareerState, fixture: SoloFixture): Lineups {
       user: lineup(club, teamBonus).map((u) => (u.role === player.role ? me : u)), rival: theirs(lineup(rivalClub, 0)), opponent: toClubInfo(rivalClub),
     };
   }
-  // Mix e academia usam prospectos fictícios, nunca menores de idade reais. O rival de geração nunca cai no seu time.
-  const crowd = shuffle(rng, ACADEMY_PROSPECTS_POOL.filter((p) => (p.region === player.region || p.region === 'BR/SA') && p.id !== state.nemesis.playerId));
+  // Mix e academia usam jovens fictícios, nunca menores de idade reais. O rival de geração nunca cai no seu time.
   const level = club ? { 1: 69, 2: 66, 3: 63 }[club.tier] : clamp(56 + (state.elo - 1000) / 90, 54, 72);
-  const youth = (from: number, tag: string) => PLAYER_ROLES.map((role, i): LineupUnit => {
-    const p = crowd[(from + i) % crowd.length];
-    const skill = level + rng() * 6 - 3;
-    return { id: `${tag}-${p.id}`, nick: p.nick, role, age: p.age, skill, attributes: p.attributes.map((v) => clamp(Math.round(v + skill - p.overall), 20, 99)) as PlayerAttributes };
-  });
+  const unit = (p: RealPlayer, role: PlayerRole, tag: string, skill: number): LineupUnit =>
+    ({ id: `${tag}-${p.id}`, nick: p.nick, role, age: p.age, skill, attributes: p.attributes.map((v) => clamp(Math.round(v + skill - p.overall), 20, 99)) as PlayerAttributes });
+  // A base de cada clube é a mesma a temporada inteira: o que muda na semana é a fase de cada um. No mix, cada fila junta quem apareceu.
+  const base = (c: RealClub, tag: string) => academyFive(c, state.season, state.seed).map((p) => unit(p, p.role, tag, level + rng() * 6 - 3));
+  const crowd = club ? [] : shuffle(rng, ACADEMY_PROSPECTS_POOL.filter((p) => (p.region === player.region || p.region === 'BR/SA') && p.id !== state.nemesis.playerId));
+  const queue = (from: number, tag: string) => PLAYER_ROLES.map((role, i) => unit(crowd[(from + i) % crowd.length], role, tag, level + rng() * 6 - 3));
+  const ours = club ? base(club, 'par') : queue(0, 'par');
+  const others = club && rivalClub ? base(rivalClub, 'rival') : queue(5, 'rival');
   const opponent: ClubInfo = rivalClub
     ? { ...toClubInfo(rivalClub), name: fixture.opponentName }
     : {
@@ -930,7 +933,7 @@ function buildLineups(state: SoloCareerState, fixture: SoloFixture): Lineups {
       primaryColor: '#8A93A0', secondaryColor: '#15181D', accentColor: '#F2F0EA',
       mapWinrates: Object.fromEntries(MAP_IDS.map((id) => [id, 50])) as Record<MapId, number>,
     };
-  return { user: youth(0, 'par').map((u) => (u.role === player.role ? me : { ...u, skill: u.skill + teamBonus })), rival: theirs(youth(5, 'rival')), opponent };
+  return { user: ours.map((u) => (u.role === player.role ? me : { ...u, skill: u.skill + teamBonus })), rival: theirs(others), opponent };
 }
 
 /** No mix ninguém tem histórico: cada lado domina uns mapas e foge de outros. */
