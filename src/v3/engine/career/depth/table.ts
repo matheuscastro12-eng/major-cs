@@ -21,7 +21,6 @@ import {
 } from './valuation.ts';
 import type { PlayerWill } from './valuation.ts';
 import { getMarketWindow, heldByMajor, tableLock, talkLock } from './window.ts';
-import type { DeskLock } from './window.ts';
 
 export const TABLE_ROUNDS = 3;
 export const MAX_TABLES = 3;
