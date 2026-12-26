@@ -77,6 +77,17 @@ describe('fila de decisões', () => {
     expect(F.delegateCurrentFixture(four, F.getDayContext(four).fixture!.key)).toBe(four);
   });
 
+  it('com menos de cinco, nenhuma porta abre a partida, e completar o time a reabre', () => {
+    const saturday = step(quiet(career()), 5), key = F.getDayContext(saturday).fixture!.key;
+    for (const missing of [1, 2, 5]) {
+      const out = new Set(starters(saturday).slice(0, missing).map((p) => p.id));
+      const short = setPlayers(saturday, (p) => (out.has(p.id) ? { isStarter: false } : {}));
+      expect([F.canPlayFixture(short, key), F.getAdvanceStops(short)[0].kind], `faltam ${missing}`).toEqual([false, 'LINEUP']);
+      expect([F.playCurrentFixture(short, key), F.delegateCurrentFixture(short, key), F.delegateRestOfWeek(short)].every((x) => x === short), `faltam ${missing}`).toBe(true);
+      expect(F.playCurrentFixture(F.completeLineup(short), key).liveMatch?.units).toHaveLength(10);
+    }
+  });
+
   it('último mês de contrato para no domingo do fechamento e só ali', () => {
     let s = quiet({ ...career(), week: 4 });
     s = setPlayers(s, (p) => (p.id === 'furia-fallen' ? { contractMonths: 1 } : {}));

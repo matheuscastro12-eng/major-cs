@@ -61,6 +61,13 @@ describe('formatos', () => {
     expect(bands.at(-1)![1]).toBe(e.field.length);
   });
 
+  it('16 times em dois grupos de oito com três vagas cada: os dez que ficam nos grupos dividem o 7–16º', () => {
+    // Não há jogo entre quem cai num grupo e quem cai no outro: nada diz quem é o 7º. Vale para o 4º do grupo como para o último.
+    const e = finish(open('MASTERS_16')), out = e.field.filter((f) => placeOf(e, f.clubId)![0] === 7);
+    expect([out.length, new Set(out.map((f) => String(placeOf(e, f.clubId))))]).toEqual([10, new Set(['7,16'])]);
+    expect(placeBands('MASTERS_16')).toEqual([[1, 1], [2, 2], [3, 4], [5, 6], [7, 16]]);
+  });
+
   it.each(IDS)('%s cumpre o que o jogo prometia: quem se classificaria segue, quem cairia sai', (id) => {
     for (const pattern of [[true], [false], [true, false], [false, true], [true, true, false]]) {
       let e = open(id);
