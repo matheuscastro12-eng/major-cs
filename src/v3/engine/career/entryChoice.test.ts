@@ -1,27 +1,17 @@
 // A inscrição da semana: quem não mexe joga o de sempre, a troca muda quem está lá e o que rende, e ficar em casa vira treino.
 import { describe, expect, it } from 'vitest';
-import { REAL_CLUBS } from '../../data/realTeams.ts';
 import { getActiveTournamentForWeek, planFor, SEASON_CALENDAR } from '../../data/tournaments.ts';
 import type { Tournament } from '../../data/tournaments.ts';
-import { advance, atEvent, career, expectHealthy, pass, playWeek, quiet, setPlayers } from './depth/testKit.ts';
+import { advance, atChoice, atEvent, career, expectHealthy, pass, playWeek, quiet, ranked, setPlayers } from './depth/testKit.ts';
 import * as F from './fmCareer.ts';
 import type { FmCareerState } from './fmCareer.ts';
 
 const active = getActiveTournamentForWeek;
 const day = (s: FmCareerState) => F.getDiary(s).day;
-/** O clube desta posição no ranking de abertura. Os dados do mundo mudam: o teste quer a faixa, não um nome. */
-const ranked = (place: number) => [...REAL_CLUBS].sort((a, b) => a.vrsRank - b.vrsRank)[place - 1].id;
-const LAST = ranked(REAL_CLUBS.length);
+const LAST = ranked(-1);
 const mean = (list: number[]) => list.reduce((a, b) => a + b, 0) / list.length;
 const save = (s: FmCareerState) => JSON.stringify(s);
-/** Segunda-feira de um clube que tem, na semana que vem, um evento do Tier 2 e um da base abertos. */
-const middle = (() => {
-  for (let place = 20; place <= 36; place++) for (let s = quiet(career(ranked(place))), i = 0; i < 6; i++, s = quiet(advance(s))) {
-    const events = F.weekEntry(s, s.week + 1)?.options.flatMap((o) => o.event ?? []) ?? [];
-    if (events[0]?.tier === 2 && events[0].kind !== 'QUALIFICATORIO' && events.some((t) => t.tier === 3 && t.kind === 'LIGA')) return s;
-  }
-  throw new Error('nenhum clube do meio tem os dois');
-})();
+const middle = atChoice();
 const next = middle.week + 1;
 const options = F.weekEntry(middle, next)!.options;
 const usual = options[0].event!;
@@ -134,7 +124,7 @@ describe('trocar de evento', () => {
 
 describe('a escolha que não vale mais', () => {
   it('o ranking fechou a porta: volta o padrão, e uma carta conta', () => {
-    const swapped = choose(middle, next, usual === lower ? null : lower), top = middle.clubs.find((c) => c.vrsRank === 1)!;
+    const swapped = choose(middle, next, lower), top = middle.clubs.find((c) => c.vrsRank === 1)!;
     // O clube amanhece no topo: a base não o aceita.
     const risen = { ...swapped, clubs: swapped.clubs.map((c) => (c.id === swapped.userClubId ? { ...c, vrsPoints: top.vrsPoints + 900, tier: 1 as const } : c)) };
     const monday = advance(risen);
@@ -179,7 +169,7 @@ describe('ficar em casa', () => {
   it('o sábado em casa chega ao jogo seguinte, e a tela promete o que ele vale', () => {
     const at = quiet(advance(advance(planned)));
     expect(F.getNextFmOpponent(at)).not.toBeNull();
-    const without = { ...at, plans: at.plans!.map(({ work: _, ...x }) => x) };
+    const without = { ...at, plans: at.plans!.map((x) => ({ ...x, work: undefined })) };
     const prep = (s: FmCareerState) => F.explainFmChance(s)!.parts.PREP;
     expect(prep(at)).toBeGreaterThan(prep(without) + 1);
     const usualRead = F.forecastEvent(start, F.weekEntry(start, start.week + 1)!.options[0].event!, { season: 1, week: start.week + 1 });

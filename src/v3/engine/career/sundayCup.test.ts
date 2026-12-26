@@ -1,8 +1,7 @@
 // A copa online de domingo: quem caiu no sábado escolhe entre descansar e jogar, com o time de sempre ou com o banco. Ninguém entra sozinho.
 import { describe, expect, it } from 'vitest';
-import { REAL_CLUBS } from '../../data/realTeams.ts';
 import { getActiveTournamentForWeek, isCashCup, isSundayCup } from '../../data/tournaments.ts';
-import { atEvent, career, expectHealthy, pass, patch, playSeries, playWeek, quiet, setPlayers, starters } from './depth/testKit.ts';
+import { atEvent, career, expectHealthy, onSunday, pass, patch, playSeries, playWeek, quiet, ranked, setPlayers, starters } from './depth/testKit.ts';
 import * as F from './fmCareer.ts';
 import type { FmCareerState } from './fmCareer.ts';
 
@@ -15,11 +14,8 @@ const until = (s: FmCareerState, done: (x: FmCareerState) => boolean): FmCareerS
   return next;
 };
 const saturday = (s: FmCareerState) => until(s, (x) => day(x) === F.MATCH_DAY);
-/** Domingo de manhã, com a semana jogada: vencida inteira ou perdida na estreia. */
-const sunday = (s: FmCareerState, won = false) => pass(playWeek(saturday(s), won));
-const byRank = [...REAL_CLUBS].sort((a, b) => a.vrsRank - b.vrsRank).map((c) => c.id);
-const LAST = byRank[byRank.length - 1];
-const start = quiet(career(LAST)), out = sunday(start), offer = F.sundayCup(out)!;
+const LAST = ranked(-1);
+const start = quiet(career(LAST)), out = onSunday(start), offer = F.sundayCup(out)!;
 const delegate = (s: FmCareerState): FmCareerState => {
   const done = F.delegateRestOfWeek(s);
   expect(done).not.toBe(s);
@@ -34,7 +30,7 @@ describe('quem pode entrar', () => {
     // Antes do jogo, na noite de sábado e na segunda não há convite.
     for (const s of [start, saturday(start), playWeek(saturday(start), false), pass(out)]) expect(F.sundayCup(s)).toBeNull();
     // Campeão e vice já jogaram tudo que o sábado tinha.
-    expect(F.sundayCup(sunday(start, true))).toBeNull();
+    expect(F.sundayCup(onSunday(start, true))).toBeNull();
     let final = saturday(start);
     while (F.currentFixtureNode(final)!.node.round !== 'F') final = playSeries(final, true);
     expect(F.sundayCup(pass(playSeries(final, false)))).toBeNull();
@@ -44,11 +40,11 @@ describe('quem pode entrar', () => {
     const cup = F.weekEntry(start, start.week + 1)!.options.find((o) => o.event && isCashCup(o.event))!.event!;
     const inCup = quiet(F.advanceCareerWeek(F.chooseEntry(start, start.week + 1, cup.id)));
     expect(active(inCup)!.id).toBe(cup.id);
-    expect(F.sundayCup(sunday(inCup))).toBeNull();
+    expect(F.sundayCup(onSunday(inCup))).toBeNull();
     const katowice = atEvent('IEM Katowice', 2);
-    expect(F.sundayCup(sunday(katowice, true))).toBeNull();
-    const leader = quiet(career(byRank[0]));
-    expect(F.sundayCup(sunday(leader))).toBeNull();
+    expect(F.sundayCup(onSunday(katowice, true))).toBeNull();
+    const leader = quiet(career(ranked(1)));
+    expect(F.sundayCup(onSunday(leader))).toBeNull();
   });
 
   it('sem resposta o domingo é de descanso, e o relógio não para por causa disso', () => {
@@ -104,7 +100,7 @@ describe('jogar a copa', () => {
     // O mês fecha a cada quatro semanas: a primeira do mês seguinte cobra.
     let s = quiet(career(LAST));
     while (s.week < 4) s = quiet(F.advanceCareerWeek(s));
-    const [who] = starters(s), ending = setPlayers(s, (p) => (p.id === who.id ? { contractMonths: 1 } : {})), last = sunday(ending);
+    const [who] = starters(s), ending = setPlayers(s, (p) => (p.id === who.id ? { contractMonths: 1 } : {})), last = onSunday(ending);
     const has = (x: FmCareerState) => F.getUserClub(x).players.some((p) => p.id === who.id);
     expect(F.sundayCup(last)).not.toBeNull();
     const played = until(delegate(F.playSundayCup(last)), (x) => x.week > last.week);
@@ -153,7 +149,7 @@ describe('com o banco em campo', () => {
 });
 
 it('a vaga do qualificatório de sábado segue com quem a ganhou, ainda que o clube jogue no domingo', () => {
-  const lost = sunday(atEvent('Closed Qualifier')), cup = F.sundayCup(lost);
+  const lost = onSunday(atEvent('Closed Qualifier')), cup = F.sundayCup(lost);
   expect(cup).not.toBeNull();
   const from = active(lost)!, { prize } = F.weekQualifier(lost)!, played = delegate(F.playSundayCup(lost));
   expect(F.weekQualifier(played)!.prize).toEqual(prize);
