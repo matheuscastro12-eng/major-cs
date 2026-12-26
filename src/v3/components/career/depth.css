@@ -50,6 +50,10 @@
   background: var(--raised);
   padding: 3px 6px;
 }
+.depth .deal-effects small {
+  padding: 0;
+  background: none;
+}
 .depth b {
   color: var(--text);
 }

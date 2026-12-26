@@ -209,6 +209,9 @@ export function tellLeft(before: FmCareerState, after: FmCareerState, gone: read
   }, after);
 }
 
+/** Última semana absoluta do emprestado no clube. Se cair no meio de um campeonato, ele fica até o fim. */
+export const loanEnd = (state: FmCareerState, loan: NonNullable<RealPlayer['loan']>): number => absWeek(state) + Math.max(1, loan.weeksLeft) - 1;
+
 const LOAN_OVER = 'O jogador voltou ao clube de origem.';
 /** Devolve os emprestados cujo prazo acabou. Chamado na virada da semana. No meio de um campeonato, a última semana se repete. */
 export function settleLoans(state: FmCareerState): FmCareerState {

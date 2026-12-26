@@ -273,7 +273,7 @@ function FmShell({
             halted={adv.view.halt === "STOP"}
           />
         ) : (
-          <FmOverviewScreen s={s} set={set} w={w} world={world} />
+          <FmOverviewScreen s={s} set={set} w={w} world={world} saved={saveStatus === "SAVED"} />
         )}
       </main>
       <dialog
@@ -394,7 +394,7 @@ function SideNav({
           <b className="fm-club-name" title={c.name}>
             {c.name}
           </b>
-          <small title={t("career.oRankingDaHltvNoPortal")}>{t("career.vrsHltv", { vrsRank: c.vrsRank, rank: hltvRow?.rank ?? c.vrsRank })}</small>
+          <small title={t("fm.overview.follows")}>{t("career.vrsHltv", { vrsRank: c.vrsRank, rank: hltvRow?.rank ?? c.vrsRank })}</small>
         </div>
         <dl>
           <div>

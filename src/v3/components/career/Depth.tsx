@@ -1,5 +1,5 @@
 import { useI18n, td, tk, formatNumber } from "../../i18n";
-import { keys } from "./fmText";
+import { keys, signed } from "./fmText";
 import { moneyK } from "./fmWeek";
 import { useState } from "react";
 import * as F from "../../engine/career/fmCareer";
@@ -7,7 +7,12 @@ import { ageText } from "../../data/realTeams";
 import type { RealPlayer } from "../../data/realTeams";
 import Portrait from "../PlayerJerseyPortrait";
 import { ROLE } from "./roles";
+import { scoutShut } from "./scoutText";
+import { toneOf } from "./deal/dealText";
+import { MoraleWeek } from "./MoraleWeek";
+import { Effect } from "./deal/Effect";
 import { Ledger, People } from "./story/People";
+import { pledgeText } from "./story/storyText";
 import "./depth.css";
 export type Props = {
   s: F.FmCareerState;
@@ -46,6 +51,7 @@ export function Report({ s, set, p }: { p: RealPlayer } & Props) {
   const v = F.getScoutedPlayerView(s, p),
     scouts = F.getDepth(s).scouts,
     mission = scouts.find((m) => m.playerId === p.id),
+    shut = scoutShut(s, F.PLAYER_SCOUT_COST_K),
     // Na ordem em que o olheiro descobre.
     traits = [
       ["workEthic", t("depth.disciplina")],
@@ -84,13 +90,10 @@ export function Report({ s, set, p }: { p: RealPlayer } & Props) {
         <button onClick={() => set(F.cancelScout(s, mission.id))}>{t("depth.cancelarObservacao")}</button>
       ) : (
         v.knowledge < 100 && (
-          <button
-            disabled={
-              scouts.length >= F.scoutCapacity(s) ||
-              F.getUserClub(s).balanceK < F.PLAYER_SCOUT_COST_K
-            }
-            onClick={() => set(F.assignScoutToPlayer(s, p.id))}
-          >{t("depth.observarJogadorK", { playerScoutCostK: moneyK(F.PLAYER_SCOUT_COST_K) })}</button>
+          <>
+            <button disabled={!!shut} onClick={() => set(F.assignScoutToPlayer(s, p.id))}>{t("depth.observarJogadorK", { playerScoutCostK: moneyK(F.PLAYER_SCOUT_COST_K) })}</button>
+            {shut && <small className="fm-note">{shut}</small>}
+          </>
         )
       )}
     </div>
@@ -105,6 +108,7 @@ export function ScoutingPanel({ s, set }: Props) {
     depth = F.getDepth(s),
     { scouts } = depth,
     observed = { ...s, depth },
+    shut = scouts.some((m) => m.circuit === c) ? t("depth.circuitBusy") : scoutShut(s, spec.costK),
     all = [
       ...s.freeAgents,
       ...s.clubs.filter((x) => x.id !== s.userClubId).flatMap((x) => x.players),
@@ -138,14 +142,11 @@ export function ScoutingPanel({ s, set }: Props) {
             ))}
           </select>
           <button
-            disabled={
-              scouts.length >= F.scoutCapacity(s) ||
-              scouts.some((m) => m.circuit === c) ||
-              F.getUserClub(s).balanceK < spec.costK
-            }
+            disabled={!!shut}
             onClick={() => set(F.startCircuitScouting(s, c))}
           >{t("depth.enviarSemK", { weeks: spec.weeks, costK: moneyK(spec.costK) })}</button>
         </div>
+        {shut && <p className="fm-note">{shut}</p>}
         <p className="fm-note">{t("depth.circuitoTraz", { names: F.circuitSeen(s), gain: F.weeklyScoutGain(s, "CIRCUITO") })}</p>
         {scouts.map((m) => (
           <div className="drow" key={m.id}>
@@ -182,6 +183,36 @@ export function ScoutingPanel({ s, set }: Props) {
     </div>
   );
 }
+/** O que a promessa dá na hora, o que conta como cumprir e o que custa quebrar. */
+function PromiseStakes({ s, id, kind }: { s: F.FmCareerState; id: string; kind: F.PlayerPromiseKind }) {
+  const { t } = useI18n(),
+    stakes = F.promiseStakes(s, id, kind);
+  if (!stakes) return null;
+  const { promise: p, hope, group } = stakes,
+    { CUMPRIDA: kept, QUEBRADA: broken } = F.PROMISE_TOLL,
+    morale = (n: number) => t("mesa.close.morale", { value: signed(n) }),
+    toll = (bond: number, chemistry: number) => t("depth.promToll", { bond: signed(bond), chemistry: signed(chemistry) }),
+    // O aumento diz de quanto para quanto; as outras, o que precisa acontecer e em quanto tempo.
+    asks = kind === "AUMENTO_SALARIAL" ? td(F.describePromise(p)) : pledgeText(kind, p.playerNick, p.weeks, p.target),
+    [from, to] = [-group.morale, -group.worst];
+  return (
+    <ul className="deal-effects" id="promise-stakes">
+      <Effect label={t("depth.promNow")} value={morale(hope)} tone={toneOf(hope)} />
+      <Effect
+        label={t("depth.promIfKept")}
+        value={morale(kept.morale)}
+        tone="up"
+        note={<>{asks}<br />{toll(kept.bond, kept.chemistry)}</>}
+      />
+      <Effect
+        label={t("depth.promIfBroken")}
+        value={morale(broken.morale)}
+        tone="down"
+        note={<>{toll(broken.bond, group.chemistry)}<br />{from === to ? t("depth.promGroup", { from }) : t("depth.promGroupRange", { from, to })}</>}
+      />
+    </ul>
+  );
+}
 export function LockerRoomPanel({ s, set, focusId = "" }: Props & { focusId?: string }) {
   const { t } = useI18n();
   const r = F.getLockerRoomSnapshot(s),
@@ -192,7 +223,9 @@ export function LockerRoomPanel({ s, set, focusId = "" }: Props & { focusId?: st
     [kind, pick] = useState<(typeof F.OPEN_PROMISES)[number]>("TITULAR_FIXO"),
     active = r.promises.filter((p) => p.status === "ATIVA"),
     closed = r.promises.filter((p) => p.status === "CUMPRIDA" || p.status === "QUEBRADA").slice(0, 6),
-    broken = F.brokenPromises(s, id);
+    broken = F.brokenPromises(s, id),
+    made = F.makePlayerPromise(s, id, kind),
+    refused = F.promiseBlocker(s, id, kind);
   return (
     <div className="depth">
       <h1>{t("depth.vestiario", { mood: td(r.mood) })}</h1>
@@ -202,6 +235,8 @@ export function LockerRoomPanel({ s, set, focusId = "" }: Props & { focusId?: st
       </div>
       <div className="dgrid">
         <section>
+          <h2>{t("morale.title")}</h2>
+          <MoraleWeek s={s} />
           <h2>{t("depth.gruposSociais")}</h2>
           {!r.groups.length && t("depth.semGruposFormados")}
           {r.groups.map((g) => (
@@ -249,10 +284,13 @@ export function LockerRoomPanel({ s, set, focusId = "" }: Props & { focusId?: st
               ))}
             </select>
             <button
-              disabled={F.makePlayerPromise(s, id, kind) === s}
-              onClick={() => set(F.makePlayerPromise(s, id, kind))}
+              disabled={made === s}
+              aria-describedby={refused ? "promise-refused" : "promise-stakes"}
+              onClick={() => set(made)}
             >{t("depth.prometerSem", { weeks: F.PROMISE_CATALOG[kind].weeks })}</button>
           </div>
+          {refused && <p className="fm-note" id="promise-refused">{t(`depth.promBlock.${refused}`, { nick: nick(id) ?? "" })}</p>}
+          <PromiseStakes s={s} id={id} kind={kind} />
           {broken > 0 && <p className="bad">{t("depth.lowTrust", { nick: nick(id) ?? "", count: broken })}</p>}
           {closed.length > 0 && (
             <ul className="promise-log" aria-label={t("depth.promiseLog")}>

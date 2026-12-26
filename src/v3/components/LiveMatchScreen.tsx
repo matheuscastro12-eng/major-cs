@@ -25,6 +25,8 @@ import { GotvRadar2D } from "./GotvRadar2D";
 import { MatchRadarStage } from "./MatchRadarStage";
 import { CoachPanel, CoachRecord } from "./CoachPanel";
 import { CallShout, CallsPanel, GuidePanel, NextRound, SimulateRest } from "./CallsPanel";
+import { NextPlay, OwnPlay } from "./NextPlay";
+import { pickOf } from "./nextPlayView";
 import { RoundPanel } from "./RoundPanel";
 import { ClubWipe } from "./ClubWipe";
 import { RoundFeat } from "./RoundFeat";
@@ -38,6 +40,9 @@ import NumberShift from "./motion/NumberShift";
 import { PrepStrip } from "./PrepStrip";
 import { prepRows } from "./prepRows";
 import { benchCalls, openCall } from "../engine/calls";
+import { heldPlay, nextPlays } from "../engine/nextPlay";
+import { playRows } from "../engine/playRead";
+import { playById } from "../data/plays";
 import { callTag } from "../engine/callStory";
 import CoachDecisionScene from "./CoachDecisionScene";
 import MomentScene from "./MomentScene";
@@ -97,6 +102,10 @@ export interface LiveLife {
   pledge?: { nick: string; limit: number };
 }
 const IDLE_MS = 3000;
+/** Segundos depois do fim do round em que a tecla ainda era para a chamada dele. */
+const PICK_AFTER = 0.4;
+/** Segundos de round em que ainda se diz que a jogada é a que o banco escolheu. */
+const OWN_PLAY_SEC = 6;
 /** Quem sobrou sozinho fica na tela antes de o mini-game abrir. */
 const BRACE_MS = 1700;
 const GRAPHICS = [
@@ -706,7 +715,17 @@ export default function Live({
   const timeouts = E.pausesLeft(live),
     prep = replay ? [] : prepRows(m),
     verdict = m.roundPhase === "ended" ? (m.roundLog[m.roundLog.length - 1]?.winner === "USER" ? "won" : "lost") : null;
-  const called = benchCalls(live),
+  // Entre um round e outro, o lugar das chamadas é da próxima jogada. Ela fica na tela durante o replay do lance.
+  const upNext = useMemo(
+      () => (online ? null : nextPlays(live)),
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- a partida muda 15x por segundo; no intervalo, só o que o banco mexe
+      [online, live.round, live.roundPhase, live.finished, live.coach?.play, live.activePlanId, live.board, live.plan, live.prep],
+    ),
+    choosing = fast || entering || (replay && !climax.encore) ? null : upNext,
+    marked = choosing?.picked ? { play: playById(choosing.picked)!, spots: live.board?.plays?.find((p) => p.id === choosing.picked)?.spots } : null;
+  const waits = online ? null : heldPlay(live),
+    own = waits ?? (live.play?.picked ? live.play.id : null),
+    called = benchCalls(live),
     orders = callsView(live, !!replay || entering || (still && !live.paused)),
     tags = m.units.map((u) => {
       const tag = replay ? null : callTag(live, u);
@@ -740,8 +759,19 @@ export default function Live({
     screenTo: pickScreen,
     graphicsTo: pickGraphics,
     tactic: () => (online ? online.client.requestTimeout() : timeouts > 0 && board(true)),
+    pick: (id: string | null) => {
+      audio.playRadio();
+      set((x) => E.applyCoachOrder(x, { play: id }));
+    },
     // Pela tecla ou pelo botão, a chamada é a que o painel mostra agora.
     call: (key: string) => {
+      if (choosing) {
+        const id = pickOf(choosing, key);
+        if (id === undefined) return false;
+        // Quem apertou no último segundo do round queria a chamada, e não a jogada do próximo.
+        if (live.paused || E.INTERMISSION_SECONDS - live.intermissionSec >= PICK_AFTER) act.current.pick(id);
+        return true;
+      }
       const o = orders.options.find((x) => x.key === key);
       if (!o?.ready) return false;
       audio.playRadio();
@@ -932,6 +962,7 @@ export default function Live({
           pov={onAir}
           viewport={viewport}
           replaying={replay !== null}
+          ahead={marked}
           big={flat}
         />
         <div className="gotv-map-foot" data-live={(!replay && !m.paused && !m.finished) || undefined}>
@@ -1094,7 +1125,13 @@ export default function Live({
           </>
         )}
       />
-      {!m.finished && !replay && (
+      {choosing && (
+        <Frozen
+          deps={[t, choosing, called, life?.pledge?.nick, life?.pledge?.limit]}
+          render={() => <NextPlay view={choosing} pledge={life?.pledge && { ...life.pledge, used: called }} onPick={(id) => act.current.pick(id)} />}
+        />
+      )}
+      {!choosing && !m.finished && !replay && (
         <Frozen
           deps={[t, m.userSide, JSON.stringify(orders), JSON.stringify(guiding), called, life?.pledge?.nick, life?.pledge?.limit]}
           render={() => <CallsPanel view={orders} side={m.userSide} pledge={life?.pledge && { ...life.pledge, used: called }} onCall={(key) => act.current.call(key)}>
@@ -1103,6 +1140,7 @@ export default function Live({
         />
       )}
       {!replay && !fast && !entering && <CallShout m={live} call={openCall(live, live.userSide)} />}
+      {!replay && !fast && own && live.roundPhase !== "ended" && live.roundElapsedSec < OWN_PLAY_SEC && !openCall(live, live.userSide) && <OwnPlay key={live.round} id={own} mastery={live.play?.mastery ?? live.board?.plays?.find((p) => p.id === own)?.mastery} side={live.userSide} held={own === waits} />}
       {!online && !m.finished && !replay && <NextRound m={live} busy={!!fast || entering} onNext={() => startSkip("ROUND")} />}
       {!online && !m.finished && !replay && <SimulateRest busy={!!fast || entering} onGo={() => startSkip("END")} />}
       {climax.encore && (
@@ -1460,7 +1498,7 @@ export default function Live({
             lines: result.players.map((l) => ({ id: l.id, nick: l.nick, mine: l.team === "USER", rating: l.rating, adr: l.adr, kast: l.kast, impact: l.impact, board: { kills: l.kills, assists: l.assists, deaths: l.deaths, hs: l.hsPercent } })),
             mvpId: m.solo?.playerId ?? result.mvp.id,
             ...(m.solo && solo && { you: { best: result.mvp.id === m.solo.playerId, duel: S.getSoloDuel(solo, m, result) } }),
-            tallies: tallyRounds(m.roundLog),
+            tallies: tallyRounds(m.roundLog), plays: playRows(m.roundLog),
             plan: livePlanFacts(m, result.players), odds: m.odds,
             // Em série, a zebra só se fecha no último mapa: quem conta é o resultado da carreira.
             ...(!series && zebraSize(m.odds, story.won) > 0 && { zebra: m.odds!.without }),

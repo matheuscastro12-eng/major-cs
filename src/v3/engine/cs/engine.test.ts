@@ -196,6 +196,15 @@ describe('o que veio das demos', () => {
     expect(Math.max(...miss)).toBeLessThan(3.2);
   }, 60_000);
 
+  it.each<[MapId, string[], string[]]>([
+    ['de_anubis', ['Middle', 'Heaven', 'TunnelStairs', 'Bricks', 'Alley'], ['MidDoors', 'Main', 'TStairs', 'OutsideLong']],
+    ['de_nuke', ['Cross', 'Rafters', 'Admin', 'Garage'], ['Outside', 'Hut', 'Squeaky', 'Tunnels']],
+    ['de_train', ['Connector', 'Tunnels', 'Ivy', 'CTSpawn'], ['Ivy', 'Alley']],
+  ])('%s: sem demo, as portas da fumaça são estas, e trocar a granada de uma jogada não mexe nelas', (id, TR, CT) => {
+    const { world, ground } = stageOf(id);
+    for (const [side, names] of [['TR', TR], ['CT', CT]] as const) expect(ground.doors(side), side).toEqual(names.map((at) => ({ ...world.at(world.anchor(at)), weight: 1, from: 0, until: Infinity })));
+  });
+
   it('a fumaça improvisada fecha porta que os profissionais fecham, e ninguém atravessa o mapa com a granada na mão', () => {
     const smokes = new Set<string>();
     const lost = new Set<string>();

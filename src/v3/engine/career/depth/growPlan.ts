@@ -4,6 +4,7 @@ import type { PlayerAttributes } from '../../../types.ts';
 import type { RealPlayer } from '../../../data/realTeams.ts';
 import { ATTR } from '../../career.ts';
 import { addNote, getDiary } from '../diary.ts';
+import { fileGrowth } from '../growth.ts';
 import { absWeek, changeOverall, getUserClub, staffLevel, updateUserPlayers } from '../shared.ts';
 import { growthPull } from '../story/effects.ts';
 import type { FmCareerState } from '../types.ts';
@@ -83,8 +84,12 @@ export function advanceGrowPlans(state: FmCareerState): FmCareerState {
     const over = done >= plan.weeks;
     next = updateUserPlayers(next, (p) => (p.id !== plan.playerId ? p
       : { ...(over ? finish(p, plan.topic) : p), fatigue: Math.min(100, p.fatigue + GROW_FATIGUE) }));
-    if (over) next = addNote(next, { code: `PLAN_${plan.topic}`, refId: plan.playerId, delta: finish(player, plan.topic).overall });
-    else left.push({ ...plan, done });
+    if (over) {
+      const { overall } = finish(player, plan.topic);
+      next = addNote(next, { code: `PLAN_${plan.topic}`, refId: plan.playerId, delta: overall });
+      // A subida do plano também conta no balanço do ano.
+      if (overall > player.overall) next = fileGrowth(next, [{ weekAbs: absWeek(state), playerId: plan.playerId, overall, plan: true }]);
+    } else left.push({ ...plan, done });
   }
   return withDepth(next, { growPlans: left });
 }

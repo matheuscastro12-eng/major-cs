@@ -1,0 +1,98 @@
+/* Próxima jogada: entre um round e outro, no lugar das chamadas e com as teclas delas. O prefixo é mais forte que o do gotv.css, para valer em qualquer ordem do pacote. */
+.gotv .gotv-nextplay-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 8px; padding: 4px 9px; border-radius: 4px; background: rgb(9 12 17 / 0.86); box-shadow: var(--edge); }
+.gotv .gotv-nextplay-head > h3 { margin: 0; color: var(--text); font: 700 16px/20px var(--font-display); letter-spacing: 0; text-transform: none; }
+.gotv .gotv-nextplay-head > small { color: #aebccd; font: 600 12px/16px var(--font-ui); font-variant-numeric: tabular-nums; }
+/* O costume que mudou: o fato na linha de baixo do título, com a escolha logo depois. */
+.gotv .gotv-nextplay-head > p { flex: 1 0 100%; margin: 0; color: var(--text); font: 600 12px/16px var(--font-ui); }
+.gotv .gotv-orders.gotv-nextplay button > b { color: var(--text); font: 800 18px/20px var(--font-display); }
+.gotv .gotv-orders.gotv-nextplay button > b[data-bad] { color: var(--bad); }
+.gotv .gotv-orders.gotv-nextplay button[aria-pressed="true"]:hover:enabled { background: var(--side); }
+.gotv .gotv-orders.gotv-nextplay button[aria-pressed="true"]:is([data-tone], :not([data-tone])) :is(b, small) { color: var(--ink); }
+/* A linha marcada já tem cor: a risca do motivo sai de cima dela. */
+.gotv .gotv-orders.gotv-nextplay button[aria-pressed="true"][data-tone]:not([data-tone="flat"]):not(:disabled) { box-shadow: var(--edge); }
+
+/* A que acabou de sair: se deu certo e por quê, no lugar das fichas da semana. A escolha fica com a coluna da direita só para ela. A cor fica só no veredito. */
+.gotv .gotv-nextplay-last { position: absolute; top: calc(max(var(--in), env(safe-area-inset-top)) + var(--radar) + 74px); left: max(var(--in), env(safe-area-inset-left)); width: var(--radar); display: grid; margin: 0; padding: 5px 9px 6px; border-radius: 4px; background: rgb(9 12 17 / 0.86); box-shadow: var(--edge); }
+.gotv .gotv-nextplay-last :is(small, span) { color: #aebccd; font: 600 12px/16px var(--font-ui); }
+.gotv .gotv-nextplay-last strong { color: var(--text); font: 700 13px/17px var(--font-ui); }
+.gotv .gotv-nextplay-last b { color: var(--text); font: 700 16px/19px var(--font-display); }
+.gotv .gotv-nextplay-last[data-tone="good"] b { color: var(--good); }
+.gotv .gotv-nextplay-last[data-tone="bad"] b { color: var(--bad); }
+/* O domínio vem na frente do motivo: é o que o treino decide. */
+.gotv .gotv-orders.gotv-nextplay button small > i { font-style: normal; color: var(--text); }
+.gotv .gotv-orders.gotv-nextplay button small > i::after { content: "\a0·\a0"; }
+.gotv .gotv-orders.gotv-nextplay button small > i[data-mastery="RAW"] { color: var(--bad); }
+.gotv .gotv-orders.gotv-nextplay button small > i[data-mastery="SHARP"] { color: var(--good); }
+.gotv .gotv-orders.gotv-nextplay button[aria-pressed="true"] small > i { color: inherit; }
+
+/* Livro cheio em tela baixa: as linhas apertam para a lista não chegar no botão de sair. */
+@media (min-width: 701px) and (max-height: 860px) {
+  .gotv .gotv-orders.gotv-nextplay .gotv-orders-grid:has(button:nth-child(6)) button { padding-block: 1px; line-height: 14px; }
+}
+
+/* Pistol: nada para escolher, e uma linha diz por quê. */
+.gotv .gotv-nextplay-shut { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0; padding: 7px 9px; border-radius: 4px; background: rgb(9 12 17 / 0.86); box-shadow: var(--edge); color: var(--text); font: 600 13px/16px var(--font-ui); }
+.gotv .gotv-nextplay-shut > small { color: #aebccd; font: 600 12px/16px var(--font-ui); }
+
+/* O caminho dos cinco, com o mesmo traço do plano do round. Os pontos do round que acabou ficam apagados embaixo. */
+.gotv-ahead { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; animation: gotv-ahead 200ms var(--m-out); }
+@keyframes gotv-ahead { from { opacity: 0; } }
+.gotv-ahead :is(polyline, path) { fill: none; stroke: var(--side); stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.gotv-ahead polyline { stroke-width: 1.8px; }
+.gotv-ahead polyline[data-fork] { stroke-width: 1.5px; stroke-dasharray: 3px 4px; }
+.gotv-ahead path { stroke-width: 6px; }
+.gotv-ahead g[data-star] path { stroke-width: 8px; }
+.gotv-ahead circle { fill: rgb(206 214 224 / 0.5); stroke: rgb(240 244 250 / 0.75); stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
+.gotv-ahead circle[data-kind="molotov"] { fill: rgb(240 120 40 / 0.42); stroke: rgb(255 170 90 / 0.9); }
+.gotv-radar-map:has(> .gotv-ahead) > canvas { opacity: 0.28; }
+.gotv-radar-map:has(> .gotv-ahead) > b { z-index: 1; }
+.gotv .gotv-radar-map > b[data-goal] { background: var(--side); box-shadow: 0 0 0 1.5px var(--ink); color: var(--ink); }
+
+/* Enquanto se escolhe, da coluna da esquerda só fica a ficha que acabou de contar, e nem ela quando o veredito da jogada está ali. Os abates do round que acabou cedem o canto. */
+.gotv:has(.gotv-nextplay) .gotv-prep li:not([data-result]),
+.gotv:has(.gotv-nextplay-last) .gotv-prep,
+.gotv:has(.gotv-nextplay) .gotv-kills { display: none; }
+.gotv:has(.call, .walkout, dialog.minigame) .gotv-nextplay-last { visibility: hidden; }
+/* No replay do lance ela fica na tela: é a hora de escolher. Com uma jogada marcada, o minimapa volta com o caminho. */
+.gotv.gotv[data-cine] .gotv-orders.gotv-nextplay.gotv-nextplay,
+.gotv.gotv[data-cine] .gotv-mapbox.gotv-mapbox:has(.gotv-ahead) { opacity: 1; }
+
+@media (min-width: 1700px) and (min-height: 900px) {
+  .gotv .gotv-nextplay-last { padding: 7px 11px 8px; }
+  .gotv .gotv-nextplay-last :is(small, span) { font-size: 14px; line-height: 19px; }
+  .gotv .gotv-nextplay-last strong { font-size: 15px; line-height: 20px; }
+  .gotv .gotv-nextplay-last b { font-size: 19px; line-height: 23px; }
+}
+@media (max-width: 1000px), (max-height: 700px) {
+  .gotv .gotv-nextplay-last { top: calc(max(var(--in), env(safe-area-inset-top)) + var(--radar) + 8px); width: 172px; }
+}
+/* Celular: duas colunas, e a cartela de quem está na câmera cede o lugar, porque o round já acabou. */
+@media (max-width: 700px) {
+  .gotv .gotv-nextplay { anchor-name: --plays; }
+  .gotv .gotv-nextplay-last { inset: auto 8px 300px; bottom: calc(anchor(--plays top) + 4px); width: auto; }
+  .gotv .gotv-nextplay-last > small { display: none; }
+  .gotv .gotv-nextplay-head { justify-self: start; padding: 2px 9px; }
+  .gotv .gotv-nextplay-head > h3 { font-size: 15px; line-height: 18px; }
+  .gotv .gotv-nextplay-head > p { flex: 0 1 auto; }
+  .gotv .gotv-orders.gotv-nextplay .gotv-orders-grid { grid-auto-flow: row; grid-auto-columns: auto; grid-template-columns: 1fr 1fr; }
+  .gotv .gotv-orders.gotv-nextplay button { grid-template-columns: minmax(0, 1fr) auto; min-height: 48px; padding: 4px 8px; text-align: start; }
+  .gotv .gotv-orders.gotv-nextplay button :is(small, b) { display: block; }
+  .gotv .gotv-orders.gotv-nextplay button > b { grid-column: 2; }
+  .gotv .gotv-orders.gotv-nextplay button:not([data-tone="flat"])[data-tone] { box-shadow: var(--edge), inset 3px 0 var(--why); }
+  .gotv:has(.gotv-nextplay) .gotv-card { display: none; }
+  .gotv:has(.gotv-nextplay) .gotv-bottom .gotv-bar { margin-top: 176px; }
+}
+/* Telefone deitado: a faixa das chamadas, embaixo do placar, com o nome e o número de cada uma. */
+@media (min-width: 701px) and (max-height: 480px) {
+  /* A faixa ocupa o lugar da linha do estúdio. */
+  .gotv:has(.gotv-nextplay) .gotv-pause { visibility: hidden; }
+  .gotv .gotv-nextplay-last { padding-block: 2px 3px; }
+  .gotv .gotv-nextplay-last > small { display: none; }
+  .gotv .gotv-nextplay-head { justify-self: center; padding: 1px 9px; }
+  .gotv .gotv-nextplay-head > h3 { font-size: 14px; line-height: 17px; }
+  .gotv .gotv-nextplay-head > p { flex: 0 1 auto; }
+  .gotv .gotv-orders.gotv-nextplay button > b { display: block; grid-column: 1; font-size: 16px; line-height: 17px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gotv-ahead { animation: none; }
+}

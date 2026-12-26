@@ -1,5 +1,6 @@
 // Etapa 1, o clube: o nome, a meta no ranking e o que manda na semana.
 import type { ReactNode } from "react";
+import { MAJOR_FIELD } from "../../../data/tournaments";
 import { td, useI18n } from "../../../i18n";
 import * as F from "../../../engine/career/fmCareer";
 import NumberShift from "../../motion/NumberShift";
@@ -44,6 +45,8 @@ export default function ClubStep({ s }: { s: F.FmCareerState }) {
   const { t } = useI18n(),
     club = F.getUserClub(s),
     goal = F.goalRank(s),
+    // Pedido que cita o Major é conferido pelo Major: a primeira tela já diz isso, com a linha do convite.
+    { major } = F.yearAsk(s),
     { confidence } = F.getBoardReport(s),
     { balanceK, monthly } = F.buildFinanceReport(s),
     squad = F.getSquadHierarchy(s),
@@ -68,7 +71,10 @@ export default function ClubStep({ s }: { s: F.FmCareerState }) {
             ))}
           </ul>
         )}
-        <p><b>{t("chegada.meta", { goal })}</b> {placeLine(club.vrsRank, goal)}</p>
+        <p>
+          <b>{major ? t("chegada.pedido", { ask: td(s.board.expectation) }) : t("chegada.meta", { goal })}</b>{" "}
+          {major ? t("chegada.corte", { rank: club.vrsRank, last: MAJOR_FIELD }) : placeLine(club.vrsRank, goal)}
+        </p>
         {journey && <p>{t("chegada.jornada", { step: td(journey.label) })}</p>}
         <Ladder s={s} goal={goal} />
       </div>

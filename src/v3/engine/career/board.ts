@@ -7,8 +7,9 @@ import { clamp, decimalText, formatMoneyK } from '../career.ts';
 import { tellDeadline } from './news.ts';
 import { absWeek, book, getUserClub, mean, pushInbox, pushNews, rungOf, shiftBoard, updateClub, updateUserPlayers, syncFinances, weekOfYear } from './shared.ts';
 import type {
-  BoardroomState, DismissalRisk, FmCareerState, FmLedgerCategory, FmMatchRecord, SponsorGoal, SponsorGoalKind,
+  BoardNote, BoardroomState, BoardWeight, DismissalRisk, FmCareerState, FmLedgerCategory, FmMatchRecord, SponsorGoal, SponsorGoalKind, YearVerdict,
 } from './types.ts';
+import { judgeYear, yearAsk } from './yearAsk.ts';
 
 // ─── Splits ──────────────────────────────────────────────────────────────────
 
@@ -19,7 +20,7 @@ export const isSplitStart = (week: number) => week === 1 || SPLIT_ENDS.includes(
 
 // ─── Risco e pressão ─────────────────────────────────────────────────────────
 
-const ULTIMATUM_BELOW = 18;
+export const ULTIMATUM_BELOW = 18;
 const ULTIMATUM_WEEKS = 4;
 const ULTIMATUM_WINS = 2;
 /** O que o prazo vencido tira: por cento do patrocínio e pontos de moral de cada jogador. A carta e a página dizem estes números. */
@@ -56,7 +57,8 @@ export function getDismissalRisk(state: FmCareerState): DismissalRisk {
 export const DEBT_MONTH = 8;
 
 /** Moral que a cobrança tira do time quando passa do ponto. */
-export const orgMoraleShift = (state: FmCareerState): number => -Math.round(Math.max(0, computeOrgPressure(state) - 65) * 0.15);
+export const PRESSURE_LIMIT = 65;
+export const orgMoraleShift = (state: FmCareerState): number => -Math.round(Math.max(0, computeOrgPressure(state) - PRESSURE_LIMIT) * 0.15);
 
 /** No ultimato a diretoria não assina cheque: compra, troca, empréstimo e agente livre param. */
 export const isMarketFrozen = (state: FmCareerState) => state.boardroom.ultimatum !== null;
@@ -217,12 +219,56 @@ export const createBoardroom = (state: FmCareerState): BoardroomState => ({ goal
 const RANK_SPONSOR = [...REAL_CLUBS].sort((a, b) => a.vrsRank - b.vrsRank).map((c) => c.monthlySponsorK);
 export const marketSponsorK = (rank: number): number => Math.round(mean(RANK_SPONSOR.slice(Math.max(0, rank - 3), rank + 2)));
 
-/** Ano novo: pedido novo da diretoria, e o patrocínio anda metade do caminho até o que a posição do clube vale. */
-export function openBoardYear(state: FmCareerState): FmCareerState {
+// ─── O pedido do ano ─────────────────────────────────────────────────────────
+
+/** Confiança que o pedido do ano vale. Quem bate antes da hora recebe `early` no dia e o resto na virada. */
+export const YEAR_TRUST = { met: 10, missed: -12, early: 6 } as const;
+/** Antes da hora: tantas semanas seguidas com tudo cumprido, até esta semana do ano. */
+export const EARLY_ASK = { weeks: 3, until: 20 } as const;
+
+const askText = (rank: number) => (rank === 1 ? 'Terminar o ano no topo do VRS' : `Atingir o top ${rank} do VRS`);
+
+/** O que a virada faz com a confiança e com o patrocínio do mês, para cada fim do pedido, na posição de agora. */
+export function yearTerms(state: FmCareerState, verdict: YearVerdict): { trust: number; sponsorK: number } {
+  const { monthlySponsorK: now, vrsRank } = getUserClub(state);
+  const worth = marketSponsorK(vrsRank), half = Math.round((now + worth) / 2);
+  const good = { trust: YEAR_TRUST.met, sponsorK: Math.max(worth, half) };
+  // O pedido do ano já veio: falhar no maior não tira nada dele.
+  if (state.boardroom.met) return verdict === 'CUMPRIU' ? good : { ...good, trust: YEAR_TRUST.met - YEAR_TRUST.early };
+  if (verdict === 'CUMPRIU') return good;
+  return verdict === 'NAO' ? { trust: YEAR_TRUST.missed, sponsorK: Math.min(now, half) } : { trust: 0, sponsorK: half };
+}
+
+/** Virada do ano: a diretoria paga ou cobra o pedido que acabou e faz o próximo. O que ainda corre fica como está. */
+export function openBoardYear(state: FmCareerState, verdict: YearVerdict): FmCareerState {
+  const { trust, sponsorK } = yearTerms(state, verdict);
+  const next = updateClub(state, state.userClubId, (c) => ({ ...c, monthlySponsorK: sponsorK }));
+  if (verdict === 'CORRE') return next;
+  const paid = noteBoard(next, trust, { kind: state.boardroom.met ? 'CUMPRIU' : verdict });
   const target = yearTarget(state);
-  return updateClub({
-    ...state, boardroom: { ...state.boardroom, ...target }, board: { ...state.board, expectation: `Atingir o top ${target.expectedRank} do VRS` },
-  }, state.userClubId, (c) => ({ ...c, monthlySponsorK: Math.round((c.monthlySponsorK + marketSponsorK(c.vrsRank)) / 2) }));
+  return { ...paid, boardroom: { ...paid.boardroom, ...target, inside: 0, met: undefined }, board: { ...paid.board, expectation: askText(target.expectedRank) } };
+}
+
+/** O pedido maior de quem bateu o do ano: o que se pediria a um clube desta posição, ou o degrau logo acima. */
+function raisedRank(state: FmCareerState): number {
+  const { vrsRank } = getUserClub(state), goal = yearGoal(vrsRank);
+  return goal < vrsRank && goal < (yearAsk(state).rank ?? Infinity) ? goal : [...RANK_STEPS].reverse().find((r) => r < vrsRank) ?? 1;
+}
+
+/** Pedido do ano cumprido com o ano pela metade: a diretoria reconhece no dia e pede mais. Quem já começou dentro da posição tem de segurar até o fim. */
+function checkEarlyAsk(state: FmCareerState): FmCareerState {
+  const { boardroom, board } = state, { rank, major } = yearAsk(state);
+  if (boardroom.met || state.week > EARLY_ASK.until || (!major && boardroom.startRank <= rank!)) return state;
+  const inside = judgeYear(state) === 'CUMPRIU' ? (boardroom.inside ?? 0) + 1 : 0;
+  if (inside < EARLY_ASK.weeks) return inside === (boardroom.inside ?? 0) ? state : { ...state, boardroom: { ...boardroom, inside } };
+  const expectation = askText(raisedRank(state));
+  const told = noteBoard(state, YEAR_TRUST.early, { kind: 'CEDO' });
+  return pushInbox({
+    ...told, board: { ...told.board, expectation }, boardroom: { ...told.boardroom, inside: 0, met: { ask: board.expectation, abs: absWeek(state) } },
+  }, {
+    from: 'DIRETORIA', senderName: 'Conselho do clube', subject: 'Pedido do ano cumprido antes da hora', link: 'FINANCAS', choices: [],
+    body: `O pedido era: ${board.expectation}. Já são ${EARLY_ASK.weeks} semanas seguidas com ele cumprido, e a confiança sobe ${YEAR_TRUST.early}. Agora queremos mais: ${expectation}. Se não vier, nada se perde.`,
+  });
 }
 
 const GOAL_LIMIT = 18;
@@ -235,7 +281,8 @@ function closeGoal(state: FmCareerState, goal: SponsorGoal, done: boolean): FmCa
     boardroom: { ...state.boardroom, goals: state.boardroom.goals.map((g) => (g.id === goal.id ? { ...goal, status: done ? 'CUMPRIDA' : 'FALHOU' } : g)) },
   };
   if (goal.advance) return closeAdvance(next, goal, done);
-  const paid = done ? book(shiftBoard(next, goal.confidenceReward), goal.sponsor === COUNCIL ? 'Meta do conselho' : `Meta de patrocínio: ${goal.sponsor}`, goal.rewardK, 'META') : shiftBoard(next, -goal.confidencePenalty);
+  const noted = noteBoard(next, done ? goal.confidenceReward : -goal.confidencePenalty, { kind: done ? 'META' : 'META_NAO', goal: { sponsor: goal.sponsor, label: goal.label } });
+  const paid = done ? book(noted, goal.sponsor === COUNCIL ? 'Meta do conselho' : `Meta de patrocínio: ${goal.sponsor}`, goal.rewardK, 'META') : noted;
   const [title, body] = done
     ? [`${goal.sponsor} paga o bônus`, `${goal.label}: cumprida. Entram ${formatMoneyK(goal.rewardK)} e a confiança da diretoria sobe ${goal.confidenceReward}.`]
     : [`${goal.sponsor}: meta não cumprida`, `${goal.label}: não deu. O bônus de ${formatMoneyK(goal.rewardK)} ficou na mesa e a confiança da diretoria cai ${goal.confidencePenalty}.`];
@@ -289,14 +336,20 @@ export function recordBoardMatch(state: FmCareerState, record: FmMatchRecord, to
   return next;
 }
 
-/** Virada da semana: prazos, ultimato novo e ultimato vencido. */
-export function advanceBoardWeek(state: FmCareerState): FmCareerState {
-  const now = absWeek(state);
+/** Fecha as metas com prazo antes desta semana. Na virada do ano elas fecham primeiro, e o balanço sai com a confiança certa. */
+export function closeDueGoals(state: FmCareerState, now = absWeek(state)): FmCareerState {
   let next = checkRankGoals(state);
   for (const g of next.boardroom.goals) {
     if (g.status !== 'ATIVA' || g.deadlineAbsWeek >= now) continue;
     next = closeGoal(next, g, g.kind === 'RATING_MEDIO' && g.samples >= MIN_RATING_MAPS && g.progress >= g.target);
   }
+  return next;
+}
+
+/** Virada da semana: prazos, ultimato novo e ultimato vencido. */
+export function advanceBoardWeek(state: FmCareerState): FmCareerState {
+  const now = absWeek(state);
+  let next = checkEarlyAsk(closeDueGoals(state));
   if (isSplitStart(state.week)) {
     // Meta que atravessa o split continua valendo: só entram as que faltam.
     const running = next.boardroom.goals.filter((g) => g.status === 'ATIVA' && !g.arcId && !g.advance).map((g) => g.kind);
@@ -326,20 +379,53 @@ export function advanceBoardWeek(state: FmCareerState): FmCareerState {
   return next;
 }
 
-/** Onde o clube deveria estar hoje: do ponto de partida até a meta, em uma temporada. */
+/** Onde o clube deveria estar hoje: do ponto de partida até a meta, no prazo do pedido. O pedido maior não aperta esta conta. */
 export function expectedRankNow(state: FmCareerState): number {
   const { startRank, startAbsWeek, expectedRank } = state.boardroom;
-  const progress = clamp((absWeek(state) - startAbsWeek) / SEASON_WEEKS, 0, 1);
+  const progress = clamp((absWeek(state) - startAbsWeek) / (SEASON_WEEKS * yearAsk(state).seasons), 0, 1);
   return Math.round(startRank + (Math.max(1, expectedRank) - startRank) * progress);
 }
 
-/** Avaliação do mês: puxa a confiança para o que o trabalho mostra, em vez de deixá-la presa no 0 ou no 100. */
+// ─── A conta da confiança ────────────────────────────────────────────────────
+
+const NOTE_LIMIT = 12;
+/** Séries que a diretoria olha ao fechar o mês. */
+const MONTH_SERIES = 16;
+
+/** O que a diretoria vê hoje: posição contra a esperada, as últimas séries e o caixa. */
+const boardFacts = (state: FmCareerState): Pick<BoardNote, 'abs' | 'rank' | 'against' | 'wins' | 'series' | 'balanceK'> => {
+  const { vrsRank: rank, balanceK } = getUserClub(state);
+  const last = state.matchHistory.slice(0, MONTH_SERIES);
+  return { abs: absWeek(state), rank, against: expectedRankNow(state), wins: last.filter((m) => m.result === 'V').length, series: last.length, balanceK };
+};
+
+/** Muda a confiança e deixa a linha que a página da diretoria mostra. */
+export function noteBoard(state: FmCareerState, delta: number, note: Pick<BoardNote, 'kind'> & Partial<BoardNote>): FmCareerState {
+  const next = shiftBoard(state, delta);
+  const line: BoardNote = { ...boardFacts(state), ...note, delta: next.board.confidence - state.board.confidence };
+  return { ...next, boardroom: { ...next.boardroom, notes: [line, ...(next.boardroom.notes ?? [])].slice(0, NOTE_LIMIT) } };
+}
+
+/** Semana absoluta em que sai a próxima avaliação. */
+export const nextReviewWeek = (state: Pick<FmCareerState, 'season' | 'week'>): number => absWeek(state) + 4 - ((absWeek(state) - 1) % 4);
+
+/**
+ * Avaliação do mês: puxa a confiança para o que o trabalho mostra, em vez de deixá-la presa no 0 ou no 100.
+ * Mês bom nunca tira: posição no esperado ou melhor, metade das séries vencidas e caixa no azul.
+ */
 export function reviewBoardMonth(state: FmCareerState): FmCareerState {
-  const last = state.matchHistory.slice(0, 16);
-  const club = getUserClub(state);
-  const formPoints = last.length ? (last.filter((m) => m.result === 'V').length / last.length - 0.5) * 36 : 0;
-  const index = clamp(62 + (rungOf(expectedRankNow(state)) - rungOf(club.vrsRank)) * 3 + formPoints + (club.balanceK < 0 ? -15 : 4), 0, 100);
-  return shiftBoard(state, clamp(Math.round((index - state.board.confidence) * 0.2), -8, 6));
+  const { rank, against, wins, series, balanceK } = boardFacts(state);
+  const parts: { what: BoardWeight; points: number; good: boolean }[] = [
+    { what: 'POSICAO', points: (rungOf(against) - rungOf(rank)) * 3, good: rank <= against },
+    { what: 'VITORIAS', points: series ? (wins / series - 0.5) * 36 : 0, good: wins * 2 >= series },
+    { what: 'CAIXA', points: balanceK < 0 ? -15 : 4, good: balanceK >= 0 },
+  ];
+  const bad = parts.filter((x) => !x.good);
+  const index = clamp(62 + parts.reduce((sum, x) => sum + x.points, 0), 0, 100);
+  const delta = clamp(Math.round((index - state.board.confidence) * 0.2), bad.length ? -8 : 0, 6);
+  // Subir com tudo ruim é só a confiança saindo do fundo: aí nada pesou a favor.
+  const [heaviest] = (delta < 0 ? bad : parts.filter((x) => x.good)).sort((a, b) => Math.abs(b.points) - Math.abs(a.points));
+  return noteBoard(state, delta, { kind: 'MES', weighed: delta && heaviest ? heaviest.what : undefined });
 }
 
 // ─── Finanças ────────────────────────────────────────────────────────────────

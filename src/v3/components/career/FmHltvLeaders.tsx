@@ -34,10 +34,11 @@ export default function FmHltvLeaders({ world }: { world: PortalWorld }) {
         <div className="fm-ranks">
           <div>
             <h3>
-              <a href="#carreira/hltv/ranking" title={t("fm.overview.follows")}>
+              <a href="#carreira/hltv/ranking">
                 {t("fm.overview.world")}
               </a>
             </h3>
+            <p className="fm-note">{t("fm.overview.follows")}</p>
             <ol>
               {top.map((r) => (
                 <li key={r.clubId} data-mine={r.isUser || undefined}>

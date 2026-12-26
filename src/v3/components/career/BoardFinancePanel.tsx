@@ -1,6 +1,9 @@
 import { useI18n, td, tk } from "../../i18n";
+import { signed } from "./fmText";
 import { decimal, moneyK } from "./fmWeek";
 import BoardAdvance from "./BoardAdvance";
+import { TrustNotes } from "./TrustNotes";
+import { YearTerms } from "./YearTerms";
 import { Pressure } from "./Pressure";
 import * as F from "../../engine/career/fmCareer";
 import type { FmLedgerCategory } from "../../engine/career/types";
@@ -61,8 +64,7 @@ export default function BoardFinancePanel({ s, set }: { s: F.FmCareerState; set:
         </section>
       )}
       <div className="split trust">
-        <div className="fm-credit">
-          <section>
+        <section>
             <h2>{t("board.confianca")}{" "}<small>{td(board.riskLabel)}</small>
             </h2>
             <Bar
@@ -70,16 +72,19 @@ export default function BoardFinancePanel({ s, set }: { s: F.FmCareerState; set:
               value={board.confidence}
               tone={board.confidence < 40 ? "bad" : "good"}
             />
+            {!board.ultimatum && <p className="fm-note">{t("board.ultimatoLimite", { limit: F.ULTIMATUM_BELOW })}</p>}
             <Bar
               label={t("board.pressaoDaOrganizacao")}
               value={board.orgPressure}
               tone={board.orgPressure > 60 ? "bad" : undefined}
             />
+            <p className="fm-note">{t("board.pressaoServe", { limit: F.PRESSURE_LIMIT, now: signed(F.orgMoraleShift(s)) })}</p>
             <p>{t("board.hojeNoVrsEsperadoParaEsta", { expectation: td(s.board.expectation), currentRank: board.currentRank, expectedRank: board.expectedRank })}</p>
-          </section>
-          <BoardAdvance s={s} set={set} />
-        </div>
-        <section>
+            <YearTerms s={s} />
+            <TrustNotes s={s} />
+        </section>
+        <div className="fm-credit">
+          <section>
           <h2>{t("board.metasDosPatrocinadores")}</h2>
           {board.goals.length === 0 && (
             <p>{t("board.asMetasChegamNoComecoDo")}</p>
@@ -114,7 +119,9 @@ export default function BoardFinancePanel({ s, set }: { s: F.FmCareerState; set:
               {g.kind === "TOP_VRS" && g.status === "ATIVA" && g.progress > g.target && <><br /><small>{t(pointsAway(s, g.target) === 1 ? "board.faltaPonto" : "board.faltamPontos", { points: pointsAway(s, g.target), rank: g.target })}</small></>}
             </div>
           ))}
-        </section>
+          </section>
+          <BoardAdvance s={s} set={set} />
+        </div>
       </div>
       <div className="split">
         <section className="ledger">
@@ -135,6 +142,7 @@ export default function BoardFinancePanel({ s, set }: { s: F.FmCareerState; set:
               <b className={k < 0 ? "bad" : "good"}>{money(k)}</b>
             </div>
           ))}
+          <p>{t("board.patrocinioAno", { money: money(F.marketSponsorK(board.currentRank)) })}</p>
           <p>{t("board.premiacaoMediaPorMesForaDa", { value: money6.runwayMonths === null ? t("board.nesseRitmoOCaixaNaoZera") : t("board.nesseRitmoOCaixaZeraEm", { runwayMonths: money6.runwayMonths }), money: money(money6.averagePrizeK) })}</p>
         </section>
         <section className="forecast">

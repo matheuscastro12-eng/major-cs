@@ -2,8 +2,9 @@
 import { useState } from "react";
 import * as F from "../../engine/career/fmCareer";
 import type { RealPlayer } from "../../data/realTeams";
-import { formatNumber, td, useI18n } from "../../i18n";
+import { td, useI18n } from "../../i18n";
 import { nickOf } from "./fmText";
+import { TrainAlone } from "./Grow";
 import { ATTRS } from "./roles";
 
 type Props = { s: F.FmCareerState; set: (s: F.FmCareerState) => void; p: RealPlayer };
@@ -44,7 +45,7 @@ export default function GrowPlan({ s, set, p }: Props) {
         ))}
       </dl>
       <p className="fm-note">
-        {t("evo.terms", { weeks, fatigue: F.GROW_FATIGUE })} {after.overall === p.overall && t("evo.ceiling")} {t("evo.session", { weeks: formatNumber(F.GROW_SESSION) })}
+        {t("evo.terms", { weeks, fatigue: F.GROW_FATIGUE })} {after.overall === p.overall && t("evo.ceiling")}
       </p>
       {running
         ? <button onClick={() => set(F.stopGrowPlan(s, p.id))}>{t("evo.stop")}</button>
@@ -56,6 +57,7 @@ export default function GrowPlan({ s, set, p }: Props) {
           {t("evo.busy", { nick: others.map((x) => nickOf(s, x.playerId)).join(", ") })} {slots < 2 && t("evo.second", { level: F.SECOND_PLAN_LEVEL })}
         </p>
       )}
+      <TrainAlone s={s} set={set} p={p} />
     </section>
   );
 }

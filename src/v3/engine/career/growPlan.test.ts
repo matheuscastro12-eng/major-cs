@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { career, quiet } from './depth/testKit.ts';
 import * as F from './fmCareer.ts';
+import { risenThisYear } from './growth.ts';
 import type { FmCareerState } from './fmCareer.ts';
 
 const base = quiet(career('mibr'));
@@ -27,6 +28,8 @@ describe('plano de evolução', () => {
     expect(who(end)).toMatchObject({ overall: promise.overall, attributes: promise.attributes, fatigue: 10 + weeks * F.GROW_FATIGUE });
     expect(who(end, two.id)).toEqual(who(s, two.id));
     expect(F.getDiary(end).log[0]).toMatchObject({ code: 'PLAN_CLUTCH', refId: one.id, delta: 79 });
+    // O balanço do ano conta a subida do plano junto com as do treino.
+    expect(risenThisYear(end)).toEqual([{ playerId: one.id, nick: one.nick, from: 78, to: 79 }]);
   });
 
   it('no teto o overall fica e os atributos sobem; garoto termina antes de veterano', () => {

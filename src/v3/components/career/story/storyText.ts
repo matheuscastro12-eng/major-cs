@@ -5,7 +5,7 @@ import * as F from "../../../engine/career/fmCareer";
 import type { Deed, NextStep, StoryLetter, StoryParams, Trait, Who } from "../../../engine/career/types";
 import { ppText } from "../deal/dealText";
 import { signed } from "../fmText";
-import { mapName } from "../fmWeek";
+import { mapName, moneyK } from "../fmWeek";
 import { cash } from "../spotText";
 
 const has = (key: string): key is TranslationKey => key in CATALOGS["pt-BR"];
@@ -109,7 +109,7 @@ const goalText = (d: Extract<Deed, { do: "GOAL" }>): string =>
 
 /** O que foi prometido, com nome, número e prazo. */
 export const pledgeText = (kind: F.PlayerPromiseKind, nick: string, weeks: number, target?: number): string =>
-  t(`story.pledge.${kind}`, { nick, weeks, target: target ?? F.starterWeeks(weeks) });
+  t(`story.pledge.${kind}`, { nick, weeks, target: kind === "AUMENTO_SALARIAL" ? moneyK(target ?? 0) : target ?? F.starterWeeks(weeks) });
 
 const MOOD: Record<F.MoodCode, TranslationKey> = {
   CHAMADA: "data.mood.chamadaCom", ESTRELA_CHAMA: "data.mood.aEstrelaChama", PROTAGONISTA: "data.mood.comABola", VITRINE: "data.mood.naVitrine",
