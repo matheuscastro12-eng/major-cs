@@ -211,8 +211,8 @@ export default function BoardFinancePanel({ s, set }: { s: F.FmCareerState; set:
           ))}
           <p>{t("board.stickersDeMajorNoTotal", { money: money(s.majorStickers.totalK) })}</p>
           {s.majorStickers.history.map((h) => (
-            <p key={h.season + h.majorName}>
-              {h.majorName}: {money(h.paidK)}
+            <p key={`${h.season}:${h.majorName}:${h.stage}`}>
+              {td(`Stickers ${h.majorName}: ${F.STAGE_NAME[h.stage]}`)}: {money(h.paidK)}
             </p>
           ))}
         </section>

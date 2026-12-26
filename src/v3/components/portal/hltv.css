@@ -441,6 +441,10 @@
 
 .hl .hl-events li > * { display: grid; grid-template-columns: 128px minmax(0, 1fr) 116px 88px; align-items: center; gap: 12px; min-height: 40px; border-bottom: 1px solid var(--line); font: var(--cell); }
 .hl .hl-events[data-done] li > * { grid-template-columns: 128px minmax(0, 1fr) 164px 96px; }
+@container fm-work (width < 1080px) {
+  .hl .hl-events li > * { grid-template-columns: 118px minmax(0, 1fr) 80px 76px; gap: 8px; }
+  .hl .hl-events[data-done] li > * { grid-template-columns: 100px minmax(0, 1fr) 124px 84px; gap: 8px; }
+}
 .hl .hl-events li > * > span { white-space: nowrap; }
 .hl .hl-events b { font: 600 14px/18px var(--sans); text-wrap: balance; }
 .hl .hl-events li > * > span { color: var(--muted); }
@@ -468,7 +472,6 @@
 .hl .hl-path { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; }
 .hl .hl-end { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
 .hl .hl-end .crest { width: 18px; height: 18px; }
-.hl .hl-deals li[data-fell] { opacity: .75; }
 
 @container portal (min-width: 1500px) {
   .hl .hl-table { columns: 3; column-gap: 40px; }
