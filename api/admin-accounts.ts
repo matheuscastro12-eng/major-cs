@@ -7,7 +7,7 @@
 // Erro sempre em { ok:false, error }.
 import { neon } from '@neondatabase/serverless';
 import { randomBytes, scryptSync } from 'node:crypto';
-import { accountPriceCents, assignFounderNumbers, cleanEnv, findPaidCheckoutForEmail, normalizeEmail, stripeClient } from '../server/payments.js';
+import { accountPriceCents, accountReference, assignFounderNumbers, cleanEnv, findPaidCheckoutForEmail, normalizeEmail, paidMethodEvidence, stripeClient } from '../server/payments.js';
 import { ATTENTION_STATUSES } from '../server/order-settle.js';
 import { authorizeAdmin } from '../server/admin-auth.js';
 import {
@@ -19,6 +19,7 @@ import { parseJsonBody } from '../server/http.js';
 import { internalError } from '../server/internalError.js';
 import { nickProblem, nickTaken, normalizeNick } from '../server/nick.js';
 import type { RateSql } from '../server/rate-limit.js';
+import { raiseSessionFloor, sessionFloorDdl } from '../server/session.js';
 
 // mesmo formato "salt:hash" (scrypt) do api/account.ts, pro login validar igual.
 function hashPw(pw: string): string {
@@ -194,11 +195,19 @@ async function route(req: Req, res: Res) {
     const newPass = String(body.newPassword ?? '');
     if (newPass.length < 6) { res.status(400).json({ error: 'senha precisa de ao menos 6 caracteres' }); return; }
     const hash = hashPw(newPass);
+    // senha nova definida pelo suporte: as sessões abertas antes deixam de valer
+    await sessionFloorDdl(sql);
+    await raiseSessionFloor(sql, email);
     const upd = await sql`UPDATE rtm_accounts SET pass_hash=${hash} WHERE email=${email} RETURNING email`;
     // se ainda for só cadastro pendente (pagou mas conta não nasceu), atualiza lá também
     const pend = await sql`UPDATE rtm_pending_signups SET pass_hash=${hash} WHERE email=${email} RETURNING email`;
-    if (!upd.length && !pend.length) { res.status(404).json({ ok: false, error: 'Este e-mail não tem conta nem cadastro pendente.' }); return; }
-    res.status(200).json({ ok: true, email, applied: upd.length > 0 });
+    // e-mail pago sem conta nem cadastro (cortesia ou pagamento antes do cadastro): a conta nasce aqui
+    const born = upd.length || pend.length ? [] : await sql`INSERT INTO rtm_accounts (email, pass_hash, paid, stripe_ref, payment_method)
+      SELECT p.email, ${hash}, true, ${accountReference(email)}, ${paidMethodEvidence(sql, email)} FROM rtm_paid_emails p WHERE p.email=${email}
+      ON CONFLICT (email) DO NOTHING RETURNING email`;
+    if (!upd.length && !pend.length && !born.length) { res.status(404).json({ ok: false, error: 'Este e-mail não tem conta, cadastro pendente nem pagamento.' }); return; }
+    if (born.length) await assignFounderNumbers(sql, FOUNDER_LIMIT);
+    res.status(200).json({ ok: true, email, applied: upd.length > 0 || born.length > 0 });
     return;
   }
 

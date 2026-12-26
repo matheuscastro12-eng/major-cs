@@ -3,6 +3,11 @@ import type { TranslationKey } from "../i18n";
 import { HABIT_OF } from "../engine/coach";
 import type { BuyType, CoachChoice, CoachEconomy, StyleHabit, StyleNumbers, TeamStyle } from "../types";
 
+/** Número com sinal: "+4", "−1,5". */
+export const signed = (n: number) => (n < 0 ? "−" : "+") + formatNumber(Math.abs(n));
+/** Quanto algo soma à chance do round: "+4 pts". Mesma conta e mesma unidade do vestiário, e nunca "%", que é da chance inteira. */
+export const roundPts = (n: number) => `${signed(n)}\u00a0${t("solo.pts.unit")}`;
+
 /** Mesmos nomes da prancheta da carreira. */
 export const STYLE_LABEL: Record<TeamStyle, TranslationKey> = {
   PADRAO: tk("tactics.padrao"), AGRESSIVO: tk("tactics.agressivo"), LENTO: tk("tactics.lento"), ANTI_STRAT: tk("tactics.antiStrat"),

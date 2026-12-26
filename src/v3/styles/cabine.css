@@ -275,6 +275,27 @@ button:active:enabled,
 .action:active {
   translate: 0 2px;
 }
+/* Quem desce é o desenho: a área que recebe o toque fica onde estava, na mesma forma do botão. Sem ela, o clique dado na beirada de cima cai no que está atrás.
+   Quem já desenha com o ::before leva a área no ::after. Na partida e no Continuar o botão não desce. */
+:where(button:active:enabled, .action:active):where(:not(.gotv *, .fm-continue, .pick-starts *, .langOptions *, .fm-vetoshow li *, .pl-spot))::before,
+:where(.pick-starts *, .langOptions *, .fm-vetoshow li *, .pl-spot):where(button:active:enabled)::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -4px 0 0;
+  border-radius: inherit;
+}
+/* Alvo maior que o desenho, para o dedo: ele também fica. */
+:is(.pl-man, .pl-veto):active:enabled::after {
+  translate: 0 -2px;
+}
+/* Botão que recorta o que tem dentro: a moldura fica parada e o conteúdo desce. */
+:is(.series-maps li > button, .study-maps button):active:enabled {
+  translate: none;
+}
+:is(.series-maps li > button, .study-maps button):active:enabled > * {
+  translate: 0 2px;
+}
 :focus-visible {
   outline: 2px solid var(--orange);
   outline-offset: 3px;
@@ -1624,12 +1645,6 @@ th {
   background: #0c111bee;
   border-color: #ffffff48;
 }
-.soloArt {
-  --art: url(/art/mode-solo.webp);
-}
-.utArt {
-  --art: url(/art/mode-ut.webp);
-}
 @keyframes enter {
   from {
     opacity: 0;
@@ -1928,14 +1943,6 @@ svg.crest {
 }
 .enroll .banner {
   padding-block: clamp(70px, 10vw, 160px);
-}
-.enroll .grid {
-  padding: var(--space);
-  background: var(--panel);
-  grid-template-columns: repeat(3, 1fr);
-}
-.enroll .grid input {
-  width: 100%;
 }
 .matchDay {
   background-position: center 46%;
@@ -2330,9 +2337,6 @@ svg.crest {
   .matchDay .versus span {
     margin: 0;
   }
-  .enroll .grid {
-    grid-template-columns: 1fr;
-  }
   .enroll form > * {
     width: 100%;
   }
@@ -2693,10 +2697,10 @@ svg.crest {
   .firstFive {
     grid-template-columns: repeat(6, 1fr);
   }
-  .firstFive > .foil {
+  .firstFive > :is(.foil, .ut-own) {
     grid-column: span 2;
   }
-  .firstFive > .foil:nth-child(4) {
+  .firstFive > :is(.foil, .ut-own):nth-child(4) {
     grid-column: 2 / span 2;
   }
 }
@@ -2707,11 +2711,11 @@ svg.crest {
   .firstFive {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .firstFive > .foil,
-  .firstFive > .foil:nth-child(4) {
+  .firstFive > :is(.foil, .ut-own),
+  .firstFive > :is(.foil, .ut-own):nth-child(4) {
     grid-column: auto;
   }
-  .firstFive > .foil:last-child:nth-child(odd) {
+  .firstFive > :is(.foil, .ut-own):last-child:nth-child(odd) {
     grid-column: 1/-1;
     width: 49%;
     justify-self: center;
@@ -3351,49 +3355,10 @@ html:has(.gotv) {
   }
 }
 
-/* Catálogo e ficha de acesso */
-.enroll .utArt {
-  background-image:
-    linear-gradient(100deg, #070b10 12%, #0b1018ad 74%),
-    url(/art/hero-arena.webp);
-  overflow: hidden;
-}
-.enroll .utArt input {
-  width: min(18vw, 200px);
-}
-.enroll .utArt input::placeholder {
-  color: var(--white);
-}
-.enroll .utArt form,
-.enroll .utArt p {
-  max-width: 54%;
-}
-.enroll .utArt input[name="tag"] {
-  width: 112px;
-}
+/* Ficha de acesso */
 input::placeholder {
   color: var(--gray);
   opacity: 1;
-}
-.samples {
-  position: absolute;
-  top: 50%;
-  translate: 0 -50%;
-  right: 7%;
-  display: flex;
-  width: 36%;
-  justify-content: center;
-}
-.samples .foil {
-  flex: 0 0 50%;
-}
-.samples .foil:first-child {
-  rotate: -7deg;
-  margin-right: -1%;
-}
-.samples .foil:last-child {
-  rotate: 6deg;
-  translate: 0 6px;
 }
 .weeklyLink {
   display: flex;
@@ -3463,34 +3428,7 @@ input::placeholder {
   margin: 6px 0;
   color: var(--white);
 }
-@media (max-width: 960px) {
-  .enroll .utArt p,
-  .enroll .utArt form {
-    max-width: 52%;
-  }
-  .enroll .utArt {
-    padding-block: 46px;
-  }
-}
 @media (max-width: 700px) {
-  .enroll .utArt p,
-  .enroll .utArt form {
-    max-width: none;
-  }
-  .enroll .utArt input,
-  .enroll .utArt input[name="tag"] {
-    width: 100%;
-  }
-  .enroll .utArt {
-    padding: 24px 18px;
-  }
-  .samples {
-    position: relative;
-    inset: auto;
-    width: min(82%, 280px);
-    translate: 0;
-    margin: 12px auto 36px;
-  }
   .weeklyLink {
     flex-wrap: wrap;
     padding-top: 12px;
@@ -4536,6 +4474,20 @@ small.fm-note {
 }
 .fm-roster-table abbr {
   text-decoration: none;
+}
+.fm-roster-table thead th button::after {
+  content: "↓";
+  margin-inline-start: 3px;
+  opacity: 0.45;
+}
+.fm-roster-table thead [aria-sort="ascending"] button::after {
+  content: "↑";
+}
+.fm-roster-table thead :is([aria-sort] button, button:hover, button:focus-visible)::after {
+  opacity: 1;
+}
+.fm-shell .fm-roster-table thead [aria-sort] button {
+  color: var(--text);
 }
 .fm-roster-table [data-col="photo"] {
   width: 60px;
@@ -6955,7 +6907,10 @@ header .venuePicker span {
   width: 16%;
 }
 /* Placar do TAB: três números curtos juntos, e o resto com folga. */
-.finale-tables .tab-score { table-layout: fixed; }
+.finale-tables :is(.tab-score, .tab-form) { table-layout: fixed; }
+.finale-tables .tab-form th:first-child, .fm-shell .fm-stat-pair .tab-form th:first-child { width: 34%; }
+.fm-shell .fm-stat-pair .tab-form th:not(:first-child) { width: auto; }
+.finale-board { display: grid; gap: 10px; min-width: 0; }
 :is(.fm-shell .fm-stat-pair, .finale-tables) .tab-score th:is(:nth-child(2), :nth-child(3), :nth-child(4)) { width: 8%; }
 :is(.fm-shell .fm-stat-pair, .finale-tables) .tab-score th:nth-child(5) { width: 9%; }
 :is(.fm-shell .fm-stat-pair, .finale-tables) .tab-score th:nth-child(6):not(:nth-last-child(2)) { width: 11%; }
@@ -6964,6 +6919,8 @@ header .venuePicker span {
 .fm-shell .fm-stat-pair .tab-score td:nth-child(2), .finale-tables .tab-score td:nth-child(2) { font-weight: 700; }
 .tab-score abbr { text-decoration: none; }
 .fm-shell .tab-score td[data-diff="1"], .finale-tables .tab-score td[data-diff="1"] { color: var(--positive); }
+/* O fim de jogo é escuro nos dois temas. */
+.finale { --positive: #6fd08c; --negative: #ff9a8a; }
 .fm-shell .tab-score td[data-diff="-1"], .finale-tables .tab-score td[data-diff="-1"] { color: var(--negative); }
 .fm-stat-pair th > div {
   display: flex;
@@ -7374,7 +7331,9 @@ header .venuePicker span {
 .gotv-rival[data-edge="bad"] b { color: #ff9a8d; }
 .gotv-note { color: var(--gray); font: 500 12px/17px var(--font-ui); }
 .gotv-choice, .gotv-calls { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
-.gotv-choice[data-three] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+/* Três palavras de tamanhos bem diferentes: cada botão tem a largura da sua, e o que não couber desce inteiro. */
+.gotv-choice[data-three] { display: flex; flex-wrap: wrap; }
+.gotv-choice[data-three] > button { flex: 1 0 auto; }
 .gotv .gotv-bar :is(.gotv-choice, .gotv-calls, .gotv-menu > div[data-coach]) > button {
   display: flex;
   align-items: center;
@@ -7398,7 +7357,8 @@ header .venuePicker span {
 @media (max-width: 700px) {
   .gotv-menu { position: static; }
 
-  .gotv .gotv-menu > div[data-coach] { width: auto; left: 0; }
+  /* A barra tem 220 px, e o painel precisa da tela: fica centrado nela, com a margem do resto do celular. */
+  .gotv .gotv-menu > div[data-coach] { right: auto; left: 50%; width: min(420px, 100vw - 16px); max-height: calc(100dvh - 164px); translate: -50%; }
   
 }
 
@@ -7843,6 +7803,8 @@ header .venuePicker span {
 .finale .finale-series b { color: var(--white); font: 800 22px/26px var(--font-display); font-variant-numeric: lining-nums tabular-nums; }
 .finale-series span { display: inline-block; }
 .finale .finale-go { display: flex; align-items: center; justify-content: space-between; gap: 32px; min-height: 56px; padding: 0 20px; border: 0; border-radius: 4px; background: #83bbff; color: #08182a; font: 800 22px/26px var(--font-display); }
+.finale .finale-aside { min-height: 56px; padding: 0 18px; border: 1px solid var(--control-edge, #7e90a8); border-radius: 4px; background: none; color: inherit; font: 700 15px/20px var(--font-ui); }
+.finale .finale-aside:hover { border-color: var(--accent); color: var(--accent); }
 .finale .finale-go:hover { background: #a5cdff; }
 .finale-go > span { display: grid; justify-items: start; text-align: start; transition: transform var(--m-quick) var(--m-out); }
 .finale .finale-go small { color: inherit; font: 600 13px/18px var(--font-ui); }
@@ -7867,12 +7829,16 @@ header .venuePicker span {
   .finale-share button { flex: 1; padding: 0 8px; }
   .finale .finale-series { display: flex; flex: 1 1 100%; align-items: baseline; justify-content: space-between; }
   .finale .finale-go { width: 100%; }
+  .finale footer:has(.finale-aside) { flex-wrap: wrap; }
+  .finale footer:has(.finale-aside) .finale-share { display: none; }
+  .finale .finale-aside { flex: 1 1 0; padding: 0 10px; }
+  .finale .finale-aside + .finale-go { flex: 1.3 1 0; width: auto; gap: 8px; padding: 0 14px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .finale, .finale *, .chance * { animation: none !important; transition: none !important; }
 }
 
-.fm-story { display: grid; gap: 16px; margin-bottom: 24px; }
+.fm-story, .fm-shell .fm-stat-pair ~ .fm-story, .fm-shell section.fm-story { display: grid; gap: 16px; margin-block: 24px; }
 .fm-shell .fm-story h3 { margin: 0; font: 800 40px/42px var(--display); text-transform: none; }
 .fm-shell .fm-story .chance-plot { height: 120px; }
 
@@ -8006,9 +7972,10 @@ header .venuePicker span {
 .gotv .call[data-kind="coach"] .call-options > button { grid-template-rows: clamp(108px, 19dvh, 172px) 1fr; }
 .call-plot { --base: 0%; position: absolute; inset: 0; display: flex; align-items: flex-end; gap: 16px; }
 .call-plot[data-dips] { --base: 33.3%; }
-.call-sum { flex: none; align-self: flex-end; width: 124px; padding-bottom: 10px; font: 800 clamp(48px, 4.8vw, 68px)/0.9 var(--font-display); font-variant-numeric: lining-nums tabular-nums; }
-.gotv .call-sum small { color: inherit; font: 700 0.5em/1 var(--font-display); }
-.call-sum > span { display: block; margin-top: 4px; color: #d3deeb; font: 600 14px/18px var(--font-ui); }
+.call-sum { flex: none; align-self: flex-end; min-width: 124px; padding-bottom: 10px; white-space: nowrap; font: 800 clamp(48px, 4.8vw, 68px)/0.9 var(--font-display); font-variant-numeric: lining-nums tabular-nums; }
+.gotv :is(.call-sum, .huddle footer b) small { color: inherit; font: 700 0.5em/1 var(--font-display); }
+/* O número manda na largura da coluna; a frase embaixo dele quebra dentro dela. */
+.call-sum > span { display: block; width: 0; min-width: 100%; margin-top: 4px; white-space: normal; color: #d3deeb; font: 600 14px/18px var(--font-ui); }
 .call-rounds { position: relative; flex: 1; align-self: stretch; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 3px; }
 .call-plot[data-dips] .call-rounds::after, .call-moods::after { content: ""; position: absolute; inset: auto 0 var(--base); height: 1px; background: #ffffff52; }
 .call-rounds > span { position: relative; }
@@ -8220,7 +8187,7 @@ header .venuePicker span {
   .gotv .call[data-kind="coach"] .call-options > button { grid-template-columns: 116px minmax(0, 1fr); }
   .gotv .call[data-kind="coach"] .call-bar { min-height: 92px; }
   .call-plot { flex-direction: column; align-items: stretch; justify-content: flex-end; gap: 4px; }
-  .call-sum { width: auto; padding: 0; font-size: 34px; }
+  .call-sum { min-width: 0; padding: 0; font-size: 34px; }
   .call-sum > span { margin: 0; font-size: 12px; line-height: 15px; }
   .call-sum { align-self: stretch; }
   .call-where { text-shadow: 0 1px 6px #0a0f16, 0 0 2px #0a0f16; }
@@ -8291,7 +8258,7 @@ header .venuePicker span {
   .gotv .call[data-kind="coach"] .call-bar { min-height: 74px; }
   .gotv .call[data-kind="coach"] .call-skip { grid-area: 3 / 2; margin: 0; padding: 0; justify-self: start; }
   .call-plot { flex-direction: column; align-items: stretch; justify-content: flex-end; gap: 4px; }
-  .call-sum { align-self: stretch; width: auto; padding: 0; font-size: 28px; }
+  .call-sum { align-self: stretch; min-width: 0; padding: 0; font-size: 28px; }
   .call-sum > span { margin: 0; font-size: 12px; line-height: 14px; }
   .call-guns { flex-direction: row; align-items: flex-end; justify-content: flex-start; gap: 8px; padding-bottom: 6px; }
   .gotv .call-guns svg { width: 56px; height: auto; }
@@ -8467,9 +8434,11 @@ header .venuePicker span {
   scrollbar-width: thin;
   list-style: none;
 }
+/* O nome da rodada fica inteiro e numa linha só: é ele que alarga a coluna, e a faixa rola de lado. */
 .cup-path > li {
   position: relative;
   flex: 1 0 116px;
+  min-width: max-content;
   max-width: 190px;
   background: var(--panel);
   border-block: 1px solid var(--line);
@@ -8482,13 +8451,7 @@ header .venuePicker span {
   padding: 10px 14px 12px;
   color: var(--text);
 }
-.cup-path small {
-  overflow: hidden;
-  color: var(--muted);
-  font: 500 12px/16px var(--sans);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+.cup-path small { color: var(--muted); font: 500 12px/16px var(--sans); white-space: nowrap; }
 .cup-path span { display: flex; align-items: center; gap: 8px; min-height: 28px; }
 .cup-path .crest { width: 28px; height: 28px; padding: 2px; border-radius: 4px; background: #f4f7fc; object-fit: contain; }
 .cup-path b { font: 700 20px/22px var(--display); }
@@ -8603,13 +8566,19 @@ a:is(.cup-pair, .cup-card):hover { background: var(--raised); }
 .cup-bracket > svg path { fill: none; stroke: var(--control-edge); stroke-width: 1; }
 .cup-bracket > svg path[data-open] { stroke-dasharray: 3 4; }
 .cup-bracket > svg path[data-on] { stroke: var(--accent); stroke-width: 2; }
-.cup-head { position: absolute; overflow: hidden; font: 700 17px/22px var(--display); text-overflow: ellipsis; white-space: nowrap; }
-.cup-head small { color: var(--muted); font: 500 11px/14px var(--sans); }
+/* O nome da rodada vem primeiro: ele entra até 20 px no vão das colunas. O BO vai até 12, e o que não couber some na linha de baixo. */
+.cup-head { position: absolute; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 4px; width: calc(var(--col) + 20px); height: 22px; overflow: hidden; font: 700 17px/22px var(--display); white-space: nowrap; }
+.cup-head > span { overflow: hidden; min-width: 0; text-overflow: ellipsis; }
+.cup-head small { margin-inline-end: 8px; color: var(--muted); font: 500 11px/14px var(--sans); }
 .cup-card { display: grid; grid-template-rows: 1fr 1fr; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); color: var(--text); }
 .cup-bracket .cup-card { position: absolute; }
 .cup-card > span { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 0 10px; }
 .cup-card > span + span { border-top: 1px solid var(--line); }
 .cup-card i { width: 20px; height: 20px; border: 1px dashed var(--control-edge); border-radius: 3px; background: none; }
+/* Coluna estreita: a sigla inteira ao lado do placar, e a vaga aberta só com a palavra. */
+.cup-bracket[data-tight] .cup-card > span { gap: 5px; padding: 0 6px; }
+.cup-bracket[data-tight] .cup-card > span:has(> i) > :is(i, em) { display: none; }
+.cup-bracket[data-tight] .cup-card b[data-tbd] { grid-column: 1 / -1; }
 .cup-card b { overflow: hidden; font: 500 14px/20px var(--sans); text-overflow: ellipsis; white-space: nowrap; }
 .cup-card em { font: 700 18px/20px var(--display); }
 .cup-card[data-mine] { border-color: var(--accent); }

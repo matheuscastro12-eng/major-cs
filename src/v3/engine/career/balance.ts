@@ -1,11 +1,13 @@
 // As contas que a tela mostra depois do jogo: a campanha num evento, o dinheiro da semana, a porta de cada evento, o corte do Major e o ano que acabou.
 // Só leitura: nada aqui muda o save.
-import { getCalendarWeek, getOpenEventsForWeek, MAJOR_FIELD, SEASON_CALENDAR, seriesOf } from '../../data/tournaments.ts';
+import { getCalendarWeek, getEntryEventsForWeek, homeRegion, MAJOR_FIELD, planFor, SEASON_CALENDAR, seriesOf } from '../../data/tournaments.ts';
 import type { Tournament } from '../../data/tournaments.ts';
 import { majorIdOf } from './competition.ts';
 import { prizeShare } from './formats.ts';
+import { fallen, risenThisYear } from './growth.ts';
 import { getUserClub } from './shared.ts';
 import type { FmCareerState, FmHonour, FmLedgerEntry, FmMatchRecord, FmSeasonReview } from './types.ts';
+import { closeYear, judgeYear } from './yearAsk.ts';
 
 // ─── Campanha ────────────────────────────────────────────────────────────────
 
@@ -75,26 +77,34 @@ export type EntryBar =
 
 /** O que impede o clube de entrar neste evento: o ranking de hoje, a menos que ele já tenha a vaga. null = entra. */
 export function entryBar(state: FmCareerState, t: Tournament): EntryBar | null {
-  const { region, vrsRank, tier } = getUserClub(state);
+  const { vrsRank, tier } = getUserClub(state);
   if (t.kind === 'MAJOR' && state.majorInvites && state.majorInvites.cycle === t.majorCycle) return state.majorInvites.clubIds.includes(state.userClubId) ? null : { why: 'CUT' };
-  if (t.regions.length && !t.regions.includes(region)) return { why: 'REGION' };
+  // Vaga ganha vale mesmo que o clube tenha se mudado depois.
   if (state.spots?.some((x) => x.clubId === state.userClubId && x.season === state.season && x.tournamentId === t.id)) return null;
+  if (t.regions.length && !t.regions.includes(homeRegion(state))) return { why: 'REGION' };
   if (vrsRank > t.maxVrsRank) return { why: 'RANK', rank: t.maxVrsRank, points: pointsTo(state, t.maxVrsRank) };
   return vrsRank >= t.minVrsRank || (t.tier === 3 && tier === 3) ? null : { why: 'ABOVE', rank: t.minVrsRank };
 }
 
-/** O evento que o clube jogaria naquela semana com o ranking de hoje e as vagas que já tem. */
-export function likelyEvent(state: FmCareerState, week: number): Tournament | null {
-  // O convite do corte vale mesmo que o ranking caia depois.
+/** O Major que começa naquela semana, quando o clube entra nele. O convite do corte vale mesmo que o ranking caia depois. */
+export function invitedMajor(state: FmCareerState, week: number): Tournament | null {
   const major = getCalendarWeek(week).tournaments.find((t) => t.kind === 'MAJOR' && t.majorStage !== 'LEGENDS');
-  if (major && entryBar(state, major) === null) return major;
-  return getOpenEventsForWeek(state, week)
-    .find((t) => t.kind !== 'PAUSA' && t.kind !== 'MAJOR' && !t.opensAt) ?? null;
+  return major && entryBar(state, major) === null ? major : null;
+}
+/** O evento que o calendário daria ao clube naquela semana, sem escolha nenhuma: o mais forte aberto a ele. */
+export const usualEvent = (state: FmCareerState, week: number): Tournament | null => invitedMajor(state, week) ?? getEntryEventsForWeek(state, week)[0] ?? null;
+
+/** O evento que o clube jogaria naquela semana com o ranking de hoje, as vagas que já tem e o que o técnico escolheu. null = semana sem jogo. */
+export function likelyEvent(state: FmCareerState, week: number): Tournament | null {
+  // Semana que já passou neste ano é a do ano que vem: a escolha antiga não vale para ela.
+  const plan = week >= state.week ? planFor(state, week) : undefined;
+  if (!plan || invitedMajor(state, week)) return usualEvent(state, week);
+  return plan.tournamentId === null ? null : getEntryEventsForWeek(state, week).find((t) => t.id === plan.tournamentId) ?? usualEvent(state, week);
 }
 
 /** A próxima posição do ranking que abre eventos novos, e quais são: a edição seguinte de cada um, da mais perto à mais longe. null para quem já entra em todos. */
 export function nextDoor(state: FmCareerState): { rank: number; points: number; events: string[] } | null {
-  const { region, vrsRank } = getUserClub(state);
+  const { vrsRank } = getUserClub(state), region = homeRegion(state);
   // Da semana que vem até a volta do calendário: o que já passou neste ano só reabre no próximo.
   const ahead = [...SEASON_CALENDAR.slice(state.week), ...SEASON_CALENDAR.slice(0, state.week)];
   const shut = ahead.flatMap((w) => w.tournaments).filter((t) => t.kind !== 'PAUSA' && t.kind !== 'MAJOR' && !t.opensAt && vrsRank > t.maxVrsRank && (!t.regions.length || t.regions.includes(region)));
@@ -148,5 +158,9 @@ export function reviewSeason(before: FmCareerState, after: FmCareerState): FmSea
     wins: played.filter((m) => m.result === 'V').length, series: played.length, prizeK: sum(played, (m) => m.prizeK),
     stickersK: sum(before.majorStickers.history.filter((h) => h.season === season), (h) => h.paidK),
     sponsorK: [getUserClub(before).monthlySponsorK, getUserClub(after).monthlySponsorK],
+    ask: boardroom.met?.ask ?? before.board.expectation, verdict: boardroom.met ? 'CUMPRIU' : closeYear(before),
+    trust: [before.board.confidence, after.board.confidence],
+    ...(boardroom.met && { early: { ask: before.board.expectation, done: judgeYear(before) === 'CUMPRIU' } }),
+    levels: { up: risenThisYear(before), down: fallen(getUserClub(before).players, getUserClub(after).players) },
   };
 }

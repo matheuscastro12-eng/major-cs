@@ -2,7 +2,7 @@
 // O ganho fica na cópia do clube e vale contra a casa. Online o servidor reconstrói a carta pelo catálogo, sem o ganho.
 import { PLAY_STYLES } from '../playStyles.ts';
 import type { MapId, PlayerAttributes, PlayerRole, PlayStyleId } from '../../types.ts';
-import { parseEvolved } from './cards.ts';
+import { parseEvolved, ROLE_LABEL } from './cards.ts';
 import type { UtMatchLine, UtMatchReport } from './performance.ts';
 import type { UtCard, UtResult, UtState } from './types.ts';
 
@@ -111,7 +111,7 @@ export function evoProblem(card: UtCard, track: EvoTrack): string | null {
   if (parseEvolved(card.templateId)) return 'Carta da Cria da Base não entra em EVO.';
   if (card.edition || (card.rarity !== 'BASE' && card.rarity !== 'DESTAQUE')) return 'A EVO aceita cartas BASE e DESTAQUE.';
   if (card.overall < track.minOverall || card.overall > track.maxOverall) return `Overall de ${track.minOverall} a ${track.maxOverall}.`;
-  if (track.roles && !track.roles.includes(card.role)) return `Só para ${track.roles.join(' ou ')}.`;
+  if (track.roles && !track.roles.includes(card.role)) return `Só para ${track.roles.map((r) => ROLE_LABEL[r]).join(' ou ')}.`;
   if (track.maxAge && card.age > track.maxAge) return `Só para quem tem até ${track.maxAge} anos.`;
   return null;
 }

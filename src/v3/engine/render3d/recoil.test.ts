@@ -51,7 +51,7 @@ function duel(gun: GunId, shots: number): { aim: number; lift: number }[] {
 
 describe('a rajada', () => {
   it('a mão é a da engine', () => {
-    expect(HAND).toEqual({ pull: HANDS_85.pull, snap: HANDS_85.snap });
+    expect(HAND).toEqual({ pull: HANDS_85.pull });
   });
 
   it.each(['AK-47', 'M4A4', 'M4A1-S', 'Galil', 'FAMAS', 'MP9'] as GunId[])('%s: a engine baixa a mira para segurar o spray, e o desenho fica na linha da bala', (gun) => {

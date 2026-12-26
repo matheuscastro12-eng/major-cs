@@ -17,16 +17,24 @@ export type Trait = Temper | Ambition | Nerve;
 
 /** Como a história entra em campo. O valor é em pontos percentuais por round, para o time. */
 export type MoodCode =
-  | 'CHAMADA' | 'ESTRELA_CHAMA' | 'PROTAGONISTA' | 'VITRINE' | 'MAGOADO' | 'UNIDO' | 'RACHADO' | 'DUPLA' | 'DOR' | 'DESPEDIDA' | 'FECHADO' | 'CONTRARIADO';
+  | 'CHAMADA' | 'ESTRELA_CHAMA' | 'PROTAGONISTA' | 'VITRINE' | 'MAGOADO' | 'UNIDO' | 'RACHADO' | 'DUPLA' | 'DOR' | 'DESPEDIDA' | 'FECHADO' | 'CONTRARIADO' | 'EMBALO' | 'REVANCHE' | 'LIDO';
 
 export type StoryEffect =
-  | { id: string; kind: 'CAMPO'; code: MoodCode; playerId?: string; value: number; from: number; until: number; arcId?: string; /** Rounds com ele valendo. */ rounds?: [won: number, lost: number] }
+  | { id: string; kind: 'CAMPO'; code: MoodCode; playerId?: string; value: number; from: number; until: number; arcId?: string; /** Só vale contra este clube. */ clubId?: string; /** Rounds com ele valendo. */ rounds?: [won: number, lost: number] }
   /** MERCADO multiplica a chance de proposta; EVOLUCAO, a de subir de nível; SALARIO soma ao pedido de renovação (−0,08 = 8% a menos). */
   | { id: string; kind: 'MERCADO' | 'EVOLUCAO' | 'SALARIO'; playerId: string; value: number; from: number; until: number; arcId?: string };
 
 // ─── Histórias ───────────────────────────────────────────────────────────────
 
-export type ArcKind = 'CHAMADA' | 'VAGA' | 'CONTRATO' | 'META' | 'SAIDA' | 'CRISE' | 'BRIGA' | 'CORPO' | 'DESPEDIDA' | 'MOMENTO';
+export type ArcKind = 'CHAMADA' | 'VAGA' | 'CONTRATO' | 'META' | 'SAIDA' | 'CRISE' | 'BRIGA' | 'CORPO' | 'DESPEDIDA' | 'MOMENTO'
+  /** Depois do jogo: a imprensa na taça e na queda, e o jogador do outro time que resolveu falar. */
+  | 'TITULO' | 'QUEDA' | 'PROVOCA'
+  /** O dia a dia do time. */
+  | 'TRETA' | 'VAZOU' | 'POST' | 'TORCIDA' | 'MANIA' | 'MADRUGADA' | 'MESTRE' | 'CONVITE'
+  /** Quem não quer mudar de país com o clube. */
+  | 'MUDANCA';
+/** Quem puxa a conversa. */
+export type ArcVoice = 'JOGADOR' | 'DIRETORIA' | 'IMPRENSA' | 'RIVAL';
 
 /** Quem está na cena: o dono da história, o outro lado dela, o elenco inteiro ou o melhor reserva. */
 export type Who = 'SELF' | 'OTHER' | 'SQUAD' | 'BENCH';
@@ -39,7 +47,7 @@ export type Deed =
   | { do: 'GOAL'; kind: SponsorGoalKind; target: number; /** Semanas; sem elas, até o fim do split. */ weeks?: number; reward: number; penalty: number; moneyK: number; /** Titulares de até 21 anos por série. */ young?: number }
   /** Multiplica alvo e prêmio da meta de vitórias em curso. */
   | { do: 'STRETCH'; target: number; from: number; to: number; money: number }
-  | { do: 'FIELD'; who?: Who; code: MoodCode; pp: number; weeks: number }
+  | { do: 'FIELD'; who?: Who; code: MoodCode; pp: number; weeks: number; /** Só contra o clube desta história. */ vs?: true }
   | { do: 'MARKET'; who: Who; factor: number; weeks: number }
   | { do: 'GROWTH'; who: Who; factor: number; weeks: number }
   | { do: 'ASK'; who: Who; pct: number; weeks: number }
@@ -56,9 +64,14 @@ export type Deed =
   | { do: 'BODY'; who: Who; burnout: number; fatigue: number }
   | { do: 'BOARD'; by: number }
   | { do: 'FANS'; by: number }
+  /** Esquenta ou esfria a rivalidade com o clube desta história. */
+  | { do: 'RIVAL'; by: number }
   /** Para de jogar e sai do elenco. */
   | { do: 'RETIRE'; who: Who; staff: boolean }
+  /** Negativo sai do caixa. */
   | { do: 'MONEY'; k: number }
+  /** Semanas a menos de adaptação na sede nova. */
+  | { do: 'ADAPT'; who: Who; weeks: number }
   /** O que ele tem que entregar no servidor até o fim do prazo: rating médio nos mapas. */
   | { do: 'FORM'; rating: number; weeks: number }
   /** Sorteio à vista: chance de dar errado. */
@@ -73,6 +86,8 @@ export type NextStep =
   | { wait: 'PLEDGE' | 'GOAL'; kept: string; broken: string }
   /** A conta é o rating dele nos mapas até lá, contra o FORM da resposta. */
   | { form: [good: string, bad: string] }
+  /** O próximo jogo contra o clube desta história decide. Passou o prazo sem se encontrarem, o assunto esfria. */
+  | { rematch: [won: string, lost: string]; weeks: number }
   | { roll: [good: string, bad: string]; weeks: number };
 
 export interface SceneChoice {
@@ -111,6 +126,8 @@ export interface StoryArc {
   wait?: { on: 'PLEDGE' | 'GOAL'; refId: string; kept: string; broken: string };
   /** O rating médio que ele tem que fazer nos mapas desde a semana `since`. */
   check?: { rating: number; since: number; good: string; bad: string };
+  /** Espera o próximo jogo contra este clube, até a semana `until`. */
+  duel?: { clubId: string; until: number; won: string; lost: string };
   /** Já cobrou a promessa que está para vencer. */
   warned?: boolean;
   /** Final já sorteado, que sai na semana marcada. */

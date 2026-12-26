@@ -78,7 +78,7 @@ export default function PlayerPage({ world, base, id }: { world: PortalWorld; ba
           </Block>
         )}
         {results.length > 0 && <Block title={club!.name}>{results.map((m) => <RivalRow key={m.id} m={m} world={world} base={base} />)}</Block>}
-        {news.length > 0 && <Block title={t("hltv.noticias")}><StoryList list={news} world={world} base={base} /></Block>}
+        {news.length > 0 && <Block title={t("hltv.noticias")}><StoryList list={news} about={[id, ...(club ? [club.id] : [])]} world={world} base={base} /></Block>}
         {deals.length > 0 && <Block title={t("hltv.transfers")}><ol className="hl-deals">{deals.map((d) => <DealRow key={d.id} d={d} world={world} base={base} />)}</ol></Block>}
       </div>
     </div>

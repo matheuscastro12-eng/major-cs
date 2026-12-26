@@ -1,5 +1,5 @@
 import { I18nProvider, useI18n, td } from "./i18n";
-import { useEffect, useRef, useState, lazy } from "react";
+import { useEffect, useMemo, useRef, useState, lazy } from "react";
 import type { CSSProperties } from "react";
 import { BUILD } from "./build";
 import { Icon } from "./components/CsIcons";
@@ -26,6 +26,7 @@ import ReportDialog from "./components/report/ReportDialog";
 import { openReport } from "./components/report/trouble";
 import { go, useScreen } from "./components/motion/screen";
 import WayBack from "./components/motion/WayBack";
+import { OwnFace } from "./components/ownFace";
 import { ORDER, OVER } from "./components/motion/order";
 import { afterMatch } from "./components/career/pageName";
 import { ManagerSave, useManagerSave } from "./components/career/managerSave";
@@ -219,7 +220,7 @@ function Game() {
     [stop, stopAt] = useState("#hub");
   if (!entering && stop !== (hash || "#hub")) stopAt(hash || "#hub");
   const door = <AccountDoor here={entering} />;
-  function finish(m: LiveMatchState) {
+  function finish(m: LiveMatchState, plan = false) {
     const lines = computeHltvPostMatchSummary(m).players.filter(
       (l) => l.team === "USER",
     );
@@ -241,9 +242,11 @@ function Game() {
       const done = closeFm(m);
       if (!done) return;
       const { open, n, next } = done;
-      go(next.href, () => {
+      // No meio da série o próximo mapa abre direto; quem quer mexer no plano passa antes pelo pré-jogo.
+      const on = !plan && F.openSeries(n)?.maps.length ? F.playCurrentFixture(n, F.getDayContext(n).fixture?.key ?? "") : n;
+      go(on.liveMatch ? "#carreira/partida" : next.href, () => {
         closed.current = null;
-        fm(n);
+        fm(on);
         record({
           ...result,
           mode: "MANAGER",
@@ -320,8 +323,14 @@ function Game() {
         : mode === "solo" && s
           ? S.getSoloClub(s)
           : null,
-    tag = home?.tag ?? (mode === "ut" ? u?.clubTag : s?.player.nick) ?? "MIX";
+    tag = home?.tag ?? (mode === "ut" ? u?.clubTag : s?.player.nick) ?? "MIX",
+    ownWorld = mode === "solo" || world?.id === "solo",
+    own = useMemo(
+      () => (s && ownWorld ? { id: S.SOLO_PLAYER_ID, nick: s.player.nick, look: s.player.appearance, club: S.getSoloClub(s) ?? undefined } : null),
+      [s, ownWorld],
+    );
   return (
+    <OwnFace value={own}>
     <div
       className="rtm"
       data-color-mode={p.colorMode}
@@ -494,5 +503,6 @@ function Game() {
       <SaveChoice cards={cards} playing={broadcasting} />
       <SaveNotice quiet={broadcasting || entering} />
     </div>
+    </OwnFace>
   );
 }

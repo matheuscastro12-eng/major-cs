@@ -1,11 +1,11 @@
 // O coice que se vê, no boneco e na arma da mão: a primeira bala bate, as seguintes sobem e fogem para o lado no desenho da arma,
 // e tudo volta quando o dedo solta. É só desenho: para onde a bala vai quem decide é a engine (cs/guns.ts).
-import { climbAt, GUNS } from '../cs/guns.ts';
+import { climbAt, GUNS, holdDown } from '../cs/guns.ts';
 import type { WeaponModelId } from './arsenal/specs.ts';
 import { chase, lerp, Spring } from './soldier/gait.ts';
 
-/** Quanto a mão da engine segura do coice, e a mola dela no duelo: os mesmos números de `HANDS_85` (cs/combat.ts). */
-export const HAND = { pull: 0.945, snap: 21 };
+/** Quanto a mão da engine segura do coice: o mesmo número de `HANDS_85` (cs/combat.ts). */
+export const HAND = { pull: 0.985 };
 /** Sem atirar por este tempo a rajada acabou, e a mira da engine volta para o alvo. A pistola demora um pouco mais. */
 const REST_SECONDS = 0.28;
 const PISTOL_REST = 0.1;
@@ -50,12 +50,12 @@ export class Recoil {
   jab = 0;
   private id: WeaponModelId | null = null;
   private total = 0;
-  private readonly hand = new Spring(HAND.snap, 1);
+  private held = 0;
   private readonly up = new Spring(15, 0.6);
   private readonly aside = new Spring(13, 0.66);
 
   /** A engine baixa a mira para segurar a rajada e a bala sai acima dela. Somado à mira, isto devolve o cano à linha da bala. */
-  get lift(): number { return this.hand.x; }
+  get lift(): number { return this.held; }
   /** O cano acima dessa linha, e fugindo para o lado (positivo é a esquerda de quem atira), em radianos. */
   get rise(): number { return this.up.x; }
   get drift(): number { return this.aside.x; }
@@ -90,7 +90,7 @@ export class Recoil {
     const { gun, shots } = this;
     this.since += dt;
     if (shots && this.since > REST_SECONDS + (gun?.kind === 'pistol' ? PISTOL_REST : 0)) this.shots = 0;
-    this.hand.step(dt, gun ? HAND.pull * climbAt(gun, this.shots) : 0);
+    this.held = holdDown(this.held, gun ? HAND.pull * climbAt(gun, this.shots) : 0, dt);
     const held = this.firing && gun ? gun.climb : 0;
     // Metade da subida já está lá na terceira bala: quase toda rajada de verdade é curta.
     this.up.step(dt, held * RISE * (1 - Math.exp((1 - shots) / 2.4)));
@@ -100,8 +100,8 @@ export class Recoil {
   }
 
   reset(): void {
-    this.shots = this.brace = this.jab = 0;
+    this.shots = this.brace = this.jab = this.held = 0;
     this.since = 9;
-    for (const s of [this.hand, this.up, this.aside]) s.reset();
+    for (const s of [this.up, this.aside]) s.reset();
   }
 }

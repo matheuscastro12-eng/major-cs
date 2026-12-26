@@ -1,5 +1,5 @@
 // Vagas de qualificatório: o evento que cada colocação abre, quem ficou com o lugar e a carta que conta de onde ele veio.
-import { getActiveTournamentForWeek, getCalendarWeek, SEASON_CALENDAR, SEASON_WEEKS, spotFor } from '../../data/tournaments.ts';
+import { getActiveTournamentForWeek, getCalendarWeek, getSaturdayEvent, SEASON_CALENDAR, SEASON_WEEKS, spotFor } from '../../data/tournaments.ts';
 import type { EventSpot, Tournament } from '../../data/tournaments.ts';
 import { formatMoneyK } from '../career.ts';
 import { clubPrizeK, likelyEvent, pointsTo } from './balance.ts';
@@ -97,7 +97,7 @@ export function takeSpot(state: FmCareerState, from: Tournament, place: [number,
 
 /** Fim da semana, com a chave completa: o que o clube não levou no qualificatório vai para quem ganhou. */
 export function awardSpots(state: FmCareerState): FmCareerState {
-  const from = getActiveTournamentForWeek(state);
+  const from = getSaturdayEvent(state);
   const v = from?.kind === 'QUALIFICATORIO' ? getCompetitionView(state, competitionIdOf(state.season, from)) : null;
   if (!from || !v) return state;
   return ([[v.championId, 1], [v.runnerUpId, 2]] as const)
@@ -170,7 +170,7 @@ export const lostSpot = (state: FmCareerState, eventId: string): HeldSpot | unde
 
 /** O qualificatório que o clube joga nesta semana: o que o título e o vice valem e, com a campanha encerrada, a vaga que veio. */
 export function weekQualifier(state: FmCareerState): { prize: QualifierPrize; second: QualifierPrize | null; won: HeldSpot | null } | null {
-  const from = getActiveTournamentForWeek(state);
+  const from = getSaturdayEvent(state);
   const prize = from && qualifierPrize(state, from);
   if (!from || !prize) return null;
   return { prize, second: qualifierPrize(state, from, 2), won: heldSpots(state).find(({ spot }) => cameFrom(state, spot, from)) ?? null };

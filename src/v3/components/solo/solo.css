@@ -3,9 +3,9 @@
   --up-bg: color-mix(in srgb, var(--positive) 12%, var(--panel));
   --down-bg: color-mix(in srgb, var(--negative) 12%, var(--panel));
 }
-.nick-row { display: flex; align-items: baseline; justify-content: space-between; }
-.nick-row small { color: var(--gray); font: 600 13px var(--sans); font-variant-numeric: tabular-nums; letter-spacing: 0; }
-.nick-row small[data-full] { color: var(--orange); }
+/* Sem clube, a marca dele é a bandeira. */
+.clubMark > .flag { width: 57px; height: 38px; }
+@media (max-width: 700px) { .clubMark > .flag { width: 45px; height: 30px; } }
 .soloShell .fm-effects { margin-top: 6px; }
 .soloShell .fm-effects > span { max-width: 100%; white-space: normal; }
 .soloShell .fm-effects > span:not([data-tone]) { padding: 2px 6px; border-radius: 4px; background: var(--raised); color: var(--text); font-weight: 700; }
@@ -188,6 +188,13 @@
 .solo-lines span { grid-area: note; color: var(--text); font: 700 13px/18px var(--sans); font-variant-numeric: tabular-nums; }
 .soloShell .solo-lines [data-ask] :is(a, button) { grid-template: "label note" auto "text note" auto / minmax(0, 1fr) auto; align-content: center; align-items: center; }
 .solo-lines [data-ask] span { color: var(--orange); }
+
+/* As notícias dele fecham a semana. */
+.soloShell .fm-ov-news { --accent: var(--orange); margin: 0; padding: 8px 20px; }
+.soloShell .fm-news-text > span { -webkit-line-clamp: 3; }
+.soloShell .fm-ov-news .fm-ov-head { justify-content: space-between; align-items: center; }
+.soloShell .fm-ov-news .fm-ov-head h2 { min-height: 0; padding: 0; border: 0; font: 700 24px/28px var(--display); }
+.soloShell .fm-ov-news small { text-transform: none; letter-spacing: 0; }
 
 /* As compras: o nome e, na ponta, o que cada uma põe na chance. */
 .solo-choice { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px 12px; width: 100%; }

@@ -411,9 +411,18 @@
   min-height: 44px;
   margin: 0;
 }
-.pick-org > :is(fieldset, p) {
+.pick-org > :is(fieldset, p, .pick-base) {
   grid-column: 1 / -1;
   margin: 0;
+}
+.fm-shell .pick-base > select {
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+}
+.fm-shell .pick-base > small {
+  color: var(--gray);
+  font: 400 14px/20px var(--sans);
 }
 .pick-org > p {
   color: var(--gray);

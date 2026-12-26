@@ -1,26 +1,28 @@
 // As listas de notícia: quem, o quê, o quanto é certo, quando e quanta gente está comentando.
 import { byAge } from "../../engine/hltv/desk";
 import type { HltvArticle } from "../../engine/hltv/hltvEngine";
+import { shortOn } from "../../engine/hltv/shorts";
 import { dayShort } from "../career/fmText";
 import { Icon } from "../CsIcons";
 import Portrait, { Logo } from "../PlayerJerseyPortrait";
 import { Go, Talk, Trust } from "./bits";
 import { ageName, newsDate, newsWhen, pageHref } from "./text";
-import { headlineOf } from "./tale";
+import { headlineOf, shortText } from "./tale";
 import type { PortalWorld } from "./worlds";
 
 interface Listed { list: HltvArticle[]; world: PortalWorld; base: string }
 
 /** De quem é a notícia: o escudo do clube, o rosto de quem está sem clube ou o que o portal desenha para o resto. */
-function Mark({ a, world }: { a: HltvArticle; world: PortalWorld }) {
+export function Mark({ a, world }: { a: HltvArticle; world: PortalWorld }) {
   const [clubId] = a.clubIds;
   if (clubId) return <Logo id={clubId} clubs={world.clubs} />;
   if (a.star) return <Portrait size="sm" nick={a.star.nick} displayClubId={a.star.clubId ?? "free-agent"} clubs={world.clubs} />;
-  return <Icon name={a.fact?.kind === "PATCH" ? "Folha" : "MAJOR"} size={18} />;
+  return <Icon name={a.fact?.kind === "PATCH" || a.shorts ? "Folha" : "MAJOR"} size={18} />;
 }
 
-/** within: a parte da lista já diz o dia, ou a semana. */
-export function StoryList({ list, world, base, within }: Listed & { within?: "day" | "week" }) {
+/** within: a parte da lista já diz o dia, ou a semana. about: na página de alguém, das curtas aparece a nota sobre ele. */
+export function StoryList({ list, world, base, within, about = [] }: Listed & { within?: "day" | "week"; about?: string[] }) {
+  const titleOf = (a: HltvArticle) => { const note = about.map((id) => shortOn(a, id)).find(Boolean); return note ? shortText(a, note) : headlineOf(a); };
   const when = (a: HltvArticle) => (within === "day" ? "" : within ? a.day !== undefined && dayShort(a.day) : newsWhen(a, world));
   return (
     <ol className="hl-briefs">
@@ -28,7 +30,7 @@ export function StoryList({ list, world, base, within }: Listed & { within?: "da
         <li key={a.id}>
           <Go href={pageHref(base, "noticia", a.id)}>
             <span className="hl-mark" aria-hidden="true"><Mark a={a} world={world} /></span>
-            <b>{headlineOf(a)}</b>
+            <b>{titleOf(a)}</b>
             <span className="hl-meta">
               <Trust is={a.trust} />
               {when(a) && <span className="hl-when">{when(a)}</span>}

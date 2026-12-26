@@ -52,6 +52,9 @@
 .utcab .utShell .utm li:is(:has(.utm-face:hover), :has(h2 a:hover)) h2 a { text-decoration: underline; text-underline-offset: 5px; }
 .utcab .utShell .utm .utm-vs { z-index: 1; grid-area: 2 / 1; align-self: end; padding: 0 16px 12px 0; color: #fff; font: 700 18px/22px var(--display); }
 .utcab .utShell .utm .utm-vs small { display: block; color: #c9d6e2; font-weight: 600; }
+/* Os dois ficam por cima do rosto: o clique neles é do rosto, que leva à página do modo. */
+.utm :is(h2, .utm-vs) { pointer-events: none; }
+.utm h2 a { pointer-events: auto; }
 
 /* Os números. */
 .utcab .utShell .utm .utm-where { padding-top: 12px; }

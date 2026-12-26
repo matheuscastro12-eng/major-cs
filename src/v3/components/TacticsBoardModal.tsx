@@ -10,6 +10,7 @@ import {
 import { knowsHabit } from "../engine/habits";
 import { pausesLeft, timeoutsOf } from "../engine/liveMatch";
 import { placeText } from "./career/plays/places";
+import { signed } from "./coachText";
 import { UtilityIcon } from "./GearIcons";
 export default function Board({
   m,
@@ -198,7 +199,7 @@ export default function Board({
             {ink.length > 0 && <button onClick={() => D([])}>{t("tactics.limparCaneta")}</button>}
           </div>
           <footer>
-            <p><b>{between ? `${will < was ? "−" : "+"}${Math.abs(will - was)}` : will}%</b><span>{between ? t("coach.nextRound") : t("tactics.chanceDoRound", { was })}, {t("coach.fx.morale", { value: `+${next.userMorale - m.userMorale}` })}</span></p>
+            <p><b>{between ? <>{signed(will - was)}<small>{"\u00a0"}{t("solo.pts.unit")}</small></> : `${will}%`}</b><span>{between ? t("coach.nextRound") : t("tactics.chanceDoRound", { was })}, {t("coach.fx.morale", { value: `+${next.userMorale - m.userMorale}` })}</span></p>
             <button className="call-go" onClick={() => apply(next)}>{t("tactics.aplicarTaticaERetomar")}</button>
             <button className="call-skip" onClick={close}>{t("tactics.voltarSemMudar")}</button>
           </footer>

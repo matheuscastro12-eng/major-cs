@@ -42,6 +42,12 @@ describe('Major de treino na tela', () => {
       scoreYou: getUserScore(played), scoreOpponent: getOpponentScore(played),
     }]);
     expect(purse(done.state)).toEqual(purse(s));
+    // O lance do recibo é de um dos cinco, num round nosso, e o placar dele fecha com a história da partida.
+    const { moment } = done;
+    expect(U.getActiveSquad(s).map((c) => c.id)).toContain(moment!.cardId);
+    const until = played.roundLog.slice(0, moment!.round);
+    expect(until.at(-1)!.winner).toBe('USER');
+    expect(moment!.score).toEqual(['USER', 'OPPONENT'].map((who) => until.filter((r) => r.winner === who).length));
     expect(U.finishUtMatch(done.state, played, NOW).ok).toBe(false);
   });
 

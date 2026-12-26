@@ -8,8 +8,9 @@ import { Icon } from "../CsIcons";
 import { Logo } from "../PlayerJerseyPortrait";
 import { bracketLayout, CARD, recordOf, roundName, stageName, stageSize, swissPools } from "./bracket";
 import type { SwissPool } from "./bracket";
+import { roundShort } from "./cupText";
 import EventPath from "./EventPath";
-import { fmHref } from "./fmRoutes";
+import { cupStepHref, fmHref } from "./fmRoutes";
 import { clubOf, placeText, stakes, tagOf } from "./fmText";
 import { moneyK } from "./fmWeek";
 import SpotNote from "./SpotNote";
@@ -60,7 +61,8 @@ export default function FmTournamentScreen({ s, id }: { s: F.FmCareerState; id: 
       {ahead && entryLines(s, e, week!).map((x) => <p key={x} className="fm-spot">{x}</p>)}
       <SpotNote lines={campaignSpotLines(s, v.id)} />
       <EventPath key={v.focusId} s={s} v={v} />
-            {v.status === "UPCOMING" && (
+      {v.hasBracket && F.cupRunOf(s, v.id)?.done && <p className="fm-actions"><a className="fm-outline" href={cupStepHref(v.id, "jogadores")}>{t("balanco.verNumeros")}</a></p>}
+      {v.status === "UPCOMING" && (
         <div className="cup-now">
           <p>{stakes(s)}</p>
           <a className="fm-outline" href={fmHref("pre-jogo", F.getDayContext(s).fixture?.key ?? "")}>
@@ -396,9 +398,11 @@ function Groups({ s, st }: { s: F.FmCareerState; st: FmStageView }) {
 
 function Bracket({ s, nodes, width }: { s: F.FmCareerState; nodes: FmNode[]; width: number }) {
   const l = useMemo(() => bracketLayout(nodes, width), [nodes, width]),
+    // Coluna da gaveta: "Superior, rodada 1" perderia o número, e "A definir" não cabe ao lado do quadrado do escudo.
+    tight = l.col < 140,
     on = (n: FmNode) => n.winnerId === s.userClubId;
   return (
-    <div className="cup-bracket" style={{ height: l.height, width }}>
+    <div className="cup-bracket" data-tight={tight || undefined} style={{ height: l.height, width }}>
       <svg width={width} height={l.height} aria-hidden="true">
         {/* O caminho do clube por cima dos outros. */}
         {[...l.links].sort((a, b) => Number(on(a.from)) - Number(on(b.from))).map(({ from, path }) => (
@@ -406,8 +410,8 @@ function Bracket({ s, nodes, width }: { s: F.FmCareerState; nodes: FmNode[]; wid
         ))}
       </svg>
       {l.heads.map((h) => (
-        <b key={h.round} className="cup-head" style={{ left: h.x, top: h.y, width: l.col }}>
-          {roundName(h.round)} <small>BO{nodes.find((n) => n.round === h.round)!.bestOf ?? 1}</small>
+        <b key={h.round} className="cup-head" style={{ left: h.x, top: h.y, "--col": `${l.col}px` } as React.CSSProperties}>
+          <span>{(tight ? roundShort : roundName)(h.round)}</span> <small>BO{nodes.find((n) => n.round === h.round)!.bestOf ?? 1}</small>
         </b>
       ))}
       {l.cards.map(({ node, x, y }) => (

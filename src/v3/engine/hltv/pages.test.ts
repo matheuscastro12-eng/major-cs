@@ -9,6 +9,7 @@ import { getSoloFixture, getSoloSquadStatus, SOLO_PLAYER_ID } from '../solo/solo
 import { playerOf, turnOf } from './desk.ts';
 import type { PortalMatch } from './desk.ts';
 import { fiveOf, halvesOf, playerSheet, teamSheet } from './pages.ts';
+import { shortOn } from './shorts.ts';
 import { soloAsStarter } from './testKit.ts';
 
 const sum = (list: { score: [number, number] }[]) => list.reduce(([a, b], x) => [a + x.score[0], b + x.score[1]], [0, 0]);
@@ -46,12 +47,21 @@ describe('as páginas na carreira', () => {
     expect(s.hltv.reports!.some((r) => getFmMatch(s, r.matchId)!.maps.every((x) => x.halves))).toBe(true);
   });
 
-  it('passadas doze partidas, ficam os mapas, sem tabela inventada; nas dos outros, nem os mapas', () => {
+  it('passadas doze partidas, ficam os mapas, sem tabela inventada; a dos outros abre com o TAB de cada mapa', () => {
     const old = getFmMatch(s, s.matchHistory.at(-1)!.id)!;
     expect(s.matchHistory.length).toBeGreaterThan(12);
     expect([old.lines, old.mvpId, old.maps.length > 0]).toEqual([[], null, true]);
-    const theirs = getFmMatch(s, desk.results.find((m) => !m.mine)!.id)!;
-    expect([theirs.maps, theirs.lines, theirs.mvpId, theirs.prizeK]).toEqual([[], [], null, undefined]);
+    for (const m of desk.results.filter((x) => !x.mine && !x.loose).slice(0, 20)) {
+      const theirs = getFmMatch(s, m.id)!;
+      expect(theirs.lines).toHaveLength(10);
+      expect(theirs.lines.some((l) => l[0] === theirs.mvpId)).toBe(true);
+      expect(theirs.prizeK).toBeUndefined();
+      // Os mapas somados dão a série, e quem venceu a partida venceu mais mapas.
+      const won = theirs.maps.filter((x) => x.score![0] > x.score![1]).length;
+      expect(won > theirs.maps.length / 2).toBe(m.won === 0);
+      for (const map of theirs.maps) expect(map.lines).toHaveLength(10);
+      expect(theirs.lines[0][3]).toBe(theirs.maps.reduce((n, map) => n + map.lines!.find((l) => l[0] === theirs.lines[0][0])![3], 0));
+    }
     expect(getFmMatch(s, 'nunca-existiu')).toBeNull();
   });
 
@@ -85,7 +95,7 @@ describe('as páginas na carreira', () => {
       expect(ratings).toEqual([...ratings].sort((a, b) => b - a));
       expect(sheet.record[0] + sheet.record[1]).toBe(sheet.results.length);
       expect(sheet.results.every((m) => m.sides[0].clubId === club.id && (m.won === 0) === (!m.score || m.score[0] > m.score[1]))).toBe(true);
-      expect(sheet.news.every((a) => a.clubIds.includes(club.id))).toBe(true);
+      expect(sheet.news.every((a) => a.clubIds.includes(club.id) || !!shortOn(a, club.id))).toBe(true);
     }
     expect(teamSheet('nunca-existiu', world)).toBeNull();
   });
@@ -103,7 +113,8 @@ describe('as páginas na carreira', () => {
     const met = new Set(s.hltv.reports!.flatMap((r) => r.lines.map((l) => l[0])));
     const far = s.clubs.find((c) => c.players.every((p) => !met.has(p.id)))!;
     const other = playerSheet({ player: far.players[0], club: far }, world)!;
-    expect([other.games, other.results.length > 0]).toEqual([[], true]);
+    expect(other.games.length + other.results.length).toBeGreaterThan(0);
+    expect(other.games.every((g) => !g.match.mine)).toBe(true);
   });
 
   it('sem mapa na temporada, os números são os de carreira e dizem isso; sem clube, a página abre', () => {

@@ -195,7 +195,7 @@ describe('EVO', () => {
     expect(U.startEvolution(on, entry.id).ok).toBe(false);
     expect(U.listCardForAuction(on, entry.id, 500, 900).ok).toBe(false);
     expect(U.eligibleEvoTracks(entry).map((t) => t.id)).toContain('abre-alas');
-    const cria = s.clubCards.find((c) => c.nationality === 'BR')!;
+    const cria = s.clubCards.find((c) => U.startEvolution(s, c.id).ok)!;
     expect(U.startCardEvolution(U.startEvolution(s, cria.id).state, cria.id, 'ministerio-do-clutch').message).toMatch(/Cria da Base/);
   });
 

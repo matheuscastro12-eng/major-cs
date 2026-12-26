@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import * as F from "../../../engine/career/fmCareer";
-import type { InboxMessage, Reaction, StoryLetter, Who } from "../../../engine/career/types";
+import type { ArcVoice, InboxMessage, Reaction, StoryLetter } from "../../../engine/career/types";
 import { td, useI18n } from "../../../i18n";
 import Portrait, { Logo } from "../../PlayerJerseyPortrait";
 import { findPlayer, saleReason, signed } from "../fmText";
@@ -10,7 +10,7 @@ import { weekOf } from "../fmWeek";
 import { ROLE } from "../roles";
 import { Bond, Deeds, Face } from "./parts";
 import { choiceText, deedGroups, goneText, letterText, openerText, personaText, reactionText, traitText } from "./storyText";
-import type { DeedGroup } from "./storyText";
+import type { DeedGroup, Names } from "./storyText";
 
 type Props = {
   s: F.FmCareerState;
@@ -29,12 +29,15 @@ export default function StoryReader({ s, set, m, letter, top, foot }: Props) {
     [fresh, answered] = useState(false),
     arc = F.getDepth(s).arcs.find((a) => a.id === letter.arcId),
     who = arc?.playerId ? findPlayer(s, arc.playerId) : undefined,
+    voice = F.voiceOfArc(letter.kind),
+    // Quem fala pelo outro lado pode já ter trocado de time: o rosto fica, o clube da conversa também.
+    rival = voice === "RIVAL" ? findPlayer(s, String(letter.params.rivalId)) : undefined,
     mine = who && F.getUserClub(s).players.some((p) => p.id === who.id),
     person = who && F.personOf(who),
     options = F.storyOptions(s, m),
     gone = F.storyGone(s, m),
-    names: Partial<Record<Who, string>> = {
-      SELF: text(letter.params.nick), OTHER: text(letter.params.other), BENCH: letter.reply?.bench ?? (arc && F.whoOf(s, arc, "BENCH")?.nick),
+    names: Names = {
+      SELF: text(letter.params.nick), OTHER: text(letter.params.other), BENCH: letter.reply?.bench ?? (arc && F.whoOf(s, arc, "BENCH")?.nick), CLUB: text(letter.params.club),
     },
     // Final e cobrança não abrem conversa: vão direto ao que aconteceu.
     asks = !letter.end && letter.scene !== F.WARNING;
@@ -51,6 +54,8 @@ export default function StoryReader({ s, set, m, letter, top, foot }: Props) {
         <div className="st-head">
           {who ? (
             <Portrait nick={who.nick} playerId={who.id} displayClubId={mine ? s.userClubId : (who.clubId ?? "free-agent")} clubs={s.clubs} size="md" />
+          ) : rival ? (
+            <Portrait nick={rival.nick} playerId={rival.id} displayClubId={String(letter.params.clubId)} clubs={s.clubs} size="md" />
           ) : (
             <span className="fm-crest"><Logo id={s.userClubId} clubs={s.clubs} /></span>
           )}
@@ -58,7 +63,9 @@ export default function StoryReader({ s, set, m, letter, top, foot }: Props) {
             <b>{td(m.senderName)}</b>
             {who && person && <p>{[td(ROLE[who.role]), ...personaText(person)].join(" · ")}</p>}
             {mine && <Bond value={F.bondOf(s, who.id)} />}
-            {!arc?.playerId && <p>{t("career.confiancaDaDiretoria")} <strong>{Math.round(s.board.confidence)}</strong></p>}
+            {voice === "IMPRENSA" && <p>{t("story.ui.press")}</p>}
+            {voice === "RIVAL" && <p>{[text(letter.params.club), rival && td(ROLE[rival.role])].filter(Boolean).join(" · ")}</p>}
+            {voice === "DIRETORIA" && <p>{t("career.confiancaDaDiretoria")} <strong>{Math.round(s.board.confidence)}</strong></p>}
           </div>
         </div>
         <h2 id="fm-subject" tabIndex={-1} data-fm-focus>{td(m.subject)}</h2>
@@ -81,7 +88,7 @@ export default function StoryReader({ s, set, m, letter, top, foot }: Props) {
             <p className="st-silence">{t("story.ui.silence", { quote: choiceText(letter, options.find((o) => o.silent)?.id ?? options[0].id, letter.params) })}</p>
           </div>
         )}
-        {letter.reply && <Answer s={s} letter={letter} fresh={fresh} names={names} from={td(m.senderName)} temper={person?.temper} self={arc?.playerId ?? ""} />}
+        {letter.reply && <Answer s={s} letter={letter} fresh={fresh} names={names} from={td(m.senderName)} temper={person?.temper} voice={voice} self={arc?.playerId ?? ""} />}
         {!!letter.deeds?.length && (
           <div className="st-left">
             <h3>{t("story.ui.left")}</h3>
@@ -153,8 +160,8 @@ function Said({ letter }: { letter: StoryLetter }) {
 }
 
 /** A resposta dada: a frase, a reação de quem ouviu, o que mudou e quem mais reagiu. */
-function Answer({ s, letter, fresh, names, from, temper, self }: {
-  s: F.FmCareerState; letter: StoryLetter; fresh: boolean; names: Partial<Record<Who, string>>; from: string; temper: F.Temper | undefined; self: string;
+function Answer({ s, letter, fresh, names, from, temper, voice, self }: {
+  s: F.FmCareerState; letter: StoryLetter; fresh: boolean; names: Names; from: string; temper: F.Temper | undefined; voice: ArcVoice; self: string;
 }) {
   const { t } = useI18n(),
     box = useRef<HTMLDivElement>(null),
@@ -173,9 +180,9 @@ function Answer({ s, letter, fresh, names, from, temper, self }: {
         <small>{t(reply.silent ? "story.ui.silentDone" : "story.ui.you")}</small>
         <p>{choiceText(letter, reply.choice, letter.params)}</p>
       </div>
-      {(temper || !self) && (
+      {(temper || voice !== "JOGADOR") && (
         <p className="st-back" data-tone={good ? "up" : "down"}>
-          <b>{from}</b> {reactionText(self ? temper! : "CONSELHO", good)}
+          <b>{from}</b> {reactionText(voice === "JOGADOR" ? temper! : voice === "DIRETORIA" ? "CONSELHO" : voice, good)}
         </p>
       )}
       {groups.length > 0 && (

@@ -27,6 +27,12 @@ class Rebound {
   }
 }
 
+/** Quanto a cabeça tomba ao cair, em radianos, e em quantos segundos chega lá. */
+const DEATH_ROLL = 0.24;
+const DEATH_TIP_SEC = 0.15;
+/** O tombo de quem morreu há `sec` segundos: bate de uma vez e o mundo já se endireita, para dar para ver quem matou. */
+export const deathRoll = (sec: number): number => (sec <= 0 ? 0 : DEATH_ROLL * (sec / DEATH_TIP_SEC) * Math.exp(1 - sec / DEATH_TIP_SEC));
+
 export class CameraBody {
   private readonly dip = new Rebound(11);
   private readonly nod = new Rebound(15);

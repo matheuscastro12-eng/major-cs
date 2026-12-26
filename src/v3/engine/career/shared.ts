@@ -7,6 +7,7 @@ import { SEASON_WEEKS } from '../../data/tournaments.ts';
 import type { BrazilMilestone } from '../../data/tournaments.ts';
 import type { ClubInfo, NewsItem, PlayerAttributes } from '../../types.ts';
 import { clamp, hashSeed } from '../career.ts';
+import { sponsorK } from './base/rules.ts';
 import type { BoardStatus, FmCareerState, FmLedgerCategory, InboxMessage, LegacyRole, StaffRole } from './types.ts';
 
 export const MAX_ROSTER = 8;
@@ -73,7 +74,7 @@ export function syncFinances(state: FmCareerState): FmCareerState {
       balanceK: club.balanceK,
       monthlyPayrollK: club.players.reduce((s, p) => s + p.salaryK, 0),
       monthlyStaffK: [...state.staff, ...state.legacy.hired].reduce((s, m) => s + m.salaryK, 0),
-      monthlySponsorK: club.monthlySponsorK,
+      monthlySponsorK: sponsorK(state),
     },
   };
 }
@@ -215,6 +216,15 @@ export function raceChance(maps: readonly number[], need: number, won = 0, lost 
 }
 /** Expectativa pelo ranking. Um ponto de força equivale a cerca de 70 pontos de VRS. */
 export const vrsExpectation = (pointsGap: number) => 1 / (1 + Math.exp(-pointsGap / 420));
+/** Por série do usuário. A semana tem de uma a seis delas. */
+const USER_VRS_K = 30;
+/** Pontos de ranking que uma série do usuário rende num evento, contra um rival `pointsGap` pontos abaixo. */
+export const seriesPoints = (event: { vrsWeight: number }, pointsGap: number, won: boolean): number =>
+  Math.round(USER_VRS_K * event.vrsWeight * (Number(won) - vrsExpectation(pointsGap)));
+/** Jogar no domingo, depois do sábado de campeonato, cansa em dobro. */
+const SECOND_DAY = 2;
+/** Cansaço que uma série deixa em cada titular. Um clube de topo joga perto de 200 mapas por temporada: a carga por mapa é pequena, a do calendário cheio não. */
+export const seriesFatigue = (event: { lan: boolean }, maps: number, sunday = false): number => Math.round(maps * (event.lan ? 1.2 : 0.9) * (sunday ? SECOND_DAY : 1));
 
 export const tierForRank = (rank: number): ClubTier => (rank <= 16 ? 1 : rank <= 36 ? 2 : 3);
 /**

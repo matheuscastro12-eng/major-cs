@@ -155,7 +155,7 @@ export type AntiEcoProtocol = 'DISTANCIA' | 'AGRESSIVO' | 'UTILITARIA_PESADA';
 /** O que o técnico mexeu numa jogada: quem joga em cada posição e o lugar em que ela espera. */
 export interface PlayMoves { who?: Partial<Record<PlayerRole, string>>; spots?: Partial<Record<PlayerRole, string>> }
 /** Rounds em que a jogada saiu e quantos o time ganhou: na carreira inteira e no último jogo em que ela apareceu. */
-export interface PlayTally { total: number; won: number; last: { total: number; won: number } }
+export interface PlayTally { total: number; won: number; last: { total: number; won: number; asked?: number; out?: number; late?: number } }
 
 export interface MapPlaybook {
   mapId: MapId;
@@ -296,6 +296,11 @@ export interface AcademyLoan {
   startOverall: number;
 }
 
+/** O lado do jogo que um plano de evolução trabalha. */
+export type GrowTopic = 'MIRA' | 'UTILITARIA' | 'CLUTCH' | 'LIDERANCA';
+/** Plano de evolução de um jogador do elenco. `done` e `weeks` em semanas de trabalho. */
+export interface GrowPlan { playerId: string; topic: GrowTopic; weeks: number; done: number; startedAbsWeek: number }
+
 /** Trabalho individual com um prospecto, um por vez. */
 export interface AcademyFocus {
   prospectId: string;
@@ -391,6 +396,8 @@ export interface MarketMove {
   cold?: ColdCause;
   /** Quantos capítulos o portal já contou. Sem isto, a imprensa não acompanha o negócio. */
   told?: number;
+  /** Corre só nas curtas da semana: nenhum dos clubes é dos que a capa acompanha. */
+  quiet?: true;
 }
 
 // ─── 6. Mesa de negociação ───────────────────────────────────────────────────
@@ -680,6 +687,7 @@ export interface FmDepthState {
   trials: PlayerTrial[];
   academyLoans: AcademyLoan[];
   academyFocus?: AcademyFocus;
+  growPlans?: GrowPlan[];
   clauses: Record<string, ContractClauses>;
   biddingWars: TransferBiddingWar[];
   /** Negócios entre os outros clubes, mais recente primeiro. */

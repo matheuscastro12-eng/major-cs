@@ -16,23 +16,23 @@ type Category = "destaque" | "promocao" | "padrao" | "estoque";
 /** Os que a loja põe na frente. */
 const FEATURED: U.UtPackId[] = ["MAJOR_FOIL", "LENDAS_BR"];
 
-function PackOdds({ pack }: { pack: U.UtPack }) {
+function PackOdds({ pack, sure }: { pack: U.UtPack; sure?: U.Promised }) {
   const { t } = useI18n();
   return (
     <details>
       <summary>{t("ut.store.odds")}</summary>
       <Odds
         caption={t("ut.store.byOverall")}
-        rows={U.packOverallBands(pack).map((b) => ({
+        rows={U.packOverallBands(pack, sure).map((b) => ({
           label: b.id,
           values: [b.perCard, b.perPack],
         }))}
       />
       <Odds
         caption={t("ut.store.byRarity")}
-        rows={U.UT_RARITIES.map((r) => ({
-          label: r,
-          values: [pack.odds[r], 1 - (1 - pack.odds[r]) ** pack.cards],
+        rows={U.packRarities(pack, sure).map((r) => ({
+          label: r.id,
+          values: [r.perCard, r.perPack],
         }))}
       />
       <p>
@@ -56,7 +56,8 @@ function PackCard({
   const { t } = useI18n(),
     stock = s.unopenedPacks[pack.id] ?? 0,
     stars = photoFirst(U.packHighlights(pack, 12)).slice(0, featured ? 10 : 3),
-    top = U.packOverallBands(pack)[0];
+    top = U.packOverallBands(pack)[0],
+    sure = U.promisedCards(s, pack.id);
   return (
     <section className="utv2-pack" data-pack={pack.id}>
       <i className="ut-award" aria-hidden="true" />
@@ -64,8 +65,9 @@ function PackCard({
       <h2>{td(pack.name)}</h2>
       <p>{td(pack.description)}</p>
       <p>
-        <Phrase text={t("ut.store.top")} parts={{ cards: <b>{t("ut.store.cards", { n: pack.cards })}</b>, pct: pct(top.perPack) }} />
+        {sure ? <b>{t("ut.casa.pack.sure")}</b> : <Phrase text={t("ut.store.top")} parts={{ cards: <b>{t("ut.store.cards", { n: pack.cards })}</b>, pct: pct(top.perPack) }} />}
       </p>
+      {!sure && <p><Phrase text={t("ut.casa.pack.why")} parts={{ pct: <b>{pct(U.packUpgrade(s, pack))}</b> }} /></p>}
       {featured ? (
         <div className="cards utv2-showcase" tabIndex={0}>
           {stars.map((c) => (
@@ -75,7 +77,7 @@ function PackCard({
       ) : (
         <SquadStrip cards={stars.map((c) => ({ ...c, id: c.templateId }))} />
       )}
-      <PackOdds pack={pack} />
+      <PackOdds pack={pack} sure={sure} />
       <button
         className="action"
         disabled={!stock && s.utCoins < pack.price}

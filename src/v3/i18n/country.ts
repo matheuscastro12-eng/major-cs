@@ -3,12 +3,16 @@ import { getLocale } from "./core";
 
 const names = new Map<string, Intl.DisplayNames>();
 
-/** "BR" vira "Brasil". Código que o navegador não conhece fica como está. */
+/**
+ * "BR" vira "Brasil". Palestina é o único em que o nome curto é o que todo mundo fala; nos outros, o curto vira sigla ("RU", "É.-U.").
+ * Código que o navegador não conhece fica como está.
+ */
 export function countryName(code: string): string {
-  const lang = getLocale();
+  const style = code === "PS" ? "short" : "long",
+    key = getLocale() + style;
   try {
-    if (!names.has(lang)) names.set(lang, new Intl.DisplayNames([lang], { type: "region" }));
-    return names.get(lang)!.of(code) ?? code;
+    if (!names.has(key)) names.set(key, new Intl.DisplayNames([getLocale()], { type: "region", style }));
+    return names.get(key)!.of(code) ?? code;
   } catch {
     return code;
   }

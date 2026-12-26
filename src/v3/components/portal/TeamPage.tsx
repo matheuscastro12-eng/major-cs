@@ -23,7 +23,7 @@ export default function TeamPage({ world, base, id }: { world: PortalWorld; base
         <span aria-hidden="true"><Logo id={id} clubs={world.clubs} /></span>
         <div>
           <h1 data-fm-focus tabIndex={-1}>{club.name}</h1>
-          <p>{[club.region, club.coach && t("hltv.coachIs", { name: club.coach })].filter(Boolean).join(" · ")}</p>
+          <p>{[club.region, id === world.clubId && world.livesIn && t("sede.livesIn", { city: td(world.livesIn) }), club.coach && t("hltv.coachIs", { name: club.coach })].filter(Boolean).join(" · ")}</p>
         </div>
         {row && <div className="hl-forms">{row.form.slice(-5).map((f, i) => <FormMark key={i} r={f} />)}</div>}
         {row && <div className="hl-team-rank"><b>#{row.rank}</b><Move by={row.move} /><span>{t("hltv.pts", { points: points(row.points) })}</span></div>}
@@ -46,7 +46,7 @@ export default function TeamPage({ world, base, id }: { world: PortalWorld; base
             {results.map((m) => <RivalRow key={m.id} m={m} world={world} base={base} />)}
           </Block>
         )}
-        {news.length > 0 && <Block title={t("hltv.noticias")}><StoryList list={news} world={world} base={base} /></Block>}
+        {news.length > 0 && <Block title={t("hltv.noticias")}><StoryList list={news} about={[id]} world={world} base={base} /></Block>}
         {deals.length + bench.length > 0 && (
           <div className="hl-aside">
             {deals.length > 0 && <Block title={t("hltv.transfers")}><ol className="hl-deals">{deals.map((d) => <DealRow key={d.id} d={d} world={world} base={base} />)}</ol></Block>}

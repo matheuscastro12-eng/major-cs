@@ -10,12 +10,16 @@ import type { KillLine } from "../engine/hltv/hltvEngine";
 import { mapDisplayName } from "../engine/simulation";
 import { formatNumber, td, useI18n } from "../i18n";
 import type { PlanFacts } from "../engine/planRead";
-import type { HighlightClip, MapId, MatchOdds, RoundEndReason, TopicTallies } from "../types";
+import type { HighlightClip, MapId, MatchOdds, RoundEndReason, PlayRow, TopicTallies } from "../types";
 import { Icon } from "./CsIcons";
+import { useOwn } from "./ownFace";
 import Portrait, { Logo } from "./PlayerJerseyPortrait";
 import MatchCauses from "./MatchCauses";
+import PlayRecap from "./PlayRecap";
 import PlanVerdict from "./PlanVerdict";
+import BoardPick from "./BoardPick";
 import ScoreTable from "./ScoreTable";
+import { readTab, saveTab } from "./viewPrefs";
 import { useHeadline } from "./matchHeadline";
 import { drawMatchCard, saveBlob } from "./shareCard";
 
@@ -45,6 +49,8 @@ export interface FinaleMatch {
   you?: { best: boolean; duel?: { nick: string; rating: number; won: boolean } };
   /** O que aconteceu em cada situação. Ausente em partida de save antigo. */
   tallies?: TopicTallies | null;
+  /** O que cada jogada do livro fez. Vazio fora da carreira. */
+  plays?: PlayRow[];
   /** No que o plano contra o favorito deu, e a chance que havia. */
   plan?: PlanFacts | null;
   odds?: MatchOdds;
@@ -124,12 +130,13 @@ export function ShareMatch({ m }: { m: FinaleMatch }) {
     end = m.story.rounds[m.story.rounds.length - 1],
     tags = m.sides.map((s) => s.tag) as [string, string],
     map = mapDisplayName(m.mapId),
-    text = t("finale.post", { a: tags[0], x: end.scoreUser, y: end.scoreOpponent, b: tags[1], map, nick: mvp.nick, rating: num(mvp.rating, 2) });
+    text = t("finale.post", { a: tags[0], x: end.scoreUser, y: end.scoreOpponent, b: tags[1], map, nick: mvp.nick, rating: num(mvp.rating, 2) }),
+    mine = useOwn(mvp.nick, mvp.id);
   const card = () =>
     drawMatchCard({
       tags, headline, mapColor: mapColor(m.mapId), mapImage: `/maps/table/${m.mapId}.webp`,
       crests: m.sides.map((s) => getClubById(s.id, m.clubs) ?? getClubById(s.id)),
-      photo: playerPhoto(mvp.nick), avatar: document.querySelector<SVGSVGElement>(".finale-star .drawn"),
+      photo: mine ? undefined : playerPhoto(mvp.nick), avatar: document.querySelector<SVGSVGElement>(".finale-star .drawn"),
       word: t(m.story.won ? "ut.vitoria" : "ut.derrota"), where: `${map} · ${m.event}`,
       mvp: mvp.nick, mvpStats: [kdOf(mvp), `${num(mvp.adr, 0)} ADR`, `${num(mvp.rating, 2)} rating`].filter(Boolean).join(" · "), story: m.story,
     });
@@ -159,25 +166,8 @@ export function ShareMatch({ m }: { m: FinaleMatch }) {
   );
 }
 
-function Table({ lines, tag }: { lines: FinaleLine[]; tag: string }) {
-  const { t } = useI18n();
-  const kd = lines.some((l) => l.board);
-  return (
-    <table>
-      <thead>
-        <tr><th scope="col">{tag}</th>{kd && <th scope="col">K/D</th>}<th scope="col">ADR</th><th scope="col">KAST</th><th scope="col">{t("hltv.impact")}</th><th scope="col">{t("ut.rating")}</th></tr>
-      </thead>
-      <tbody>
-        {lines.map((l) => (
-          <tr key={l.id}><th scope="row">{l.nick}</th>{kd && <td>{kdOf(l)}</td>}<td>{num(l.adr, 1)}</td><td>{num(l.kast, 0)}%</td><td>{num(l.impact, 2)}</td><td>{num(l.rating, 2)}</td></tr>
-        ))}
-      </tbody>
-    </table>
-  );
-}
-
 /** Fim de jogo em tela cheia: o placar corre os rounds, o craque entra e os lances ficam a um clique. */
-export default function MatchFinale({ m, clips = [], onReplay, onDone, doneLabel, doneTo, series, hidden, cut, children }: {
+export default function MatchFinale({ m, clips = [], onReplay, onDone, doneLabel, doneTo, aside, series, hidden, cut, children }: {
   m: FinaleMatch;
   clips?: HighlightClip[];
   /** Ausente quando não há cena 3D para rever. */
@@ -186,6 +176,8 @@ export default function MatchFinale({ m, clips = [], onReplay, onDone, doneLabel
   doneLabel: string;
   /** A tela que vem depois, embaixo do nome do botão. */
   doneTo?: string;
+  /** A outra saída: rever o plano antes do próximo mapa. */
+  aside?: { label: string; go: () => void } | null;
   /** Mapas ganhos por cada lado, já com este. */
   series?: { user: number; opponent: number; bestOf: number };
   /** O replay está na tela: a tela final espera como estava. */
@@ -199,7 +191,9 @@ export default function MatchFinale({ m, clips = [], onReplay, onDone, doneLabel
     n = story.rounds.length,
     headline = useHeadline(story, m.zebra),
     [at, run] = useState(() => (calmMotion() ? n : 0)),
-    [view, show] = useState<"STORY" | "NUMBERS" | "TAB">("STORY"),
+    [view, show] = useState<"BOARD" | "PLAYS" | "STORY">("BOARD"),
+    [tab, setTab] = useState(readTab),
+    whole = m.lines.every((l) => l.board),
     done = at >= n,
     now: Pick<StoryRound, "scoreUser" | "scoreOpponent"> = story.rounds[at - 1] ?? { scoreUser: 0, scoreOpponent: 0 },
     mvp = m.lines.find((l) => l.id === m.mvpId) ?? m.lines[0],
@@ -266,20 +260,19 @@ export default function MatchFinale({ m, clips = [], onReplay, onDone, doneLabel
         <h2 id="finale-title">{headline}</h2>
         {m.plan && <PlanVerdict plan={m.plan} won={story.won} odds={m.odds} />}
         <div className="finale-tabs" role="group">
-          {([["STORY", "finale.story"], ["NUMBERS", "finale.numbers"], ["TAB", "tab.board"]] as const)
-            .filter(([id]) => id !== "TAB" || m.lines.every((l) => l.board))
+          {([["BOARD", "tab.title"], ...(m.plays?.length ? [["PLAYS", "plays.title"] as const] : []), ["STORY", "finale.story"]] as const)
             .map(([id, key]) => <button key={id} aria-pressed={view === id} onClick={() => show(id)}>{t(key)}</button>)}
         </div>
-        {view !== "STORY" ? (
-          <div className="finale-tables">
-            {[true, false].map((mine) => {
-              const tag = sides[mine ? 0 : 1].tag, lines = m.lines.filter((l) => l.mine === mine);
-              return view === "TAB"
-                ? <ScoreTable key={String(mine)} head={tag} lines={lines.map((l) => ({ ...l, ...l.board! }))} name={(l) => l.nick} />
-                : <Table key={String(mine)} tag={tag} lines={lines} />;
-            })}
+        {view === "BOARD" ? (
+          <div className="finale-board">
+            {whole && <BoardPick tab={tab} show={(on) => { saveTab(on); setTab(on); }} />}
+            <div className="finale-tables">
+              {[true, false].map((mine) => (
+                <ScoreTable key={String(mine)} head={sides[mine ? 0 : 1].tag} tab={tab && whole} lines={m.lines.filter((l) => l.mine === mine).map((l) => ({ ...l, ...l.board }))} name={(l) => l.nick} />
+              ))}
+            </div>
           </div>
-        ) : (
+        ) : view === "PLAYS" ? <PlayRecap rows={m.plays!} /> : (
           <>
             <ChanceChart story={story} upTo={at} />
             <StoryNotes story={story} tags={[sides[0].tag, sides[1].tag]}>
@@ -314,6 +307,7 @@ export default function MatchFinale({ m, clips = [], onReplay, onDone, doneLabel
             <b>{sides[0].tag} <span data-travel={over ? "placar" : undefined}>{series.user}–{series.opponent}</span> {sides[1].tag}</b>
           </p>
         )}
+        {aside && done && <button className="finale-aside" onClick={aside.go}>{aside.label}</button>}
         <button className="finale-go" ref={leave} onClick={onDone}>
           <span>{doneLabel}{doneTo && <small>{doneTo}</small>}</span> <Icon name="Avançar" size={20} />
         </button>

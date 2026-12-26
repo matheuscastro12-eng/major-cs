@@ -6,13 +6,16 @@ import { isEventPhoto } from "../data/playerPhotos";
 import type { ClubBadge } from "../engine/render3d/clubKit";
 import * as G from "./GearIcons";
 import NoPhoto from "./NoPhoto";
+import { useOwn } from "./ownFace";
 import { Logo } from "./PlayerJerseyPortrait";
 
 /** Foto de quem joga ou, sem ela, o mesmo retrato do elenco, com a camisa de `kit`. `movedTo`: o clube de quem chegou de outro, em escudo. */
-export function Face({ nick, url, kit, movedTo, onBad }: { nick: string; url?: string; kit?: ClubBadge; movedTo?: string; onBad: (url: string) => void }) {
+export function Face({ nick, url: photo, kit, movedTo, onBad }: { nick: string; url?: string; kit?: ClubBadge; movedTo?: string; onBad: (url: string) => void }) {
+  const mine = useOwn(nick),
+    url = mine ? undefined : photo;
   return (
     <span className="gotv-face" data-event={(url && isEventPhoto(url)) || undefined} aria-hidden="true">
-      {url ? <img src={url} alt="" draggable={false} onError={() => onBad(url)} /> : <NoPhoto nick={nick} club={kit} small />}
+      {url ? <img src={url} alt="" draggable={false} onError={() => onBad(url)} /> : <NoPhoto nick={nick} playerId={mine?.id} club={kit ?? mine?.club} look={mine?.look} faceless={mine ? false : undefined} small />}
       {movedTo && <Logo id={movedTo} />}
     </span>
   );
@@ -54,8 +57,8 @@ function KillLine({ k, still, you, onGone }: { k: KillFeedEvent; still: boolean;
   }, [k.id, old, onGone, still]);
   return (
     <li data-old={old || undefined} data-you={you || undefined}>
-      <b className={k.killerSide}>{k.killer}</b>
-      {k.nade ? <G.UtilityIcon type={k.nade} size={18} /> : <G.WeaponIcon weapon={k.weapon} scale={0.46} />}
+      {!k.bomb && <b className={k.killerSide}>{k.killer}</b>}
+      {k.bomb ? <G.C4Icon size={18} /> : k.nade ? <G.UtilityIcon type={k.nade} size={18} /> : <G.WeaponIcon weapon={k.weapon} scale={0.46} />}
       {k.throughSmoke && <G.Mark name="smoke" />}
       {k.wallbang && <G.Mark name="wall" />}
       {k.headshot && <G.Mark name="head" />}

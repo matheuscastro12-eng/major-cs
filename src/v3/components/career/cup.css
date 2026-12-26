@@ -99,7 +99,9 @@ dl.cup-stakes { grid-template-columns: max-content minmax(0, 1fr); }
 .fm-shell .cup-stage h3 { margin: 0; font: 700 20px/24px var(--display); }
 .cup-grid { position: relative; }
 .cup-grid > ol { margin: 0; padding: 0; list-style: none; }
-.fm-shell .cup-grid h4 { margin: 0; overflow: hidden; color: var(--muted); font: 700 16px/20px var(--display); text-overflow: ellipsis; white-space: nowrap; }
+/* O nome da rodada vem primeiro: o BO que não couber ao lado some na linha de baixo. */
+.fm-shell .cup-grid h4 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 4px; max-height: 20px; margin: 0; overflow: hidden; color: var(--muted); font: 700 16px/20px var(--display); white-space: nowrap; }
+.cup-grid h4 > span { overflow: hidden; min-width: 0; text-overflow: ellipsis; }
 .fm-shell .cup-grid h4 small { font: 500 11px/14px var(--sans); }
 .fm-shell .cup-grid [data-now] > h4 { color: var(--accent); }
 
@@ -190,6 +192,8 @@ a:is(.cup-duel, .cup-game)[data-mine]:hover { background: var(--selected); text-
     width: calc(var(--w) * 1%);
     height: calc(var(--h) * 1px);
   }
+  /* E entra no vão entre as colunas, que nunca é menor que 1,8%. */
+  .fm-shell .cup-grid h4 { width: calc((var(--w) + 1.8) * 1%); }
 }
 .cup-grid > svg path { fill: none; stroke: var(--control-edge); stroke-width: 1; }
 .cup-grid > svg path[data-tone="open"] { stroke-dasharray: 2 4; }

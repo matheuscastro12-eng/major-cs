@@ -13,12 +13,13 @@ import { openDemoReview, optionOnMap, readHeatmap, rehearsedOption, repeatedSite
 import { getActiveCounter, getHiddenVices, getRevealedVices, prepareCounter } from './depthMechanics.ts';
 import { getTeamworkBonus } from './depth/lockerRoom.ts';
 import { cheapValues, getMapPlaybook, hasStudied, ownerValues } from './depth/playbook.ts';
-import { canRunSchedule, getStaffAttributes, getWeeklySchedule } from './depth/staff.ts';
+import { canRunSchedule, getStaffAttributes, getWeeklySchedule, homeCarry } from './depth/staff.ts';
 import type { AntiEcoProtocol, PistolProtocol, TrainingBlock, TrainingBlockKind } from './depth/types.ts';
 import { firstDayOf, getDiary, trainedDays, withDiary } from './diary.ts';
 import { mapPlays, playCards } from './playCards.ts';
 import type { PlayOn, RehearsedCall } from './playCards.ts';
 import { ANSWER_SHARE, isPlanReady, planFocus, TOPIC_BLOCK } from './review.ts';
+import { rivalRoutine } from './rivalForm.ts';
 import { absWeek, startersOf } from './shared.ts';
 import { storyCards } from './story/effects.ts';
 import { resolveFmSidePlan } from './tactics.ts';
@@ -258,6 +259,9 @@ const STYLE_TRAINS: Record<TeamStyle, RivalTopic> = { AGRESSIVO: 'OPENING', LENT
 const STYLE_WEEKS = 0.55;
 /** O que o treino deles tira de nós, em pontos por round na média do mapa. É igual em todo assunto: a chance não entrega qual foi. */
 const THEIR_DRILL = 2.5;
+/** O que um ano de treino soma a isso, no clube de ponta: é o que o nosso fundamento também ganha. */
+const THEIR_YEAR = 4;
+const theirDrill = (state: FmCareerState, opponent: RealClub): number => THEIR_DRILL + THEIR_YEAR * rivalRoutine(state, opponent);
 
 /** O que o adversário treinou nesta semana. O clube, o jeito dele de jogar e a semana decidem. */
 export function rivalDrill(state: FmCareerState, opponent: RealClub): { topic: RivalTopic; when: PrepWhen; ask: MatchTopic; label: string } {
@@ -273,9 +277,9 @@ export const rivalAsk = (state: FmCareerState, opponent: RealClub): MatchTopic =
 
 /** A ficha contra. Sem estudo a tela só sabe que eles treinaram alguma coisa, e a conta é a mesma. */
 function theirCard(state: FmCareerState, opponent: RealClub, known: boolean): WeekCard {
-  if (!known) return card('rival', 'RIVAL', 'ALWAYS', -THEIR_DRILL, 'Treino deles');
+  if (!known) return card('rival', 'RIVAL', 'ALWAYS', -theirDrill(state, opponent), 'Treino deles');
   const { when, label } = rivalDrill(state, opponent);
-  return trained(card('rival', 'RIVAL', when, worth(when, -THEIR_DRILL), label, hasStudied(state, opponent.id) ? {} : { secret: true }));
+  return trained(card('rival', 'RIVAL', when, worth(when, -theirDrill(state, opponent)), label, hasStudied(state, opponent.id) ? {} : { secret: true }));
 }
 
 // ─── Assuntos da agenda ──────────────────────────────────────────────────────
@@ -290,16 +294,20 @@ const DRILLS: { when: MatchTopic; side?: Side; level?: Fundamental; sharpened: s
   { when: 'TRADES', side: 'TR', sharpened: 'Trocas treinadas', steady: '', weak: '' },
 ];
 
-/** Dias de cada assunto já treinados nesta semana, fora os que o trabalho de domingo tomou, e o último deles. */
+/** Dias de cada assunto já treinados nesta semana, fora os que o trabalho de domingo tomou, com o sábado em casa da anterior, e o último deles. */
 function daysOf(state: FmCareerState): (topic: MatchTopic) => { days: number; last?: number } {
-  const { weekTraining } = getDiary(state);
-  if (weekTraining?.weekAbs !== absWeek(state)) return () => ({ days: 0 });
-  const monday = firstDayOf(weekTraining.weekAbs);
+  const home = homeCarry(state);
+  const now = absWeek(state), monday = firstDayOf(now);
+  const kept = getDiary(state).weekTraining;
+  if (kept?.weekAbs !== now && !home) return () => ({ days: 0 });
+  const weekTraining = kept?.weekAbs === now ? kept : { applied: [], doneMask: 0 };
   const dates = [0, 1, 2, 3, 4].filter((d) => weekTraining.doneMask & (1 << d));
   const plan = state.workPlan;
   const taken = plan?.answer === 'DRILL' && isPlanReady(state, plan) ? TOPIC_BLOCK[plan.topic] : null;
   let left = SHARP_FROM;
   const free = weekTraining.applied.map((b, i) => ({ kind: b.kind, solo: !!b.playerId, sharpens: sharpensOf(b), day: monday + (dates[i] ?? 0) })).filter((b) => b.kind !== taken || left-- <= 0);
+  // O último dia citado é o desta semana, quando houver.
+  if (home) free.unshift({ kind: home.kind, solo: false, sharpens: sharpensOf(home), day: monday - 2 });
   return (topic) => {
     const mine = free.flatMap((b) => b.sharpens.filter((x) => x.when === topic).map((x) => ({ day: b.day, share: x.share * (b.solo ? SOLO_SHARE : 1) })));
     return { days: mine.reduce((sum, b) => sum + b.share, 0), last: mine.at(-1)?.day };

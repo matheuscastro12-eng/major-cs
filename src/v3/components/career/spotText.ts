@@ -51,7 +51,7 @@ export const spotLines = (s: F.FmCareerState): SpotLine[] =>
     .filter((x, i, all) => all.findIndex((y) => y.text === x.text) === i);
 
 /** Um evento que ainda vai abrir: de onde veio o lugar nele, quem levou, ou por onde o qualificatório chega até ele. */
-function aheadSpot(s: F.FmCareerState, event: Tournament, likely: boolean): string {
+export function aheadSpot(s: F.FmCareerState, event: Tournament, likely: boolean): string {
   const held = F.heldSpots(s).find((x) => x.event.id === event.id && x.spot.season === s.season),
     lost = F.lostSpot(s, event.id),
     q = F.weekQualifier(s),

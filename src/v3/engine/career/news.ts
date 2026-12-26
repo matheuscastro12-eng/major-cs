@@ -5,14 +5,15 @@ import { MAJOR_FIELD, SEASON_CALENDAR, seriesOf } from '../../data/tournaments.t
 import { publishArticle, publishWeekday, streakFact } from '../hltv/hltvEngine.ts';
 import type { ReigningOf } from '../hltv/hltvEngine.ts';
 import { scoreText, standingText } from '../hltv/newsroom.ts';
+import { noteDown, smallClubs } from '../hltv/shorts.ts';
 import { aboutPlayer, again, isStar, ratingOf, says, whoLine } from '../hltv/tale.ts';
 import type { TaleCode, TaleWords } from '../hltv/tale.ts';
 import { likelyEvent } from './balance.ts';
 import { weekEvents } from './competition.ts';
 import type { LeakEffect, ShelfNote } from './depth/types.ts';
-import { CLOSING_DAY, getDiary, MATCH_DAY } from './diary.ts';
+import { CLOSING_DAY, firstDayOf, getDiary, MATCH_DAY } from './diary.ts';
 import { championOf, finalOf, FORMATS, isAlive, loserOf, prizeShare } from './formats.ts';
-import { getUserClub, startersOf, weekOfYear } from './shared.ts';
+import { absWeek, getUserClub, startersOf, weekOfYear } from './shared.ts';
 import type { FmCareerState, FmMatchRecord, TransferNegotiation } from './types.ts';
 
 type Publish = Parameters<typeof publishArticle>;
@@ -226,6 +227,21 @@ export function tellDeadline(state: FmCareerState, news: 'NOVO' | 'VENCIDO' | 'C
   }, met ? 'BOM' : 'RUIM', met ? undefined : 0);
 }
 
+// ─── Sede ────────────────────────────────────────────────────────────────────
+
+const BASE_LEAD: Record<BaseTale, string> = {
+  SEDE_ANUNCIA: 'sedePrazo', SEDE_CHEGA: 'sedeCircuito', SEDE_RETORNO: 'sedePrazo', SEDE_CASA: 'sedeVolta', SEDE_VITORIA: 'sedePrimeira', SEDE_TITULO: 'sedeTaca',
+};
+type BaseTale = Extract<TaleCode, `SEDE_${string}`>;
+/** A mudança de sede, do anúncio à primeira taça na casa nova. */
+export function tellBase(state: FmCareerState, code: BaseTale, words: TaleWords): FmCareerState {
+  const us = getUserClub(state);
+  return tell(state, {
+    kind: 'EDITORIAL', weight: code === 'SEDE_VITORIA' ? 2 : 3, clubIds: [us.id], trust: 'OFICIAL',
+    tale: { code, say: says([BASE_LEAD[code]], ['posicao']), w: { club: us.name, rank: us.vrsRank, points: us.vrsPoints, ...words } },
+  }, code === 'SEDE_ANUNCIA' ? 'NEUTRO' : 'BOM');
+}
+
 // ─── Sequência ───────────────────────────────────────────────────────────────
 
 /** Os tamanhos em que a sequência vira assunto. */
@@ -265,6 +281,7 @@ export function tellRun(state: FmCareerState): FmCareerState {
 export function tellChampions(state: FmCareerState): FmCareerState {
   const nameOf = (id: string) => state.clubs.find((c) => c.id === id)?.name ?? id;
   const rankOf = (id: string) => state.clubs.find((c) => c.id === id)?.vrsRank ?? 0;
+  const small = smallClubs(state.clubs, state.userClubId);
   return weekEvents(state).reduce((s, { edition, tournament, continues }) => {
     const mine = edition.field.some((f) => f.clubId === s.userClubId);
     const major = tournament.kind === 'MAJOR';
@@ -277,9 +294,17 @@ export function tellChampions(state: FmCareerState): FmCareerState {
       }, 'NEUTRO', CLOSING_DAY);
     }
     // O nosso título já é a matéria da final.
-    if (champion === s.userClubId || (tournament.tier > 1 && !mine)) return s;
+    if (champion === s.userClubId) return s;
     const final = finalOf(edition)!;
     const runnerUp = loserOf(final)!;
+    const prizeK = tournament.prizePoolK * prizeShare([1, 1]);
+    // Campeonato menor sem a gente: a taça de clube pequeno sai nas curtas.
+    if (tournament.tier > 1 && !mine) {
+      return !small.has(champion) ? s : { ...s, hltv: noteDown(s.hltv, [{
+        code: 'TACA', at: firstDayOf(absWeek(s)) + CLOSING_DAY, clubIds: [champion, runnerUp],
+        w: { club: nameOf(champion), rival: nameOf(runnerUp), rank: rankOf(champion), event: tournament.name, prizeK },
+      }]) };
+    }
     const score = final.score && (final.slots[0] === champion ? final.score : [final.score[1], final.score[0]] as [number, number]);
     const games = edition.nodes.filter((n) => n.winnerId && n.slots.includes(champion));
     const won = games.filter((n) => n.winnerId === champion).length;
@@ -293,7 +318,7 @@ export function tellChampions(state: FmCareerState): FmCareerState {
         say: says([score ? 'campeaoFinal' : 'campeaoCampanha'], [score && 'campeaoCampanha', titles > 1 && 'campeaoTitulos'], ['vrsDosDois']),
         w: {
           club: nameOf(champion), rival: nameOf(runnerUp), event: tournament.name, rank: rankOf(champion), rivalRank: rankOf(runnerUp), won, lost: games.length - won, games: games.length,
-          ...(score && { score: scoreText(...score), prizeK: tournament.prizePoolK * prizeShare([1, 1]) }), ...(titles > 1 && { titles }), ...(times > 1 && again(times)),
+          ...(score && { score: scoreText(...score), prizeK }), ...(titles > 1 && { titles }), ...(times > 1 && again(times)),
         },
       },
     }, 'NEUTRO', CLOSING_DAY);

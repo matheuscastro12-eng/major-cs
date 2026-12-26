@@ -5,12 +5,12 @@ import { note } from './combat.ts';
 import { EXPOSED, turn } from './ground.ts';
 import type { Watch } from './ground.ts';
 import { CROUCH, eyeHeight, TAG_BACK, WALK } from './guns.ts';
-import { between, gunOf, lasting, nearestEnemy, opposite, roll, topSpeed } from './state.ts';
+import { between, gunOf, lasting, nearestEnemy, opposite, quiet, roll, topSpeed } from './state.ts';
 import type { Bot, PeekKind, Sim, Stage } from './state.ts';
 import type { Field } from './world.ts';
 
 /** O que o corpo quer neste passo. Um só, reaproveitado: isto roda trezentas vezes por segundo de partida. */
-const want = { dx: 0, dz: 0, speed: 0, counter: false, crouch: false };
+const want = { dx: 0, dz: 0, speed: 0, counter: false, crouch: false, glide: false };
 
 /** Move o corpo por um passo, do jeito que a situação pede. */
 export function drive(st: Stage, s: Sim, b: Bot, dt: number): void {
@@ -25,7 +25,7 @@ export function drive(st: Stage, s: Sim, b: Bot, dt: number): void {
     return;
   }
   want.dx = want.dz = want.speed = 0;
-  want.counter = want.crouch = false;
+  want.counter = want.crouch = want.glide = false;
   // Quem levou bala anda preso, e a velocidade volta aos poucos.
   const top = topSpeed(b) * (1 - b.brake);
   if (b.mode === 'go' || b.mode === 'cover' || b.mode === 'pace' || (b.mode === 'toss' && (b.toss?.run || b.toss?.pro))) travel(st, s, b, top, dt);
@@ -38,7 +38,7 @@ export function drive(st: Stage, s: Sim, b: Bot, dt: number): void {
   if (b.hop) return;
   duck(w, b, want.crouch, dt);
   if (b.low > 0.5) want.speed = Math.min(want.speed, top * CROUCH);
-  walk(w, b, want.dx * want.speed, want.dz * want.speed, want.counter, dt);
+  walk(w, b, want.dx * want.speed, want.dz * want.speed, want.counter, dt, want.glide);
 }
 
 // ─── Andar pela rota ─────────────────────────────────────────────────────────
@@ -56,6 +56,9 @@ const SPOT_M = 0.25;
 const SNAG_SEC = 0.5;
 const STUCK_SEC = 0.9;
 
+/** No abrigo ele recarrega andando, sem passar disto do ponto coberto. */
+const HIDDEN_M = 0.9;
+
 function travel(st: Stage, s: Sim, b: Bot, top: number, dt: number): void {
   const w = st.world;
   const route = onRoute(b);
@@ -63,9 +66,13 @@ function travel(st: Stage, s: Sim, b: Bot, top: number, dt: number): void {
   const last = !route || !b.via.length;
   const left = Math.hypot(w.cellX(to) - b.x, w.cellZ(to) - b.z);
   const same = left < 1.2 && Math.abs(w.cellY(to) - b.y) < 1;
-  if (left < (b.task === 'defuse' && route ? 0.8 : 0.3) && same && last) {
+  if (left < (b.task === 'defuse' && route ? 0.8 : b.mode === 'cover' && b.hid ? HIDDEN_M : 0.3) && same && last) {
     if (b.mode === 'go') b.arrived = true;
     want.counter = true;
+    if (b.mode === 'cover') {
+      b.hid = true;
+      settle(st, s, b, top, to, true);
+    }
   } else if (step(st, s, b, to)) {
     const [dx, dz] = [b.stepX - b.x, b.stepZ - b.z];
     const d = Math.hypot(dx, dz) || 1;
@@ -148,6 +155,17 @@ function open(st: Stage, b: Bot, dx: number, dz: number): boolean {
   return c >= 0 && w.data.room[c] >= 42;
 }
 
+/** O primeiro lado livre: o pedido, o outro, para trás e para a frente. Grava em `want`; false se ele está cercado. */
+function aside(st: Stage, b: Bot, x: number, z: number): boolean {
+  for (const [dx, dz] of [[x, z], [-x, -z], [-z, x], [z, -x]]) {
+    if (!open(st, b, dx, dz)) continue;
+    want.dx = dx;
+    want.dz = dz;
+    return true;
+  }
+  return false;
+}
+
 /** Pulos por segundo de corrida, pelo que está na mão, e a parte deles que emenda outro. */
 const HOPS = { knife: 0.36, nade: 0.24, gun: 0.05 };
 const BOUNCES = 0.2;
@@ -163,7 +181,12 @@ export function skip(st: Stage, s: Sim, b: Bot, seconds: number): void {
 
 // ─── Brigar ──────────────────────────────────────────────────────────────────
 
-/** Strafe enquanto a mira não chegou e entre as rajadas; freia só para atirar. Pistola e submetralhadora atiram andando. */
+/** Metros entre a mira e o alvo em que ele começa a frear: o freio e a mira chegam juntos, e a primeira bala sai no fim da freada. */
+const SETTLED_M = 0.36;
+/** Quanto o corpo ainda anda no meio da rajada, em m/s. */
+const DRIFT = 0.45;
+
+/** Strafe enquanto a mira não chegou, entre as rajadas e com o alvo escondido; freia só para atirar. Pistola e submetralhadora atiram andando. */
 function duel(st: Stage, s: Sim, b: Bot, top: number): void {
   want.counter = true;
   if (b.foe < 0) return;
@@ -172,44 +195,60 @@ function duel(st: Stage, s: Sim, b: Bot, top: number): void {
   const [ex, ez] = [e.x - b.x, e.z - b.z];
   const d = Math.hypot(ex, ez) || 1;
   const light = kind === 'pistol' || kind === 'smg';
-  const resting = !b.burst || s.t < b.until;
-  const swinging = !b.shots && Math.abs(turn(Math.atan2(ex, ez) - b.yaw)) > Math.max(0.05, 0.9 / d);
+  const resting = !b.burst || s.t < b.until || (e.alive && !b.vis[e.i] && s.t - b.foeSeen > 0.12);
+  const swinging = !b.shots && Math.abs(turn(Math.atan2(ex, ez) - b.yaw)) > Math.max(0.03, SETTLED_M / d);
   want.crouch = b.crouch && (b.shots > 0 || b.low > 0);
-  if (want.crouch || !(light || resting || swinging)) return;
-  let [px, pz] = [ez / d, -ex / d];
+  want.glide = true;
+  if (want.crouch) return;
+  const [px, pz] = [ez / d, -ex / d];
   // O primeiro passo segue o embalo; depois é um lado de cada vez.
   if (!b.dodge) b.dodge = b.vx * px + b.vz * pz < -0.5 ? -1 : b.vx * px + b.vz * pz > 0.5 ? 1 : roll(s) < 0.5 ? -1 : 1;
   if (light && s.t >= b.dodgeUntil) {
     b.dodge = -b.dodge;
     b.dodgeUntil = s.t + between(s, 0.28, 0.7);
   }
-  if (!open(st, b, px * b.dodge, pz * b.dodge)) b.dodge = -b.dodge;
-  [px, pz] = [px * b.dodge, pz * b.dodge];
-  if (!open(st, b, px, pz)) return;
-  want.dx = px;
-  want.dz = pz;
-  want.speed = top * (light ? (d < 9 ? 0.75 : 0.8) : 0.85);
-  want.counter = false;
+  if (!aside(st, b, px * b.dodge, pz * b.dodge)) return;
+  // Atirando de rifle ele freia, mas não vira estátua: segue escorregando para o lado em que vinha.
+  const moving = light || resting || swinging;
+  want.speed = moving ? top * (light ? (d < 9 ? 0.75 : 0.8) : 0.85) : DRIFT;
+  want.counter = !moving;
 }
 
 // ─── Segurar ─────────────────────────────────────────────────────────────────
 
 /** Passos por série, em média, e a pausa entre as séries. Dentro dela a pausa quase não existe. */
 const SERIES = 3;
-const SERIES_PAUSE = 1;
+const SERIES_PAUSE = 0.6;
+/** A pausa de quem o técnico mandou segurar. */
+const STILL_PAUSE = 2;
+/** Com alguém chegando ele não para de balançar, e o passo é mais largo: quem aparece encontra um alvo andando. */
+const ALERT_PAUSE = 0.12;
+const ALERT_M = 26;
 
-/** Ninguém segura ângulo de estátua: passinhos de lado em pares que se desfazem, e uma pausa entre uma série e outra. */
-function settle(st: Stage, s: Sim, b: Bot, top: number): void {
+/**
+ * Ninguém segura ângulo de estátua: passinhos de lado em pares que se desfazem, e uma pausa entre uma série e outra. Não se afasta de
+ * `home` e, se está `covered`, não dá passo que saia da cobertura.
+ */
+function settle(st: Stage, s: Sim, b: Bot, top: number, home = b.arrived && !b.wait ? b.goal : -1, covered = b.wait): void {
   const w = st.world;
   want.counter = true;
   if (b.crouch) {
     want.crouch = true;
     return;
   }
+  // Atirando na fumaça ele só escorrega de lado.
+  if (b.blindfire) {
+    if (!b.dodge) b.dodge = roll(s) < 0.5 ? -1 : 1;
+    if (aside(st, b, Math.cos(b.yaw) * b.dodge, -Math.sin(b.yaw) * b.dodge)) want.speed = DRIFT * 2;
+    want.glide = true;
+    return;
+  }
+  // Mandado segurar pelo técnico, ele espera quieto mesmo com alguém chegando.
+  const alert = !b.still && !quiet(s, b, ALERT_M, 3);
   if (s.t >= b.dodgeUntil) {
     if (b.dodge) {
       b.dodge = 0;
-      b.dodgeUntil = s.t + (--b.beats > 0 ? between(s, 0.02, 0.2) : lasting(s, SERIES_PAUSE, 0.7));
+      b.dodgeUntil = s.t + (--b.beats > 0 ? between(s, 0.02, 0.2) : lasting(s, alert ? ALERT_PAUSE : b.still ? STILL_PAUSE : SERIES_PAUSE, 0.7));
     } else {
       if (b.beats <= 0) b.beats = 1 + Math.floor(-Math.log(1 - roll(s)) * SERIES);
       b.dodge = (roll(s) < 0.7 ? -1 : 1) * (b.sway > 0 ? 1 : -1);
@@ -217,9 +256,8 @@ function settle(st: Stage, s: Sim, b: Bot, top: number): void {
       b.dodgeUntil = s.t + between(s, 0.2, 0.36);
     }
   }
-  // Quem chegou ao ponto não se afasta dele.
-  if (b.arrived && !b.wait) {
-    const [hx, hz] = [w.cellX(b.goal) - b.x, w.cellZ(b.goal) - b.z];
+  if (home >= 0) {
+    const [hx, hz] = [w.cellX(home) - b.x, w.cellZ(home) - b.z];
     const off = Math.hypot(hx, hz);
     if (off > 0.7) {
       want.dx = hx / off;
@@ -230,11 +268,11 @@ function settle(st: Stage, s: Sim, b: Bot, top: number): void {
     }
   }
   if (!b.dodge) return;
-  const [dx, dz] = [Math.cos(b.yaw) * b.dodge, -Math.sin(b.yaw) * b.dodge];
-  if (!open(st, b, dx, dz) || (b.wait && steps(st, b, dx, dz))) return;
-  want.dx = dx;
-  want.dz = dz;
-  want.speed = top * 0.6;
+  if (!aside(st, b, Math.cos(b.yaw) * b.dodge, -Math.sin(b.yaw) * b.dodge) || (covered && steps(st, b, want.dx, want.dz))) {
+    want.dx = want.dz = 0;
+    return;
+  }
+  want.speed = top * (alert ? 0.8 : b.still ? 0.45 : 0.6);
   want.counter = false;
 }
 

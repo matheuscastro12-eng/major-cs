@@ -1,11 +1,11 @@
-import { formatDecimal, td, tk, useI18n } from "../../i18n";
-import { Fragment, useEffect, useRef } from "react";
+import { formatPercent, td, tk, useI18n } from "../../i18n";
+import { Fragment, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import * as U from "../../engine/ut/utEngine";
 import { getUtTemplate } from "../../engine/ut/cards";
 import Portrait from "../PlayerJerseyPortrait";
 import NumberShift from "../motion/NumberShift";
-import { num, pct, photoFirst, type Run } from "./adapters";
+import { num, pct, photoFirst, roleName, signed, type Run } from "./adapters";
 import Foil from "./Foil";
 import { useNow } from "./useNow";
 import "../../styles/utV2.css";
@@ -125,7 +125,7 @@ export function SquadStrip({
           <Portrait ut size="sm" nick={c.nick} displayClubId={c.realClubId} />
           <b>{c.nick}</b>
           <small>
-            {c.overall} {c.role}
+            {c.overall} {roleName(c.role)}
           </small>
         </li>
       ))}
@@ -230,7 +230,7 @@ export function RewardDetail({ reward }: { reward: U.UtReward }) {
       {card && (
         <li>
           <b>{td(card.editionTitle ?? card.nick)}</b>{" "}
-          <small>{t("ut.ovrDetail", { ovr: card.overall, detail: card.role })}</small>
+          <small>{t("ut.ovrDetail", { ovr: card.overall, detail: roleName(card.role) })}</small>
         </li>
       )}
       {reward.draw && (
@@ -248,26 +248,81 @@ export function RewardDetail({ reward }: { reward: U.UtReward }) {
   );
 }
 
-/** O que a carta nova muda no quinteto, e o botão que faz a troca. */
-function Fit({ s, c, run }: { s: U.UtState; c: U.UtCard; run: Run }) {
+/** O que a carta nova põe na chance de um jogo parelho, e o botão que faz a troca. */
+function Fit({ s, c, week, run }: { s: U.UtState; c: U.UtCard; week: string; run: Run }) {
   const { t } = useI18n();
   if (Object.values(s.activeSquad).includes(c.id)) return <Tag tone="good">{t("fm.offer.starter")}</Tag>;
-  const fit = U.tryCard(s, c.id);
-  if (!fit) return null;
-  const gain = Math.round((fit.after - fit.before) * 10) / 10,
-    out = fit.out ? `${fit.out.nick} (${fit.out.overall})` : "";
-  // OVR maior e força menor: quem explica é a química.
-  if (fit.out && gain <= 0)
-    return <small>{c.overall > fit.out.overall ? t("ut.stage.chem", { gain: formatDecimal(gain, 1), out }) : t("ut.stage.bench", { out })}</small>;
+  const next = U.setSquadCard(s, c.role, c.id);
+  // O mesmo jogador em outra vaga, ou uma partida aberta: a carta diz por que não entra.
+  if (!next.ok) return <small><Message text={next.message} /></small>;
+  const out = s.clubCards.find((x) => x.id === s.activeSquad[c.role]),
+    worth = U.cardPoints(s, c),
+    points = Math.round((worth?.points ?? 0) * 10) / 10,
+    swap = { points: signed(points), nick: out ? `${out.nick} (${U.weekOverall(out, week)})` : "" };
+  // OVR maior e chance menor: quem explica é a química.
+  if (out && worth && points <= 0) return <small>{t(points < 0 && U.weekOverall(c, week) > U.weekOverall(out, week) ? "ut.stage.chem" : "ut.stage.bench", swap)}</small>;
   return (
     <>
-      <small data-up>{fit.out ? t("ut.stage.gain", { gain: formatDecimal(gain, 1), out }) : t("ut.stage.fills", { role: c.role })}</small>
-      <button onClick={() => run(U.setSquadCard(s, c.role, c.id))}>{t("ut.stage.play")}</button>
+      {(!out || worth) && <small data-up>{out ? t("ut.card.swap", swap) : t("ut.stage.fills", { role: roleName(c.role) })}</small>}
+      <button onClick={() => run(next)}>{t("ut.stage.play")}</button>
     </>
   );
 }
 
-/** Palco de abertura: a melhor carta primeiro, o resto ao lado, e quanto cada uma melhora o quinteto. */
+/** Carta que o clube ainda não tinha anda uma página do álbum: é o motivo de querer quem não entra no quinteto. */
+function AlbumStep({ s, c }: { s: U.UtState; c: U.UtCard }) {
+  const { t } = useI18n(),
+    page = U.albumPageOf(s, c);
+  if (!page || s.clubCards.filter((x) => x.playerId === c.playerId && x.realClubId === c.realClubId).length > 1) return null;
+  const { have, club } = page;
+  return (
+    <a className="ut-step" href={`#ut/album/${club.id}`}>
+      {have === U.ALBUM_SLOTS ? t("ut.album.closed", { club: club.name }) : t("ut.album.step", { club: club.name, n: have, max: U.ALBUM_SLOTS })}
+    </a>
+  );
+}
+
+/** A chance contra o próximo do Rivals com o quinteto de agora: escalou, ela anda. */
+function NextChance({ s }: { s: U.UtState }) {
+  const { t } = useI18n(),
+    { rival } = U.rivalsFixture(s),
+    chance = U.utChance(U.clubFixture(s, rival));
+  if (chance === null) return null;
+  return (
+    <p>
+      {t("ut.stage.chance", { rival: rival.name })}{" "}
+      <b><NumberShift value={Math.round(chance * 100)} format={(n) => formatPercent(n / 100)} formatDiff={(n) => t("ut.casa.star.adds", { points: n })} place="below" /></b>
+    </p>
+  );
+}
+
+/** A melhor carta primeiro, o resto ao lado, e quanto cada uma melhora o quinteto. */
+function StageCards({ s, cards, run }: { s: U.UtState; cards: U.UtCard[]; run: Run }) {
+  const [week] = useState(() => U.weekOf(Date.now())),
+    [best, ...others] = U.withFire(cards, week).sort((a, b) => U.weekOverall(b, week) - U.weekOverall(a, week));
+  return (
+    <div className="utv2-stage-cards" data-alone={!others.length || undefined}>
+      <div className="utv2-stage-best">
+        <Foil c={best} />
+        <Fit s={s} c={best} week={week} run={run} />
+        <AlbumStep s={s} c={best} />
+      </div>
+      {others.length > 0 && (
+        <ul className="utv2-stage-rest">
+          {others.map((c) => (
+            <li key={c.id}>
+              <Foil c={c} />
+              <Fit s={s} c={c} week={week} run={run} />
+              <AlbumStep s={s} c={c} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** Palco de abertura. */
 export function RevealStage({
   title: raw,
   cards,
@@ -293,7 +348,6 @@ export function RevealStage({
     head.current?.focus({ preventScroll: true });
     stage.current?.scrollTo(0, 0);
   }, [open]);
-  const [best, ...others] = [...cards].sort((a, b) => b.overall - a.overall);
   return (
     <dialog
       ref={stage}
@@ -301,28 +355,13 @@ export function RevealStage({
       aria-label={title}
       onClose={onClose}
     >
-      {best && (
+      {open && (
         <>
           <header>
             <h2 ref={head} tabIndex={-1}>{title}</h2>
-            <p>{t("ut.stage.power")} <b><NumberShift value={U.clubPower(s)} digits={1} place="below" /></b></p>
+            <NextChance s={s} />
           </header>
-          <div className="utv2-stage-cards" key={best.id} data-alone={!others.length || undefined}>
-            <div className="utv2-stage-best">
-              <Foil c={best} />
-              <Fit s={s} c={best} run={run} />
-            </div>
-            {others.length > 0 && (
-              <ul className="utv2-stage-rest">
-                {others.map((c) => (
-                  <li key={c.id}>
-                    <Foil c={c} />
-                    <Fit s={s} c={c} run={run} />
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
+          <StageCards key={cards[0].id} s={s} cards={cards} run={run} />
           <div className="flex">
             <button className="action" onClick={() => stage.current?.close()}>
               {t("ut.stage.keep")}

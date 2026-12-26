@@ -1,11 +1,13 @@
 // Mercado dos outros: quem precisa de quem, o rumor que nasce disso, o que cresce ou esfria no caminho e o negócio que fecha na semana marcada.
 import { FREE_AGENT_CLUB_ID, marketSalaryK, regionOfNation } from '../../../data/realTeams.ts';
 import type { RealClub, RealPlayer } from '../../../data/realTeams.ts';
-import { SEASON_WEEKS } from '../../../data/tournaments.ts';
+import { homeRegion, SEASON_WEEKS } from '../../../data/tournaments.ts';
 import { WORLD_RUMORS } from '../../../data/worldNews.ts';
 import type { Rng } from '../../../../engine/rng.ts';
 import { formatMoneyK, hashSeed } from '../../career.ts';
 import { publishArticle } from '../../hltv/hltvEngine.ts';
+import { noteDown, smallClubs } from '../../hltv/shorts.ts';
+import type { ShortCode } from '../../hltv/shorts.ts';
 import { aboutPlayer, isStar, ratingOf, says, whoLine } from '../../hltv/tale.ts';
 import type { HltvTrust, TaleCode, TaleWords } from '../../hltv/tale.ts';
 import { absDay, DAYS_PER_WEEK, firstDayOf } from '../diary.ts';
@@ -223,7 +225,7 @@ function newsworthy(state: FmCareerState, move: MarketMove): number {
   const player = findPlayer(state, move.playerId)?.player;
   const clubs = state.clubs.filter((c) => c.id === move.fromClubId || c.id === move.toClubId);
   return (player && isStar(player) ? 3 : 0) + (clubs.some((c) => c.vrsRank <= 10) ? 2 : 0) + (clubs.some((c) => c.id === state.nextOpponentId) ? 3 : 0)
-    + (clubs.some((c) => Math.abs(c.vrsRank - user.vrsRank) <= 4) ? 1 : 0) + (clubs.some((c) => c.region === user.region) ? 1 : 0);
+    + (clubs.some((c) => Math.abs(c.vrsRank - user.vrsRank) <= 4) ? 1 : 0) + (clubs.some((c) => c.region === homeRegion(state)) ? 1 : 0);
 }
 
 const dateOf = (day: number) => {
@@ -310,6 +312,40 @@ function publishClosing(state: FmCareerState, move: MarketMove): FmCareerState {
   });
 }
 
+/** Negócio que corre nas curtas da semana: nenhum dos lados é dos que a capa acompanha, e o nome não puxa matéria sozinho. */
+function isQuiet(state: FmCareerState, move: MarketMove, small: ReadonlySet<string>): boolean {
+  const player = findPlayer(state, move.playerId)?.player;
+  return small.has(move.toClubId) && (move.fromClubId === FREE_AGENT_CLUB_ID || small.has(move.fromClubId)) && !(player && isStar(player));
+}
+
+const SHORT_CODE = {
+  CONVERSA: (move: MarketMove): ShortCode => (move.fromClubId === FREE_AGENT_CLUB_ID ? 'CONVERSA_LIVRE' : 'CONVERSA'),
+  ESFRIOU: (): ShortCode => 'ESFRIOU',
+  FECHOU: (move: MarketMove): ShortCode => (move.fromClubId === FREE_AGENT_CLUB_ID ? 'LIVRE' : move.priceK > 0 ? 'TROCA' : 'TROCA_SECA'),
+};
+/** O mesmo capítulo em uma linha das curtas. */
+function noteMove(state: FmCareerState, move: MarketMove, at: number, news: keyof typeof SHORT_CODE): FmCareerState {
+  const player = findPlayer(state, move.playerId)?.player;
+  if (!player) return state;
+  const free = move.fromClubId === FREE_AGENT_CLUB_ID;
+  const closed = news === 'FECHOU';
+  // Nem todo reforço chega titular.
+  const spot = closed && player.isStarter;
+  return { ...state, hltv: noteDown(state.hltv, [{
+    code: SHORT_CODE[news](move), at, clubIds: free ? [move.toClubId] : closed ? [move.toClubId, move.fromClubId] : [move.fromClubId, move.toClubId], playerId: player.id, ...(spot && { plus: move.back ? 'inverso' : 'perdeVaga' }),
+    w: { nick: player.nick, to: move.toName, ...(!free && { from: move.fromName }), ...(closed && move.priceK > 0 && { priceK: move.priceK }), ...(spot && { out: move.outNick }) },
+  }]) };
+}
+
+/** O negócio sai. Quem um clube pequeno solta para abrir lugar no elenco vai para as curtas. */
+function closeAndNote(state: FmCareerState, move: MarketMove, small: ReadonlySet<string>): FmCareerState {
+  const next = closeMove(state, move);
+  const cut = small.has(move.toClubId) && next.freeAgents.find((p) => !state.freeAgents.some((f) => f.id === p.id));
+  return !cut ? next : { ...next, hltv: noteDown(next.hltv, [{
+    code: 'DISPENSA', at: firstDayOf(absWeek(state)), clubIds: [move.toClubId], playerId: cut.id, w: { nick: cut.nick, club: move.toName, rating: ratingOf(cut) },
+  }]) };
+}
+
 const TOP_STORIES = 2;
 const topStories = (state: FmCareerState, moves: MarketMove[], floor: number, limit = TOP_STORIES) => moves.map((m) => ({ m, w: newsworthy(state, m) })).filter((x) => x.w >= floor)
   .sort((a, b) => b.w - a.w).slice(0, limit).map((x) => x.m);
@@ -360,10 +396,12 @@ export function advanceRumors(state: FmCareerState, today = absDay(state)): FmCa
     const move = getDepth(s).moves.find((m) => m.id === id)!;
     if (!moveStands(s, move)) return s;
     const press = isFollowed(s, move);
-    if (!check) return tellRumor(setMove(s, id, { told: 1 }), move, at);
+    if (!check) return (move.quiet ? noteMove(setMove(s, id, { told: 1 }), move, at, 'CONVERSA') : tellRumor(setMove(s, id, { told: 1 }), move, at));
     const reason = doubtOf(s, move);
     const doubt = reason && hash01(`${move.id}-${move.playerId}-esfria`) < COLD_CHANCE[reason] ? reason : null;
     const next = setMove(s, id, { ...(doubt ? { status: 'MELOU', cold: doubt, dueAbsWeek: Math.floor(at / DAYS_PER_WEEK) + 1 } : { firm: true }), ...(press && { told: 2 }) });
+    // Nas curtas, o acerto espera a assinatura.
+    if (move.quiet) return doubt ? noteMove(next, move, at, 'ESFRIOU') : next;
     return !press ? next : doubt ? tellCold(next, move, at, doubt) : tellFirm(next, move, at);
   }, state);
 }
@@ -379,9 +417,10 @@ export function advanceMarket(before: FmCareerState): FmCareerState {
   const waits = (m: MarketMove) => closed.has(m.fromClubId) || closed.has(m.toClubId) || !!talking?.has(m.playerId);
   const ripe = getDepth(state).moves.filter((m) => m.status === 'RUMOR' && m.dueAbsWeek <= now);
   const due = ripe.filter((m) => !waits(m));
-  let next = due.reduce(closeMove, ripe.filter(waits).reduce((s, m) => {
+  const small = smallClubs(state.clubs, state.userClubId);
+  let next = due.reduce((s, m) => closeAndNote(s, m, small), ripe.filter(waits).reduce((s, m) => {
     const later = { ...m, dueAbsWeek: now + 1, ...(m.told === 2 && { told: 3 }) };
-    return m.told === 2 ? tellWait(setMove(s, m.id, later), later) : setMove(s, m.id, later);
+    return m.told === 2 && !m.quiet ? tellWait(setMove(s, m.id, later), later) : setMove(s, m.id, later);
   }, state));
   const done = getDepth(next).moves.filter((m) => m.status === 'FECHADO' && due.some((d) => d.id === m.id));
   const [sure, extra] = RATE[getMarketWindow(next.week).phase];
@@ -390,10 +429,14 @@ export function advanceMarket(before: FmCareerState): FmCareerState {
   const known = new Set(getDepth(next).moves.map((m) => m.id));
   for (let i = 0; i < count; i++) next = openMove(next, `mercado-${i}`, closed);
   const fresh = getDepth(next).moves.filter((m) => !known.has(m.id));
-  for (const m of topStories(next, fresh, 2)) next = setMove(next, m.id, { told: 0 });
-  // História que começou no portal termina nele. O resto entra se couber.
-  const promised = done.filter((m) => isFollowed(next, m));
-  for (const m of [...promised, ...topStories(next, done.filter((d) => !promised.includes(d)), 1, TOP_STORIES - promised.length)]) next = publishClosing(next, m);
+  const minor = fresh.filter((m) => isQuiet(next, m, small));
+  for (const m of minor) next = setMove(next, m.id, { told: 0, quiet: true });
+  for (const m of topStories(next, fresh.filter((m) => !minor.includes(m)), 2)) next = setMove(next, m.id, { told: 0 });
+  // História que começou no portal termina nele. O resto entra se couber, e o que não coube e tem clube pequeno sai nas curtas.
+  const promised = done.filter((m) => !m.quiet && isFollowed(next, m));
+  const loud = [...promised, ...topStories(next, done.filter((m) => !m.quiet && !promised.includes(m)), 1, Math.max(0, TOP_STORIES - promised.length))];
+  for (const m of loud) next = publishClosing(next, m);
+  for (const m of done.filter((d) => !loud.includes(d) && (d.quiet || small.has(d.toClubId) || small.has(d.fromClubId)))) next = noteMove(next, m, firstDayOf(now), 'FECHOU');
   return next;
 }
 

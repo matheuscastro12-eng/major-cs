@@ -28,10 +28,10 @@ export function WordEffects({ words }: { words: F.StayToll[] }) {
   ));
 }
 
-/** O que muda se a venda sair por este preço: caixa, campo, folha e quem sente. laterK é o que vem depois, em parcelas. */
+/** O que muda se ele sair: caixa, campo, folha e quem sente. cashK negativo é a rescisão que o clube paga; laterK é o que vem depois, em parcelas. */
 export function SaleEffects({ s, player, cashK, laterK = 0 }: { s: F.FmCareerState; player: RealPlayer; cashK: number; laterK?: number }) {
   const { t } = useI18n();
-  const impact = F.saleImpact(s, player.id, cashK + laterK),
+  const impact = F.saleImpact(s, player.id, Math.max(0, cashK + laterK)),
     { balanceK, players } = F.getUserClub(s),
     { monthlyPayrollK } = s.finances;
   if (!impact) return null;
@@ -49,7 +49,7 @@ export function SaleEffects({ s, player, cashK, laterK = 0 }: { s: F.FmCareerSta
         value={ppText(impact.fieldPp)}
         tone={toneOf(impact.fieldPp)}
         note={<>
-          {impact.replacement ? t("fm.offer.steps", { nick: impact.replacement.nick }) : t("fm.offer.same")}{" "}
+          {impact.replacement ? t(cashK < 0 ? "roster.rescindirEntra" : "fm.offer.steps", { nick: impact.replacement.nick }) : t("fm.offer.same")}{" "}
           {!covered && t("fm.offer.noCover", { role: td(ROLE[player.role]) })}
         </>}
       />

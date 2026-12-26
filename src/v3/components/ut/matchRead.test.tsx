@@ -84,7 +84,7 @@ describe("leitura antes da partida", () => {
     const five = U.getActiveSquad(club);
     const spare = { ...five[1], id: "sobra-1", playerId: "outro", nick: "Sobra", overall: five[1].overall + 4 };
     const html = page({ ...club, clubCards: [...club.clubCards, spare] }, "elenco");
-    expect(html).toMatch(new RegExp(`\\+\\d+ de chance no lugar de ${five[1].nick}`));
+    expect(html).toMatch(new RegExp(`\\+\\d+ pts de chance no lugar de ${five[1].nick}`));
     for (const coach of U.UT_COACHES) expect(html).toContain(`<b>${coach.nick}</b>`);
     // O que sai em DME aparece com o caminho até ele.
     expect(html).toMatch(/<a href="#ut\/dmes"><b>guerri<\/b>/);
@@ -102,8 +102,10 @@ describe("leitura antes da partida", () => {
     await setLocale("pt-BR");
     const html = page(null, "elenco");
     expect(html).toContain(`maxLength="${U.CLUB_NAME_MAX}"`);
-    expect(text(html)).toContain(`0/${U.CLUB_NAME_MAX}`);
-    expect(text(html)).toContain(`0/${U.CLUB_TAG_MAX}`);
+    // O nome já vem preenchido: a conta é a do que está escrito.
+    const [name, tag] = [...html.matchAll(/<input[^>]*value="([^"]+)"/g)].map(([, value]) => value);
+    expect(text(html)).toContain(`${name.length}/${U.CLUB_NAME_MAX}`);
+    expect(text(html)).toContain(`${tag.length}/${U.CLUB_TAG_MAX}`);
   });
 
   it("quem volta da partida cai no modo em que ela estava", () => {

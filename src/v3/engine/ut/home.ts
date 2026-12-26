@@ -8,10 +8,8 @@ import type { EvoMetric, EvoObjective } from './cardEvo.ts';
 import { capsuleResale, getUtCapsule, UT_CAPSULE_CATALOG } from './capsules.ts';
 import type { UtCapsuleId } from './capsules.ts';
 import { createUtCard, getUtTemplate, squadProblem, utMarketValue } from './cards.ts';
-import { findCoach } from './chemistry.ts';
-import type { UtCoach } from './chemistry.ts';
-import { chemistryContext, getActiveSquad } from './club.ts';
-import { coachesOf, coachValue } from './coaching.ts';
+import { getActiveSquad } from './club.ts';
+import { evenPoints } from './coaching.ts';
 import { claimDraftReward, DRAFT_REWARDS } from './draft.ts';
 import { claimRivalsCheckpoint, claimRivalsWeeklyReward, getRivalsWeek, rivalsLadder } from './rivals.ts';
 import type { RivalsMilestone } from './rivals.ts';
@@ -20,13 +18,14 @@ import type { UtReward } from './rewards.ts';
 import { auctionNet } from './market.ts';
 import { dailyPackDeal, packResale } from './packs.ts';
 import type { PackDeal } from './packs.ts';
+import { cardPoints, clubPower, TEAM_WORTH } from './power.ts';
 import { completeSbc, getSbcChallenge, listSbcs, suggestSbcCards } from './sbcChallenges.ts';
 import { claimAllSeasonPass, getSeasonPass, SEASON_PASS_TIERS, seasonPassLevel } from './seasonPass.ts';
 import { getUtPack, UT_PACK_CATALOG } from './store.ts';
 import { swissWindow } from './swiss.ts';
 import { teamOfTheWeek, weekOf } from './totw.ts';
 import type { UtAuctionEvent, UtCard, UtCardTemplate, UtDivision, UtPackId, UtResult, UtSquad, UtState } from './types.ts';
-import { autoBuildSquad, cardPoints, clubPower, evenPoints, setCoach } from './utEngine.ts';
+import { autoBuildSquad } from './utEngine.ts';
 import { claimWeekendMajorReward, enterWeekend, WEEKEND_MAJOR_MATCHES, weekendMajorFixture, weekendMajorTier } from './weekendMajor.ts';
 
 // ─── Prêmio pronto ───────────────────────────────────────────────────────────
@@ -96,22 +95,22 @@ export interface BenchPick {
   /** O que o quinteto novo põe num jogo parelho, em pontos de chance. */
   points: number;
 }
-/** Abaixo disto a mudança não se sente na partida, e insistir nela só atrapalha: o quinteto inteiro, e cada nome nele. */
-const TEAM_WORTH = 2, SWAP_WORTH = 1;
+/** Cada nome do quinteto novo precisa valer ao menos isto, e o quinteto inteiro, TEAM_WORTH: insistir em menos só atrapalha. */
+const SWAP_WORTH = 1;
 
 /** O melhor quinteto do clube, quando ele joga bem mais do que o de hoje. Titular subindo numa trilha fica: foi escolha. */
-export function benchPick(state: UtState): BenchPick | null {
+export function benchPick(state: UtState, now = Date.now()): BenchPick | null {
   const five = getActiveSquad(state);
   const climbing = five.filter((c) => c.evo && !c.evo.completed);
   const free = state.clubCards.filter((c) => !climbing.some((up) => up.role === c.role && up !== c));
-  const built = autoBuildSquad({ ...state, clubCards: free });
+  const built = autoBuildSquad({ ...state, clubCards: free }, 'FORCA', now);
   if (!built.ok || five.length < 5) return null;
   let next = { ...state, activeSquad: built.state.activeSquad };
   for (const role of PLAYER_ROLES) {
     const kept = { ...next, activeSquad: { ...next.activeSquad, [role]: state.activeSquad[role] } };
-    if (!squadProblem(getActiveSquad(kept)) && evenPoints(clubPower(next) - clubPower(kept)) < SWAP_WORTH) next = kept;
+    if (!squadProblem(getActiveSquad(kept)) && evenPoints(clubPower(next, now) - clubPower(kept, now)) < SWAP_WORTH) next = kept;
   }
-  const points = evenPoints(clubPower(next) - clubPower(state));
+  const points = evenPoints(clubPower(next, now) - clubPower(state, now));
   if (points < TEAM_WORTH) return null;
   const find = (squad: UtSquad, role: PlayerRole) => state.clubCards.find((c) => c.id === squad[role]);
   const swaps = PLAYER_ROLES.flatMap((role) => {
@@ -134,13 +133,13 @@ export interface EvoPick {
 }
 
 /** O titular que mais cresce com o que o clube tem hoje. null quando nada compensa ou não dá para pagar. */
-export function bestEvo(state: UtState): EvoPick | null {
+export function bestEvo(state: UtState, now = Date.now()): EvoPick | null {
   let best: EvoPick | null = null;
   for (const card of getActiveSquad(state)) {
     for (const track of EVO_TRACKS) {
       if (!startCardEvolution(state, card.id, track.id).ok) continue;
       const { after } = previewCardEvolution(card, track);
-      const points = cardPoints(state, after)?.points ?? 0;
+      const points = cardPoints(state, after, now)?.points ?? 0;
       if (points > (best?.points ?? 0)) best = { card, after, trackId: track.id, points, cost: state.evoTickets ? 0 : track.cost };
     }
   }
@@ -196,8 +195,8 @@ export const rewardResale = (reward: UtReward): number => (reward.coins ?? 0)
 export const openDmes = (state: UtState, now = Date.now()): string[] => listSbcs(state, now).filter((e) => !e.completed).map((e) => e.challenge.id);
 
 /** O clube sem o melhor quinteto dele: a reserva que joga mais do que o titular entra em campo, não num DME. */
-function spares(state: UtState): UtState {
-  const best = Object.values(autoBuildSquad(state).state.activeSquad);
+function spares(state: UtState, now: number): UtState {
+  const best = Object.values(autoBuildSquad(state, 'FORCA', now).state.activeSquad);
   return { ...state, clubCards: state.clubCards.filter((c) => !best.includes(c.id)) };
 }
 /** As cinco mais baratas que fecham o desafio, e o que elas deixariam no leilão. */
@@ -208,7 +207,7 @@ function fiveFor(club: UtState, challengeId: string, now: number): { ids: string
 
 /** O desafio fecha com quem não faz falta ao quinteto, e a pessoa termina com mais moedas do que se vendesse as cinco. */
 export function readyDme(state: UtState, challengeId: string, now = Date.now()): ReadyDme | null {
-  const challenge = getSbcChallenge(challengeId, now), five = challenge && fiveFor(spares(state), challengeId, now);
+  const challenge = getSbcChallenge(challengeId, now), five = challenge && fiveFor(spares(state, now), challengeId, now);
   if (!five) return null;
   const { reward } = challenge, gets = rewardResale(reward);
   return gets > 0 && gets >= five.gives * DME_MARGIN ? { challengeId, reward, gets, ...five } : null;
@@ -218,7 +217,7 @@ export const deliverDme = (state: UtState, dme: Pick<ReadyDme, 'challengeId' | '
 
 // ─── DME que paga em quem joga ───────────────────────────────────────────────
 
-/** O desafio que paga em carta ou técnico, medido pelo que ele muda na partida. */
+/** O desafio que paga em carta, medido pelo que ela muda na partida. */
 export interface StarDme {
   challengeId: string;
   /** As cinco reservas que saem do clube, e o que elas deixariam no leilão. */
@@ -229,30 +228,21 @@ export interface StarDme {
   points: number;
   /** Quem pode vir, com chances iguais, no lugar de quem e com quantos pontos. Quem ficaria no banco soma 0. */
   cards: { card: UtCardTemplate; out: UtCard | null; points: number }[];
-  /** O técnico que assina, e o melhor que o clube já pode chamar: é contra ele que os pontos contam. */
-  coach?: { signs: UtCoach; best: UtCoach };
 }
 
-/** O que o prêmio muda na partida. null quando ele não traz ninguém. */
-function prizePlay(state: UtState, { coachId, templateId, draw }: UtReward, now: number): Pick<StarDme, 'points' | 'cards' | 'coach'> | null {
-  const signs = findCoach(coachId);
-  if (signs) {
-    const five = getActiveSquad(state), context = chemistryContext(state);
-    const even = (coach: UtCoach) => coachValue(coach, five, context).even;
-    const best = coachesOf(state).reduce((a, b) => (even(b) > even(a) ? b : a));
-    return { points: even(signs) - even(best), cards: [], coach: { signs, best } };
-  }
+/** O que o prêmio muda na partida. null quando ele não traz carta. O técnico fica de fora: ele nunca chega a TEAM_WORTH. */
+function prizePlay(state: UtState, { templateId, draw }: UtReward, now: number): Pick<StarDme, 'points' | 'cards'> | null {
   const pool = templateId ? [getUtTemplate(templateId)!] : draw ? rewardPool(draw, now) : [];
   const cards = pool.map((card) => {
-    const plays = cardPoints(state, createUtCard(card, 1, 'premio'));
+    const plays = cardPoints(state, createUtCard(card, 1, 'premio'), now);
     return { card, out: plays?.out ?? null, points: Math.max(0, plays?.points ?? 0) };
   });
   return cards.length ? { points: cards.reduce((sum, c) => sum + c.points, 0) / cards.length, cards } : null;
 }
 
-/** O que o prêmio custaria comprado, com o sorteio na média. Técnico não tem preço. */
+/** O que o prêmio custaria comprado, com o sorteio na média. */
 const prizeCost = ({ reward, cards }: Pick<StarDme, 'reward' | 'cards'>): number =>
-  (cards.length ? (reward.coins ?? 0) + cards.reduce((sum, c) => sum + utMarketValue(c.card), 0) / cards.length : Infinity);
+  (reward.coins ?? 0) + cards.reduce((sum, c) => sum + utMarketValue(c.card), 0) / cards.length;
 
 /**
  * O que fecha com quem não faz falta e mais melhora o time. null quando nenhum chega a se sentir na partida, ou quando as
@@ -264,18 +254,12 @@ export function starDme(state: UtState, now = Date.now()): StarDme | null {
     const { reward } = getSbcChallenge(challengeId, now)!, play = prizePlay(state, reward, now);
     return play && play.points >= TEAM_WORTH ? { challengeId, reward, ...play } : [];
   }).sort((a, b) => b.points - a.points);
-  const club = stars.length ? spares(state) : state;
+  const club = stars.length ? spares(state, now) : state;
   for (const star of stars) {
     const five = fiveFor(club, star.challengeId, now);
     if (five && five.gives <= prizeCost(star)) return { ...star, ...five };
   }
   return null;
-}
-
-/** Entrega as cinco. O técnico já assume a prancheta: foi por ele que elas saíram. */
-export function deliverStar(state: UtState, star: StarDme, now = Date.now()): ReturnType<typeof deliverDme> {
-  const done = deliverDme(state, star, now);
-  return done.ok && star.coach ? { ...done, state: setCoach(done.state, star.coach.signs.id).state } : done;
 }
 
 // ─── O que fazer agora ───────────────────────────────────────────────────────
@@ -322,17 +306,20 @@ export function utSteps(state: UtState, now = Date.now(), { dme, star, starSeen 
   if (state.liveMatch) return [{ kind: 'LIVE' }];
   const steps: UtStep[] = [];
   const missing = PLAYER_ROLES.filter((r) => !state.clubCards.some((c) => c.id === state.activeSquad[r]));
-  if (missing.length) steps.push({ kind: 'SQUAD', missing, fill: autoBuildSquad(state).ok });
+  if (missing.length) steps.push({ kind: 'SQUAD', missing, fill: autoBuildSquad(state, 'FORCA', now).ok });
   for (const due of dueRewards(state, now)) steps.push({ kind: 'DUE', due });
   const packs = waitingPacks(state), capsules = waitingCapsules(state);
   if (packs.length) steps.push({ kind: 'PACK', packId: packs[0][0], total: countOf(packs) });
   if (capsules.length) steps.push({ kind: 'CAPSULE', capsuleId: capsules[0][0], total: countOf(capsules) });
   if (missing.length) return steps;
-  const bench = benchPick(state);
+  const bench = benchPick(state, now);
   if (bench) steps.push({ kind: 'BENCH', bench });
   // Gastar carta só depois que quem já é do clube entrou em campo: os pontos da lenda contam contra o quinteto de hoje.
   const next: UtStep[] = star && !bench ? [{ kind: 'STAR', star }] : [];
   if (!starSeen) steps.push(...next);
+  // A entrada do modo marcou o primeiro jogo no Rivals, com a chance dele: nem o Weekend Major passa na frente.
+  const first = !state.history.length;
+  if (first) steps.push({ kind: 'RIVALS' });
   const slot = swissWindow(now);
   const weekend = slot.open ? enterWeekend(state, now) : state;
   if (slot.open && weekendMajorFixture(weekend, now)) {
@@ -341,7 +328,7 @@ export function utSteps(state: UtState, now = Date.now(), { dme, star, starSeen 
   }
   // Evoluir só pede partida: sem nenhuma carta na trilha, cada jogo é progresso perdido. Com uma já subindo, jogar vem
   // antes. E quem nunca jogou não tem por que pensar nisso.
-  const evo = state.history.length ? bestEvo(state) : null;
+  const evo = first ? null : bestEvo(state, now);
   const climbing = state.clubCards.some((c) => c.evo && !c.evo.completed);
   if (evo && !climbing) steps.push({ kind: 'EVO', evo });
   const week = getRivalsWeek(state, now);
@@ -350,7 +337,7 @@ export function utSteps(state: UtState, now = Date.now(), { dme, star, starSeen 
   if (goal) steps.push({ kind: 'GOAL', milestone: goal.milestone, reward: goal.current });
   if (state.draft?.status === 'MONTANDO' || state.draft?.status === 'JOGANDO') steps.push({ kind: 'DRAFT' });
   if (dme) steps.push({ kind: 'DME', dme });
-  if (!goal) steps.push({ kind: weekly.some((m) => m.status === 'BLOQUEADO') ? 'RIVALS' : 'BATTLES' });
+  if (!goal && !first) steps.push({ kind: weekly.some((m) => m.status === 'BLOQUEADO') ? 'RIVALS' : 'BATTLES' });
   if (evo && climbing) steps.push({ kind: 'EVO', evo });
   if (starSeen) steps.splice(1, 0, ...next);
   return steps;

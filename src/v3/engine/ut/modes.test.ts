@@ -177,8 +177,9 @@ describe('Weekend Major', () => {
 });
 
 describe('o modo da vez', () => {
-  const s = club(), draft = drafted(s), building = U.startUtDraft(s, WEDNESDAY).state;
+  const s = play(club(), 'ARENA', false, WEDNESDAY), draft = drafted(s), building = U.startUtDraft(s, WEDNESDAY).state;
   const CASES: [string, UtState, number, UtModeId][] = [
+    ['a primeira partida do clube', club(), FRIDAY, 'RIVALS'],
     ['o que tem hora para fechar', rivalsWeek(draft, 2), FRIDAY, 'WEEKEND'],
     ['a meta da semana a uma vitória', rivalsWeek(draft, 2), WEDNESDAY, 'RIVALS'],
     ['o Draft que já foi pago', rivalsWeek(draft, 1), WEDNESDAY, 'DRAFT'],

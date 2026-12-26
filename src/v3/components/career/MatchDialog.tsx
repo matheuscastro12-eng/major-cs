@@ -42,7 +42,8 @@ export default function MatchDialog({
       save.commit(F.syncDecisions(next));
       // A campanha inteira de uma vez: quem conta a história é a chave, por cima da semana que ela mudou.
       go(fmHref("hub"));
-      go(fmHref("torneio", next.matchHistory[0].competitionId ?? ""));
+      // Com o campeão conhecido, o balanço já abre no lugar da Visão Geral.
+      if (!F.cupWaits(next)) go(fmHref("torneio", next.matchHistory[0].competitionId ?? ""));
       return;
     }
     const id = confirmQuickMatch(save, shown, key);
@@ -60,6 +61,7 @@ export default function MatchDialog({
     <dialog ref={sheet} className="sheet fm-ask" aria-labelledby="fm-ask-title" onClose={afterExit(close)}>
       <h2 id="fm-ask-title">{t(ask === "REST" ? "cup.simRest" : "fm.match.delegateTitle")}</h2>
       <p>{ask === "REST" ? t("cup.simRestBody") : t("fm.match.delegateConfirm", { tag: w.opponent?.tag ?? "" })}</p>
+      {F.staffLevel(s, "ASSISTENTE_TATICO") === 0 && <p>{t("fm.match.noAssistant")}</p>}
       <div className="fm-ask-actions">
         <button autoFocus onClick={() => sheet.current?.close()}>
           {t("depth.cancelar")}

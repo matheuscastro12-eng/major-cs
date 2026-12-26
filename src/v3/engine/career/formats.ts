@@ -368,17 +368,29 @@ export function placeOf(edition: FmCompetition, clubId: string): [number, number
   if (!spec || isAlive(edition, clubId)) return null;
   if (championOf(edition) === clubId) return [1, 1];
   const last = edition.nodes.findLast((n) => n.slots.includes(clubId) && n.winnerId);
-  if (!last) return null;
-  const stage = last.stage ?? 0;
+  return last ? exitBand(spec, last.stage ?? 0, last.round) : null;
+}
+
+/** Bloco de quem cai numa fase: na chave conta a rodada; nos grupos e no suíço, todos os que não passaram. */
+function exitBand(spec: FormatSpec, stage: number, round: FmRound): [number, number] {
   const { kind, size, advance } = spec.stages[stage];
   if (kind === 'KNOCKOUT' || kind === 'SIX') {
-    if (last.round === 'F') return [2, 2];
-    if (last.round === 'SF') return [3, 4];
-    return last.round === 'QF' ? [5, kind === 'SIX' ? 6 : 8] : [9, 16];
+    if (round === 'F') return [2, 2];
+    if (round === 'SF') return [3, 4];
+    return round === 'QF' ? [5, kind === 'SIX' ? 6 : 8] : [9, 16];
   }
   // Quem segue: os classificados daqui e quem ainda ia entrar direto numa fase mais adiante.
   const left = advance + spec.stages.slice(stage + 1).reduce((sum, s) => sum + (s.direct ? s.direct[1] - s.direct[0] + 1 : 0), 0);
   return [left + 1, left + size - advance];
+}
+
+/** A fase em que o clube entra no evento, e a colocação de quem cai nela, ou no primeiro jogo quando ela é de mata-mata. */
+export function firstExit(edition: FmCompetition, clubId: string): { kind: StageKind; place: [number, number] } {
+  const spec = specOf(edition)!;
+  const seed = edition.field.findIndex((f) => f.clubId === clubId);
+  const stage = spec.stages.findIndex((s) => s.direct && seed >= s.direct[0] && seed <= s.direct[1]);
+  const { kind, size } = spec.stages[stage];
+  return { kind, place: exitBand(spec, stage, KNOCKOUT_ROUND[size]) };
 }
 
 /** Blocos de colocação do formato, da taça à lanterna. */

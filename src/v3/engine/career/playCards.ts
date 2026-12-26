@@ -4,9 +4,10 @@ import { MAP_UNIT_POSITIONS } from '../../data/maps.ts';
 import { playsOf } from '../../data/plays.ts';
 import type { Play, PlayKind } from '../../data/plays.ts';
 import type { RealClub, RealPlayer } from '../../data/realTeams.ts';
-import type { BoardPlay, MapId, PlayerRole, PlayMastery, Side, TeamStyle } from '../../types.ts';
+import type { BoardPlay, MapId, PlayEdge, PlayerRole, PlayMastery, Side, TeamStyle } from '../../types.ts';
 import { ATTR, clamp } from '../career.ts';
-import { AGAIN, masteryOf, playWay, repeatPp } from '../plays.ts';
+import { addressOf, AGAIN, averageRepeat } from '../playMemory.ts';
+import { masteryOf, playWay } from '../plays.ts';
 import { demoAttackShare } from '../tactics/demoPlaybooks.ts';
 import { readHeatmap, usualDefense, zoneOf } from './demo.ts';
 import { getRevealedVices } from './depthMechanics.ts';
@@ -24,7 +25,8 @@ const round1 = (n: number) => Math.round(n * 10) / 10 + 0;
 /**
  * Cada parcela do valor da jogada, em pontos nos rounds em que ela sai. LEVEL: o domínio. STAR: o homem de quem ela depende.
  * LIGHT: TR entrando onde eles deixam pouca gente. LEAN: CT com gente a mais no bomb para onde eles vão. HABIT e STYLE: o
- * que a demo mostrou deles. FRESH: quanto os rivais já viram. REPEAT: quantas vezes ela deve sair no mesmo mapa.
+ * que a demo mostrou deles. FRESH: quanto os rivais já viram. REPEAT: quantas vezes ela deve sair no mesmo mapa, e quantas o
+ * time deve entrar no mesmo bomb.
  */
 export type PlayReasonId = 'LEVEL' | 'STAR' | 'LIGHT' | 'LEAN' | 'HABIT' | 'STYLE' | 'FRESH' | 'REPEAT';
 export interface PlayReason {
@@ -95,6 +97,8 @@ const STYLE_PP: Record<TeamStyle, Partial<Record<PlayKind, number>>> = {
  */
 const SEEN = { usual: 0.7, known: 4 } as const;
 const FRESH_PP = 1.5;
+/** Parte das chamadas do lado num bomb só em que o livro já conta para eles aonde o time vai. */
+const CROWDED = 0.6;
 /** Quanto a chamada pende para a jogada que mais rende, e até onde. */
 const CALL_PP = 6;
 const CALL_RANGE = [0.5, 2] as const;
@@ -176,7 +180,6 @@ const freshReason = (times: number): PlayReason => {
 };
 
 /** Uma coisa que o outro time faz e a jogada pune, ou alimenta. */
-export interface PlayEdge extends Pick<PlayReason, 'pp' | 'site' | 'habit' | 'style'> { of: 'LIGHT' | 'LEAN' | 'HABIT' | 'STYLE' }
 /** Quantas de cada a ficha da jogada mostra. */
 const EDGES = 3;
 /** Contra o que esta jogada é boa e o que a quebra, antes de saber quem é o adversário: as mesmas tabelas da conta. */
@@ -239,12 +242,15 @@ export function mapPlays(state: FmCareerState, opponent: RealClub | null, mapId:
     });
     const inBook = list.filter((p) => p.inBook);
     const calls = spreadCalls(inBook.map((p) => p.weight), rounds);
+    // Quanto do livro bate em cada bomb: é o que eles passam a esperar.
+    const into = (site: Bomb) => inBook.reduce((sum, p, i) => sum + (addressOf(p.play) === site ? calls[i] : 0), 0);
     return list.map((p): PlayOn => {
       const at = inBook.indexOf(p);
       // Fora do livro, a conta é a de quem entra nele: uma a mais para dividir os rounds.
       const times = at < 0 ? rounds / (inBook.length + 1) : calls[at];
-      // Na média das vezes em que ela sai: a primeira surpreende, e cada uma depois vale menos.
-      const repeat: PlayReason = { of: 'REPEAT', pp: round1(repeatPp(Math.max(0, times - 1) / 2)) };
+      const site = addressOf(p.play);
+      const part = site ? Math.min(1, (into(site) + (at < 0 ? times : 0)) / rounds) : 0;
+      const repeat: PlayReason = { of: 'REPEAT', pp: round1(averageRepeat(p.play, p.pp, times, part, rounds)), ...(site && part >= CROWDED && { site }) };
       return { ...p, weight: round1(p.weight), calls: at < 0 ? 0 : times, pp: round1(p.pp + repeat.pp), reasons: [...p.reasons, repeat] };
     });
   });
@@ -254,11 +260,20 @@ export function mapPlays(state: FmCareerState, opponent: RealClub | null, mapId:
 export const playSpotsNow = (play: Play, { moves }: Pick<MapPlaybook, 'moves'>): Record<PlayerRole, string> =>
   Object.fromEntries(Object.keys(play.men).map((slot) => [slot, playWay(play, slot as PlayerRole, moves?.[play.id]?.spots)[0]])) as Record<PlayerRole, string>;
 
+/** Pontos a partir dos quais um motivo já marca a jogada. */
+const TELLING_PP = 1;
+/** O que mais pesa nela contra este adversário, a favor ou, sem nada a favor, contra. */
+export function mainEdge(reasons: readonly PlayReason[]): PlayEdge | undefined {
+  const tells = reasons.filter((r) => Math.abs(r.pp) >= TELLING_PP && (r.of === 'LIGHT' || r.of === 'LEAN' || r.of === 'HABIT' || r.of === 'STYLE')).sort((a, b) => b.pp - a.pp);
+  const top = tells[0]?.pp > 0 ? tells[0] : tells[tells.length - 1];
+  return top && { of: top.of as PlayEdge['of'], pp: top.pp, ...(top.site && { site: top.site }), ...(top.habit && { habit: top.habit }), ...(top.style && { style: top.style }) };
+}
+
 /** Uma ficha por jogada do livro: acende no round em que ela sai. */
 export const playCards = (state: FmCareerState, plays: readonly PlayOn[], mapId: MapId): WeekCard[] =>
-  plays.filter((p) => p.inBook).map(({ play, pp, calls, reasons }): WeekCard => ({
+  plays.filter((p) => p.inBook).map(({ play, pp, calls, reasons }) => ({ play, pp, calls, reasons, edge: mainEdge(reasons) })).map(({ play, pp, calls, reasons, edge }): WeekCard => ({
     id: `play-${play.id}`, source: 'BOOK', when: 'PLAY', play: play.id, pp, label: play.name,
-    share: Math.round((calls / CALLED_ROUNDS) * CALLED_SHARE * 1e4) / 1e4, repeat: reasons.find((r) => r.of === 'REPEAT')!.pp,
+    share: Math.round((calls / CALLED_ROUNDS) * CALLED_SHARE * 1e4) / 1e4, repeat: reasons.find((r) => r.of === 'REPEAT')!.pp, ...(edge && { edge }),
     ...(state.prepDays?.[`book-${mapId}`] !== undefined && { day: state.prepDays[`book-${mapId}`] }),
   }));
 

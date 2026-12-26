@@ -61,6 +61,16 @@ export interface Bot extends Body {
   /** Parte do recuo que ele compensa nesta rajada, e o desvio de lado. */
   pull: number;
   drift: number;
+  /** Quanto a mira está abaixo do alvo agora para segurar o recuo, em radianos. */
+  comp: number;
+  /** Já chegou ao abrigo para onde correu. */
+  hid: boolean;
+  /** Balas que ainda saem depois que o alvo caiu. */
+  spill: number;
+  /** Até que parte da velocidade máxima ele aceita dar o primeiro tiro desta rajada. */
+  haste: number;
+  /** A quantos metros do alvo a mira precisa estar para sair a primeira bala. */
+  early: number;
   /** Mira na cabeça nesta rajada. */
   high: boolean;
 
@@ -105,6 +115,8 @@ export interface Bot extends Body {
   watch: Watch[];
   /** O time mandou esperar aqui. */
   wait: boolean;
+  /** O técnico mandou este segurar: espera quieto, sem mostrar o ombro. */
+  still?: boolean;
   arrived: boolean;
   /** Parte do caminho que se faz no shift neste momento do round: a tática diz. */
   shy: number;
@@ -175,8 +187,12 @@ export interface Ask {
   until?: number;
   /** Segundos que quem entra espera por ela. Sem ele, o tempo de a fumaça abrir. */
   hold?: number;
-  /** O arremesso ensaiado. Com a execução em andamento, o dono espera a hora no lugar de onde ele sai. */
+  /** O arremesso ensaiado. O dono espera a hora no lugar de onde ele sai: a da porta, com a execução já em andamento. */
   pro?: LineUp;
+  /** Sai na largada da jogada, com o time ainda nos pontos de espera. */
+  early?: boolean;
+  /** Quantas dessa o dono tinha quando foi jogar. Se uma troca de tiro o interrompe, ele volta a ela depois. */
+  sent?: number;
 }
 
 /** Granada no ar. `tx` e `tz` são onde quem jogou quer que ela abra. */
@@ -241,6 +257,14 @@ export function nearestEnemy(s: Sim, b: Bot): number {
   for (const e of s.bots) if (e.alive && e.side !== b.side) least = Math.min(least, Math.hypot(e.x - b.x, e.z - b.z));
   return least;
 }
+
+/** O time não sabe de ninguém a menos de `metres` nos últimos `seconds`. */
+export function quiet(s: Sim, b: Bot, metres: number, seconds: number): boolean {
+  return s.bots.every((e) => {
+    const k = s.know[b.side][e.i];
+    return !k || !e.alive || e.side === b.side || s.t - k.t > seconds || Math.hypot(k.x - b.x, k.z - b.z) > metres;
+  });
+}
 export const topSpeed = (b: Bot): number => {
   if (b.hand === 'knife' || b.hand === 'c4') return KNIFE_TOP;
   if (b.hand !== 'gun') return NADE_TOP;
@@ -287,7 +311,7 @@ export function createSim(world: EngineWorld, seed: number, specs: BotSpec[], lo
     return {
       i, side: p.side, alive: true, hp: p.hp ?? 100, armor: p.armor, skill: p.skill, tapper: p.tapper ?? 0, gun: p.gun, ammo: GUNS[p.gun].mag, hand: 'gun', ready: 0,
       reloading: false, scoped: false, x, y, z, vx: 0, vz: 0, cell: p.cell, low: 0, hop: null,
-      yaw, pitch: 0, yawRate: 0, pitchRate: 0, errYaw: 0, errPitch: 0, nextShot: 0, shots: 0, burst: 0, heat: 0, pull: 1, drift: 0, high: true,
+      yaw, pitch: 0, yawRate: 0, pitchRate: 0, errYaw: 0, errPitch: 0, nextShot: 0, shots: 0, burst: 0, heat: 0, pull: 1, drift: 0, comp: 0, hid: false, spill: 0, haste: 0.33, early: 0.2, high: true,
       vis: specs.map(() => 0), notice: specs.map(() => 0), since: specs.map(() => -9), foe: -1, foeSeen: -9, blind: -1, hurtAt: -9, hurtBy: -1, brake: 0,
       mode: 'hold', until: 0, dodge: 0, dodgeUntil: 0, crouch: false,
       lookX: x + Math.sin(yaw) * 10, lookY: y + 1.6, lookZ: z + Math.cos(yaw) * 10, lookUntil: 0,

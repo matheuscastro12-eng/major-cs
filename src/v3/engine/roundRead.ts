@@ -5,7 +5,8 @@ import { callInForce } from './calls.ts';
 import type { CallText } from './callStory.ts';
 import { DEFUSE_SECONDS, getOpponentScore, getUserScore, isPistolRound, metresTo, siteLandmark, zoneOf } from './liveMatch.ts';
 import { isMapPoint, opensHalf } from './overtime.ts';
-import { playName } from './plays.ts';
+import { MASTERY_MEANS, runLines } from './playRead.ts';
+import { playName, playRun } from './plays.ts';
 
 export type ReadTone = 'flat' | 'good' | 'bad' | 'edge';
 export interface RoundRead {
@@ -56,6 +57,18 @@ function defuseRace(m: LiveMatchState, unit: LiveUnit): number {
   return m.c4TimerSec - Math.max(0, (unit.hasKit ? DEFUSE_SECONDS.kit : DEFUSE_SECONDS.bare) - m.defuseProgressSec);
 }
 
+/** Quanto a tela espera uma granada da jogada antes de contar que ela faltou, e por quanto tempo conta. */
+const NADES_SEC = 5;
+const TOLD_SEC = 5;
+/** Como a jogada acabou de sair. Com tudo no lugar conta na hora; com granada faltando, quando já não dá mais tempo dela. */
+function readRun(m: LiveMatchState): CallText | null {
+  const run = playRun(m), seen = m.play?.seen;
+  if (!run?.asked || run.dropped || !seen) return null;
+  const since = m.roundElapsedSec - seen.at - (run.out < run.asked ? NADES_SEC : 0);
+  const [line] = runLines(run);
+  return line && since >= 0 && since < TOLD_SEC ? line : null;
+}
+
 /** A situação do round agora, do ponto de vista de quem joga. */
 export function readRound(m: LiveMatchState): RoundRead {
   const side = m.userSide, foe: Side = side === 'TR' ? 'CT' : 'TR', attack = side === 'TR';
@@ -94,16 +107,17 @@ export function readRound(m: LiveMatchState): RoundRead {
 
   if (attack) {
     if (call === 'SEGURAR_BOMB') return read('flat', text('read.wait'), spread(m));
-    if (m.roundPhase === 'execute') return read('good', text('read.enter', { site }), within(m, side, site, ON_SITE_M) ? onSite(m, site, foe) : text('read.defenders', { site, count: within(m, foe, site, NEAR_M) }));
+    const ran = readRun(m);
+    if (m.roundPhase === 'execute') return read('good', text('read.enter', { site }), ran ?? (within(m, side, site, ON_SITE_M) ? onSite(m, site, foe) : text('read.defenders', { site, count: within(m, foe, site, NEAR_M) })));
     const left = Math.ceil(m.roundClockSec - m.executeAtClockSec);
-    return left > 0 ? read('flat', text('read.open'), text('read.executeIn', { site, sec: left })) : read('flat', text('read.toSite', { site }), spread(m));
+    return left > 0 ? read('flat', text('read.open'), ran ?? text('read.executeIn', { site, sec: left })) : read('flat', text('read.toSite', { site }), spread(m));
   }
   if (entering) {
     const here = within(m, side, crowd.s, ON_SITE_M);
     return read('bad', text('read.foeEnter', { site: crowd.s }), text('read.coming', { ours: here, coming: Math.max(0, within(m, side, crowd.s, NEAR_M) - here) }));
   }
   if (crowd.count >= CROWD) return read('edge', text('read.near', { count: crowd.count, site: crowd.s }), spread(m));
-  return read('flat', text('read.hold'), spread(m));
+  return read('flat', text('read.hold'), readRun(m) ?? spread(m));
 }
 
 // ─── O começo ────────────────────────────────────────────────────────────────
@@ -138,7 +152,7 @@ export function readOpening(m: LiveMatchState): RoundOpening {
   const [ours, theirs] = [getUserScore(m), getOpponentScore(m)];
   const stake = isMapPoint(ours, theirs) ? text(ours > theirs ? 'read.stake.win' : 'read.stake.lose')
     : isPistolRound(m.round) ? text('read.stake.pistol')
-      : opensHalf(m.round + 1) ? text('read.stake.lastOfHalf') : readMarking(m);
+      : opensHalf(m.round + 1) ? text('read.stake.lastOfHalf') : readMarking(m) ?? (m.play && !m.play.dropped ? text(MASTERY_MEANS[m.play.mastery]) : null);
   return { attack, buys: m.roundBuy ? { ours: m.roundBuy[m.userSide], theirs: m.roundBuy[foe] } : null, plan, stake };
 }
 

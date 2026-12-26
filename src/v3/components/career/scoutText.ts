@@ -6,6 +6,11 @@ import { moneyK } from "./fmWeek";
 const byLevel = (a: { overall: number }, b: { overall: number }) => a.overall - b.overall;
 
 /** O que a ordem da base faz, em número, antes do clique. Se não dá para cumprir hoje, o motivo. `short` é a versão do cartão. */
+/** Por que não dá para mandar um olheiro agora: todos fora, ou falta caixa. */
+export const scoutShut = (s: F.FmCareerState, costK: number): string =>
+  F.getDepth(s).scouts.length >= F.scoutCapacity(s) ? t("scout.block.SLOTS")
+    : F.getUserClub(s).balanceK < costK ? t("scout.block.CASH", { cost: moneyK(costK) }) : "";
+
 export function orderText(s: F.FmCareerState, order: ScoutOrder, short = false): string {
   const focus = F.getDepth(s).academyFocus,
     cost = moneyK(F.focusCostK(s)),

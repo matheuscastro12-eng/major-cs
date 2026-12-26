@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { ORDER } from "./order";
 import { moveOf, trail } from "./screen";
 import type { Move, Order } from "./screen";
 import { msOf } from "./tokens";
@@ -14,6 +15,14 @@ const order: Order = {
 const move = (a: string, b: string) => moveOf(order, a, b);
 
 describe("troca de tela", () => {
+  it("a sede entra e sai como tela de dentro de Diretoria, e a cidade marcada não mexe a tela", () => {
+    const at = (a: string, b: string) => moveOf(ORDER, a, b);
+    expect(at("#carreira/diretoria", "#carreira/diretoria/sede")).toBe("in");
+    expect(at("#carreira/diretoria/sede/budapest", "#carreira/diretoria")).toBe("out");
+    expect(at("#carreira/diretoria/sede", "#carreira/diretoria/sede/budapest")).toBe("cut");
+    expect(at("#carreira/diretoria/sede", "#carreira/hub")).toBe("prev");
+  });
+
   it("anda para o lado entre abas vizinhas, no sentido do menu", () => {
     expect(move("#carreira/hub", "#carreira/elenco")).toBe("next");
     expect(move("#carreira/mercado", "#carreira/inbox")).toBe("prev");

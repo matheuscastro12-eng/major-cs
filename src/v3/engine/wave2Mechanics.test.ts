@@ -212,7 +212,10 @@ describe('diretoria', () => {
   });
 
   it('a confiança volta para o que o trabalho mostra', () => {
-    expect(reviewBoardMonth(at(100)).board.confidence).toBeLessThan(100);
+    // Mês bom não tira nada de quem está no topo; com o caixa no vermelho, tira.
+    const top = at(100);
+    expect(reviewBoardMonth(top).board.confidence).toBe(100);
+    expect(reviewBoardMonth({ ...top, clubs: top.clubs.map((c) => (c.id === top.userClubId ? { ...c, balanceK: -100 } : c)) }).board.confidence).toBeLessThan(100);
     expect(reviewBoardMonth(at(5)).board.confidence).toBeGreaterThan(5);
   });
 

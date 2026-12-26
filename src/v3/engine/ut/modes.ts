@@ -125,11 +125,13 @@ function arenaMode(state: UtState, now: number): UtModes['ARENA'] {
 }
 
 /**
- * O modo da vez, na mesma urgência da Casa: o que tem hora para fechar, a meta da semana a uma vitória, o Draft que já foi
- * pago. Depois, o Rivals enquanto houver meta da semana; sem ela, os elencos do dia, que pagam mais.
+ * O modo da vez, na mesma urgência da Casa: a primeira partida do clube, que é no Rivals; o que tem hora para fechar, a meta
+ * da semana a uma vitória, o Draft que já foi pago. Depois, o Rivals enquanto houver meta da semana; sem ela, os elencos do
+ * dia, que pagam mais.
  */
 export function modeOfNow({ RIVALS, WEEKEND, DRAFT }: UtModes): UtModeId {
   const week = RIVALS.goal?.unit === 'WINS' ? RIVALS.goal.target - RIVALS.goal.at : 0;
+  if (!WEEKEND.state.history.length) return 'RIVALS';
   if (WEEKEND.game) return 'WEEKEND';
   if (week === 1) return 'RIVALS';
   if (DRAFT.status === 'MONTANDO' || DRAFT.status === 'JOGANDO') return 'DRAFT';

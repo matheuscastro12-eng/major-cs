@@ -4,8 +4,8 @@ import { playName } from "../../../engine/plays";
 import { td, useI18n } from "../../../i18n";
 import type { MapId } from "../../../types";
 import { Icon } from "../../CsIcons";
-import { dayFull, keys } from "../fmText";
-import { decimal, mapName } from "../fmWeek";
+import { dayFull, keys, signed } from "../fmText";
+import { decimal, mapName, moneyK } from "../fmWeek";
 import { pp, tenths } from "../prepText";
 import { BLOCK_ICON } from "./weekIcons";
 
@@ -69,7 +69,10 @@ export default function DayOptions({ s, set, day, map }: { s: F.FmCareerState; s
             <span className="pl-icon" aria-hidden="true"><Icon name={BLOCK_ICON[kind]} size={18} /></span>
             <span>
               {td(F.TRAINING_BLOCKS[kind].label)}
-              <small>{t("training.focus.cost", { value: F.TRAINING_BLOCKS[kind].fatigue ? pp(F.TRAINING_BLOCKS[kind].fatigue) : "0" })}</small>
+              <small>
+                {t("training.focus.cost", { value: F.TRAINING_BLOCKS[kind].fatigue ? pp(F.TRAINING_BLOCKS[kind].fatigue) : "0" })}
+                {kind === "MEDIA_DAY" && ` · ${moneyK(F.mediaDayK(s))}`}
+              </small>
             </span>
             {figure(gain)}
           </button>
@@ -79,7 +82,9 @@ export default function DayOptions({ s, set, day, map }: { s: F.FmCareerState; s
         <p>
           {solo
             ? t("training.focusShare", { nick: solo.nick, odds: odds(solo, solo.id), without: odds(solo), others: decimal(F.FOCUS_SHARE.others, 1) })
-            : td(F.TRAINING_BLOCKS[block.kind].effect)}
+            : block.kind === "MEDIA_DAY"
+              ? t("training.mediaDay", { money: moneyK(F.mediaDayK(s)), fans: signed(F.MEDIA_DAY.fans), morale: signed(F.MEDIA_DAY.morale) })
+              : td(F.TRAINING_BLOCKS[block.kind].effect)}
         </p>
         {block.kind === "SCRIM" && (
           <label>

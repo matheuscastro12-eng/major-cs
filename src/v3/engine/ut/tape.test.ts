@@ -106,7 +106,8 @@ describe('o registro do round pela rede', () => {
 
   it('rival escondido não deixa rastro: nem no quadro, nem no tiro, nem na granada', () => {
     let [frames, shots, secret, wiped] = [0, 0, 0, 0];
-    for (const { m, truth, slice, packets } of relay(3, 4)) {
+    // Um time inteiro no chão com a C4 ainda contando é raro: uma partida só pode não ter nenhum.
+    for (const seed of [3, 4, 5, 6, 7]) for (const { m, truth, slice, packets } of relay(seed, 8)) {
       if (slice.over) continue;
       const real = truth.sim!;
       packets.forEach((packet, seat) => {

@@ -76,7 +76,7 @@ function Match({ s, v, c, pair, big, style }: View & { c: BoardCard; pair?: bool
     { fixture, record } = F.getDayContext(s),
     next = !record && fixture?.node?.id === n.id,
     match = n.matchId && s.matchHistory.some((m) => m.id === n.matchId) ? n.matchId : undefined,
-    href = match ? fmHref("resultado", match) : next ? fmHref("pre-jogo", fixture!.key) : n.winnerId ? fmHref("torneio", v.id) : undefined,
+    href = match ? fmHref("resultado", match) : next ? fmHref("pre-jogo", fixture!.key) : n.winnerId ? (v.stages.length && n.score ? fmHref("hltv", "partida", n.id) : fmHref("torneio", v.id)) : undefined,
     props = { className: pair ? "cup-duel" : "cup-game", style, "data-node": n.id, "data-mine": mine || undefined, "data-next": (mine && !n.winnerId) || undefined },
     sides = ([0, 1] as const).map((i) => {
       const id = n.slots[i],
@@ -89,9 +89,9 @@ function Match({ s, v, c, pair, big, style }: View & { c: BoardCard; pair?: bool
         </span>
       );
     });
-  // Os outros resultados levam todos à página do evento, que já tem o link próprio no alto: o Tab não precisa parar em cada um.
+  // Jogo de rival encerrado abre a página dele no portal, com o placar.
   return href ? (
-    <a {...props} href={href} tabIndex={mine ? undefined : -1}>
+    <a {...props} href={href}>
       {sides}
     </a>
   ) : (
@@ -136,7 +136,7 @@ function Grid({ s, v, b, to }: View & { b: Board; to?: string }) {
         {b.rounds.map((r) => (
           <li key={r.round} data-now={r.now || undefined}>
             <h4 style={at(r)}>
-              {roundShort(r.round)} {!r.pools.length && <small>BO{r.bestOf}</small>}
+              <span>{roundShort(r.round)}</span> {!r.pools.length && <small>BO{r.bestOf}</small>}
             </h4>
             {r.cards.map((c) => <Match key={c.node.id} s={s} v={v} c={c} big={b.big} style={at(c, c.h)} />)}
             {r.pools.map((p) => {

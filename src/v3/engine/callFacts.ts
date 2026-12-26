@@ -28,7 +28,7 @@ const TRAP_LANDS = 0.5 + 0.5 * TRAP_CHANCE;
 const ENOUGH_ROUNDS = 3;
 const FAVOURITE = 0.6;
 
-const fact = (tone: FactTone, key: CallText['key'], params?: CallText['params']): CallFact => ({ tone, key, ...(params && { params }) });
+export const fact = (tone: FactTone, key: CallText['key'], params?: CallText['params']): CallFact => ({ tone, key, ...(params && { params }) });
 const living = (m: LiveMatchState, side: Side): LiveUnit[] => m.units.filter((u) => u.alive && u.side === side);
 const metres = (m: LiveMatchState, u: LiveUnit, site: 'A' | 'B') => metresTo(m, u, siteLandmark(m.mapId, site));
 
@@ -73,6 +73,12 @@ function habitOf(m: LiveMatchState, site: 'A' | 'B'): { count: number; total: nu
   return { count: seen.filter((r) => r.facts!.site === site).length, total: seen.length };
 }
 
+/** O costume deles neste bomb, com rounds bastantes para falar dele. */
+export function habitFact(m: LiveMatchState, site: 'A' | 'B', key: CallText['key'] = 'live.fact.habit'): CallFact | null {
+  const { count, total } = habitOf(m, site);
+  return total >= ENOUGH_ROUNDS ? fact(count / total >= FAVOURITE ? 'good' : 'flat', key, { count, total }) : null;
+}
+
 function defendFact(m: LiveMatchState, { call, wanted }: CallOption): CallFact | null {
   if (call === 'SEGURAR_BOMB') return null;
   if (call === 'FAKE') {
@@ -83,10 +89,8 @@ function defendFact(m: LiveMatchState, { call, wanted }: CallOption): CallFact |
   const site = wanted!, theirs = near(m, 'TR', site), ours = near(m, 'CT', site);
   if (site === habitSite(m) && knowsHabit(m, 'EXECUCAO_REPETIDA')) return fact('good', 'live.hintRepeat');
   if (theirs >= 2) return fact(ours < theirs ? 'good' : 'flat', 'live.fact.near', { theirs, ours });
-  const { count, total } = habitOf(m, site);
-  if (total >= ENOUGH_ROUNDS) return fact(count / total >= FAVOURITE ? 'good' : 'flat', 'live.fact.habit', { count, total });
   // Ainda sem ninguém por perto, vale onde cada um foi posto: é a conta do alto da tela.
-  return fact('flat', 'live.fact.ours', { ours: posted(m, 'CT')[site] });
+  return habitFact(m, site) ?? fact('flat', 'live.fact.ours', { ours: posted(m, 'CT')[site] });
 }
 
 function plantedFact(m: LiveMatchState, side: Side, { call }: CallOption): CallFact | null {

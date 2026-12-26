@@ -11,6 +11,9 @@ export function roundStreaks(m: LiveMatchState): Record<string, number> {
 const FELL_SECONDS = 2.5;
 export const justFell = (m: LiveMatchState, id: string) => (m.roundKills ?? []).some((k) => k.victimId === id && m.roundElapsedSec - k.t < FELL_SECONDS);
 
+/** A letra do bomb anda com a palavra anterior, para não sobrar sozinha na linha de baixo. */
+export const glue = (text: string) => text.replace(/ ([AB])\b/g, "\u00a0$1");
+
 /** Dano por round até aqui, com o round em andamento na conta. */
 export const adrOf = (m: LiveMatchState, u: LiveUnit) =>
   Math.round(u.stats.damage / Math.max(1, m.roundLog.length + (m.roundPhase === "ended" || m.finished ? 0 : 1)));
