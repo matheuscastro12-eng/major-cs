@@ -1,7 +1,7 @@
 // Retratos de estúdio dos titulares que nem o bo3.gg nem a Liquipedia tinham. Vieram do CS Manager, que cedeu a arte ao
 // projeto (ver CREDITS.md). O crédito aparece na entrada do jogo e fica enquanto as fotos ficarem.
 const csmLocal: Record<string, string> = Object.fromEntries([
-  '1nvisiblee', 'adamb', 'adams', 'alxc', 'aragornn', 'arrozdoce', 'bart4k', 'bekker', 'bnox', 'brooxsy', 'clax', 'controlez', 'cryptic', 'danistzz',
+  '1nvisiblee', 'adamb', 'adams', 'alxc', 'aragornn', 'arrozdoce', 'bart4k', 'bekker', 'bnox', 'brooxsy', 'chucky', 'clax', 'controlez', 'cryptic', 'danistzz',
   'demente', 'demho', 'detr0ittj', 'diozera', 'djoko', 'djon8', 'dragon', 'draken', 'dukefissura', 'ewjerkz', 'expsasiki', 'f1ku', 'flayy', 'forsyy',
   'grizz', 'h0kz', 'h1te', 'h4san4tor', 'hallzerk', 'infinite', 'interz', 'jeorge', 'joey', 'junior', 'k4nfuz', 'kaiser', 'kalash', 'kei', 'kraghen',
   'krazy', 'krimbo', 'krimz', 'kunai', 'kusme', 'kwezz', 'kylar', 'kyuubii', 'marke', 'meowpop', 'motm', 'mutiris', 'nardes', 'nbqq', 'neqy',

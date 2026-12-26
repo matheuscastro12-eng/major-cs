@@ -264,7 +264,7 @@ export default {
   "landing.manchetesRankingMundialELideresEm": "Manchetes, ranking mundial e líderes em cinco métricas.",
   "landing.seusMaioresLancesEmReplay3d": "Seus maiores lances em replay 3D, grafites e stickers.",
   "landing.credencialClubeFavoritoTemaETrofeus": "Credencial, clube favorito, tema e troféus.",
-  "landing.creditos": "Fotos e escudos: bo3.gg, Liquipedia Commons e CS Manager (arte cedida ao projeto).",
+  "landing.creditos": "Fotos e escudos: bo3.gg, Liquipedia Commons, Wikimedia Commons (BLAST Premier, Esports Kingdom, CC BY), playliga/mods e CS Manager (arte cedida ao projeto).",
   "landing.informacoesLegais": "Informações legais",
   "landing.termos": "Termos",
   "landing.privacidade": "Privacidade",

@@ -21,7 +21,7 @@ const SHOW_MS = 5200;
 function star(starters: RealPlayer[]): RealPlayer | undefined {
   const best = [...starters].sort((a, b) => b.overall - a.overall);
   return best.find((p) => {
-    const url = playerPhoto(p.nick, false);
+    const url = playerPhoto(p.nick);
     return url && !isEventPhoto(url);
   }) ?? best[0];
 }

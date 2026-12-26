@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 import { REAL_CLUBS } from "../data/realTeams";
 import AcademyPortraitSvg from "./AcademyPortraitSvg";
+import NoPhoto from "./NoPhoto";
 import { portraitFile } from "./shareCard";
 
 it("quem não tem foto leva para o card o retrato desenhado, sem nada que o navegador precise buscar", () => {
@@ -20,4 +21,13 @@ it("quem não tem foto leva para o card o retrato desenhado, sem nada que o nave
     expect(svg.match(/<rect/g)!.length).toBe(3);
     if (club) expect(svg).toContain(club.primaryColor);
   }
+});
+
+it("pessoa de verdade sem foto vai para o card com a camisa do clube e sem rosto inventado", () => {
+  const club = REAL_CLUBS.find((c) => c.id === "100thieves")!,
+    svg = decodeURIComponent(portraitFile(renderToStaticMarkup(<NoPhoto nick="poiii" club={club} />)));
+  expect(svg).toContain(club.primaryColor);
+  expect(svg).toMatch(/viewBox="0 0 120 134"/);
+  expect(svg).not.toMatch(/<image|<text|href=/);
+  expect(renderToStaticMarkup(<NoPhoto nick="bjarkn" club={club} />)).toMatch(/viewBox="0 0 160 192"/);
 });

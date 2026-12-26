@@ -7,7 +7,7 @@ import { getUtTemplate, UT_CARD_CATALOG } from '../engine/ut/cards.ts';
 import { tierForRank } from '../engine/career/shared.ts';
 import { FEATURED_SQUADS } from '../engine/ut/featuredBattles.ts';
 import { isEventPhoto, playerPhoto } from './playerPhotos.ts';
-import { ageText, FORMER_CLUBS, FORMER_PLAYERS, FREE_AGENTS, getAllRealPlayers, getClubById, PLAYER_RATINGS, PLAYER_ROLES, REAL_CLUBS, STAND_INS, VRS_2026_12_07 } from './realTeams.ts';
+import { ACADEMY_PROSPECTS_POOL, ageText, FORMER_CLUBS, FORMER_PLAYERS, FREE_AGENTS, getAllRealPlayers, getClubById, isRealPlayer, PLAYER_RATINGS, PLAYER_ROLES, REAL_CLUBS, STAND_INS, VRS_2026_12_07 } from './realTeams.ts';
 
 const repeated = (values: string[]) => values.filter((v, i) => values.indexOf(v) !== i);
 const nickOf = (p: { nick: string }) => p.nick.toLowerCase();
@@ -108,6 +108,13 @@ describe('nota e função por estatística de verdade', () => {
     }
   });
 
+  it('quem é criação do jogo nunca passa por pessoa de verdade, que sem foto aparece sem rosto', () => {
+    const youths = [...REAL_CLUBS.flatMap((c) => c.players.filter((p) => p.academy)), ...ACADEMY_PROSPECTS_POOL].map((p) => p.nick);
+    expect(youths.filter(isRealPlayer)).toEqual([]);
+    expect(['halvorn', 'taioba', 'sagui7', 'lesavik', 'taiga11', 'bozdag'].filter(isRealPlayer)).toEqual([]);
+    expect(['poiii', 'DEV1CE', 'n1ssim', FORMER_PLAYERS[0].nick].filter((nick) => !isRealPlayer(nick))).toEqual([]);
+  });
+
   it('o perfil de verdade muda o jeito do jogador, sem mudar a força', () => {
     for (const { d } of Object.values(PLAYER_RATINGS)) if (d) expect(Math.abs(d.reduce((s, v) => s + v, 0))).toBeLessThanOrEqual(3);
     expect(getClubById('mibr')!.players.find((p) => p.nick === 'insani')!.stats.adr).toBeGreaterThan(85);
@@ -119,17 +126,21 @@ describe('fotos dos jogadores', () => {
     expect(Object.values(liquipediaLocal).filter((f) => !existsSync(`public${f}`))).toEqual([]);
   });
 
-  it('o Manager usa a foto local da Liquipedia quando o bo3 não tem', () => {
-    for (const ut of [true, false]) expect(playerPhoto('coldzera', ut)).toBe(liquipediaLocal.coldzera);
+  it('a foto da Liquipedia entra quando o bo3 não tem', () => {
+    expect(playerPhoto('coldzera')).toBe(liquipediaLocal.coldzera);
   });
 
-  it('a foto local vence a URL remota, que só vale no Manager', () => {
-    expect(playerPhoto('910', false)).toBe(liquipediaLocal['910']);
-    expect(playerPhoto('910', false, [liquipediaLocal['910']])).toBe(photos['910']);
-    expect(playerPhoto('910', true, [liquipediaLocal['910']])).toBeUndefined();
+  it('só sai foto que está no pacote: endereço antigo do bo3 não vira pedido à rede', () => {
+    for (const nick of Object.keys(photos)) expect(playerPhoto(nick) ?? '/players/').toMatch(/^\/players\//);
+    expect(playerPhoto('910', [liquipediaLocal['910']])).toBeUndefined();
+  });
+
+  it('o recorte guardado pelo nick vale mesmo com endereço morto na lista do bo3', () => {
+    for (const nick of ['Ax1Le', 'nafany', 'destiny', 'Tomate']) expect(playerPhoto(nick)).toBe(`/players/bo3-${nick.toLowerCase()}.webp`);
+    expect(isEventPhoto(playerPhoto('dev1ce')!)).toBe(true);
   });
 
   it('o recorte de estúdio do bo3 continua na frente', () => {
-    expect(isEventPhoto(playerPhoto('ZywOo', false)!)).toBe(false);
+    expect(isEventPhoto(playerPhoto('ZywOo')!)).toBe(false);
   });
 });

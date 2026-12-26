@@ -265,7 +265,7 @@ const catalog: Catalog = {
   "landing.manchetesRankingMundialELideresEm": "Заголовки, мировой рейтинг и лидеры по пяти метрикам.",
   "landing.seusMaioresLancesEmReplay3d": "Твои лучшие моменты в 3D-повторе, граффити и стикеры.",
   "landing.credencialClubeFavoritoTemaETrofeus": "Аккредитация, любимый клуб, тема и трофеи.",
-  "landing.creditos": "Фотографии и эмблемы: bo3.gg, Liquipedia Commons и CS Manager (материалы предоставлены проекту).",
+  "landing.creditos": "Фотографии и эмблемы: bo3.gg, Liquipedia Commons, Wikimedia Commons (BLAST Premier, Esports Kingdom, CC BY), playliga/mods и CS Manager (материалы предоставлены проекту).",
   "landing.informacoesLegais": "Правовая информация",
   "landing.termos": "Условия",
   "landing.privacidade": "Конфиденциальность",
