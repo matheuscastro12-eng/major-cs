@@ -19,6 +19,7 @@ import type { FmWeek } from "./fmWeek";
 import { nextEvent } from "./nextEvent";
 import { cardName } from "./prepText";
 import EntryNote from "./entry/EntryNote";
+import SundayCup from "./entry/SundayCup";
 import { winsText } from "./entry/entryText";
 import SpotNote from "./SpotNote";
 import { spotLines } from "./spotText";
@@ -255,7 +256,7 @@ function LastEvent({ s, v }: { s: F.FmCareerState; v: FmCompetitionView }) {
 }
 
 /** O torneio na Visão Geral. Com jogo na semana: o próximo jogo e a chave da fase. Sem jogo: o próximo evento e a chave do último. */
-export default function FmTournamentSummary({ s, w }: { s: F.FmCareerState; w: FmWeek }) {
+export default function FmTournamentSummary({ s, set, w }: { s: F.FmCareerState; set: (n: F.FmCareerState) => void; w: FmWeek }) {
   const { t } = useI18n();
   // Depois do jogo vale o registro: a queda no ranking já pode ter trocado o evento da semana.
   const id = w.context.record?.competitionId ?? F.currentCompetitionId(s),
@@ -263,6 +264,7 @@ export default function FmTournamentSummary({ s, w }: { s: F.FmCareerState; w: F
   if (v && w.context.fixture)
     return (
       <div className="fm-ov-cup">
+        <SundayCup s={s} set={set} />
         <CupEvent key={`${v.id}-${v.focusId}-${v.status}`} s={s} v={v} start={focusStage(v, s.userClubId)}>
           <ClubGame s={s} w={w} v={v} />
         </CupEvent>

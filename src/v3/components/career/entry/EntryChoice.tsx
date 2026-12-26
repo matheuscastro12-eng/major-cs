@@ -3,11 +3,12 @@ import { useMemo, useState } from "react";
 import * as F from "../../../engine/career/fmCareer";
 import { formatPercent, td, useI18n } from "../../../i18n";
 import { VENUE_THEMES } from "../../../data/tournaments";
-import Portrait, { Logo } from "../../PlayerJerseyPortrait";
+import Portrait from "../../PlayerJerseyPortrait";
 import { fmHref } from "../fmRoutes";
-import { clubOf, placeText, signed } from "../fmText";
+import { placeText, signed } from "../fmText";
 import { cash, when } from "../spotText";
 import { adviceText, homeText, signedCash } from "./entryText";
+import Field from "./Field";
 import "./entry.css";
 
 type Props = { s: F.FmCareerState; set: (n: F.FmCareerState) => void; entry: F.WeekEntry };
@@ -145,22 +146,5 @@ function Change({ label, value, text, worse }: { label: string; value: number; t
     <dd data-tone={tone > 0 ? "up" : tone < 0 ? "down" : undefined}>
       {label} <b>{text(value)}</b>
     </dd>
-  );
-}
-
-/** Os inscritos do mais forte ao mais fraco, com o clube no lugar dele. */
-function Field({ s, read }: { s: F.FmCareerState; read: F.EventForecast }) {
-  const { t } = useI18n(),
-    above = F.seedAmong(read) - 1,
-    order = [...read.rivals.slice(0, above).map((r) => r.clubId), s.userClubId, ...read.rivals.slice(above).map((r) => r.clubId)];
-  return (
-    <div className="en-field">
-      <ol aria-hidden="true" data-size={order.length > 12 ? "many" : undefined}>
-        {order.map((id) => (
-          <li key={id} data-me={id === s.userClubId || undefined} title={clubOf(s, id)?.name}><Logo id={id} clubs={s.clubs} /></li>
-        ))}
-      </ol>
-      <p>{t("entry.field", { above, below: read.rivals.length - above })}</p>
-    </div>
   );
 }

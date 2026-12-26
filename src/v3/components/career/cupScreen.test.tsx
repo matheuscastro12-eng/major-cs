@@ -19,7 +19,7 @@ afterAll(() => {
   setLocale(before);
   vi.unstubAllGlobals();
 });
-const html = (s: F.FmCareerState) => renderToStaticMarkup(<FmTournamentSummary s={s} w={fmWeek(s)} />);
+const html = (s: F.FmCareerState) => renderToStaticMarkup(<FmTournamentSummary s={s} set={() => {}} w={fmWeek(s)} />);
 /** Só o texto que se lê: sem marcação nem escapes. */
 const read = (page: string) => page.replace(/<[^>]*>/g, " ").replaceAll("&#x27;", "'").replaceAll("&amp;", "&").replace(/\s+/g, " ");
 const whole = (page: string) => expect([/\{\w+\}|undefined|NaN/.exec(read(page))?.[0]]).toEqual([undefined]);

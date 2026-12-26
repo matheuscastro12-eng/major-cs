@@ -262,7 +262,7 @@ function FmShell({
             halted={adv.view.halt === "STOP"}
           />
         ) : (
-          <FmOverviewScreen s={s} w={w} world={world} />
+          <FmOverviewScreen s={s} set={set} w={w} world={world} />
         )}
       </main>
       <dialog

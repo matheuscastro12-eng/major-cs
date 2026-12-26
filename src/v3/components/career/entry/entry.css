@@ -87,6 +87,30 @@
 }
 @keyframes en-in { from { opacity: 0; transform: translateY(6px); } }
 
+/* ── Domingo: os dois times que podem ir a campo ─────────────────────── */
+.fm-shell .en-sunday h2 { margin: 6px 0 2px; font: 800 28px/30px var(--display); }
+.en-sunday > p { max-width: 72ch; margin: 0; color: var(--gray); font: 400 14px/20px var(--sans); }
+.en-sunday > .en-field { margin-top: 10px; }
+.en-sunday > ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 12px; margin: 14px 0 0; padding: 0; list-style: none; }
+.en-act { position: relative; display: grid; align-content: start; gap: 12px; padding: 16px; border-radius: 6px; background: var(--panel); }
+/* O quadro inteiro responde ao clique do botão. */
+.fm-shell .en-act > button { justify-self: start; min-height: 44px; }
+.en-act > button::after { content: ""; position: absolute; z-index: 1; inset: 0; border-radius: 6px; }
+.en-act:hover { background: var(--raised); }
+.fm-shell .en-act > button:focus-visible { outline: none; }
+.fm-shell .en-act > button:focus-visible::after { outline: 2px solid var(--accent); outline-offset: 2px; }
+.en-five { display: flex; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.en-five li { flex: 1 1 0; min-width: 0; max-width: 84px; }
+.en-five .portrait.sm { display: block; width: 100%; aspect-ratio: 1; height: auto; border-radius: 4px; overflow: hidden; }
+.en-five small { display: block; margin-top: 4px; overflow: hidden; color: var(--gray); font: 500 13px/18px var(--sans); text-overflow: ellipsis; white-space: nowrap; }
+.en-five [data-in] .portrait { outline: 2px solid var(--accent); outline-offset: 1px; }
+.en-five [data-in] small { color: var(--white); font-weight: 600; }
+.en-act dl { display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; gap: 8px 16px; margin: 0; }
+.en-act dt { color: var(--gray); font: 400 13px/18px var(--sans); }
+.en-act dd { margin: 0; color: var(--white); font: 700 24px/28px var(--display); font-variant-numeric: tabular-nums lining-nums; white-space: nowrap; }
+.fm-shell .en-act dd.en-more { color: var(--gray); font: 400 13px/18px var(--sans); white-space: normal; }
+.en-act p { margin: 0; color: var(--white); font: 400 14px/20px var(--sans); }
+
 /* O que a escolha rendeu, embaixo da campanha dela. */
 .fm-calendar .en-outcome { max-width: 72ch; margin: 0; color: var(--white); font: 400 15px/22px var(--sans); }
 /* A semana que o técnico mudou, na grade das 26. */
@@ -104,4 +128,6 @@
   .en-option > dl > div:nth-child(3), .en-option > dl > div:nth-child(4) { grid-column: span 3; order: 1; }
   .en-option dt { position: static; width: auto; height: auto; clip-path: none; color: var(--gray); font: 400 13px/18px var(--sans); white-space: normal; }
   .en-door, .en-answer { grid-column: 1 / -1; }
+  .en-act { padding: 14px 12px; }
+  .en-act dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
