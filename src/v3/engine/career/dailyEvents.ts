@@ -11,6 +11,7 @@ import { getAdvanceStops, openCalendarStops, syncDecisions } from './decisions.t
 import { absDay, addNote, firstDayOf, getDiary, MATCH_DAY, onCooldown, openDecision, setCooldown, wasShown, withDiary } from './diary.ts';
 import { sendFirstPress } from './firstDay.ts';
 import { tellWeekday } from './news.ts';
+import { tellPhone } from './phone/phone.ts';
 import { absWeek, getUserClub } from './shared.ts';
 import { openAftermath, tellStory } from './story/story.ts';
 import type { DecisionRef, FmCareerState } from './types.ts';
@@ -62,7 +63,8 @@ export function enterDay(state: FmCareerState): FmCareerState {
     if (!getAdvanceStops(next).length) next = rollIncomingSale(next);
     if (!getAdvanceStops(next).length) next = tellStory(next);
   }
-  return next;
+  // O celular por último: ele só toca em dia que não pede outra decisão.
+  return tellPhone(next, !getAdvanceStops(next).length && !onCooldown(next, 'phone'));
 }
 
 /** Depois do apito: primeiro a taça, a queda ou o recado do outro lado; sem eles, só a coletiva de clássico, de Major ou de derrota que já virou sequência pede atenção. */

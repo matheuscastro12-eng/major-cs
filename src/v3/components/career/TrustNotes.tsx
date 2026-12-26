@@ -19,6 +19,7 @@ function facts({ kind, rank, against, wins, series, balanceK, goal }: BoardNote)
     case "VAGA": return t("board.nota.fechou", { rank });
     case "META":
     case "META_NAO": return goal ? `${goal.sponsor}: ${td(goal.label)}.` : "";
+    case "CELULAR": return t("board.nota.celular");
     case "CEDO": return t("board.nota.seguidas", { weeks: F.EARLY_ASK.weeks });
     default: return t("board.nota.terminou", { rank });
   }

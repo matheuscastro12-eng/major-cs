@@ -79,7 +79,7 @@ export const interviewed = (s: FmCareerState): FmCareerState => patch(s, {
 
 /** Sem sorteios opcionais nem conversa esperando: sobra só o calendário. */
 export const quiet = (s: FmCareerState): FmCareerState =>
-  ({ ...patch(s, { arcs: [] }), inbox: s.inbox.filter((m) => !m.story), diary: { ...getDiary(s), cooldownUntil: { sale: 1e9, story: 1e9 } } });
+  ({ ...patch(s, { arcs: [] }), inbox: s.inbox.filter((m) => !m.story), diary: { ...getDiary(s), cooldownUntil: { sale: 1e9, story: 1e9, phone: 1e9 } } });
 
 /**
  * Segunda-feira da primeira semana (ou da pedida) em que o clube joga este evento, em qualquer edição dele. O clube sai do

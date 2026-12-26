@@ -206,7 +206,7 @@ export function itemMissing(s: F.FmCareerState, r: FmRoute): boolean {
       return sub === "entrevistas"
         ? !has(s.hltv.interviews, item)
         : sub === "celular"
-          ? !has(s.immersion.phone.messages, item)
+          ? !has(s.immersion.phone.messages, item) && !has(s.immersion.phone.posts, item) && !F.storyOf(s).calls.some((c) => `c${c.id}` === item)
           // Estas têm o próprio aviso: o portal só guarda as últimas semanas.
           : !["noticia", "partida", "time", "jogador", "arquivo", "partidas", "jogadores"].includes(sub);
     // O elenco já tem o próprio aviso de jogador ausente.

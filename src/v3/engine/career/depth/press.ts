@@ -7,7 +7,7 @@ import { publishArticle, shiftFans } from '../../hltv/hltvEngine.ts';
 import { again } from '../../hltv/tale.ts';
 import { getBoardReport } from '../board.ts';
 import type { BoardReport } from '../board.ts';
-import { getDiary } from '../diary.ts';
+import { absDay, getDiary } from '../diary.ts';
 import { absWeek, getUserClub, mean, pushInbox, shiftBoard, shiftChemistry, updateUserPlayers } from '../shared.ts';
 import { momentOf, takesTheRoom } from '../story/aftermath.ts';
 import { personOf, reunionOf } from '../story/people.ts';
@@ -218,6 +218,8 @@ export function sendPressConference(input: FmCareerState, last: FmMatchRecord, t
     { id: match.opponentId, name: match.opponentName }, tournament.name, won ? `Coletiva: vitória sobre ${match.opponentName}` : `Coletiva: derrota para ${match.opponentName}`, match.star?.nick);
 }
 
+/** Dias em que um print da rede ainda rende pergunta. */
+const PRINT_DAYS = 21;
 /** Coletiva antes de clássico, de reencontro com quem foi provocado, de mata-mata de Major ou de arena lotada. */
 export function sendPreMatchPress(state: FmCareerState, tournament: Tournament | null, opponent: RealClub | null): FmCareerState {
   if (!tournament || !opponent) return state;
@@ -231,6 +233,13 @@ export function sendPreMatchPress(state: FmCareerState, tournament: Tournament |
     const mate = back.close[0] ?? back.cold[0];
     const ask = !mate ? 'O que passa pela cabeça?' : back.close[0] ? `${mate} ainda fala bem de você. Muda alguma coisa em campo?` : `${mate} não guardou boa lembrança. Muda alguma coisa em campo?`;
     return openPress(state, { kind: 'PRE_CLASSICO', question: `Você comandou ${opponent.name} e saiu demitido. ${ask}` }, 'ANTES', opponent, tournament.name, `Coletiva: o reencontro com ${opponent.name}`);
+  }
+  // Xingamento que virou print é a primeira pergunta de quem entra na sala.
+  const { story } = state.immersion.phone;
+  const print = story?.print;
+  if (print && !print.asked && absDay(state) - print.day <= PRINT_DAYS) {
+    const told = { ...state, immersion: { ...state.immersion, phone: { ...state.immersion.phone, story: { ...story, print: { ...print, asked: true as const } } } } };
+    return openPress(told, { kind: 'PRE_CLASSICO', question: `O print da sua resposta a ${print.who} rodou a semana. Passou do ponto?` }, 'ANTES', opponent, tournament.name, 'Coletiva: o print da rede');
   }
   if (!classic && !label && tournament.majorStage !== 'LEGENDS' && tournament.pressure !== 'MAXIMA') return state;
   const question = label ? `Da última vez você disse “${label}”. Repete?`
