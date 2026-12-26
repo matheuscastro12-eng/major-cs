@@ -5,7 +5,7 @@ import * as F from "../../engine/career/fmCareer";
 import { playName } from "../../engine/plays";
 import type { DecisionChoice, FmStop } from "../../engine/career/fmCareer";
 import type { DecisionRef, FmDecision, FmDiaryNote, InboxMessage } from "../../engine/career/types";
-import { MAJOR_FIELD, SEASON_CALENDAR } from "../../data/tournaments";
+import { MAJOR_FIELD, SEASON_CALENDAR, SEASON_WEEKS } from "../../data/tournaments";
 import { mapDisplayName } from "../../engine/simulation";
 import type { MapId, MatchTopic } from "../../types";
 import { causeText, TOPIC_NAME } from "../causeText";
@@ -44,6 +44,13 @@ export function deskLine(s: F.FmCareerState): string {
 
 /** Prazo do contrato. Zero é de quem já foi embora e só cumpre o mês. */
 export const monthsText = (value: number) => t(value <= 0 ? "roster.meses.last" : value === 1 ? "roster.meses.one" : "roster.meses", { value });
+/** "até a semana 3", e a temporada só quando o prazo cai na que vem. */
+export const untilText = (s: F.FmCareerState, abs: number): string => {
+  const season = Math.ceil(abs / SEASON_WEEKS);
+  return t(season > s.season ? "story.ui.untilSeason" : "story.ui.until", { week: weekOf(abs), season });
+};
+/** Os meses e a última semana: "12 meses, até a semana 10 da temporada 2". */
+export const termText = (s: F.FmCareerState, months: number, end = F.termEnd(s, months)): string => t("roster.termo", { months: monthsText(months), until: untilText(s, end) });
 
 export const VERDICT = { BETTER: "work.better", SAME: "work.same", WORSE: "work.worse" } as const satisfies Record<F.FmWorkResult["verdict"], TranslationKey>;
 
@@ -248,7 +255,8 @@ export function stopDetail(s: F.FmCareerState, stop: Pick<FmStop, "kind" | "ref"
     case "REVIEW":
       return [titleOf(s) && causeText({ topic: ref.topic, ...ref.tally }), t("fm.detail.review")].filter(Boolean).join(" · ");
     case "WEEK":
-      return t("week.detail");
+      // Cair na estreia é o assunto da semana, mesmo sem um erro que se destaque.
+      return t(F.weekCampaigns(s).some((c) => c.place && !c.wins) ? "week.detailOut" : "week.detail");
     case "CUT": {
       const cut = F.cutLine(s, s.week - 1);
       return !cut ? "" : cut.inside
@@ -257,17 +265,27 @@ export function stopDetail(s: F.FmCareerState, stop: Pick<FmStop, "kind" | "ref"
     }
     case "SEASON": {
       const r = s.seasonReview;
-      return r ? `${t(r.toRank <= r.askedRank ? "season.met" : "season.missed", { asked: r.askedRank, to: r.toRank })} ${t("season.next", { season: s.season, next: r.nextRank })}` : "";
+      return r ? [...askLines(r), ...(r.verdict === "CORRE" ? [] : [t("season.next", { season: s.season, next: r.nextRank })])].join(" ") : "";
     }
     case "BOARD":
       return t("fm.detail.board");
   }
 }
 
+/** O que a diretoria pediu para o ano, como fechou e o que isso fez com a confiança e o patrocínio. Balanço de save antigo só tem a posição. */
+function askLines({ ask, verdict, trust, early, askedRank, toRank: to, sponsorK }: F.FmSeasonReview): string[] {
+  if (!ask || !verdict || !trust) return [t(to <= askedRank ? "season.met" : "season.missed", { asked: askedRank, to })];
+  return [
+    t("season.ask", { ask: td(ask), to }), t(`season.verdict.${verdict}`, { trust: trust[1] === trust[0] ? t("board.nota.igual") : signed(trust[1] - trust[0]), money: moneyK(sponsorK[1]) }),
+    ...(early ? [t(early.done ? "season.early.done" : "season.early.missed", { ask: td(early.ask) })] : []),
+  ];
+}
+
 /** O que o jogo desta semana vale. */
 export function stakes(s: F.FmCareerState): string {
-  const at = F.fixtureStakes(s);
-  if (at) return t("cup.stakes", { win: stakeText(at.win), lose: stakeText(at.lose) });
+  const at = F.fixtureStakes(s),
+    points = F.fixturePoints(s);
+  if (at) return [t("cup.stakes", { win: stakeText(at.win), lose: stakeText(at.lose) }), points && t("cup.points", { win: signed(points.win), loss: signed(points.loss) })].filter(Boolean).join(" ");
   // Save antigo, sem chave: só o prêmio e os pontos.
   return F.currentCompetitionId(s) ? t("fm.bracket.conditionWeek") : "";
 }
@@ -364,6 +382,7 @@ const REASON: Record<string, string> = {
   FROZEN: tk("fm.reason.frozen"),
   LIVE: tk("fm.reason.live"),
   CLOSED: tk("fm.reason.closed"),
+  MAJOR: tk("fm.reason.major"),
   BUYER_PLAYING: tk("fm.reason.buyerPlaying"),
   NO_REPLACEMENT: tk("fm.reason.noReplacement"),
   CLAUSE: tk("fm.reason.clause"),
@@ -419,11 +438,14 @@ export const gainText = ({ of, from, to, mapId, playId }: F.BlockGain): { name: 
 });
 
 /** O treino que puxou uma subida: "Aim e deathmatch" ou "sessão individual: Aim e deathmatch". Vazio quando nenhum puxou. */
-export const growthCause = ({ by, solo }: Pick<F.FmGrowth, "by" | "solo">): string => {
+export const growthCause = ({ by, solo, plan }: Pick<F.FmGrowth, "by" | "solo" | "plan">): string => {
+  if (plan) return t("evo.title");
   if (!by) return "";
   const label = td(F.TRAINING_BLOCKS[by].label);
   return solo ? t("fm.note.grewSolo", { label }) : label;
 };
+
+const GROW_NAME = { PLAN_MIRA: "roster.mira", PLAN_UTILITARIA: "roster.utilitaria", PLAN_CLUTCH: "roster.clutch", PLAN_LIDERANCA: "roster.lideranca" } as const;
 
 /** Linha do registro. */
 export function noteText(s: F.FmCareerState, n: FmDiaryNote): string {
@@ -437,15 +459,24 @@ export function noteText(s: F.FmCareerState, n: FmDiaryNote): string {
       return t("fm.note.sale", { amount: moneyK(n.delta ?? 0), nick });
     case "SOLD":
       return t("fm.note.sold", { amount: moneyK(n.delta ?? 0), nick });
+    case "RELEASED":
+      return t("fm.note.released", { amount: moneyK(-(n.delta ?? 0)), nick });
     case "MORALE_DROP":
       return t("fm.note.morale", { nick, delta: signed(Math.round(n.delta ?? 0)) });
     case "REST_OVER":
       return t("fm.note.restOver", { nick });
     case "GREW": {
-      const g = s.grown?.find((x) => x.playerId === n.refId && x.weekAbs === Math.floor(n.at / F.DAYS_PER_WEEK) + 1),
+      const g = s.grown?.find((x) => !x.plan && x.playerId === n.refId && x.weekAbs === Math.floor(n.at / F.DAYS_PER_WEEK) + 1),
         line = t("fm.note.grew", { nick, overall: g?.overall ?? F.getUserClub(s).players.find((p) => p.id === n.refId)?.overall });
       return [line, g && growthCause(g)].filter(Boolean).join(" · ");
     }
+    case "FELL":
+      return t("fm.note.fell", { nick, overall: n.delta ?? 0 });
+    case "PLAN_MIRA":
+    case "PLAN_UTILITARIA":
+    case "PLAN_CLUTCH":
+    case "PLAN_LIDERANCA":
+      return t("evo.done", { nick, topic: t(GROW_NAME[n.code]), overall: n.delta ?? 0 });
     case "FREE_SESSION":
       return t("fm.note.freeSession");
     case "CONTRACT_ENDING":

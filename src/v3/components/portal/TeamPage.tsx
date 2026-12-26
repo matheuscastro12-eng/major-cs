@@ -23,7 +23,7 @@ export default function TeamPage({ world, base, id }: { world: PortalWorld; base
         <span aria-hidden="true"><Logo id={id} clubs={world.clubs} /></span>
         <div>
           <h1 data-fm-focus tabIndex={-1}>{club.name}</h1>
-          <p>{[club.region, club.coach && t("hltv.coachIs", { name: club.coach })].filter(Boolean).join(" · ")}</p>
+          <p>{[club.region, id === world.clubId && world.livesIn && t("sede.livesIn", { city: td(world.livesIn) }), club.coach && t("hltv.coachIs", { name: club.coach })].filter(Boolean).join(" · ")}</p>
         </div>
         {row && <div className="hl-forms">{row.form.slice(-5).map((f, i) => <FormMark key={i} r={f} />)}</div>}
         {row && <div className="hl-team-rank"><b>#{row.rank}</b><Move by={row.move} /><span>{t("hltv.pts", { points: points(row.points) })}</span></div>}

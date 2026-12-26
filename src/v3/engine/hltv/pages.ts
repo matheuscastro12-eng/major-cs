@@ -5,7 +5,7 @@ import type { MapId } from '../../types.ts';
 import { opensHalf, swapsBy } from '../overtime.ts';
 import { dealtIn, factOf, isNamed, newestFirst, nicksOf, turnOf } from './desk.ts';
 import type { PortalDeal, PortalDesk, PortalMatch } from './desk.ts';
-import { editionOf } from './hltvEngine.ts';
+import { editionOf, sumReport } from './hltvEngine.ts';
 import type { HltvArticle, HltvPortal, HltvReportLine } from './hltvEngine.ts';
 import { shortOn } from './shorts.ts';
 
@@ -100,13 +100,13 @@ export function playerSheet(found: FoundPlayer | null, { clubs, desk, portal }: 
   const { player, club } = found;
   const about = (a: HltvArticle) =>
     a.star?.nick === player.nick || !!shortOn(a, player.id) || dealtIn({ fact: factOf(a, desk) ?? undefined }).includes(player.id) || (club ? isNamed(a, player.nick, club.id) : nicksOf(a).includes(player.nick));
-  const games = found.games ?? (portal.reports ?? []).flatMap((r): PlayerGame[] => {
+  const games = found.games ?? [...(portal.reports ?? []), ...(portal.boards ?? []).map((b) => ({ matchId: b.id, lines: sumReport(b.maps.map((x) => x.lines)) }))].flatMap((r): PlayerGame[] => {
     const line = r.lines.find(([id]) => id === player.id);
     const match = desk.results.find((m) => m.id === r.matchId);
     if (!line || !match) return [];
     const [, , mine, kills, assists, deaths, adr, , rating] = line;
     return [{ match: facing(match, match.sides[mine ? 0 : 1].clubId), kills, assists, deaths, adr, rating }];
-  });
+  }).slice(0, 8);
   const own = newestFirst(portal.articles.filter(about));
   return {
     player, club, numbers: numbersOf(portal, player), games,
@@ -122,6 +122,8 @@ export interface MapSheet {
   score: [number, number];
   /** Metade a metade: de que lado jogou o primeiro time e o placar dela. null quando os rounds não foram guardados. */
   halves: { side: 'TR' | 'CT'; score: [number, number] }[] | null;
+  /** A tabela só deste mapa. */
+  lines?: HltvReportLine[];
 }
 
 /** "UOUU…" em metades: doze, doze e, na prorrogação, de três em três. */
@@ -138,7 +140,7 @@ export function halvesOf(rounds: string): MapSheet['halves'] {
 export interface MatchSheet {
   match: PortalMatch;
   maps: MapSheet[];
-  /** A tabela, nas partidas do usuário que o save ainda guarda. */
+  /** A tabela da partida inteira, enquanto o save ainda a guarda. */
   lines: HltvReportLine[];
   mvpId: string | null;
   /** Solo: a linha do atleta, a única que o registro dele tem. */

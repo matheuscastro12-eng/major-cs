@@ -6,7 +6,7 @@
 import type { Rng } from '../../../engine/rng.ts';
 import { weightedIndex } from '../../../engine/rng.ts';
 import { MAP_LANES } from '../../data/maps.ts';
-import type { MapId, Side, UtilityId } from '../../types.ts';
+import type { LiveMatchState, MapId, Side, UtilityId } from '../../types.ts';
 import rawData from './demoPlaybooks.data.json' with { type: 'json' };
 
 // ─── Tipos ───────────────────────────────────────────────────────────────────
@@ -264,6 +264,19 @@ export function lightOn(mapId: MapId, zone: Zone): SetupWeight {
   return (counts) => (counts[zone] < usual ? 3 : counts[zone] === usual ? 1 : 0.2);
 }
 
+/** Com que peso o CT deles escolhe cada setup contra o nosso ataque: o bomb que este rival costuma deixar leve. */
+export const rivalDefence = ({ mapId, rivalLean }: Pick<LiveMatchState, 'mapId' | 'rivalLean'>): SetupWeight => (rivalLean ? lightOn(mapId, rivalLean.light) : () => 1);
+
+/** De cada cem rounds de compra cheia, em quantos o CT põe pelo menos `men` neste bomb, com o peso que o time der a cada setup. */
+export function crowdOdds(mapId: MapId, site: Bomb, men: number, weigh: SetupWeight = () => 1): number {
+  const list = setupsFor(mapId, 'gun').map(({ k, share }) => { const counts = parseSetup(k); return { full: counts[site] >= men, weight: share * weigh(counts) }; });
+  return Math.round((100 * list.reduce((sum, s) => sum + (s.full ? s.weight : 0), 0)) / list.reduce((sum, s) => sum + s.weight, 0));
+}
+/** Parte dos rounds em que um bomb está cheio, para saber quantos fazem um cheio neste mapa. */
+const FULL_SHARE = 35;
+export const heavyAt = (mapId: MapId, site: Bomb): number =>
+  [2, 3, 4].reduce((a, n) => (Math.abs(crowdOdds(mapId, site, n) - FULL_SHARE) < Math.abs(crowdOdds(mapId, site, a) - FULL_SHARE) ? n : a));
+
 /** Sorteia o setup pela frequência real e um callout por CT, sem repetir enquanto a zona tiver opção. */
 export function pickCtSetup(mapId: MapId, buy: DemoBuy, rng: Rng, weigh: SetupWeight = () => 1): CtSetup {
   const list = setupsFor(mapId, buy);
@@ -280,6 +293,25 @@ export function pickCtSetup(mapId: MapId, buy: DemoBuy, rng: Rng, weigh: SetupWe
     }
   }
   return { label, counts, holds };
+}
+
+/**
+ * O mesmo setup com um homem a mais neste bomb, tirado do meio ou do outro bomb: o que deixar o time mais parecido com o dos
+ * profissionais. null quando não há de onde tirar, porque ninguém deixa um bomb vazio.
+ */
+export function oneMoreAt(mapId: MapId, buy: DemoBuy, setup: CtSetup, site: Bomb): CtSetup | null {
+  if (setup.counts[site] > Math.round(averageSetup(mapId)[site])) return setup;
+  const shares = new Map(setupsFor(mapId, buy).map((s) => [s.k, s.share]));
+  const [best] = ZONES.filter((from) => from !== site && setup.counts[from] > Number(from !== 'M')).map((from) => {
+    const counts = { ...setup.counts, [from]: setup.counts[from] - 1, [site]: setup.counts[site] + 1 };
+    const label = `${counts.A}A-${counts.M}M-${counts.B}B`;
+    return { from, counts, label, share: shares.get(label) ?? 0 };
+  }).sort((a, b) => b.share - a.share);
+  if (!best) return null;
+  const holds = setup.holds.toSpliced(setup.holds.findLastIndex((h) => h.zone === best.from), 1);
+  const all = ctHolds(mapId, site);
+  const { k: landmark } = all.find((h) => !holds.some((o) => o.landmark === h.k)) ?? all[0];
+  return { label: best.label, counts: best.counts, holds: ZONES.flatMap((zone) => [...holds.filter((h) => h.zone === zone), ...(zone === site ? [{ zone, landmark }] : [])]) };
 }
 
 /** Demora mediana, em segundos, até o CT de fora chegar ao bomb. */

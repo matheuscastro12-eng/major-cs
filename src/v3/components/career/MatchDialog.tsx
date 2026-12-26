@@ -61,6 +61,7 @@ export default function MatchDialog({
     <dialog ref={sheet} className="sheet fm-ask" aria-labelledby="fm-ask-title" onClose={afterExit(close)}>
       <h2 id="fm-ask-title">{t(ask === "REST" ? "cup.simRest" : "fm.match.delegateTitle")}</h2>
       <p>{ask === "REST" ? t("cup.simRestBody") : t("fm.match.delegateConfirm", { tag: w.opponent?.tag ?? "" })}</p>
+      {F.staffLevel(s, "ASSISTENTE_TATICO") === 0 && <p>{t("fm.match.noAssistant")}</p>}
       <div className="fm-ask-actions">
         <button autoFocus onClick={() => sheet.current?.close()}>
           {t("depth.cancelar")}

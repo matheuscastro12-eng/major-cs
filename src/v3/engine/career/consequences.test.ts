@@ -234,7 +234,8 @@ describe('sedes e textos', () => {
     const texts = [
       'Com o patch novo, o quinteto perde 0,4 de força. Quem mais ganha é LNZ: 2,1 a mais. Quem mais perde é ventu: 1,2 a menos.', 'Com o patch novo, a força do quinteto fica igual. Quem mais ganha é LNZ: 2,1 a mais.',
       'Treino individual: 1 de 3 sessões. O prazo está acabando, e eu continuo esperando.', 'O jogo passou, e a pergunta ficou sem resposta.',
-      'Desde que chegou: 5 vitórias em 8, rating 1,08. Custou US$ 90 mil, e a multa hoje é US$ 215 mil.', 'Desde que chegou: 5 vitórias em 8, rating 1,08. Antes, 3 em 8. Custou US$ 90 mil, e a multa hoje é US$ 215 mil.', news.title, news.body,
+      'Desde que chegou: 5 vitórias em 8, rating 1,08. Custou US$ 90 mil, e a multa hoje é US$ 215 mil.', 'Desde que chegou: 5 vitórias em 8, rating 1,08. Antes, 3 em 8. Custou US$ 90 mil, e a multa hoje é US$ 215 mil.',
+      'Desde que chegou: 5 vitórias em 8, rating 1,08. Antes, 3 em 8. Custou US$ 90 mil, hoje vale US$ 215 mil.', news.title, news.body,
     ];
     for (const { code } of LOCALES.filter((l) => !l.code.startsWith('pt'))) {
       void setLocale(code);

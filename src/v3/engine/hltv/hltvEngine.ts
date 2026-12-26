@@ -81,8 +81,8 @@ export interface HltvArticle {
   shorts?: HltvShort[];
 }
 
-/** [jogador, nick, é do usuário, abates, assistências, mortes, adr, kast, rating] */
-export type HltvReportLine = [string, string, 0 | 1, number, number, number, number, number, number];
+/** [jogador, nick, é do primeiro lado (na partida do usuário, o dele), abates, assistências, mortes, adr, kast, rating, % de tiro na cabeça] */
+export type HltvReportLine = [string, string, 0 | 1, number, number, number, number, number, number, number?];
 /** A tabela de uma partida do usuário, para a página dela. */
 export interface HltvReport {
   matchId: string;
@@ -90,6 +90,13 @@ export interface HltvReport {
   /** Vencedor de cada round, em partida de um mapa. A série guarda os seus no histórico. */
   rounds?: string;
   lines: HltvReportLine[];
+  /** Série: a tabela de cada mapa, na ordem. */
+  maps?: HltvReportLine[][];
+}
+/** O placar de um jogo entre rivais, mapa a mapa. `id` é o endereço da partida no portal. */
+export interface HltvBoard {
+  id: string;
+  maps: { mapId: MapId; score: [number, number]; lines: HltvReportLine[] }[];
 }
 
 export type HltvInterviewTopic =
@@ -161,6 +168,8 @@ export interface HltvPortal {
   reports?: HltvReport[];
   /** O caderno: o que clube pequeno fez desde as últimas curtas e sai nas próximas. */
   shorts?: HltvShort[];
+  /** Placares dos outros jogos, do mais novo ao mais antigo. */
+  boards?: HltvBoard[];
   nextId: number;
 }
 
@@ -168,6 +177,12 @@ const ARTICLE_LIMIT = 60;
 const REPORT_LIMIT = 12;
 /** A edição da semana e as três de antes. */
 const SHORTS_LIMIT = 4;
+/** Umas duas semanas de circuito, ou um Major inteiro. */
+const BOARD_LIMIT = 56;
+/** Quantos resultados da semana o portal guarda. */
+export const SHOWN_RESULTS = 24;
+/** O endereço de um jogo fora de chave: a semana e o lugar dele na lista. */
+export const looseId = (absWeek: number, i: number) => `rodada-${absWeek}-${i}`;
 const INTERVIEW_LIMIT = 12;
 const INTERVIEW_WEEKS = 2;
 
@@ -227,6 +242,27 @@ export function publishArticle(portal: HltvPortal, when: When, draft: Draft, moo
 
 export const keepReport = (portal: HltvPortal, report: HltvReport): HltvPortal =>
   ({ ...portal, reports: [report, ...(portal.reports ?? []).filter((r) => r.matchId !== report.matchId)].slice(0, REPORT_LIMIT) });
+export const keepBoards = (portal: HltvPortal, boards: HltvBoard[]): HltvPortal =>
+  (boards.length ? { ...portal, boards: [...boards, ...(portal.boards ?? [])].slice(0, BOARD_LIMIT) } : portal);
+
+const roundTo = (v: number, digits: number) => Math.round(v * 10 ** digits) / 10 ** digits;
+/** Uma linha do tamanho que cabe guardar. */
+export const reportLine = (l: HltvStatLine & { nick: string }, first: boolean): HltvReportLine => [
+  l.playerId, l.nick, first ? 1 : 0, l.kills ?? 0, l.assists ?? 0, l.deaths ?? 0, roundTo(l.adr, 1), Math.round(l.kast), roundTo(l.rating, 2), ...(l.hs === undefined ? [] as const : [l.hs] as const),
+];
+/** A série inteira: abates, assistências e mortes somados; o resto, na média dos mapas. */
+export function sumReport(maps: HltvReportLine[][]): HltvReportLine[] {
+  if (maps.length < 2) return maps[0] ?? [];
+  const all = maps.flat();
+  return [...new Set(all.map(([id]) => id))].map((id) => {
+    const own = all.filter((l) => l[0] === id);
+    const sum = (i: 3 | 4 | 5 | 6 | 7 | 8) => own.reduce((n, l) => n + l[i], 0);
+    const kills = sum(3);
+    const line: HltvReportLine = [id, own[0][1], own[0][2], kills, sum(4), sum(5), roundTo(sum(6) / own.length, 1), Math.round(sum(7) / own.length), roundTo(sum(8) / own.length, 2)];
+    if (kills && own.every((l) => l[9] !== undefined)) line[9] = Math.round(own.reduce((n, l) => n + l[3] * l[9]!, 0) / kills);
+    return line;
+  });
+}
 
 /** O que saiu na edição da semana. Cada matéria pertence a uma edição só: lista feita com isto não repete a semana anterior. */
 export const weekArticles = (articles: HltvArticle[], absWeek: number) => articles.filter((a) => editionOf(a) === absWeek);
@@ -753,7 +789,7 @@ export function publishCircuitRound(portal: HltvPortal, when: When, results: Hlt
   const [rout] = games.filter((g) => !minor.includes(g) && small.has(g.winner.id) && small.has(g.loser.id) && g.lost <= ROUTED && g.r.scoreA + g.r.scoreB - g.lost >= ROUNDS_TO_WIN).sort((a, b) => a.lost - b.lost);
   const at = dayAt(when);
   const noteFor = (code: 'ZEBRA' | 'LARGO', g: Game, w: TaleWords): HltvShort => ({ code, ...(at !== undefined && { at }), clubIds: [g.winner.id, g.loser.id], w });
-  const next = noteDown({ ...portal, lastResults: results.slice(0, 24), closedWeek: absOf(when) }, [
+  const next = noteDown({ ...portal, lastResults: results.slice(0, SHOWN_RESULTS), closedWeek: absOf(when) }, [
     ...minor.map((u) => noteFor('ZEBRA', u, wordsFor(u))),
     ...(rout ? [noteFor('LARGO', rout, { club: rout.winner.name, rival: rout.loser.name, rank: rout.ranks[0], score: scoreText(rout.r.scoreA, rout.r.scoreB), lost: rout.lost })] : []),
   ]);

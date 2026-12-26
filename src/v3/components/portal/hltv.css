@@ -563,15 +563,19 @@
 .hl .hl-maps .hl-score { font: 800 34px/1 var(--display); }
 .hl .hl-maps .hl-score [data-lost] { color: #b9c6d8; }
 
-.hl .tab-score { width: 100%; table-layout: fixed; border-collapse: collapse; font: var(--cell); font-variant-numeric: tabular-nums; }
-.hl .tab-score :is(th, td) { height: 34px; padding: 0 6px; border: 0; border-bottom: 1px solid var(--line); background: none; font: inherit; text-align: right; text-transform: none; letter-spacing: 0; }
-.hl .tab-score :is(th, td):first-child { padding-left: 0; text-align: left; }
-.hl .tab-score th:not(:first-child) { width: 10%; }
+.hl .hl-match-boards { display: grid; gap: 18px; min-width: 0; }
+.hl :is(.tab-score, .tab-form) { width: 100%; table-layout: fixed; border-collapse: collapse; font: var(--cell); font-variant-numeric: tabular-nums; }
+.hl :is(.tab-score, .tab-form) :is(th, td) { height: 34px; padding: 0 6px; border: 0; border-bottom: 1px solid var(--line); background: none; font: inherit; text-align: right; text-transform: none; letter-spacing: 0; }
+.hl :is(.tab-score, .tab-form) :is(th, td):first-child { padding-left: 0; text-align: left; }
+.hl :is(.tab-score, .tab-form) th:not(:first-child) { width: 10%; }
 .hl .tab-score th:nth-child(n + 6) { width: 13%; }
-.hl .tab-score thead th { color: var(--muted); border-bottom: 2px solid var(--line); }
-.hl .tab-score thead .hl-side { color: var(--text); font: 700 18px/22px var(--display); }
-.hl .tab-score tbody th a { display: flex; align-items: center; min-height: 34px; color: var(--text); font-weight: 600; }
-.hl .tab-score tbody th a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.hl .tab-form th:not(:first-child) { width: 15%; }
+.hl :is(.tab-score, .tab-form) .hl-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hl :is(.tab-score, .tab-form) abbr { text-decoration: none; }
+.hl :is(.tab-score, .tab-form) thead th { color: var(--muted); border-bottom: 2px solid var(--line); }
+.hl :is(.tab-score, .tab-form) thead .hl-side { color: var(--text); font: 700 18px/22px var(--display); }
+.hl :is(.tab-score, .tab-form) tbody th a { display: flex; align-items: center; min-height: 34px; color: var(--text); font-weight: 600; }
+.hl :is(.tab-score, .tab-form) tbody th a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .hl :is(.tab-score, .hl-numbers) [data-diff="1"] { color: var(--positive); }
 .hl :is(.tab-score, .hl-numbers) [data-diff="-1"] { color: var(--negative); }
 
@@ -699,10 +703,11 @@
   .hl .hl-player-numbers { padding-bottom: 12px; }
   .hl .hl-player .hl-numbers { grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 10px 14px; }
   .hl .hl-games :is(td, th):nth-child(3) { display: none; }
-  .hl .tab-score tbody th a { min-height: 44px; }
-  .hl .tab-score :is(th, td) { padding-inline: 3px; white-space: nowrap; }
-  .hl .tab-score th:not(:first-child) { width: 9%; }
-  .hl .tab-score th:nth-child(n + 5) { width: 13%; }
-  .hl .tab-score th:nth-child(n + 6) { width: 15%; }
+  .hl :is(.tab-score, .tab-form) tbody th a { min-height: 44px; }
+  .hl :is(.tab-score, .tab-form) :is(th, td) { padding-inline: 3px; white-space: nowrap; }
+  .hl .tab-score th:not(:first-child) { width: 8.5%; }
+  .hl .tab-score th:nth-child(n + 5) { width: 11%; }
+  .hl .tab-score th:nth-child(n + 6) { width: 13%; }
+  .hl .tab-form th:not(:first-child) { width: 16%; }
   .hl .hl-maps li:nth-child(n) { grid-column: 1 / -1; min-height: 96px; }
 }

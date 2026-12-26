@@ -105,6 +105,8 @@ export interface Bot extends Body {
   watch: Watch[];
   /** O time mandou esperar aqui. */
   wait: boolean;
+  /** O técnico mandou este segurar: espera quieto, sem mostrar o ombro. */
+  still?: boolean;
   arrived: boolean;
   /** Parte do caminho que se faz no shift neste momento do round: a tática diz. */
   shy: number;
@@ -175,8 +177,12 @@ export interface Ask {
   until?: number;
   /** Segundos que quem entra espera por ela. Sem ele, o tempo de a fumaça abrir. */
   hold?: number;
-  /** O arremesso ensaiado. Com a execução em andamento, o dono espera a hora no lugar de onde ele sai. */
+  /** O arremesso ensaiado. O dono espera a hora no lugar de onde ele sai: a da porta, com a execução já em andamento. */
   pro?: LineUp;
+  /** Sai na largada da jogada, com o time ainda nos pontos de espera. */
+  early?: boolean;
+  /** Quantas dessa o dono tinha quando foi jogar. Se uma troca de tiro o interrompe, ele volta a ela depois. */
+  sent?: number;
 }
 
 /** Granada no ar. `tx` e `tz` são onde quem jogou quer que ela abra. */

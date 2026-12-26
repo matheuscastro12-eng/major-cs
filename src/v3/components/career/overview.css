@@ -18,7 +18,7 @@
 .fm-ov-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) clamp(436px, 42.1%, 488px);
-  grid-template-areas: "cup cup" "mail five" "last five" "hltv hltv";
+  grid-template-areas: "cup cup" "mail five" "news five" "last hltv";
   grid-template-rows: auto auto 1fr auto;
   gap: 0 var(--fm-gap);
   margin-top: 4px;
@@ -27,6 +27,7 @@
 .fm-ov-cup { grid-area: cup; margin-bottom: 24px; }
 .fm-shell .fm-ov-grid > .fm-ov-mail { grid-area: mail; margin: 0; padding: 0 16px 8px; border-radius: 6px; background: var(--raised); }
 .fm-shell .fm-ov-grid > .fm-ov-lineup { display: flex; grid-area: five; flex-direction: column; margin: 0; padding: 4px 16px 0; border-radius: 6px; background: var(--panel); }
+.fm-shell .fm-ov-grid > .fm-ov-news { grid-area: news; }
 .fm-shell .fm-ov-grid > .fm-ov-results { grid-area: last; }
 .fm-shell .fm-ov-grid > .fm-ov-hltv { grid-area: hltv; }
 
@@ -37,7 +38,7 @@
   .fm-shell .fm-ov-title { flex-wrap: wrap; min-height: 52px; }
   .fm-shell .fm-ov-title h1 { margin-inline-end: auto; }
   .fm-day-line { order: 1; flex: 1 0 100%; margin-inline-start: 0; }
-  .fm-ov-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "cup" "mail" "five" "last" "hltv"; grid-template-rows: none; margin-top: 12px; }
+  .fm-ov-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "cup" "mail" "news" "five" "last" "hltv"; grid-template-rows: none; margin-top: 12px; }
   .fm-shell .fm-ov-grid > .fm-ov-lineup { margin-top: 16px; }
 }
 @container fm-work (width < 720px) {

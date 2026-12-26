@@ -1,6 +1,7 @@
 // Olheiros: quanto o clube sabe de cada jogador, o que a tela pode mostrar e as missões que revelam o resto.
 import { ACADEMY_PROSPECTS_POOL, getAllRealPlayers, regionOfNation } from '../../../data/realTeams.ts';
 import type { RealPlayer, RegionId } from '../../../data/realTeams.ts';
+import { homeRegion } from '../../../data/tournaments.ts';
 import { ATTR, clamp } from '../../career.ts';
 import { STAFF_CATALOG } from '../market.ts';
 import { absWeek, book, clubById, getUserClub, pushInbox, rngFor, staffLevel } from '../shared.ts';
@@ -49,7 +50,7 @@ function baseKnowledge(state: FmCareerState, player: RealPlayer): number {
   const user = getUserClub(state);
   if (player.clubId === user.id || state.academy.some((p) => p.id === player.id)) return 100;
   const club = clubById(state, player.clubId);
-  const near = (club?.region ?? regionOfNation(player.nationality)) === user.region;
+  const near = (club?.region ?? regionOfNation(player.nationality)) === homeRegion(state);
   const sameTier = club ? club.tier === user.tier : user.tier === 3;
   const base = near && sameTier ? 78 : near ? 52 : sameTier ? 38 : 20;
   // Todo mundo já viu a estrela do Major jogar.

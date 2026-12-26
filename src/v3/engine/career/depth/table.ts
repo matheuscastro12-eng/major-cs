@@ -20,8 +20,7 @@ import {
   brokenLastYear, clubLimitK, clubTemper, dealMemoryOf, getPlayerWill, knowsTemper, limitRange, playerLimitK, playerTemper, remember, saleCapK, saleValueK, swapCandidate, WILL_REFUSES,
 } from './valuation.ts';
 import type { PlayerWill } from './valuation.ts';
-import { getMarketWindow, heldByMajor, talkLock } from './window.ts';
-import type { DeskLock } from './window.ts';
+import { getMarketWindow, heldByMajor, tableLock, talkLock } from './window.ts';
 
 export const TABLE_ROUNDS = 3;
 export const MAX_TABLES = 3;
@@ -118,8 +117,6 @@ export type TableBlocker =
 export const tableKindOf = (state: FmCareerState, player: RealPlayer): TableKind =>
   (player.clubId === state.userClubId ? 'RENOVACAO' : player.clubId === FREE_AGENT_CLUB_ID ? 'LIVRE' : 'COMPRA');
 
-/** O campeonato que segura esta conversa hoje. null = ela anda. */
-export const tableLock = (state: FmCareerState, table: Pick<NegotiationTable, 'kind' | 'clubId'>): DeskLock | null => talkLock(state, table.kind, table.clubId);
 /** A mesa em que ainda dá para falar hoje. */
 const speaking = (state: FmCareerState, tableId: string) => {
   const table = findTable(state, tableId);
@@ -349,7 +346,7 @@ export function termsProblem(state: FmCareerState, table: NegotiationTable, term
     if (terms.cashK > Math.max(0, user.balanceK)) return 'CAIXA';
     if (terms.laterK > creditLeftK(state)) return 'CREDITO';
     const swap = terms.swapId ? user.players.find((p) => p.id === terms.swapId) : null;
-    if (terms.swapId && (!swap || swap.loan || swap.contractMonths <= 0)) return 'TROCA';
+    if (terms.swapId && (!swap || swap.loan || swap.contractMonths <= 0 || heldByMajor(state, swap))) return 'TROCA';
     if (!swap && user.players.length >= MAX_ROSTER) return 'TROCA';
     return rules(table, terms);
   }

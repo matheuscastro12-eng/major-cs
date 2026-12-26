@@ -9,12 +9,13 @@ import type { Play, PlayNade } from '../src/v3/data/plays.ts';
 import { SMOKE_R } from '../src/v3/engine/cs/combat.ts';
 import { Ground } from '../src/v3/engine/cs/ground.ts';
 import type { LineUp } from '../src/v3/engine/cs/ground.ts';
-import { eyeHeight } from '../src/v3/engine/cs/guns.ts';
+import { eyeHeight, KNIFE_TOP } from '../src/v3/engine/cs/guns.ts';
 import { FIRE_R, flyNades, LEAP_SPEEDS, repeat, solveThrow, SPEEDS } from '../src/v3/engine/cs/nades.ts';
 import { createSim, TICK } from '../src/v3/engine/cs/state.ts';
 import type { Report, Stage } from '../src/v3/engine/cs/state.ts';
 import { EngineWorld } from '../src/v3/engine/cs/world.ts';
 import { trianglesOf, unpackWorld } from '../src/v3/engine/cs/worldFormat.ts';
+import { OPENING_SEC } from '../src/v3/engine/plays.ts';
 import { ctHolds, trHolds } from '../src/v3/engine/tactics/demoPlaybooks.ts';
 import type { Zone } from '../src/v3/engine/tactics/demoPlaybooks.ts';
 import type { MapId, MapMeta, UtilityId } from '../src/v3/types.ts';
@@ -28,12 +29,26 @@ const RETAKE_M = 30;
 const CLOSE_M = 13;
 const ASIDE_M = 12;
 const FAR_ASIDE_M = 20;
+/** No stack ninguém deixa o posto para jogar: a granada que ele promete sai de até tantos metros dele. */
+const POST_M = 10;
 /** A que distância do callout prometido cada tipo ainda vale: a fumaça tapa, o fogo queima, a flash cega quem olha dali. */
 const OFF_M: Record<UtilityId, number> = { smoke: 4.6, molotov: 4, flash: 7.5, he: 5 };
 /** Mais perto que isto a granada cai no pé de quem joga: cega, queima ou tapa ele mesmo. */
 const NEAR_M: Record<UtilityId, number> = { smoke: 7, molotov: 8, flash: 6, he: 8 };
 /** Quantos metros de volta vale a pena andar para jogar de um lugar que ninguém mira. */
 const EXPOSED_COST = 40;
+/**
+ * O mesmo para a de hora marcada. Chegar depois da hora ela aguenta; o que a perde é chegar aonde o outro lado já mira. Antes de
+ * ele ter tempo de chegar, lugar nenhum é perigoso.
+ */
+const MET_COST = 100;
+/** Metros por segundo de quem corre até o lugar, e quantos segundos ele ainda fica ali para jogar. */
+const RUN_MPS = 5.4;
+const STAY_SEC = 2;
+/** Quanto pesa cada metro entre as duas granadas que a mesma mão solta na mesma hora. */
+const BETWEEN_COST = 0.8;
+/** Os últimos metros da saída, de onde a de hora marcada também sai. */
+const LAST_M = 14;
 /** Altura do olho a mais no alto do pulo. */
 const LEAP_UP = 0.6;
 const silent: Report = { damage: () => {}, kill: () => {}, shot: () => {} };
@@ -86,10 +101,11 @@ function stretch(w: EngineWorld, play: Play, nade: PlayNade): { way: Way; at: nu
   const stops = play.men[nade.by];
   const { siteA, siteB } = MAP_UNIT_POSITIONS[play.mapId];
   const goal = play.site && w.field(w.anchor(play.site === 'A' ? siteA : siteB));
-  // A do começo sai do ponto de espera; a do default, também de quem ainda chega nele.
+  // A do começo sai do ponto de espera; a de quem abre ou segura o mapa, também de onde ele ainda está quando a hora chega.
   if (nade.early || !goal || play.kind === 'STACK') {
     const near = walk(w, [play.side === 'TR' ? 'TSpawn' : 'CTSpawn', stops[0]]);
-    const from = play.kind === 'DEFAULT' ? near.metres.findIndex((d) => near.metres.at(-1)! - d < 14) : near.nodes.length - 1;
+    const hour = play.kind === 'PUSH' ? undefined : OPENING_SEC[play.kind];
+    const from = hour ? near.metres.findIndex((d) => near.metres.at(-1)! - d < LAST_M || d > hour * RUN_MPS - LAST_M) : near.nodes.length - 1;
     const nodes = near.nodes.slice(from);
     return { way: { nodes, metres: near.metres.slice(from) }, at: nodes.length - 1 };
   }
@@ -114,7 +130,8 @@ function ours(w: EngineWorld, play: Play, nade: PlayNade): Spot[] {
   });
 }
 
-function search(st: Stage, play: Play, nade: PlayNade, aside: number): Found | null {
+/** `other` é de onde a mesma mão solta a outra granada desta hora. */
+function search(st: Stage, play: Play, nade: PlayNade, aside: number, other?: number): Found | null {
   const w = st.world;
   // O fogo não fecha o nosso caminho, e a fumaça que sai junto não pode cair em cima dele.
   const lane = nade.kind === 'molotov' ? ours(w, play, nade) : [];
@@ -125,6 +142,9 @@ function search(st: Stage, play: Play, nade: PlayNade, aside: number): Found | n
   const { way, at } = stretch(w, play, nade);
   const target = w.at(w.anchor(nade.at));
   const danger = ground.danger(play.side);
+  const [arrival, met] = [ground.arrival(play.side), ground.exposedAt(play.side)];
+  const hour = OPENING_SEC[play.kind];
+  const between = other === undefined ? null : w.reach(other);
   // Quanto cada lugar custa antes de se saber se dá para jogar dali.
   const cost = new Map<number, number>();
   let lastAt = -9;
@@ -136,7 +156,9 @@ function search(st: Stage, play: Play, nade: PlayNade, aside: number): Found | n
       const c = w.nodeCell[n];
       if (w.data.room[c] < 45 || w.isLow(c)) return;
       const close = goal ? Math.max(0, CLOSE_M - goal[n]) * 3 : 0;
-      const value = early + metres + close + danger[w.data.visOf[c]] * EXPOSED_COST;
+      const vis = w.data.visOf[c];
+      const there = hour && Math.max(hour, (arrival[n] * KNIFE_TOP) / RUN_MPS) + STAY_SEC;
+      const value = early + metres + close + danger[vis] * (!there ? EXPOSED_COST : met[vis] < there ? MET_COST : 0) + (between ? between[n] * BETWEEN_COST : 0);
       if (value < (cost.get(n) ?? Infinity)) cost.set(n, value);
     });
   });
@@ -204,7 +226,7 @@ for (const mapId of MAP_IDS as MapId[]) {
       const held = new Set(zones.flatMap((zone) => (play.side === 'TR' ? ctHolds(mapId, zone) : trHolds(mapId, zone)).filter((h) => h.share >= 0.03).map((h) => h.k)));
       const rows = [...held].flatMap((at) => {
         const who = [false, true].flatMap((early) => PLAY_ROLES.flatMap((by) => {
-          const hit = search(st, play, { by, kind: table, at, ...(early && { early: true as const }) }, FAR_ASIDE_M);
+          const hit = search(st, play, { by, kind: table, at, ...(early && { early: true as const }) }, play.kind === 'STACK' ? POST_M : FAR_ASIDE_M);
           return hit && hit.score < 40 ? [`${by}${early ? '*' : ''} ${hit.score.toFixed(0)}`] : [];
         }));
         return who.length ? [`${at}: ${who.join(' ')}`] : [`${at}: -`];
@@ -212,8 +234,11 @@ for (const mapId of MAP_IDS as MapId[]) {
       console.log(`${play.id} ${table} | ${rows.join(' | ')}`);
       continue;
     }
+    const places = new Map<string, number>();
     const row = play.nades.map((nade) => {
-      const hit = search(st, play, nade, ASIDE_M) ?? search(st, play, nade, FAR_ASIDE_M);
+      const hand = `${nade.by}${nade.early ?? ''}`;
+      const other = places.get(hand);
+      const hit = play.kind === 'STACK' ? search(st, play, nade, POST_M, other) : search(st, play, nade, ASIDE_M, other) ?? search(st, play, nade, FAR_ASIDE_M, other);
       if (!hit) {
         missing++;
         console.log(`SEM LUGAR ${play.id}: ${nade.by} ${nade.kind} ${nade.at}${nade.early ? ' early' : ''} (${play.men[nade.by].join('>')})`);
@@ -222,6 +247,7 @@ for (const mapId of MAP_IDS as MapId[]) {
       found++;
       pros += Number(hit.pro);
       const { line } = hit;
+      places.set(hand, line.cell);
       if (only) console.log(`${play.id}: ${nade.by} ${nade.kind} ${nade.at} ${hit.pro ? 'demo' : 'arco'}${line.air ? ' pulando' : ''} de ${world.landmarkOf(line.cell)}, custo ${hit.score.toFixed(1)}, cai a ${hit.off.toFixed(1)} m, voa ${line.fly.toFixed(1)} s`);
       const [rx, ry] = radar(line);
       return `[${KEPT.map((k) => line[k]).join(', ')}, ${Number(line.air)}, ${Math.round(rx * 1000)}, ${Math.round(ry * 1000)}]`;

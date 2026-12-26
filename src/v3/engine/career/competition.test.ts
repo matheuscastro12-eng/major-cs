@@ -79,16 +79,16 @@ describe('evento da semana', () => {
 
   it('evento de duas semanas: quem segue vivo volta aos playoffs, quem caiu vai para outro evento', () => {
     const start = advance(career('vitality'), 1);
-    expect(getActiveTournamentForWeek(start)!.name).toBe('IEM Katowice');
+    expect(getActiveTournamentForWeek(start)!.name).toBe('IEM Kraków');
     const id = F.currentCompetitionId(start)!;
     const through = playWeek(start, true);
     expect(F.getCompetitionView(through, id)!.status).toBe('QUALIFIED');
     const second = advance(through);
-    expect(getActiveTournamentForWeek(second)).toMatchObject({ name: 'IEM Katowice', opensAt: getActiveTournamentForWeek(start)!.id });
+    expect(getActiveTournamentForWeek(second)).toMatchObject({ name: 'IEM Kraków', opensAt: getActiveTournamentForWeek(start)!.id });
     expect(F.currentCompetitionId(second)).toBe(id);
     expect(F.getCompetitionView(playWeek(second, true), id)!.status).toBe('CHAMPION');
     const out = advance(playWeek(start, false));
-    expect(getActiveTournamentForWeek(out)?.name).not.toBe('IEM Katowice');
+    expect(getActiveTournamentForWeek(out)?.name).not.toBe('IEM Kraków');
   });
 
   it('quem muda de posição no meio do evento continua inscrito nele', () => {

@@ -1,6 +1,7 @@
 // Leitura, criação e hidratação de FmCareerState.depth.
 import { MAP_IDS } from '../../../data/maps.ts';
 import type { RealClub, RealPlayer, RegionId } from '../../../data/realTeams.ts';
+import { homeRegion } from '../../../data/tournaments.ts';
 import type { MapId } from '../../../types.ts';
 import { clamp, hashSeed } from '../../career.ts';
 import { absWeek, getUserClub } from '../shared.ts';
@@ -30,7 +31,7 @@ export function createDepth(state: FmCareerState): FmDepthState {
     playbooks: {}, antiStratPlans: [],
     staffMarket: { refreshedAbsWeek: now, candidates: rollStaffCandidates(state.userClubId, now) },
     schedule: { blocks: defaultBlocks(), active: true, lastRunAbsWeek: null },
-    scrims: [], condition: {}, timezone: REGION_UTC[club.region],
+    scrims: [], condition: {}, timezone: REGION_UTC[homeRegion(state)],
     trials: [], academyLoans: [], clauses: {}, biddingWars: [], moves: [],
     tables: [], dealMemory: {}, ties: {}, riders: {}, debts: [], soldShares: {}, arrivals: [], comingOffers: [], listed: {}, deskQueue: [], heldContracts: {}, shelf: {},
     // Bônus de Major só vale para vaga conquistada depois do contrato.

@@ -1,0 +1,21 @@
+/* As jogadas depois do jogo: rounds ganhos na frente, como as causas, e o que o treino fez com ela ao lado. */
+.rtm .play-recap { margin: 20px 0 12px; padding: 0; border: 0; background: none; }
+.rtm .play-recap > h3 { margin: 0 0 4px; color: var(--white); font: 800 22px/26px var(--font-display); text-transform: none; letter-spacing: 0; }
+.finale .play-recap { margin: 0; }
+.finale .play-recap > h3 { display: none; }
+.play-recap ul { margin: 0; padding: 0; list-style: none; }
+.play-recap li { display: grid; grid-template-columns: 76px minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.finale .play-recap li { border-color: #ffffff2e; }
+.play-recap li > b { color: var(--white); font: 800 38px/38px var(--font-display); font-variant-numeric: lining-nums tabular-nums; }
+.play-recap li > b small { color: var(--gray); font: 700 0.55em/1 var(--font-display); }
+.play-recap strong { display: block; color: var(--white); font: 600 15px/20px var(--font-ui); }
+.play-recap em { display: block; color: var(--gray); font: 600 13px/18px var(--font-ui); font-style: normal; }
+.play-recap em[data-mastery="RAW"] { color: var(--negative); }
+.play-recap em[data-mastery="SHARP"] { color: var(--positive); }
+.rtm .play-recap li p { margin: 0 0 4px; color: var(--gray); font: 500 13px/18px var(--font-ui); font-variant-numeric: tabular-nums; }
+.rtm .play-recap li > a { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); font: 600 14px/20px var(--font-ui); }
+@media (max-width: 700px) {
+  .play-recap li { grid-template-columns: 60px minmax(0, 1fr); }
+  .play-recap li > b { font-size: 30px; line-height: 32px; }
+  .rtm .play-recap li > a { grid-column: 2; }
+}

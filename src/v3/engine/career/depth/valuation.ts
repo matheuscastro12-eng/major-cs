@@ -1,5 +1,7 @@
 // O que cada lado da mesa quer e o que o clube consegue saber: limite em faixa, vontade do jogador, jeito de negociar e memória.
-import { marketSalaryK, REAL_CLUBS } from '../../../data/realTeams.ts';
+import { marketSalaryK, REAL_CLUBS, regionOfNation } from '../../../data/realTeams.ts';
+import { homeRegion } from '../../../data/tournaments.ts';
+import { isAway } from '../base/rules.ts';
 import type { RealClub, RealPlayer } from '../../../data/realTeams.ts';
 import type { PlayerRole } from '../../../types.ts';
 import { clamp } from '../../career.ts';
@@ -77,7 +79,7 @@ export const knowsTemper = (state: FmCareerState, player: RealPlayer) => getPlay
 export type WillCode =
   | 'RANKING_ACIMA' | 'RANKING_ABAIXO' | 'VAGA_ABERTA' | 'DISPUTA_VAGA' | 'MESMO_IDIOMA' | 'OUTRO_IDIOMA' | 'PALAVRA' | 'FASE_BOA' | 'FASE_RUIM' | 'MAJOR'
   | 'RESERVA' | 'CRISE' | 'FIM_CONTRATO' | 'SEM_CLUBE' | 'APEGO' | 'BEM_TRATADO' | 'MAL_TRATADO' | 'TESTE'
-  | 'MORAL_ALTA' | 'MORAL_BAIXA' | 'TITULAR' | 'BANCO' | 'CASA' | 'RELACAO_BOA' | 'RELACAO_RUIM' | 'FORA_DOS_PLANOS' | 'ZEBRA';
+  | 'MORAL_ALTA' | 'MORAL_BAIXA' | 'TITULAR' | 'BANCO' | 'CASA' | 'RELACAO_BOA' | 'RELACAO_RUIM' | 'FORA_DOS_PLANOS' | 'ZEBRA' | 'SEDE_PERTO' | 'SEDE_LONGE';
 export interface WillReason { code: WillCode; delta: number; data?: Record<string, string | number> }
 export interface PlayerWill {
   /** 0..100. Abaixo de WILL_REFUSES nem senta. */
@@ -157,6 +159,10 @@ export function getPlayerWill(state: FmCareerState, player: RealPlayer): PlayerW
     const language = getLanguageAdaptation(state, player);
     add(language >= 100 ? 'MESMO_IDIOMA' : 'OUTRO_IDIOMA', language >= 100 ? 8 : language < 45 ? -13 : -4);
     add('PALAVRA', BROKEN_WILL * Math.min(3, ground.broken), { count: ground.broken });
+    if (isAway(state)) {
+      const born = regionOfNation(player.nationality);
+      add(born === homeRegion(state) ? 'SEDE_PERTO' : 'SEDE_LONGE', born === homeRegion(state) ? 7 : born === user.region ? -6 : 0);
+    }
     if (!club) add('SEM_CLUBE', 14);
     else {
       if (shelf) add('FORA_DOS_PLANOS', SHELF_WILL, { reason: shelf.reason, since: shelf.since });

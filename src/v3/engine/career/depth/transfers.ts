@@ -1,7 +1,7 @@
 // Mercado dos outros: quem precisa de quem, o rumor que nasce disso, o que cresce ou esfria no caminho e o negócio que fecha na semana marcada.
 import { FREE_AGENT_CLUB_ID, marketSalaryK, regionOfNation } from '../../../data/realTeams.ts';
 import type { RealClub, RealPlayer } from '../../../data/realTeams.ts';
-import { SEASON_WEEKS } from '../../../data/tournaments.ts';
+import { homeRegion, SEASON_WEEKS } from '../../../data/tournaments.ts';
 import { WORLD_RUMORS } from '../../../data/worldNews.ts';
 import type { Rng } from '../../../../engine/rng.ts';
 import { formatMoneyK, hashSeed } from '../../career.ts';
@@ -225,7 +225,7 @@ function newsworthy(state: FmCareerState, move: MarketMove): number {
   const player = findPlayer(state, move.playerId)?.player;
   const clubs = state.clubs.filter((c) => c.id === move.fromClubId || c.id === move.toClubId);
   return (player && isStar(player) ? 3 : 0) + (clubs.some((c) => c.vrsRank <= 10) ? 2 : 0) + (clubs.some((c) => c.id === state.nextOpponentId) ? 3 : 0)
-    + (clubs.some((c) => Math.abs(c.vrsRank - user.vrsRank) <= 4) ? 1 : 0) + (clubs.some((c) => c.region === user.region) ? 1 : 0);
+    + (clubs.some((c) => Math.abs(c.vrsRank - user.vrsRank) <= 4) ? 1 : 0) + (clubs.some((c) => c.region === homeRegion(state)) ? 1 : 0);
 }
 
 const dateOf = (day: number) => {

@@ -227,6 +227,21 @@ export function tellDeadline(state: FmCareerState, news: 'NOVO' | 'VENCIDO' | 'C
   }, met ? 'BOM' : 'RUIM', met ? undefined : 0);
 }
 
+// ─── Sede ────────────────────────────────────────────────────────────────────
+
+const BASE_LEAD: Record<BaseTale, string> = {
+  SEDE_ANUNCIA: 'sedePrazo', SEDE_CHEGA: 'sedeCircuito', SEDE_RETORNO: 'sedePrazo', SEDE_CASA: 'sedeVolta', SEDE_VITORIA: 'sedePrimeira', SEDE_TITULO: 'sedeTaca',
+};
+type BaseTale = Extract<TaleCode, `SEDE_${string}`>;
+/** A mudança de sede, do anúncio à primeira taça na casa nova. */
+export function tellBase(state: FmCareerState, code: BaseTale, words: TaleWords): FmCareerState {
+  const us = getUserClub(state);
+  return tell(state, {
+    kind: 'EDITORIAL', weight: code === 'SEDE_VITORIA' ? 2 : 3, clubIds: [us.id], trust: 'OFICIAL',
+    tale: { code, say: says([BASE_LEAD[code]], ['posicao']), w: { club: us.name, rank: us.vrsRank, points: us.vrsPoints, ...words } },
+  }, code === 'SEDE_ANUNCIA' ? 'NEUTRO' : 'BOM');
+}
+
 // ─── Sequência ───────────────────────────────────────────────────────────────
 
 /** Os tamanhos em que a sequência vira assunto. */
