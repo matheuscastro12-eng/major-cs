@@ -4537,6 +4537,20 @@ small.fm-note {
 .fm-roster-table abbr {
   text-decoration: none;
 }
+.fm-roster-table thead th button::after {
+  content: "↓";
+  margin-inline-start: 3px;
+  opacity: 0.45;
+}
+.fm-roster-table thead [aria-sort="ascending"] button::after {
+  content: "↑";
+}
+.fm-roster-table thead :is([aria-sort] button, button:hover, button:focus-visible)::after {
+  opacity: 1;
+}
+.fm-shell .fm-roster-table thead [aria-sort] button {
+  color: var(--text);
+}
 .fm-roster-table [data-col="photo"] {
   width: 60px;
 }

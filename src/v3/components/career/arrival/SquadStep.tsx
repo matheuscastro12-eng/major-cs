@@ -8,7 +8,7 @@ import * as F from "../../../engine/career/fmCareer";
 import Portrait from "../../PlayerJerseyPortrait";
 import { toneOf } from "../deal/dealText";
 import { fmHref } from "../fmRoutes";
-import { monthsText, signed } from "../fmText";
+import { monthsText, signed, termText } from "../fmText";
 import { ROLE } from "../roles";
 import { answersFor, callNote, findingText, leftMark, levelLine, onRuler } from "./arrivalText";
 import type { Call } from "./arrivalText";
@@ -71,13 +71,14 @@ function Face({ s, player, call, small }: { s: F.FmCareerState; player: RealPlay
   );
 }
 
-/** Salário e prazo. O contrato que acaba nesta temporada leva a cor do risco. */
-const Terms = ({ player: p }: { player: RealPlayer }) => {
-  const { t } = useI18n();
+/** Salário e prazo. O contrato curto leva a cor do risco e a semana em que acaba. */
+const Terms = ({ s, player: p }: { s: F.FmCareerState; player: RealPlayer }) => {
+  const { t } = useI18n(),
+    short = !p.loan && p.contractMonths <= F.SHORT_CONTRACT;
   return (
     <p className="arr-terms">
       <span>{t("roster.usMilMes", { salaryK: formatNumber(p.salaryK) })}</span>{" "}
-      <span data-tone={!p.loan && p.contractMonths <= F.SHORT_CONTRACT ? "down" : undefined}>{p.loan ? t("roster.nSemanas", { weeks: p.loan.weeksLeft }) : monthsText(p.contractMonths)}</span>
+      <span data-tone={short ? "down" : undefined}>{p.loan ? t("roster.nSemanas", { weeks: p.loan.weeksLeft }) : short ? termText(s, p.contractMonths, F.contractEnd(s, p)) : monthsText(p.contractMonths)}</span>
     </p>
   );
 };
@@ -96,7 +97,7 @@ function Starter({ s, read, call, onCall }: { s: F.FmCareerState; read: F.SquadR
       </div>
       <div className="arr-bits">
         <p>{note ? leftMark(note.reason) : t(BEST[best.in])}</p>
-        <Terms player={p} />
+        <Terms s={s} player={p} />
       </div>
       <Answers s={s} player={p} call={call} onCall={onCall} />
     </li>
@@ -111,7 +112,7 @@ function Reserve({ s, read: { player: p }, call, onCall }: { s: F.FmCareerState;
       <div className="arr-who">
         <h3><a href={fmHref("elenco", p.id)}>{p.nick}</a> <span>{td(ROLE[p.role])}</span></h3>
         <p>{t("mkt.col.level")} {p.overall} · {t("chegada.idade", { age: ageText(p) })}</p>
-        <Terms player={p} />
+        <Terms s={s} player={p} />
       </div>
       {F.hasLeft(p) ? <p className="arr-gone" data-tone="down">{t("chegada.jaSaiu")}</p> : <Answers s={s} player={p} call={call} onCall={onCall} />}
     </li>
@@ -133,7 +134,7 @@ export default function SquadStep({ s, calls, onCall }: Props) {
         </div>
         <ul>
           {findings.map(([of, label]) => {
-            const { who, figure, note, tone } = findingText(report[of]);
+            const { who, figure, note, tone } = findingText(s, report[of]);
             return (
               <li key={of}>
                 <span>{t(label)}</span>

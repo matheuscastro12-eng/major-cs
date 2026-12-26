@@ -138,7 +138,8 @@ export function MatchEffects({ s, m, report }: Match & { report?: F.FmQuickMatch
   const { t } = useI18n();
   const best = report?.lines.find(p => p.playerId === report.mvpId),
     won = m.result === "V",
-    spoils = report?.spoils;
+    // Jogo de save antigo só guardava as duas na vitória de zebra.
+    { board = report?.spoils?.board, fans = report?.spoils?.fans } = m;
   return (
     <div className="fm-outcome">
       {best && (
@@ -154,7 +155,7 @@ export function MatchEffects({ s, m, report }: Match & { report?: F.FmQuickMatch
         {m.place && <div><dt>{t("cup.prizes")}</dt><dd>{placeText(m.place)} · {moneyK(m.prizeK)}</dd></div>}
         {!m.place && m.prizeK > 0 && <div><dt>{t("fm.record.prize")}</dt><dd>{moneyK(m.prizeK)}</dd></div>}
         {report && <div><dt>{t("career.moral")}</dt><dd>{signed(report.moraleDelta)}</dd></div>}
-        {spoils && ([["mesa.close.board", spoils.board], ["mesa.close.fans", spoils.fans], ["mesa.willCome", spoils.will]] as const).map(([key, n]) => (
+        {([["mesa.close.board", board], ["mesa.close.fans", fans], ["mesa.willCome", report?.spoils?.will]] as const).map(([key, n]) => !!n && (
           <div key={key}><dt>{t(key)}</dt><dd>{signed(n)}</dd></div>
         ))}
       </dl>

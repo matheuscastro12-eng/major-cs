@@ -9,7 +9,7 @@ import { getLocale, LOCALES, setLocale, t, td } from "../../../i18n";
 import Manager from "../../CareerFmShell";
 import { blockText } from "../deal/dealText";
 import { moneyRange } from "../market/marketText";
-import { monthsText } from "../fmText";
+import { monthsText, termText } from "../fmText";
 import { moneyK } from "../fmWeek";
 import { ARRIVAL_STEPS, arrivalHref, fmHref } from "../fmRoutes";
 import { ManagerSave } from "../managerSave";
@@ -33,6 +33,8 @@ const old = quiet(career([...REAL_CLUBS].sort((a, b) => a.vrsRank - b.vrsRank)[1
   s = F.openFirstDay(old),
   five = starters(s),
   bench = F.getUserClub(s).players.filter((p) => !p.isStarter);
+/** O pedido do ano como a primeira tela diz: este clube tem o Major nele. */
+const asked = (state: F.FmCareerState) => t("chegada.pedido", { ask: td(state.board.expectation) });
 const but = (state: F.FmCareerState, change: F.SquadCalls = {}): F.SquadCalls => ({ ...F.currentCalls(state), ...change });
 const plan = (state: F.FmCareerState, calls: F.SquadCalls) => planOf(state, calls, F.previewCalls(state, calls));
 const save = new ManagerSave({ load: () => null, save: () => "SAVED", clear: () => undefined } as never);
@@ -56,7 +58,15 @@ describe("o clube", () => {
     expect(ladder(40, 18, 51)).toEqual([16, 17, 18, 19, 20, null, 38, 39, 40, 41, 42]);
     expect(ladder(1, 3, 51)).toEqual([1, 2, 3, 4, 5]);
     const page = read(<Arrival s={s} set={set} step="clube" />);
-    for (const text of [F.getUserClub(s).name, t("chegada.meta", { goal: F.goalRank(s) }), td(F.eventOdds(s)!.name), t("chegada.dias", { days: 5 })]) expect(page).toContain(text);
+    for (const text of [F.getUserClub(s).name, asked(s), td(F.eventOdds(s)!.name), t("chegada.dias", { days: 5 })]) expect(page).toContain(text);
+  });
+
+  it("o pedido é o da Diretoria: o que cita o Major vem inteiro, com a linha do convite; o resto é a posição", () => {
+    const small = F.openFirstDay(quiet(career([...REAL_CLUBS].sort((a, b) => a.vrsRank - b.vrsRank)[90].id)));
+    expect([s, small].map((x) => F.yearAsk(x).major)).toEqual(["PLAYOFFS", null]);
+    const page = read(<Arrival s={s} set={set} step="clube" />);
+    expect(page).toContain(`A diretoria pede: ${s.board.expectation}. Vocês estão em #${F.getUserClub(s).vrsRank}, e os convites do Major vão até o #32.`);
+    expect(read(<Arrival s={small} set={set} step="clube" />)).toContain(t("chegada.meta", { goal: F.goalRank(small) }));
   });
 });
 
@@ -75,14 +85,14 @@ describe("o elenco", () => {
     for (const { names } of offers.hunts) expect(text).toContain(t("mkt.count", { count: names }));
   });
 
-  it("quem veio emprestado não vai à venda, e contrato que acaba nesta temporada leva a cor do risco", () => {
+  it("quem veio emprestado não vai à venda, e contrato curto leva a cor do risco e a semana em que acaba", () => {
     const [loaned, short] = five,
       other = setPlayers(s, (p) => (p.id === loaned.id ? { loan: { fromClubId: "vitality", weeksLeft: 6 } } : { contractMonths: p.id === short.id ? 4 : 24 })),
       cards = html(<Arrival s={other} set={set} step="elenco" />).split('class="arr-player"').slice(1);
     const of = (id: string) => cards.find((x) => x.includes(`resposta-${id}`))!;
     expect(of(loaned.id).match(/disabled=""/g)).toHaveLength(1);
     expect(plain(of(loaned.id))).toContain(t("chegada.emprestado"));
-    expect(of(short.id)).toContain(`<span data-tone="down">${monthsText(4)}</span>`);
+    expect(of(short.id)).toContain(`<span data-tone="down">${termText(other, 4)}</span>`);
     expect(cards.join("")).not.toContain(`<span data-tone="down">${monthsText(24)}</span>`);
   });
 });
@@ -95,7 +105,7 @@ describe("quem o clube já tinha deixado de lado", () => {
   it("a primeira etapa diz quem já foi embora logo abaixo do nome do clube, antes da meta; quem saiu dos planos no mesmo dia divide a linha", () => {
     const page = read(<Arrival s={gone} set={set} step="clube" />),
       pair = F.getUserClub(gone).players.filter((p) => p.id === benched.id || p.id === other.id).map((p) => p.nick).join(", "),
-      order = [F.getUserClub(gone).name, `${t("chegada.saiu", { nick: left.nick })} ${t("chegada.saiuNota", { week: 4, role: td(ROLE[left.role]) })}`, `${pair} Fora dos planos desde 9 de dezembro`, t("chegada.meta", { goal: F.goalRank(gone) })];
+      order = [F.getUserClub(gone).name, `${t("chegada.saiu", { nick: left.nick })} ${t("chegada.saiuNota", { week: 4, role: td(ROLE[left.role]) })}`, `${pair} Fora dos planos desde 9 de dezembro`, asked(gone)];
     expect(order.map((x) => page.indexOf(x))).toEqual(order.map((x) => page.indexOf(x)).filter((x) => x >= 0).sort((a, b) => a - b));
     expect(read(<Arrival s={s} set={set} step="clube" />)).not.toContain(t("chegada.jaSaiu"));
   });

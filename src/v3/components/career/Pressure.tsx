@@ -2,6 +2,7 @@ import { td, useI18n } from "../../i18n";
 import * as F from "../../engine/career/fmCareer";
 import { Meter, type Props } from "./Depth";
 import { fmHref } from "./fmRoutes";
+import { moneyK } from "./fmWeek";
 import { openPressMail } from "./overview";
 /** Rivais de cara. Quem joga toda semana junta dezenas de rixas pequenas, e elas não passam na frente das que pesam. */
 const SHOWN = 5;
@@ -18,6 +19,7 @@ export function Pressure({ s }: Pick<Props, "s">) {
           <h2>{t("press.pressaoExterna100", { level: td(x.level), index: x.index })}</h2>
           <Meter label={t("hltv.diretoria")} value={x.board.confidence} />
           <Meter label={t("press.torcida")} value={x.fans.support} />
+          <p className="fm-note">{t("press.torcidaServe", { money: moneyK(F.fanRevenueK(s)) })}</p>
           <Meter label={t("board.pressaoDaOrganizacao")} value={x.board.orgPressure} danger={x.board.orgPressure > 60} />
           {mail && (
             <p>

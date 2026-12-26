@@ -663,6 +663,9 @@ export interface ClubColors {
 /** Melhor agente livre de cada função até este nível entra no clube novo da região BR/SA. */
 const CUSTOM_ROSTER_MAX_OVERALL = 74;
 
+/** Caixa com que a organização criada começa, em cada tipo de carreira. */
+export const CUSTOM_CASH_K = { world: 240, brazil: 180 } as const;
+
 /** Pontos de quem estreia. É a altura da tabela em que os agentes livres jogam: o caminho até o corte do Major tem o mesmo tamanho desde o começo. */
 export const CUSTOM_START_POINTS = 560;
 
@@ -694,7 +697,7 @@ export function createCustomClub(
     region: home, country: REGION_YOUTH[home].country,
     primaryColor: colors.primary, secondaryColor: colors.secondary, accentColor: colors.accent ?? '#F2F0EA',
     vrsRank: rank, vrsPoints: CUSTOM_START_POINTS,
-    balanceK: isBrazilJourney ? 180 : 240,
+    balanceK: CUSTOM_CASH_K[isBrazilJourney ? 'brazil' : 'world'],
     monthlySponsorK: payroll + (isBrazilJourney ? 10 : 14),
     boardExpectation: boardExpectationFor(rank, isBrazilJourney),
     mapWinrates: buildWinrates(id, 72),

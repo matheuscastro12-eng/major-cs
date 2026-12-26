@@ -4,8 +4,10 @@ import { getCalendarWeek, getEntryEventsForWeek, MAJOR_FIELD, planFor, SEASON_CA
 import type { Tournament } from '../../data/tournaments.ts';
 import { majorIdOf } from './competition.ts';
 import { prizeShare } from './formats.ts';
+import { fallen, risenThisYear } from './growth.ts';
 import { getUserClub } from './shared.ts';
 import type { FmCareerState, FmHonour, FmLedgerEntry, FmMatchRecord, FmSeasonReview } from './types.ts';
+import { closeYear, judgeYear } from './yearAsk.ts';
 
 // ─── Campanha ────────────────────────────────────────────────────────────────
 
@@ -155,5 +157,9 @@ export function reviewSeason(before: FmCareerState, after: FmCareerState): FmSea
     wins: played.filter((m) => m.result === 'V').length, series: played.length, prizeK: sum(played, (m) => m.prizeK),
     stickersK: sum(before.majorStickers.history.filter((h) => h.season === season), (h) => h.paidK),
     sponsorK: [getUserClub(before).monthlySponsorK, getUserClub(after).monthlySponsorK],
+    ask: boardroom.met?.ask ?? before.board.expectation, verdict: boardroom.met ? 'CUMPRIU' : closeYear(before),
+    trust: [before.board.confidence, after.board.confidence],
+    ...(boardroom.met && { early: { ask: before.board.expectation, done: judgeYear(before) === 'CUMPRIU' } }),
+    levels: { up: risenThisYear(before), down: fallen(getUserClub(before).players, getUserClub(after).players) },
   };
 }

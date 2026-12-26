@@ -119,6 +119,7 @@ export default function PlayDetail({ s, set, on, men, spots, stops, light, child
           )}
         </button>
         <button type="button" disabled={toggled === s} onClick={() => set(toggled)}>{t(inBook ? "plays.remove" : "plays.add")}</button>
+        {!inBook && toggled === s && <small className="fm-note">{t("plays.full", { max: F.BOOK_SIZE[play.side].max })}</small>}
         {last && (
           <p ref={booked} role="status">
             {t("plays.booked", { days: lessons.map((l) => dayFull(l.day)).join(", "), from: lessons[0].from, to: last.to })}

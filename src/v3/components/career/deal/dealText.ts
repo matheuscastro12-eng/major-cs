@@ -6,7 +6,7 @@ import type { BenchReason } from "../../../data/marketNow";
 import { marketBuyoutK } from "../../../data/realTeams";
 import type { RealPlayer } from "../../../data/realTeams";
 import { decimal, weekOf } from "../fmWeek";
-import { nickOf, opensText } from "../fmText";
+import { nickOf, opensText, untilText } from "../fmText";
 import { ROLE } from "../roles";
 import { cash as moneyK } from "../spotText";
 
@@ -132,7 +132,7 @@ export const problemText = (s: F.FmCareerState, problem: F.TermsProblem) =>
 
 const SIGN_PROBLEM = {
   SEM_ACORDO: "mesa.problem.SEM_MUDANCA", CAIXA: "mesa.problem.CAIXA", CREDITO: "mesa.problem.CREDITO", ELENCO_CHEIO: "mesa.block.ELENCO_CHEIO", JOGADOR_SAIU: "mesa.block.SEM_JOGADOR", PARTIDA: "mesa.block.PARTIDA",
-  CAMPEONATO: "fm.reason.closed",
+  CAMPEONATO: "fm.reason.closed", TROCA_TRAVADA: "mesa.problem.TROCA_TRAVADA",
 } as const satisfies Record<F.SignProblem, TranslationKey>;
 export const signProblemText = (s: F.FmCareerState, problem: F.SignProblem) =>
   t(SIGN_PROBLEM[problem], { cash: moneyK(F.getUserClub(s).balanceK), credit: moneyK(F.creditLineK(s)) });
@@ -145,10 +145,11 @@ const BLOCK = {
 } as const satisfies Record<F.TableBlocker, TranslationKey>;
 export function blockText(s: F.FmCareerState, blocker: F.TableBlocker, playerId: string): string {
   const { player, club } = F.findPlayer(s, playerId) ?? {},
-    lock = blocker === "MESA_FECHADA" ? F.deskLock(s) : blocker === "CLUBE_EM_CAMPO" ? F.deskLock(s, club?.id) : null;
+    lock = blocker === "MESA_FECHADA" ? F.deskLock(s) : blocker === "CLUBE_EM_CAMPO" ? F.deskLock(s, club?.id) : blocker === "TRAVA" ? F.majorLock(s, player) : null;
   if (blocker === "NAO_QUER" && player && club?.id === s.userClubId) return goneText(s, player);
   return t(BLOCK[blocker], {
     days: F.tableCoolDays(s, playerId), week: weekOf(F.renewalWeek(s, playerId)), club: club?.name ?? "", event: td(lock?.name ?? ""), opens: lock ? opensText(s, lock) : "",
+    until: player?.loan ? untilText(s, F.loanEnd(s, player.loan)) : "",
   });
 }
 
@@ -201,7 +202,7 @@ export function leverDefault(s: F.FmCareerState, table: F.NegotiationTable, play
     case "sellOnPct":
       return 10;
     case "swapId":
-      return (F.swapCandidate(s, player) ?? user.players.find((p) => !p.loan && p.contractMonths > 0))?.id ?? "";
+      return (F.swapCandidate(s, player) ?? user.players.find((p) => !p.loan && p.contractMonths > 0 && !F.heldByMajor(s, p)))?.id ?? "";
     case "signingK":
       return Math.max(1, Math.min(snap((draft as F.PlayerTerms).salaryK * 2, 1), Math.max(1, user.balanceK)));
     case "releaseClauseK": {
