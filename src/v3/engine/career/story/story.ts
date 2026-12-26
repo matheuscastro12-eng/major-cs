@@ -19,6 +19,7 @@ import { absWeek, benchOf, book, getUserClub, pushInbox, pushNews, rngFor, rungO
 import type { FmCareerState, InboxMessage, SponsorGoal } from '../types.ts';
 import { addEffect, pruneEffects, ratingOf } from './effects.ts';
 import { bondOf, frictionOf, personOf, shiftBonds } from './people.ts';
+import { tellPaper } from './papers.ts';
 import { momentOf, takesTheRoom, tauntBefore } from './aftermath.ts';
 import type { Moment } from './aftermath.ts';
 import { ARCS, fromOutside, HOT_MAPS } from './scenes.ts';
@@ -253,7 +254,7 @@ function askScene(state: FmCareerState, arc: StoryArc): FmCareerState {
     choices: Object.keys(spec.choices({ ...cast, arc: ready })).map((id) => ({ id, label: '', moraleDelta: 0, chemistryDelta: 0, boardDelta: 0, responseSummary: '' })),
     story: { arcId: arc.id, kind: arc.kind, scene: arc.scene!, params, ...(word && { recall: asRecall(word) }) },
   });
-  return patchArc(next, arc.id, { asked: next.inbox[0].id, facts: params });
+  return tellPaper(patchArc(next, arc.id, { asked: next.inbox[0].id, facts: params }), ready, arc.scene!);
 }
 
 const markLetter = (state: FmCareerState, id: string, change: (m: InboxMessage) => InboxMessage): FmCareerState =>
@@ -278,6 +279,7 @@ function reply(state: FmCareerState, arc: StoryArc, choiceId: string, silent: bo
       story: { ...m.story!, reply: { choice: choiceId, reactions, deeds: choice.deeds, ...(silent && { silent }), ...(bench && { bench }) } },
     }));
   }
+  next = tellPaper(next, arc, `${scene}.${choiceId}`, silent);
   const path = [...arc.path, `${scene}.${choiceId}`];
   const step = choice.next;
   const base: Partial<StoryArc> = { path, asked: undefined, scene: null };
@@ -366,7 +368,7 @@ function finish(state: FmCareerState, arc: StoryArc, ending: string, outcome?: S
       ...(said && said.choice !== 'SILENCIO' && { recall: asRecall({ ...said, ...(outcome && { outcome }) }) }), ...(deeds.length && { deeds }),
     },
   });
-  return close(next, arc, ending);
+  return close(tellPaper(next, arc, `fim.${ending}`), arc, ending);
 }
 
 /** O reencontro decide a provocação que estava no ar. A conta sai uma vez, com o placar de agora. */

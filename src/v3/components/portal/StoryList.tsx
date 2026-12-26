@@ -12,7 +12,7 @@ import type { PortalWorld } from "./worlds";
 interface Listed { list: HltvArticle[]; world: PortalWorld; base: string }
 
 /** De quem é a notícia: o escudo do clube, o rosto de quem está sem clube ou o que o portal desenha para o resto. */
-function Mark({ a, world }: { a: HltvArticle; world: PortalWorld }) {
+export function Mark({ a, world }: { a: HltvArticle; world: PortalWorld }) {
   const [clubId] = a.clubIds;
   if (clubId) return <Logo id={clubId} clubs={world.clubs} />;
   if (a.star) return <Portrait size="sm" nick={a.star.nick} displayClubId={a.star.clubId ?? "free-agent"} clubs={world.clubs} />;
