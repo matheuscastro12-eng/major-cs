@@ -153,7 +153,7 @@ describe('a manchete não se repete', () => {
     expect(still(5)).toMatchObject({ tale: { code: 'ABRE', w: { ...league, event: 'ESL Pro League Stage 1' } }, fact: { kind: 'EVENTO', venue: 'malta' } });
     expect(still(10)).toMatchObject({ headline: 'Semana 10 sem campeonato: os times descansam', lead: 'A volta é na semana 11, com ESL Pro League Stage 3.', paragraphs: [`${first} segue na ponta do ranking mundial.`] });
     // A segunda semana do mesmo evento é a da decisão, e o Major é sempre a maior notícia.
-    expect(still(3)).toMatchObject({ headline: 'IEM Katowice chega à semana de decisão', lead: 'São US$ 1 mi em prêmios e só um campeão.', weight: 2 });
+    expect(still(3)).toMatchObject({ headline: 'IEM Kraków chega à semana de decisão', lead: 'São US$ 1 mi em prêmios e só um campeão.', weight: 2 });
     expect([still(8).weight, still(9).weight]).toEqual([3, 3]);
     // O evento que volta na temporada diz em que etapa está, a não ser que o nome já diga, e quando se sabe quem ganhou a última, quem defende a taça.
     expect(still(14).tale).toMatchObject({ code: 'ABRE_VOLTA', w: { event: 'PGL Astana', stop: 2, stops: 3 } });

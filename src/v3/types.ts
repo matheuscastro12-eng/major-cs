@@ -236,6 +236,8 @@ export interface KillFeedEvent {
   weapon: WeaponId;
   /** Quando quem matou foi a granada, e não a arma. */
   nade?: LethalNade;
+  /** Quem matou foi a explosão da C4: ninguém leva o abate. */
+  bomb?: true;
   headshot: boolean;
   wallbang: boolean;
   throughSmoke: boolean;
@@ -313,6 +315,8 @@ export interface LiveUnit {
   pos?: { x: number; y: number; z: number };
   /** Metros a pé dele até cada bomb, contornando parede, quando a engine está no comando. Sem ela, vale o corredor. */
   siteM?: { A: number; B: number };
+  /** Corre da explosão para este callout. */
+  fleeing?: string;
   /** Contra gente: ninguém do time de quem assiste o tem à vista agora, e o lugar dele é desconhecido. */
   unseen?: boolean;
 }

@@ -9,12 +9,13 @@ import { conditionStrengthGap, hasStudied } from './depth/index.ts';
 import { winsNeeded } from './formats.ts';
 import { livingMoraleShift, livingSkillBonus } from './living.ts';
 import { PP_STRENGTH, prepStrength, STYLE_HOLD, styleCards } from './prepCards.ts';
+import { rivalMood } from './rivalForm.ts';
 import { mean, raceChance, teamRatingParts, winProbability } from './shared.ts';
 import type { FmBestOf, FmCareerState } from './types.ts';
 import { drawnStrength, expectedVeto, paperParts, planStrength, UNDERDOG } from './upset.ts';
 
 /**
- * SQUAD: os cinco de cada lado e o patch. MAP: domínio do mapa. MOOD: moral, entrosamento e pressão de fora.
+ * SQUAD: os cinco de cada lado e o patch. MAP: domínio do mapa. MOOD: moral, entrosamento e pressão de fora, menos o que eles têm.
  * BODY: cansaço, condição, idioma e palco. STAFF: comissão. PREP: as fichas da semana. STYLE: o ritmo contra o jeito deles.
  * PLAN: o plano para ganhar do favorito.
  */
@@ -35,7 +36,7 @@ export function strengthParts(state: FmCareerState, opponent: RealClub, map: Map
   const team = teamRatingParts(state);
   const parts = {
     ...paperParts(state, opponent, map),
-    MOOD: team.chemistry + team.morale + livingMoraleShift(state) * 0.04,
+    MOOD: team.chemistry + team.morale + livingMoraleShift(state) * 0.04 - rivalMood(state, opponent),
     BODY: team.fatigue + conditionStrengthGap(state, opponent),
     STAFF: livingSkillBonus(state),
     PREP: prepStrength(state, opponent, map, false, known),

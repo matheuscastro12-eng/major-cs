@@ -111,3 +111,55 @@ it('sem tempo para a volta e o kit, ele larga a bomba uma vez só e não fica in
   }
   expect(goals).toEqual(['CTSpawn']);
 }, 60_000);
+
+describe('a explosão', () => {
+  const mapId: MapId = 'de_mirage';
+  const meta = metaOf(mapId, stageOf(mapId));
+  const { world, ground } = meta.stage!;
+  const plant = ground.plants(nameOf(mapId, 'A'))[0];
+  /** Só o CT que salvou longe e o TR em volta da bomba, com `left` segundos no relógio. */
+  const held = (left: number, onIt = false): LiveMatchState => {
+    const m = lastOne(meta, mapId, 'A', plant, plant, left);
+    const far = nameOf(mapId, 'B');
+    const ct = m.units.findIndex((u) => u.side === 'CT' && u.alive);
+    // Com vida de sobra: o round tem de acabar na bomba, e não num duelo no caminho.
+    Object.assign(m.units[ct], { hp: 9999, hasKit: false, originLandmark: far, targetLandmark: far });
+    const home = world.at(world.anchor(far));
+    Object.assign(m.sim!.bots[ct], { ...home, hp: 9999, cell: world.anchor(far), goal: world.anchor(far), stepX: home.x, stepZ: home.z, mark: world.anchor(far), post: `${far}+bomba`, road: far });
+    const posts = ground.spots(nameOf(mapId, 'A'), 'TR');
+    m.units.forEach((u, i) => {
+      if (u.side !== 'TR') return;
+      const cell = onIt ? plant : posts[i % posts.length].cell;
+      Object.assign(u, { hp: 100, alive: true, armor: 'helmet', originLandmark: nameOf(mapId, 'A'), targetLandmark: nameOf(mapId, 'A'), progress: 1, route: [] });
+      Object.assign(m.sim!.bots[i], { ...world.at(cell), cell, goal: cell, hp: 100, alive: true, armor: 'helmet', nades: [], task: 'hold', mode: 'hold', arrived: true, via: [], post: `${nameOf(mapId, 'A')}+bomba`, road: nameOf(mapId, 'A') });
+    });
+    return m;
+  };
+  const blow = (m: LiveMatchState): LiveMatchState => {
+    let x = m;
+    for (let i = 0; i < 400 && x.c4State === 'planted'; i++) x = tickLiveMatch(x, 0.1, meta);
+    expect(x.c4State).toBe('exploded');
+    return x;
+  };
+
+  it('com o desarme perdido, quem segura o bomb larga o posto e ninguém morre', () => {
+    const x = blow(held(14));
+    expect(x.killFeed.filter((k) => k.bomb)).toEqual([]);
+    const { bomb, bots } = x.sim!;
+    for (const b of bots.filter((o) => o.side === 'TR' && o.alive)) expect(Math.hypot(b.x - bomb!.x, b.y - bomb!.y, b.z - bomb!.z)).toBeGreaterThan(26);
+  });
+
+  it('quem ficou em cima dela morre, sem abate para ninguém, e começa o round seguinte sem a arma', () => {
+    const m = held(0.4, true);
+    const kills = m.units.map((u) => u.kills);
+    const x = blow(m);
+    const dead = x.units.filter((u) => u.side === 'TR' && !u.alive);
+    expect(dead.length).toBeGreaterThan(0);
+    expect(x.units.map((u) => u.kills)).toEqual(kills);
+    expect(x.killFeed.filter((k) => k.bomb).map((k) => k.victim).sort()).toEqual(dead.map((u) => u.nick).sort());
+    expect(x.roundLog.at(-1)).toMatchObject({ winnerSide: 'TR', reason: 'BOMBA' });
+    let next = x;
+    while (next.roundPhase === 'ended') next = tickLiveMatch(next, 0.1, meta);
+    expect(next.units.every((u) => u.alive && u.hp === 100 && u.fleeing === undefined)).toBe(true);
+  });
+});

@@ -22,6 +22,7 @@ import { readSave, writeSave } from '../storage.ts';
 import type { SaveStorage } from '../storage.ts';
 import { clubPrizeK, reviewSeason } from './balance.ts';
 import { DEBT_MONTH, fanRevenueK, openBoardYear } from './board.ts';
+import { rivalMood } from './rivalForm.ts';
 import { drawnChance, isUnderdog, mapOfWeek, matchChance, oddsOf, seriesChance } from './chance.ts';
 import type { MatchChance } from './chance.ts';
 import { openDemoReview, rivalLean } from './demo.ts';
@@ -582,6 +583,7 @@ export function startFmCareerMatch(input: FmCareerState, mapId?: MapId): FmCaree
   const odds = oddsOf(state, (s) => matchChance(s, opponent, map).chance);
   const won = series.maps.filter((m) => m.scoreUser > m.scoreOpponent).length;
   const shine = storyShine(state);
+  const theirMood = rivalMood(state, opponent);
   const liveMatch = createLiveMatchFromLineups({
     id,
     ...(state.matchSalt && { seed: hashSeed(`${state.matchSalt}-${id}`) }),
@@ -589,7 +591,7 @@ export function startFmCareerMatch(input: FmCareerState, mapId?: MapId): FmCaree
     opponent: toClubInfo(opponent),
     stageLabel: tournament.name,
     user: startersOf(user).map((p) => ({ id: p.id, nick: p.nick, role: p.role, age: p.age, skill: p.overall + teamBonus + mapEdge + playerMetaDelta(p, patch) + userSkillDelta(state, p, tournament.lan) + shine[p.id], attributes: p.attributes, tiltFactor: tiltFactorOf(p.id) })),
-    rival: startersOf(opponent).map((p) => ({ id: p.id, nick: p.nick, role: p.role, age: p.age, skill: p.overall + playerMetaDelta(p, patch) + rivalSkillDelta(p, tournament.lan), attributes: p.attributes, tiltFactor: tiltFactorOf(p.id) })),
+    rival: startersOf(opponent).map((p) => ({ id: p.id, nick: p.nick, role: p.role, age: p.age, skill: p.overall + theirMood + playerMetaDelta(p, patch) + rivalSkillDelta(p, tournament.lan), attributes: p.attributes, tiltFactor: tiltFactorOf(p.id) })),
     userMorale,
     startRound: 1,
     venueContext: {

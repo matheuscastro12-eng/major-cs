@@ -18,7 +18,7 @@ export interface VenueTheme {
 
 export const VENUE_THEMES: Record<VenueThemeId, VenueTheme> = {
   rio: { id: 'rio', city: 'Rio de Janeiro', arena: 'Farmasi Arena', eventTag: 'IEM Rio', accent: '#F2B441', accentSoft: '#1F8A5B', atmosphere: 'Ouro quente e esmeralda. A torcida canta do aquecimento ao último round.' },
-  katowice: { id: 'katowice', city: 'Katowice', arena: 'Spodek Arena', eventTag: 'IEM Katowice', accent: '#7FA6C9', accentSoft: '#C9D3DC', atmosphere: 'Azul-aço e cromo gelado. O disco do Spodek no inverno polonês.' },
+  katowice: { id: 'katowice', city: 'Cracóvia', arena: 'TAURON Arena', eventTag: 'IEM Kraków', accent: '#7FA6C9', accentSoft: '#C9D3DC', atmosphere: 'Azul-aço e cromo gelado. A maior arena da Polônia, no inverno.' },
   cologne: { id: 'cologne', city: 'Colônia', arena: 'Lanxess Arena', eventTag: 'IEM Cologne', accent: '#C2273D', accentSoft: '#8D949C', atmosphere: 'Carmim e aço. A Catedral do Counter-Strike com a casa cheia.' },
   copenhagen: { id: 'copenhagen', city: 'Copenhague', arena: 'Royal Arena', eventTag: 'BLAST Copenhagen', accent: '#3D7FD9', accentSoft: '#CFE3F2', atmosphere: 'Azul nórdico e gelo. Público técnico, barulho na hora certa.' },
   austin: { id: 'austin', city: 'Austin', arena: 'Moody Center', eventTag: 'Major Austin', accent: '#C9713A', accentSoft: '#E8B65A', atmosphere: 'Cobre do deserto e âmbar. Major em solo texano.' },
@@ -96,6 +96,8 @@ export interface CalendarWeek {
 type Edition = Pick<Tournament, 'name'> & Partial<Pick<Tournament, 'venue' | 'crowdSize' | 'pressure'>>;
 type Template = Omit<Tournament, 'id' | 'opensAt'> & {
   secondWeek?: true;
+  /** O nome que o evento tinha: o id de todo save sai dele. */
+  key?: string;
   /** Evento que volta no mesmo ano: o nome que a n-ésima edição mostra, contando de 1. O id continua saindo de `name`, porque mora no save. */
   edition?: (n: number) => Edition;
 };
@@ -159,7 +161,7 @@ const T2 = {
   closed: event('Closed Qualifier', 2, 'QUALIFICATORIO', 'bootcamp', 30, 0, 'CUP_8', numbered('Closed Qualifier')),
 };
 const T1 = {
-  katowice: event('IEM Katowice', 1, 'LAN', 'katowice', 1000, 11500, 'MASTERS_24', { maxVrsRank: 24 }),
+  katowice: event('IEM Kraków', 1, 'LAN', 'katowice', 1000, 15000, 'MASTERS_24', { maxVrsRank: 24, key: 'IEM Katowice' }),
   cologne: event('IEM Cologne', 1, 'LAN', 'cologne', 1000, 16000, 'MASTERS_24', { maxVrsRank: 24 }),
   rio: event('IEM Rio', 1, 'LAN', 'rio', 1000, 15000, 'MASTERS_16'),
   blast: event('BLAST Open Copenhagen', 1, 'LAN', 'copenhagen', 425, 12000, 'MASTERS_16', named('BLAST Open Spring', 'BLAST Open Fall')),
@@ -193,8 +195,8 @@ function major(majorCycle: Cycle, majorStage: 'CHALLENGERS' | 'LEGENDS'): Templa
 
 const WEEKS: [label: string, tournaments: Template[], cutFor?: Cycle][] = [
   ['Abertura em Copenhague', [T1.blast, T2.thunderpick, T3.cctSa, T3.cctEu, T3.eclNa, T3.eclAp, T3.cash]],
-  ['Inverno em Katowice', [T1.katowice, T2.closed, T3.gc, T3.eclEu, T3.cash]],
-  ['Playoffs no Spodek', [second(T1.katowice), T2.eclMalta, T3.dust2, T3.cctEu, T3.cash]],
+  ['Inverno em Cracóvia', [T1.katowice, T2.closed, T3.gc, T3.eclEu, T3.cash]],
+  ['Playoffs na TAURON Arena', [second(T1.katowice), T2.eclMalta, T3.dust2, T3.cctEu, T3.cash]],
   ['Copenhague', [T1.rivals, T2.elisa, T3.eclSa, T3.eclEu, T3.eclNa, T3.eclAp, T3.cash]],
   ['Reta final do VRS', [T1.epl, T2.closed, T3.open]],
   ['Corte do VRS • Major Austin', CUT_WEEK, 'austin'],
@@ -233,10 +235,10 @@ export const SEASON_CALENDAR: CalendarWeek[] = WEEKS.map(([label, tournaments, c
   week: i + 1,
   label,
   ...(cutFor && { cutFor }),
-  tournaments: tournaments.map(({ secondWeek, edition, ...t }) => {
+  tournaments: tournaments.map(({ secondWeek, edition, key, ...t }) => {
     const n = (held.get(t.name) ?? 0) + Number(!secondWeek);
     held.set(t.name, n);
-    return { ...t, ...edition?.(n), id: eventId(i + 1, t.name), ...(secondWeek && { opensAt: eventId(i, t.name) }) };
+    return { ...t, ...edition?.(n), id: eventId(i + 1, key ?? t.name), ...(secondWeek && { opensAt: eventId(i, key ?? t.name) }) };
   }),
 }));
 
