@@ -35,8 +35,12 @@
 .arr-bar nav a:hover {
   color: var(--text);
 }
+.arr-bar nav a > b {
+  font-weight: inherit;
+}
 .arr-bar nav a > span {
   display: grid;
+  flex: none;
   place-items: center;
   width: 24px;
   height: 24px;
@@ -881,6 +885,18 @@
     width: 20px;
     height: 20px;
     font-size: 12px;
+  }
+  .arr-bar nav[data-compact] a:not([aria-current]) {
+    justify-content: center;
+    min-width: 44px;
+  }
+  .arr-bar nav[data-compact] a:not([aria-current]) > b {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
   .fm-shell .arr-bar > .fm-textlink {
     width: 44px;
