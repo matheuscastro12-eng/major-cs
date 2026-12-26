@@ -9,7 +9,7 @@ import {
 import type { FixtureOutcome, StageKey, StageKind, StageStanding } from './formats.ts';
 import { makeRng } from '../../../engine/rng.ts';
 import { hashSeed } from '../career.ts';
-import { absWeek, getUserClub, rungOf, seriesPoints } from './shared.ts';
+import { absWeek, drawKey, getUserClub, rungOf, seriesPoints } from './shared.ts';
 import type { FmBestOf, FmCareerState, FmCompetition, FmHonour, FmMatchRecord, FmNode } from './types.ts';
 
 type Cycle = NonNullable<Tournament['majorCycle']>;
@@ -23,7 +23,7 @@ export const competitionIdOf = (season: number, t: Pick<Tournament, 'id' | 'kind
 
 /** Em que semana do evento o calendário está: a dos playoffs, quando ele tem duas. */
 const partOf = (t: Tournament): 0 | 1 => (t.opensAt || t.majorStage === 'LEGENDS' ? 1 : 0);
-const saltOf = (state: FmCareerState) => state.userClubId;
+const saltOf = drawKey;
 
 /** Só edição com formato. A de um save antigo não tem chave para seguir. */
 const findEdition = (state: FmCareerState, id: string) => state.competitions?.find((c) => c.id === id && c.formatId);

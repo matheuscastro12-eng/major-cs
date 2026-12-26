@@ -185,6 +185,12 @@ export const hasUnreadCareer = (storage?: SaveStorage): boolean => isUnread(FM_S
 
 const pushForm = (form: FormResult[], result: FormResult) => [...form, result].slice(-5);
 
+/** Semente de uma carreira nova: o relógio e 64 bits do sorteador do navegador. */
+export function newCareerSeed(now = Date.now()): string {
+  const [a, b] = crypto.getRandomValues(new Uint32Array(2));
+  return `${now.toString(36)}.${a.toString(36)}${b.toString(36)}`;
+}
+
 // ─── Criação ─────────────────────────────────────────────────────────────────
 
 /** O clube novo ocupa a vaga do pior clube de outra região. Os jogadores dele ficam livres. */
@@ -201,7 +207,7 @@ function enterCustomClub(clubs: RealClub[], custom: RealClub): { clubs: RealClub
  * argumento é ignorado. BRASIL_MAJOR só existe para clube BR/SA: em outra região, a carreira vira GLOBAL.
  */
 export function createFmCareer(clubIdOrCustom: string, options: CreateFmCareerOptions = {}): FmCareerState {
-  const { customClub, careerMode: requested = 'GLOBAL', matchSalt, marketNow = MARKET_NOW } = options;
+  const { customClub, careerMode: requested = 'GLOBAL', seed, matchSalt = seed, marketNow = MARKET_NOW } = options;
   let clubs = structuredClone(REAL_CLUBS);
   let freeAgents = structuredClone(FREE_AGENTS);
   let userClubId = clubIdOrCustom;
@@ -226,7 +232,7 @@ export function createFmCareer(clubIdOrCustom: string, options: CreateFmCareerOp
   const city = customClub?.base ? cityOffer(customClub.base) : null;
   const base: CoreFmCareer = {
     ...(city && city.region !== club.region && { base: { city: city.id, region: city.region, since: 1, born: true as const } }),
-    ...(matchSalt && { matchSalt }), ratingsRev: RATINGS_REV,
+    ...(matchSalt && { matchSalt }), ...(seed && { seed }), ratingsRev: RATINGS_REV,
     careerMode, season: 1, week: 1, userClubId, clubs, freeAgents,
     staff: [],
     academy: structuredClone(ACADEMY_PROSPECTS_POOL.filter((p) => p.region === (city?.region ?? club.region)).slice(-2)),

@@ -49,7 +49,7 @@ import { specOf } from './formats.ts';
 import { CLOSING_DAY, getDiary, hydrateDiary, MATCH_DAY } from './diary.ts';
 import { debutOf, reigningOf, tellChampions, tellRun } from './news.ts';
 import {
-  absWeek, benchOf, getUserClub, lineupStrength, mean, pushInbox, rngFor, shiftBoard, startersOf, updateUserPlayers, vrsExpectation, winProbability,
+  absWeek, benchOf, drawKey, getUserClub, lineupStrength, mean, pushInbox, rngFor, shiftBoard, startersOf, updateUserPlayers, vrsExpectation, winProbability,
 } from './shared.ts';
 import type { FmCareerState, FmMapResult, FmMatchRecord, FmQuickMatch } from './types.ts';
 
@@ -77,7 +77,7 @@ function phoneFacts(state: FmCareerState): PhoneFact[] {
 function phoneContext(state: FmCareerState): PhoneContext {
   const rival = state.clubs.find((c) => c.id === state.nextOpponentId);
   return {
-    season: state.season, week: state.week, protagonist: getUserClub(state).name, seed: `${state.userClubId}-tecnico`,
+    season: state.season, week: state.week, protagonist: getUserClub(state).name, seed: `${drawKey(state)}-tecnico`,
     rival: rival ? { name: rival.name, star: starOf(rival).nick } : null, facts: phoneFacts(state),
   };
 }
@@ -202,7 +202,7 @@ export const metaStrengthGap = (state: FmCareerState, opponent: RealClub): numbe
 function matchPickem(state: FmCareerState, opponent: RealClub, crowdSize: number): MatchPickem {
   const user = getUserClub(state);
   const chance = (winProbability(lineupStrength(user) - lineupStrength(opponent)) + vrsExpectation(user.vrsPoints - opponent.vrsPoints)) / 2;
-  return computeMatchPickem(chance, `${state.userClubId}-${absWeek(state)}-${opponent.id}`, crowdSize);
+  return computeMatchPickem(chance, `${drawKey(state)}-${absWeek(state)}-${opponent.id}`, crowdSize);
 }
 
 /** Pick'Em da partida da semana, ou null sem adversário. */
@@ -394,7 +394,7 @@ export function spreadCircuitRound(state: FmCareerState, pairings: RivalPairing[
 /** O que o Pick'Em do Major lê da carreira. */
 export const fmPickemWorld = (state: FmCareerState): PickemWorld => ({
   season: state.season, week: state.week, majorSpot: state.majorSpot, majorRun: state.majorRun, clubs: state.clubs, userClubId: state.userClubId,
-  seed: state.userClubId,
+  seed: drawKey(state),
   // Fora do Major, a tabela sai no sábado: a cartela fecha com ela.
   playedThisWeek: state.lastMatchAbsWeek === absWeek(state) || (getDiary(state).day >= MATCH_DAY && getActiveTournamentForWeek(state)?.kind !== 'MAJOR')
     || (!!nextMajor(state.week) && pickemStarted(state, nextMajor(state.week)!.cycle)),
@@ -438,7 +438,7 @@ export function advanceFmWorld(state: FmCareerState, ended: Pick<FmCareerState, 
   };
   if (next.season > ended.season) next = { ...next, hltv: resetSeasonTallies(next.hltv) };
   if (isSplitStart(next.week)) {
-    const meta = rollMetaPatch(next.meta, next.userClubId, next.season, next.week);
+    const meta = rollMetaPatch(next.meta, drawKey(next), next.season, next.week);
     next = {
       ...next, meta,
       hltv: publishArticle(next.hltv, monday, {

@@ -15,7 +15,7 @@ import type { PlayerPromise } from '../depth/types.ts';
 import { deskLock } from '../depth/window.ts';
 import { absDay, CLOSING_DAY, firstDayOf, freeDays, getDiary, onCooldown, openDecision, setCooldown, trainedDays, wasShown, withDiary } from '../diary.ts';
 import { negotiateContractRenewal } from '../market.ts';
-import { absWeek, benchOf, book, getUserClub, pushInbox, pushNews, rngFor, rungOf, shiftBoard, startersOf, updateUserPlayers } from '../shared.ts';
+import { absWeek, benchOf, book, drawKey, getUserClub, pushInbox, pushNews, rngFor, rungOf, shiftBoard, startersOf, updateUserPlayers } from '../shared.ts';
 import type { FmCareerState, InboxMessage, SponsorGoal } from '../types.ts';
 import { easeMove } from '../base/rules.ts';
 import { addEffect, pruneEffects, ratingOf } from './effects.ts';
@@ -478,7 +478,7 @@ function leads(state: FmCareerState): Lead[] {
 }
 
 /** Um deles, o mesmo a semana inteira. */
-const oneOf = <T>(state: FmCareerState, topic: string, list: readonly T[]): T | undefined => list[Math.floor(hash01(`${topic}~${state.userClubId}~${absWeek(state)}`) * list.length) % Math.max(1, list.length)];
+const oneOf = <T>(state: FmCareerState, topic: string, list: readonly T[]): T | undefined => list[Math.floor(hash01(`${topic}~${drawKey(state)}~${absWeek(state)}`) * list.length) % Math.max(1, list.length)];
 const LIVELY: readonly Trait[] = ['GOZADOR', 'ESQUENTADO', 'ESTRELA', 'PRODIGIO'];
 const STREAK = 3;
 const EVERYDAY: ReadonlySet<ArcKind> = new Set(['TRETA', 'VAZOU', 'POST', 'TORCIDA', 'MANIA', 'MADRUGADA', 'MESTRE', 'CONVITE']);

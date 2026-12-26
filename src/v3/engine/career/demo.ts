@@ -10,7 +10,7 @@ import { findPath } from '../liveMatch.ts';
 import { averageSetup, demoAttackShare, lightOn } from '../tactics/demoPlaybooks.ts';
 import { getHiddenVices } from './depthMechanics.ts';
 import { stampPrep } from './diary.ts';
-import { pushNews, staffLevel, startersOf } from './shared.ts';
+import { drawPrefix, pushNews, staffLevel, startersOf } from './shared.ts';
 import type { AntiStratOption, FmCareerState, HeatmapPoint, MapZone, OpponentHeatmap, ViceKind } from './types.ts';
 
 const ZONES: MapZone[] = ['A', 'MID', 'B'];
@@ -68,11 +68,11 @@ interface RivalWays { repeated?: 'A' | 'B' | null; forces?: boolean }
  * Leitura do adversário num mapa. demoAnalystLevel (0..5) traz mais pontos e menos erro nas taxas. Os costumes do time
  * aparecem no mapa de calor. O mesmo adversário, mapa e nível dão sempre o mesmo relatório.
  */
-export function generateOpponentHeatmap(opponent: RealClub, mapId: MapId, demoAnalystLevel: number, { repeated, forces }: RivalWays = {}): OpponentHeatmap {
+export function generateOpponentHeatmap(opponent: RealClub, mapId: MapId, demoAnalystLevel: number, { repeated, forces }: RivalWays = {}, career: Pick<FmCareerState, 'seed'> = {}): OpponentHeatmap {
   const level = clamp(Math.floor(demoAnalystLevel), 0, 5);
   // Tendência real do time; o nível do analista só entra no erro da leitura.
-  const truth = makeRng(hashSeed(`${opponent.id}-${mapId}-tendencia`));
-  const reading = makeRng(hashSeed(`${opponent.id}-${mapId}-leitura-${level}`));
+  const truth = makeRng(hashSeed(`${drawPrefix(career)}${opponent.id}-${mapId}-tendencia`));
+  const reading = makeRng(hashSeed(`${drawPrefix(career)}${opponent.id}-${mapId}-leitura-${level}`));
   const starters = startersOf(opponent);
   const ofRole = (role: string) => starters.find((p) => p.role === role);
   const lurkPull = clamp(((ofRole('LURKER')?.overall ?? 75) - 75) / 100, 0, 0.2);
@@ -148,11 +148,11 @@ const BEST_ANALYST = 5;
 export function readHeatmap(state: FmCareerState, opponent: RealClub, mapId: MapId, level = staffLevel(state, 'ANALISTA_DEMO')): OpponentHeatmap {
   const known = readings.get(opponent) ?? new Map<string, OpponentHeatmap>();
   readings.set(opponent, known);
-  const key = `${mapId}-${level}-${state.season}`;
-  const has = (kind: ViceKind) => getHiddenVices(opponent, state.season).some((v) => v.kind === kind && (v.mapId === null || v.mapId === mapId));
+  const key = `${drawPrefix(state)}${mapId}-${level}-${state.season}`;
+  const has = (kind: ViceKind) => getHiddenVices(opponent, state.season, state).some((v) => v.kind === kind && (v.mapId === null || v.mapId === mapId));
   const map = known.get(key) ?? generateOpponentHeatmap(opponent, mapId, level, {
     repeated: has('EXECUCAO_REPETIDA') ? repeatedSite(opponent.id, mapId) : null, forces: has('FORCA_ECO'),
-  });
+  }, state);
   known.set(key, map);
   return map;
 }

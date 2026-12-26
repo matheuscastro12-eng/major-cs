@@ -23,8 +23,13 @@ export const weekOfYear = (abs: number): number => ((abs - 1) % SEASON_WEEKS) + 
 export const brokenPromises = (state: FmCareerState, playerId: string): number =>
   (state.depth?.promises ?? []).filter((p) => p.playerId === playerId && p.status === 'QUEBRADA').length;
 
+/** O começo da semente de todo sorteio desta carreira. Save de antes da semente própria sorteia só pelo clube: o futuro dele não muda. */
+export const drawKey = (s: Pick<FmCareerState, 'seed' | 'userClubId'>): string => (s.seed ? `${s.seed}-${s.userClubId}` : s.userClubId);
+/** O mesmo para o sorteio que já tem dono, como um rival ou um jogador. */
+export const drawPrefix = ({ seed }: Pick<FmCareerState, 'seed'>): string => (seed ? `${seed}-` : '');
+
 /** Mesmo save, mesma semana e mesmo assunto: mesmo sorteio. */
-export const rngFor = (s: FmCareerState, topic: string): Rng => makeRng(hashSeed(`${s.userClubId}-${absWeek(s)}-${topic}`));
+export const rngFor = (s: FmCareerState, topic: string): Rng => makeRng(hashSeed(`${drawKey(s)}-${absWeek(s)}-${topic}`));
 
 const ours = new WeakMap<FmCareerState, RealClub>();
 /** O estado nunca muda no lugar, então cada um procura o clube na lista uma vez só. */

@@ -745,6 +745,11 @@ export interface FmSeries {
 export interface FmCareerState extends CalendarState {
   /** Entra na semente das partidas 3D. Save antigo não tem, e segue como era. */
   matchSalt?: string;
+  /**
+   * Semente da carreira: entra em todos os outros sorteios (jogos simulados, chaves, rivais, mercado, histórias). Nasce com a
+   * carreira e nunca muda. Save sem ela segue sorteando só pelo clube: nenhuma versão pode completá-la depois.
+   */
+  seed?: string;
   /** Versão das notas dos jogadores reais neste save (ratingsRebase.ts). */
   ratingsRev?: number;
   careerMode: CareerMode;
@@ -844,7 +849,9 @@ export interface CustomClubInput {
 export interface CreateFmCareerOptions {
   careerMode?: CareerMode;
   customClub?: CustomClubInput;
-  /** Sorteio desta carreira. Sem ele, duas carreiras iguais veem as mesmas partidas. */
+  /** Semente da carreira nova (newCareerSeed). Sem ela, duas carreiras iguais vivem o mesmo ano. */
+  seed?: string;
+  /** Sorteio só das partidas 3D, como nos saves de antes da semente. Com semente, é ela. */
   matchSalt?: string;
   /** Quem os clubes já deixaram de lado. Sem ela, a lista de hoje. */
   marketNow?: readonly BenchedPlayer[];

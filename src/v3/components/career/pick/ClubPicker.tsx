@@ -3,7 +3,6 @@
 import { useDeferredValue, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useI18n } from "../../../i18n";
 import * as F from "../../../engine/career/fmCareer";
-import { randomSeed } from "../../../../engine/rng";
 import { CUSTOM_CASH_K } from "../../../data/realTeams";
 import type { RegionId } from "../../../data/realTeams";
 import { BRAZIL_JOURNEY_MILESTONES } from "../../../data/tournaments";
@@ -51,10 +50,10 @@ function Row({ hit: { offer: { club, goal, difficulty }, nick }, on, region, pic
 function useNewCareer(id: string, org: Org, brazil: boolean): F.FmCareerState {
   const { t } = useI18n(),
     ghost = t("pick.own"),
-    [matchSalt] = useState(() => String(randomSeed()));
+    [seed] = useState(() => F.newCareerSeed());
   return useMemo(() => F.openFirstDay(F.createFmCareer(id, {
-    customClub: id === OWN_CLUB ? orgInput(org, ghost) : undefined, careerMode: brazil ? "BRASIL_MAJOR" : "GLOBAL", matchSalt,
-  })), [id, org, ghost, brazil, matchSalt]);
+    customClub: id === OWN_CLUB ? orgInput(org, ghost) : undefined, careerMode: brazil ? "BRASIL_MAJOR" : "GLOBAL", seed,
+  })), [id, org, ghost, brazil, seed]);
 }
 
 type Props = { s: F.FmCareerState | null; set: (next: F.FmCareerState) => void; brazil: boolean; hash: string };

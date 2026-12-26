@@ -5,7 +5,7 @@ import { clamp, formatMoneyK } from '../../career.ts';
 import { isStar } from '../../hltv/tale.ts';
 import { transferBlocker } from '../market.ts';
 import { tellNoDeal, tellTalks } from '../news.ts';
-import { absWeek, clubById, getUserClub, MAX_ROSTER, mean, pushInbox, rngFor, startersOf } from '../shared.ts';
+import { absWeek, clubById, drawKey, getUserClub, MAX_ROSTER, mean, pushInbox, rngFor, startersOf } from '../shared.ts';
 import { absDay, addNote, findDecision, firstDayOf, getDiary, isPending, onCooldown, openDecision, setCooldown } from '../diary.ts';
 import { askOfNews, mayAskOfNews } from '../story/story.ts';
 import type { FmCareerState } from '../types.ts';
@@ -175,7 +175,7 @@ const roundDown = (k: number) => (k < 20 ? Math.floor(k * 2) / 2 : k < 100 ? Mat
 /** Rascunho com que a tela abre: o piso da faixa conhecida, sem enfeite. */
 const draftPlayer = (lowK: number): PlayerTerms => ({ salaryK: Math.max(1, roundUp(lowK)), signingK: 0, months: 24, releaseClauseK: 0, promise: null });
 
-const topicOf = (state: FmCareerState, playerId: string, stage: string) => `${state.userClubId}-${playerId}-${state.season}-${stage}`;
+const topicOf = (state: FmCareerState, playerId: string, stage: string) => `${drawKey(state)}-${playerId}-${state.season}-${stage}`;
 
 /** O menor pacote que o clube dono aceita hoje. Com outro clube na mesa, ele não fecha por menos do que já ofereceram. */
 function clubSideK(state: FmCareerState, club: RealClub, player: RealPlayer, loan: boolean): number {
