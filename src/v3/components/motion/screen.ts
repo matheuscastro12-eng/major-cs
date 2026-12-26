@@ -195,9 +195,9 @@ let rules: Over = {};
  * Muda de tela e de estado no mesmo desenho: `go("#carreira/partida", () => set(next))`. Com `location.hash = …` a tela
  * velha aparece por um quadro com o dado novo. Só em resposta a um toque ou a uma tecla, nunca dentro de um efeito.
  * O endereço que abre por cima da página abre por cima. `instead`: entra no lugar do que está aberto, e o Voltar pula por ele.
- * `menu`: troca de página como o menu, sem deixar caminho de volta no alto.
+ * `menu`: troca de página como o menu, sem deixar caminho de volta no alto. `whole`: abre como página, ainda que coubesse por cima.
  */
-export function go(to: string, also?: () => void, { instead = false, menu = false } = {}) {
+export function go(to: string, also?: () => void, { instead = false, menu = false, whole = false } = {}) {
   if (!turn) {
     also?.();
     location.hash = to;
@@ -210,9 +210,9 @@ export function go(to: string, also?: () => void, { instead = false, menu = fals
   if (to === here.page) return shut(also);
   // Pedir a página de onde se veio é voltar a ela, como ela ficou.
   if (here.up?.to === to && !here.over && !also && !instead) return history.go(-here.up.steps);
-  const next = ask(rules, kept ? { ...here, over: here.from, depth: here.depth - 1 } : here, to, menu),
+  const next = whole ? flat(to) : ask(rules, kept ? { ...here, over: here.from, depth: here.depth - 1 } : here, to, menu),
     swap = instead && !kept && !next.over;
-  turn(record(swap ? { ...next, up: here.up } : next, !kept && !swap), also, swap ? "instead" : undefined);
+  turn(record(swap ? { ...next, up: here.up?.to === to ? null : here.up } : next, !kept && !swap), also, swap ? "instead" : undefined);
 }
 /** Fecha o que está por cima. A página volta a valer, com a rolagem e o foco de antes. */
 export function shut(also?: () => void) {
@@ -257,11 +257,21 @@ export function useScreen(order: Order, over: Over = {}): string {
     turn = (next, also, how) => {
       const by = { hand, opener: pressed(hand && touched?.isConnected ? touched : document.activeElement) };
       // Só muda o que está por cima: a página fica onde está, viva.
-      if (next.page === spot().page)
-        return flushSync(() => {
+      if (next.page === spot().page) {
+        const shell = document.querySelector(WHOLE);
+        flushSync(() => {
           also?.();
           place(next, by);
         });
+        const now = document.querySelector<HTMLElement>(WHOLE);
+        // O balanço fecha no endereço em que abriu: a tela é outra, e chega como tal.
+        if (now && now !== shell) {
+          window.scrollTo(0, 0);
+          if (document.activeElement === document.body) titleOf(now)?.focus({ preventScroll: true });
+          if (hand) arrive(now, "out");
+        }
+        return;
+      }
       const pane = document.querySelector(PANE),
         { from, move, top } = walk(next.page, [window.scrollY, pane?.scrollTop ?? 0, by.opener?.getAttribute("href")], { instead: how === "instead", history: how === "history", deeper: !!next.up }),
         whole = modeOf(from) !== modeOf(next.page),
