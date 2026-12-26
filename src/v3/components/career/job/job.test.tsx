@@ -7,8 +7,6 @@ import { advance, career, quiet } from "../../../engine/career/depth/testKit";
 import * as F from "../../../engine/career/fmCareer";
 import { getLocale, LOCALES, setLocale, t, td } from "../../../i18n";
 import Manager from "../../CareerFmShell";
-import ClubShirt from "../../ClubShirt";
-import { shirtInk } from "../../jersey";
 import BoardFinancePanel from "../BoardFinancePanel";
 import { arrivalHref, fmHref, jobHref, jobStepOf, stopHref } from "../fmRoutes";
 import { ManagerSave } from "../managerSave";
@@ -67,13 +65,5 @@ describe("a demissão", () => {
       for (const line of said) expect([code, line, td(line) === line]).toEqual([code, line, false]);
       expect([code, plain(at(s, jobHref("fim"))).includes(t("job.headline"))]).toEqual([code, true]);
     }
-  });
-});
-
-describe("a camisa do clube novo", () => {
-  it("leva o nick e aparece sobre a cor de cada clube", () => {
-    const [club] = REAL_CLUBS;
-    expect(renderToStaticMarkup(<ClubShirt nick="kscerato" club={club} label="camisa" />)).toContain(">kscerato</text>");
-    expect([shirtInk("#ffffff"), shirtInk("#000"), shirtInk("#ffd400"), shirtInk("#12151c")]).toEqual(["#0b0e13", "#ffffff", "#0b0e13", "#ffffff"]);
   });
 });

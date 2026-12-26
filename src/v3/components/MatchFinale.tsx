@@ -11,12 +11,10 @@ import { mapDisplayName } from "../engine/simulation";
 import { formatNumber, td, useI18n } from "../i18n";
 import type { PlanFacts } from "../engine/planRead";
 import type { HighlightClip, MapId, MatchOdds, RoundEndReason, PlayRow, TopicTallies } from "../types";
-import { NewShirt } from "./ClubShirt";
 import { Icon } from "./CsIcons";
 import { useOwn } from "./ownFace";
 import Portrait, { Logo } from "./PlayerJerseyPortrait";
 import MatchCauses from "./MatchCauses";
-import type { StageSide } from "./MatchStage";
 import PlayRecap from "./PlayRecap";
 import PlanVerdict from "./PlanVerdict";
 import BoardPick from "./BoardPick";
@@ -41,7 +39,7 @@ export interface FinaleMatch {
   mapId: MapId;
   /** Campeonato e fase, prontos para exibir. */
   event: string;
-  sides: [StageSide, StageSide];
+  sides: [{ id: string; tag: string }, { id: string; tag: string }];
   clubs?: RealClub[];
   story: MatchStoryline;
   lines: FinaleLine[];
@@ -245,7 +243,6 @@ export default function MatchFinale({ m, clips = [], onReplay, onDone, doneLabel
       </header>
       <figure className="finale-star">
         <Portrait nick={mvp.nick} playerId={mvp.id} displayClubId={sides[mvp.mine ? 0 : 1].id} clubs={m.clubs} size="lg" />
-        <NewShirt nick={mvp.nick} clubId={sides[mvp.mine ? 0 : 1].id} club={sides[mvp.mine ? 0 : 1].club ?? m.clubs?.find((c) => c.id === sides[mvp.mine ? 0 : 1].id)} />
         <figcaption>
           <small>{t(m.you && !m.you.best ? "finale.you" : "fm.sim.mvp")}</small>
           <b style={{ "--len": Math.max(5, [...mvp.nick].length) } as CSSProperties}>{mvp.nick}</b>

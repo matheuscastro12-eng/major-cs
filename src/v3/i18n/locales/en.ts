@@ -5909,7 +5909,6 @@ const catalog: Catalog = {
   "job.past": "Previous clubs",
   "job.stint": "{weeks} weeks, {wins} of {series} series won",
   "board.seDemite": "If the deadline passes without them, the board changes coach and other clubs send you offers.",
-  "mesa.shirt": "{club} shirt with the name {nick}",
   "data.board.esticadoAssunto": "The deadline was extended",
   "data.board.topoEmDuas": "Reach the top of the VRS within two seasons",
   "data.board.topEmDuas": "Reach the VRS top {a} within two seasons",

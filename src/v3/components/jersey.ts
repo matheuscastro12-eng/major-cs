@@ -37,12 +37,6 @@ const wearsOwnPhoto = (clubId?: string): boolean => !!clubId && (OWN_PHOTO.has(c
 /** Quem chega a um clube destes, ou sai de um, aparece com a própria foto. O escudo ao lado diz onde ele joga. */
 export const keepsOwnPhoto = (nick: string, clubId: string): boolean => wearsOwnPhoto(clubId) || wearsOwnPhoto(shirtClub(nick));
 
-/** A camisa que aparece na foto dele é de outro clube. */
-export function wearsOld(nick: string, clubId?: string): boolean {
-  const from = shirtClub(nick);
-  return !!clubId && !!from && from !== clubId;
-}
-
 /** Veio de outro clube: a foto dele é a de antes, e o escudo do atual aparece ao lado do rosto. */
 export function hasMoved(nick: string, clubId: string): boolean {
   const from = shirtClub(nick);
@@ -55,8 +49,6 @@ function lightOf(hex: string): number {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(long.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
-/** Branco ou preto: o que mais aparece sobre a cor da camisa. */
-export const shirtInk = (color: string): string => (1.05 / (lightOf(color) + 0.05) >= (lightOf(color) + 0.05) / 0.05 ? "#ffffff" : "#0b0e13");
 /** O corpo da camisa e o detalhe. Clube de cor quase branca com a outra escura joga de escuro: a FURIA é preta, com o branco no detalhe. */
 export function shirtColors({ primaryColor, secondaryColor, accentColor }: Pick<RealClub, "primaryColor" | "secondaryColor" | "accentColor">): [main: string, second: string] {
   const second = secondaryColor === primaryColor ? accentColor : secondaryColor;

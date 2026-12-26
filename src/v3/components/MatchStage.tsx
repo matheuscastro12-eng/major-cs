@@ -9,8 +9,6 @@ import { mapDisplayName } from "../engine/simulation";
 import { formatNumber, td, tk, useI18n } from "../i18n";
 import type { TranslationKey } from "../i18n";
 import type { LiveMatchState, LiveUnit, VenueContext } from "../types";
-import type { ClubBadge } from "../engine/render3d/clubKit";
-import { NewShirt } from "./ClubShirt";
 import { Icon } from "./CsIcons";
 import { arenaImage } from "./matchWarmup";
 import { ms as timeOf } from "./motion/tokens";
@@ -25,8 +23,7 @@ const SETTLES: Record<Beat, number> = { title: 950, rival: 1540, home: 1540, due
 const STAKES: Record<NonNullable<VenueContext["stakes"]>, TranslationKey> = { FINAL: tk("stage.final"), PLAYOFF: tk("stage.playoff") };
 const ROLE: Record<string, TranslationKey | null> = { IGL: null, AWP: null, ENTRY: tk("roster.entry"), LURKER: tk("roster.lurker"), ANCHOR: tk("roster.support") };
 
-/** `club`: o do save, quando quem joga criou o próprio. */
-export interface StageSide { id: string; tag: string; club?: ClubBadge | null }
+export interface StageSide { id: string; tag: string }
 type StagePlayer = Pick<LiveUnit, "id" | "nick" | "role">;
 
 const eventOf = (m: LiveMatchState) => m.venueContext?.event ?? m.stageLabel.split(" • ")[0];
@@ -48,7 +45,7 @@ function Set({ venue, color, children, ...rest }: { venue: VenueContext; color?:
   );
 }
 
-function Five({ units, side, clubs }: { units: StagePlayer[]; side: StageSide; clubs?: RealClub[] }) {
+function Five({ units, clubId, clubs }: { units: StagePlayer[]; clubId: string; clubs?: RealClub[] }) {
   const { t } = useI18n();
   return (
     <ol className="walkout-five">
@@ -56,8 +53,7 @@ function Five({ units, side, clubs }: { units: StagePlayer[]; side: StageSide; c
         const role = ROLE[u.role];
         return (
           <li key={u.id} style={{ "--i": i } as CSSProperties}>
-            <Portrait nick={u.nick} playerId={u.id} displayClubId={side.id} clubs={clubs} size="lg" />
-            <NewShirt nick={u.nick} clubId={side.id} club={side.club} />
+            <Portrait nick={u.nick} playerId={u.id} displayClubId={clubId} clubs={clubs} size="lg" />
             <span><b>{u.nick}</b><small>{role ? t(role) : u.role}</small></span>
           </li>
         );
@@ -142,7 +138,7 @@ export function MatchEntrance({ m, venue, sides, onDone }: { m: LiveMatchState; 
         <div className="walkout-team" key={beat}>
           {getClubById(sides[side].id) && <Logo id={sides[side].id} />}
           <h2 style={{ "--len": Math.max(6, [...name(side)].length) } as CSSProperties}>{name(side)}</h2>
-          <Five units={five[side]} side={sides[side]} />
+          <Five units={five[side]} clubId={sides[side].id} />
         </div>
       )}
       {beat === "duel" && (
@@ -152,7 +148,6 @@ export function MatchEntrance({ m, venue, sides, onDone }: { m: LiveMatchState; 
             return (
               <figure key={i} data-side={i ? "them" : "us"} style={{ "--team": color(i) } as CSSProperties}>
                 <Portrait nick={star.nick} playerId={star.id} displayClubId={sides[i].id} size="lg" />
-                <NewShirt nick={star.nick} clubId={sides[i].id} club={sides[i].club} />
                 <figcaption>{clubs[i] && <Logo id={sides[i].id} />}<b>{sides[i].tag}</b><small>{star.nick}</small></figcaption>
               </figure>
             );
@@ -189,7 +184,7 @@ export function TrophyScene({ five, venue, side, clubs, mvp, onDone }: { five: S
   return (
     <Set venue={venue} color={club?.primaryColor} className="walkout walkout-cup" data-major={venue.major || undefined} aria-labelledby="cup-title">
       <div className="walkout-paper" aria-hidden="true">{PAPER.map((style, i) => <i key={i} style={style} />)}</div>
-      <Five units={five} side={side} clubs={clubs} />
+      <Five units={five} clubId={side.id} clubs={clubs} />
       <div className="walkout-crowd" aria-hidden="true" />
       <img className="walkout-trophy" alt="" src={`/art/arena/trophy-${venue.major ? "major" : "cup"}.webp`} />
       <div className="walkout-win">

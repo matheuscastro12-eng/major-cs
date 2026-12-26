@@ -11,8 +11,6 @@
 
 .fm-file-head { display: grid; grid-template-columns: 136px minmax(0, 1fr) auto; align-items: end; gap: 4px 20px; }
 .fm-file-head .portrait.lg { width: 136px; }
-.fm-file-head:has(> .club-shirt) { grid-template-columns: 136px minmax(0, 1fr) auto auto; }
-.fm-file-head > .club-shirt { width: 116px; }
 /* A credencial encosta na coluna dos números, com o escudo no canto dela. */
 .fm-file-head > .portrait > .event { margin: 0; }
 .fm-file-head > .portrait:has(> .event) .crest { right: 20%; }
@@ -69,9 +67,6 @@ div.fm-file-loan { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .fm-file-numbers { grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .fm-file-head { grid-template-columns: 120px minmax(0, 1fr); column-gap: 16px; }
   .fm-file-head .portrait.lg { grid-row: 1 / 3; width: 120px; }
-  /* No celular não cabe a camisa: o escudo no canto da foto diz o clube. */
-  .fm-file-head:has(> .club-shirt) { grid-template-columns: 120px minmax(0, 1fr); }
-  .fm-file-head > .club-shirt { display: none; }
   .fm-file-ovr { text-align: start; }
   .fm-file-ovr b { display: inline; font-size: 36px; line-height: 32px; }
   .fm-file-attrs { grid-template-columns: repeat(2, minmax(0, 1fr)); }

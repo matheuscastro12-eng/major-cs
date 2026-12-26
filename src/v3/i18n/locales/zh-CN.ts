@@ -5909,7 +5909,6 @@ const catalog: Catalog = {
   "job.past": "执教过的俱乐部",
   "job.stint": "{weeks}周，{series}场系列赛赢{wins}场",
   "board.seDemite": "如果期限到了还没拿到，董事会将更换教练，其他俱乐部会向你发出邀请。",
-  "mesa.shirt": "印有{nick}名字的{club}队服",
   "data.board.esticadoAssunto": "期限已延长",
   "data.board.topoEmDuas": "两个赛季内登顶VRS",
   "data.board.topEmDuas": "两个赛季内进入VRS前{a}",
