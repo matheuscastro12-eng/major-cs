@@ -194,6 +194,26 @@ describe('a jogada na engine', () => {
     expect(right).toBe(plants);
   }, 120_000);
 
+  it('a partida conta como a jogada saiu: crua perde granada e atrasa, afiada leva quase todas e sai junto', () => {
+    const { meta } = stageOf('de_mirage');
+    const sum = (mastery: PlayMastery) => {
+      const all = { asked: 0, out: 0, late: 0 };
+      for (const seed of [21, 22]) for (const play of playsOf('de_mirage', 'TR')) {
+        let m = buyRound(play, seed, mastery);
+        while (m.roundPhase !== 'ended') m = tickLiveMatch(m, 0.2, meta);
+        const { run } = m.roundLog[0].facts!;
+        expect(run!.out).toBeLessThanOrEqual(run!.asked);
+        expect(run!.asked).toBeLessThanOrEqual(play.nades.length);
+        all.asked += run!.asked; all.out += run!.out; all.late = Math.max(all.late, run!.late ?? 0);
+      }
+      return all;
+    };
+    const [raw, sharp] = [sum('RAW'), sum('SHARP')];
+    expect(raw.out / raw.asked).toBeLessThan(0.65);
+    expect(sharp.out / sharp.asked).toBeGreaterThan(0.75);
+    expect([raw.late >= 3, sharp.late]).toEqual([true, 0]);
+  }, 120_000);
+
   it('o que organizar os cinco já rende sai da força do nosso duelo, igual da jogada crua à afiada, e a do rival não muda', () => {
     const { meta } = stageOf('de_nuke');
     for (const side of ['TR', 'CT'] as const) {

@@ -62,8 +62,9 @@ import { deskLock } from './depth/window.ts';
 import { rebaseDiary, stepDay } from './day.ts';
 import { fileGrowth, growPlayer, PLAYING } from './growth.ts';
 import { matchPace, rivalHabits, rivalStyle } from './prepCards.ts';
+import { playRows } from '../playRead.ts';
 import { creditCalls, delegatedReceipts, fileReceipts, liveReceipts } from './receipts.ts';
-import { expireWorkPlan, reviewMatch, tallyMap } from './review.ts';
+import { expireWorkPlan, imaginedRounds, reviewMatch, tallyMap } from './review.ts';
 import type { DayStep } from './day.ts';
 import { getAdvanceStops, getDayContext, syncDecisions } from './decisions.ts';
 import { absDay, addNote, CLOSING_DAY, createDiary, firstDayOf, getDiary, isNewerSave, MATCH_DAY, withDiary } from './diary.ts';
@@ -86,8 +87,9 @@ export { withKills } from './scoreboard.ts';
 export { generateOpponentHeatmap, openDemoReview, readHeatmap, optionOnMap, rehearsedOption, selectAntiStrat } from './demo.ts';
 export { answerInboxMessage, markInboxRead } from './inbox.ts';
 export { orderedStarters, resolveFmSidePlan, resolveTeamBoard, setFmSidePlan } from './tactics.ts';
-export { jobRating, playEdges, playSpotsNow } from './playCards.ts';
-export type { PlayEdge, PlayOn, PlayReason, PlayReasonId } from './playCards.ts';
+export { jobRating, mainEdge, playEdges, playSpotsNow } from './playCards.ts';
+export type { PlayEdge } from '../../types.ts';
+export type { PlayOn, PlayReason, PlayReasonId } from './playCards.ts';
 export { bestDay, bookPlay, dayFor, isWeekClosed, isWithAssistant, openDays, playDays, playLessons, setTrainingFocus, trainingFocus, unbookPlay, withAssistant } from './playWeek.ts';
 export type { PlayDay, PlayLesson } from './playWeek.ts';
 export {
@@ -692,7 +694,7 @@ export function finishFmCareerMatch(state: FmCareerState, match: LiveMatchState)
   return recordMap(charged, tournament, opponent, fixture, series, {
     mapId: match.mapId, scoreUser: getUserScore(match), scoreOpponent: getOpponentScore(match), playedLive: true, rounds, reasons,
     tallies: tallyMap(state, match.mapId, { rounds, reasons }, match.id, match.roundLog),
-    prep: liveReceipts(state, opponent, match, rounds), ...(match.plan?.hit !== undefined && { hit: match.plan.hit }),
+    plays: playRows(match.roundLog), prep: liveReceipts(state, opponent, match, rounds), ...(match.plan?.hit !== undefined && { hit: match.plan.hit }),
     lines: summary.map((p) => ({
       playerId: p.id, rating: p.rating, adr: p.adr, kast: p.kast, impact: p.impact, clutches: p.clutchesWon,
       kills: p.kills, assists: p.assists, deaths: p.deaths, hs: p.hsPercent,
@@ -748,7 +750,7 @@ function simulateMap(input: FmCareerState, tournament: Tournament, opponent: Rea
   const foes = startersOf(opponent).map((p) => (p.id === star ? { ...p, stats: markedStats(p.stats, card!.pp) } : p));
   return recordMap(state, tournament, opponent, fixture, series, {
     mapId, scoreUser, scoreOpponent, playedLive: false, rounds, tallies: tallyMap(state, mapId, { rounds, hit }, id),
-    prep: delegatedReceipts(state, opponent, mapId, rounds, id, hit), ...(hit !== undefined && { hit }),
+    plays: playRows(imaginedRounds(state, mapId, { rounds, hit }, id)), prep: delegatedReceipts(state, opponent, mapId, rounds, id, hit), ...(hit !== undefined && { hit }),
     lines: withKills([...simulateStatLines(five.map((p) => ({ ...p, overall: p.overall + shine[p.id] })), won, numbers), ...simulateStatLines(foes, !won, numbers)],
       (l) => five.some((p) => p.id === l.playerId), rounds.length, numbers),
   });

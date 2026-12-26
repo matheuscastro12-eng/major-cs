@@ -7,7 +7,7 @@ import type { BoardPlay } from "../types";
 import type { Spots } from "./career/plays/ways";
 
 /** As teclas das chamadas, na mesma ordem: deixar com o IGL e as jogadas do livro. */
-export const KEYS = ["Z", "C", "V", "G"];
+export const KEYS = ["Z", "C", "V", "B", "G", "H", "J"];
 /** A escolha que a tecla faz. undefined: ela não é de nenhuma. */
 export function pickOf(view: NextPlays, key: string): string | null | undefined {
   const at = view.shut ? -1 : KEYS.indexOf(key);

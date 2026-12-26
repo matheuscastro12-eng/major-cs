@@ -21,6 +21,7 @@ import { mapsOf } from "./bracket";
 import type { MapId, VenueContext } from "../../types";
 import { WorkVerdict } from "./FmWorkPlan";
 import PlanVerdict from "../PlanVerdict";
+import PlayRecap from "../PlayRecap";
 import PrepReceipts from "./PrepReceipts";
 import BoardPick from "../BoardPick";
 import ScoreTable from "../ScoreTable";
@@ -302,6 +303,7 @@ export default function FmQuickMatch({ s, m, report, close }: Report & { close?:
             lines: report.lines.map((l) => ({ ...l, id: l.playerId })), zebra,
           }} />
         )}
+        {done && <PlayRecap rows={m.plays} s={s} />}
         {done && <PrepReceipts s={s} list={F.listedReceipts(m)} />}
         {done && <MatchCauses tallies={m.tallies ?? null} won={m.result === "V"} />}
         {done && m.work && <WorkVerdict work={m.work} />}

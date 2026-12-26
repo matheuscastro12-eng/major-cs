@@ -5,7 +5,7 @@ import type { Play, PlayKind, PlayNade } from '../data/plays.ts';
 import { PLAY_THROWS } from '../data/playThrows.ts';
 import type { PlayThrow } from '../data/playThrows.ts';
 import type { TranslationKey } from '../i18n/types.ts';
-import type { BoardPlay, LiveMatchState, LiveUnit, PlayBeat, PlayCall, PlayerRole, PlayMastery, Side, TeamBoard, UtilityId } from '../types.ts';
+import type { BoardPlay, LiveMatchState, LiveUnit, PlayBeat, PlayCall, PlayerRole, PlayMastery, PlayRun, Side, TeamBoard, UtilityId } from '../types.ts';
 import type { LineUp } from './cs/ground.ts';
 import { atDoor, KEPT } from './cs/state.ts';
 import type { Stage } from './cs/state.ts';
@@ -175,4 +175,47 @@ export function throwNades(m: LiveMatchState, step: 'EARLY' | 'DOOR', hold = fal
   m.sim.asks = raw
     ? [...asks, ...due.filter(({ by, kind }) => m.units[by]?.alive && m.units[by].utilities.includes(kind)).map(({ by, kind, at }) => ({ side: play.side, kind, landmark: at, by, ...now(kind) }))]
     : asks.map((ask) => (ask.at === KEPT && due.some((n) => n.by === ask.by && n.kind === ask.kind && n.at === ask.landmark) ? { ...ask, ...now(ask.kind) } : ask));
+}
+
+// ─── Como ela saiu ───────────────────────────────────────────────────────────
+
+/** Metros do callout em que a granada ainda fecha o que a jogada pede. */
+const ON_SPOT_M = 9;
+
+/** Quais granadas da jogada já deviam ter saído. */
+const askedNow = ({ nades }: Play, { done = {} }: PlayCall, out: readonly number[]): number[] =>
+  nades.flatMap((n, k) => (done[n.early ? 'EARLY' : 'DOOR'] || done[`DOOR${k}`] || out.includes(k) ? [k] : []));
+
+/** Anota o que da jogada aconteceu neste passo. Só olha: nada do round depende disto. */
+export function watchPlay(m: LiveMatchState, { world }: Stage): void {
+  const play = livePlay(m, m.userSide);
+  if (!play || !m.sim) return;
+  const { nades, last, asked, at, late } = m.play!.seen ?? { nades: [], last: 0, asked: 0, at: 0 };
+  const fresh = m.sim.nades.filter((n) => n.id > last);
+  const out = [...nades];
+  for (const n of fresh) {
+    if (m.units[n.by]?.side !== play.side) continue;
+    const k = play.nades.findIndex((x, i) => {
+      if (x.kind !== n.kind || out.includes(i)) return false;
+      const spot = world.at(world.anchor(x.at));
+      return Math.hypot(n.tx - spot.x, n.tz - spot.z) < ON_SPOT_M;
+    });
+    if (k >= 0) out.push(k);
+  }
+  const due = askedNow(play, m.play!, out).length;
+  const left = late === undefined && play.side === 'TR' && m.roundPhase === 'execute';
+  if (!fresh.length && due === asked && !left) return;
+  m.play = { ...m.play!, seen: {
+    nades: out, last: Math.max(last, ...fresh.map((n) => n.id)), asked: due, at: due !== asked || out.length !== nades.length ? m.roundElapsedSec : at,
+    ...(left ? { late: Math.round(Math.max(0, ...m.units.filter((u) => u.alive && u.side === 'TR').map((u) => lateBy(m, u)))) } : late !== undefined && { late }),
+  } };
+}
+
+/** Como a jogada saiu até agora. null sem jogada ou sem o 3D, em que não há granada para contar. */
+export function playRun(m: LiveMatchState): PlayRun | null {
+  if (!m.play || !m.sim) return null;
+  const { mastery, dropped, seen } = m.play, play = playById(m.play.id);
+  if (!play || dropped) return play ? { mastery, asked: 0, out: 0, dropped: true } : null;
+  const out = seen?.nades ?? [];
+  return { mastery, asked: askedNow(play, m.play, out).length, out: out.length, ...(seen?.late !== undefined && { late: seen.late }) };
 }

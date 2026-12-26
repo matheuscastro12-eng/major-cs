@@ -8,6 +8,7 @@ import FmDuel, { MapScene } from "./FmDuel";
 import MatchCauses from "../MatchCauses";
 import { WorkVerdict } from "./FmWorkPlan";
 import PlanVerdict from "../PlanVerdict";
+import PlayRecap from "../PlayRecap";
 import PrepReceipts from "./PrepReceipts";
 import EventPath from "./EventPath";
 import SeriesMaps from "./SeriesMaps";
@@ -70,6 +71,7 @@ export default function FmResultScreen({ s, id }: { s: F.FmCareerState; id: stri
         <SeriesMaps bestOf={m.bestOf ?? 1} maps={mapsOf(m)} at={picked ?? undefined} pick={boards ? pick : undefined} />
         {report && <MatchBoard s={s} m={m} lines={report.lines.map(boardLine)} maps={boards} at={picked} pick={pick} />}
         {m.upset?.plan && <PlanVerdict plan={m.upset.plan} won={m.result === "V"} odds={m.upset} />}
+        <PlayRecap rows={m.plays} s={s} />
         <PrepReceipts s={s} list={F.listedReceipts(m)} />
         <MatchCauses tallies={m.tallies ?? null} won={m.result === "V"} />
         {m.work && <WorkVerdict work={m.work} />}

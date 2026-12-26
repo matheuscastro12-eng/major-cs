@@ -4,7 +4,7 @@ import { MAP_UNIT_POSITIONS } from '../../data/maps.ts';
 import { playsOf } from '../../data/plays.ts';
 import type { Play, PlayKind } from '../../data/plays.ts';
 import type { RealClub, RealPlayer } from '../../data/realTeams.ts';
-import type { BoardPlay, MapId, PlayerRole, PlayMastery, Side, TeamStyle } from '../../types.ts';
+import type { BoardPlay, MapId, PlayEdge, PlayerRole, PlayMastery, Side, TeamStyle } from '../../types.ts';
 import { ATTR, clamp } from '../career.ts';
 import { addressOf, AGAIN, averageRepeat } from '../playMemory.ts';
 import { masteryOf, playWay } from '../plays.ts';
@@ -180,7 +180,6 @@ const freshReason = (times: number): PlayReason => {
 };
 
 /** Uma coisa que o outro time faz e a jogada pune, ou alimenta. */
-export interface PlayEdge extends Pick<PlayReason, 'pp' | 'site' | 'habit' | 'style'> { of: 'LIGHT' | 'LEAN' | 'HABIT' | 'STYLE' }
 /** Quantas de cada a ficha da jogada mostra. */
 const EDGES = 3;
 /** Contra o que esta jogada é boa e o que a quebra, antes de saber quem é o adversário: as mesmas tabelas da conta. */
@@ -261,11 +260,20 @@ export function mapPlays(state: FmCareerState, opponent: RealClub | null, mapId:
 export const playSpotsNow = (play: Play, { moves }: Pick<MapPlaybook, 'moves'>): Record<PlayerRole, string> =>
   Object.fromEntries(Object.keys(play.men).map((slot) => [slot, playWay(play, slot as PlayerRole, moves?.[play.id]?.spots)[0]])) as Record<PlayerRole, string>;
 
+/** Pontos a partir dos quais um motivo já marca a jogada. */
+const TELLING_PP = 1;
+/** O que mais pesa nela contra este adversário, a favor ou, sem nada a favor, contra. */
+export function mainEdge(reasons: readonly PlayReason[]): PlayEdge | undefined {
+  const tells = reasons.filter((r) => Math.abs(r.pp) >= TELLING_PP && (r.of === 'LIGHT' || r.of === 'LEAN' || r.of === 'HABIT' || r.of === 'STYLE')).sort((a, b) => b.pp - a.pp);
+  const top = tells[0]?.pp > 0 ? tells[0] : tells[tells.length - 1];
+  return top && { of: top.of as PlayEdge['of'], pp: top.pp, ...(top.site && { site: top.site }), ...(top.habit && { habit: top.habit }), ...(top.style && { style: top.style }) };
+}
+
 /** Uma ficha por jogada do livro: acende no round em que ela sai. */
 export const playCards = (state: FmCareerState, plays: readonly PlayOn[], mapId: MapId): WeekCard[] =>
-  plays.filter((p) => p.inBook).map(({ play, pp, calls, reasons }): WeekCard => ({
+  plays.filter((p) => p.inBook).map(({ play, pp, calls, reasons }) => ({ play, pp, calls, reasons, edge: mainEdge(reasons) })).map(({ play, pp, calls, reasons, edge }): WeekCard => ({
     id: `play-${play.id}`, source: 'BOOK', when: 'PLAY', play: play.id, pp, label: play.name,
-    share: Math.round((calls / CALLED_ROUNDS) * CALLED_SHARE * 1e4) / 1e4, repeat: reasons.find((r) => r.of === 'REPEAT')!.pp,
+    share: Math.round((calls / CALLED_ROUNDS) * CALLED_SHARE * 1e4) / 1e4, repeat: reasons.find((r) => r.of === 'REPEAT')!.pp, ...(edge && { edge }),
     ...(state.prepDays?.[`book-${mapId}`] !== undefined && { day: state.prepDays[`book-${mapId}`] }),
   }));
 

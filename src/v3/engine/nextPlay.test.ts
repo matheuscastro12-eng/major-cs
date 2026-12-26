@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { PLAY_ROLES, playById, playsOf } from '../data/plays.ts';
-import type { LiveMatchState, MapId, MapMeta, PrepCard } from '../types.ts';
+import type { LiveMatchState, MapId, MapMeta, PlayRun, PrepCard } from '../types.ts';
 import { benchCalls } from './calls.ts';
 import { createCoach } from './coach.ts';
 import { advanceReel, climaxAhead } from './highlightReel.ts';
@@ -30,11 +30,11 @@ function paused(seed: number, more: Partial<LiveMatchState> = {}, money = 16_000
 const pick = (m: LiveMatchState, play: string | null) => applyCoachOrder(m, { play });
 
 describe('a próxima jogada, escolhida do banco', () => {
-  it('mostra as três que o técnico mais quer, na ordem do livro, e a média do IGL é a do sorteio dele', () => {
+  it('mostra o livro inteiro, com o domínio de cada uma, e a média do IGL é a do sorteio dele', () => {
     const tr = playsOf('de_inferno', 'TR');
     const view = nextPlays(paused(1))!;
-    expect(view).toMatchObject({ side: 'TR', shut: false, picked: null, record: [0, 0] });
-    expect(view.rows.map((r) => r.id)).toEqual([tr[1].id, tr[3].id, tr[4].id]);
+    expect(view).toMatchObject({ side: 'TR', shut: false, picked: null, record: [0, 0], last: null });
+    expect(view.rows.map((r) => [r.id, r.mastery])).toEqual(tr.slice(0, 5).map((p) => [p.id, 'DRILLED']));
     const drawn = Array.from({ length: 400 }, (_, seed) => { const m = startNextRound(paused(seed)); return prepViews(m).find((v) => v.play === m.play!.id)!.pp; });
     expect(Math.abs(drawn.reduce((a, b) => a + b, 0) / drawn.length - view.igl)).toBeLessThan(0.25);
   });
@@ -116,6 +116,36 @@ describe('a próxima jogada, escolhida do banco', () => {
     expect(seen).not.toBeNull();
     expect(climaxAhead(pick({ ...m, coach: createCoach('x') }, null))).toEqual(seen);
   }, 60_000);
+
+  it('o motivo contra este rival vem da semana, até a jogada se repetir', () => {
+    const m = paused(8), [{ id }] = nextPlays(m)!.rows;
+    const known = { ...m, prep: m.prep!.map((c) => (c.play === id ? { ...c, edge: { of: 'HABIT' as const, habit: 'ROTACIONA_CEDO' as const, pp: 3 } } : c)) };
+    const factIn = (x: LiveMatchState) => nextPlays(x)!.rows[0].fact;
+    expect(factIn(known)).toEqual({ tone: 'good', key: 'plays.vs.habit.ROTACIONA_CEDO' });
+    const round = (n: number) => ({ round: n, winner: 'USER', winnerSide: 'TR', reason: 'ELIMINACAO', facts: { side: 'TR', site: 'A', planted: false, fallen: 0, avenged: 0, play: id } }) as LiveMatchState['roundLog'][number];
+    expect(factIn({ ...known, roundLog: [round(1), round(2)] }).key).not.toBe('plays.vs.habit.ROTACIONA_CEDO');
+  });
+
+  it('de CT, só o reforço tem bomb para eles evitarem: as outras não dizem isso sem ninguém ter visto nada', () => {
+    const rows = nextPlays(paused(3, { round: 13, userSide: 'CT' }))!.rows;
+    expect(rows.length).toBeGreaterThan(2);
+    expect(rows.map((r) => r.fact.key)).not.toContain('live.nextPlay.avoided');
+  });
+
+  it('o fim do round diz se a jogada funcionou e o motivo', () => {
+    const { id } = playsOf('de_inferno', 'TR')[1];
+    const last = (winner: 'USER' | 'OPPONENT', run?: PlayRun, more = {}) => nextPlays(paused(9, { roundLog: [{ round: 5, winner, winnerSide: 'TR', reason: 'ELIMINACAO', facts: { side: 'TR', site: 'A', planted: false, fallen: 0, avenged: 0, play: id, picked: true, ...(run && { run }), ...more } }] as LiveMatchState['roundLog'] }))!.last!;
+    const raw: PlayRun = { mastery: 'RAW', asked: 4, out: 1, late: 5 }, sharp: PlayRun = { mastery: 'SHARP', asked: 4, out: 4, late: 0 };
+    expect(last('OPPONENT', raw)).toMatchObject({ id, picked: true, won: false, tone: 'bad', head: { key: 'live.run.failed' }, lines: [{ key: 'live.run.nades', params: { out: 1, asked: 4 } }, { key: 'live.run.late', params: { sec: 5 } }] });
+    expect(last('USER', raw).head.key).toBe('live.run.rough');
+    expect(last('USER', sharp)).toMatchObject({ tone: 'good', head: { key: 'live.run.worked' }, lines: [{ key: 'live.run.nades' }, { key: 'live.run.together' }] });
+    expect(last('OPPONENT', sharp).head.key).toBe('live.run.clean');
+    expect(last('OPPONENT', sharp, { waited: { site: 'A', men: 3 } }).lines[0]).toEqual({ key: 'live.run.waited', params: { site: 'A', men: 3 } });
+    // Gente a mais no outro bomb não explica nada.
+    expect(last('OPPONENT', sharp, { waited: { site: 'B', men: 3 } }).lines[0].key).toBe('live.run.nades');
+    expect(last('USER', { mastery: 'RAW', asked: 0, out: 0 }).head.key).toBe('live.run.none');
+    expect(last('USER', { mastery: 'RAW', asked: 0, out: 0, dropped: true }).head.key).toBe('live.run.dropped');
+  });
 
   it('sem técnico, no meio do round ou na correria o bloco não aparece', () => {
     const m = paused(6);

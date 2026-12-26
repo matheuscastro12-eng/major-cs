@@ -41,6 +41,7 @@ import { PrepStrip } from "./PrepStrip";
 import { prepRows } from "./prepRows";
 import { benchCalls, openCall } from "../engine/calls";
 import { heldPlay, nextPlays } from "../engine/nextPlay";
+import { playRows } from "../engine/playRead";
 import { playById } from "../data/plays";
 import { callTag } from "../engine/callStory";
 import CoachDecisionScene from "./CoachDecisionScene";
@@ -1139,7 +1140,7 @@ export default function Live({
         />
       )}
       {!replay && !fast && !entering && <CallShout m={live} call={openCall(live, live.userSide)} />}
-      {!replay && !fast && own && live.roundPhase !== "ended" && live.roundElapsedSec < OWN_PLAY_SEC && !openCall(live, live.userSide) && <OwnPlay key={live.round} id={own} side={live.userSide} held={own === waits} />}
+      {!replay && !fast && own && live.roundPhase !== "ended" && live.roundElapsedSec < OWN_PLAY_SEC && !openCall(live, live.userSide) && <OwnPlay key={live.round} id={own} mastery={live.play?.mastery ?? live.board?.plays?.find((p) => p.id === own)?.mastery} side={live.userSide} held={own === waits} />}
       {!online && !m.finished && !replay && <NextRound m={live} busy={!!fast || entering} onNext={() => startSkip("ROUND")} />}
       {!online && !m.finished && !replay && <SimulateRest busy={!!fast || entering} onGo={() => startSkip("END")} />}
       {climax.encore && (
@@ -1497,7 +1498,7 @@ export default function Live({
             lines: result.players.map((l) => ({ id: l.id, nick: l.nick, mine: l.team === "USER", rating: l.rating, adr: l.adr, kast: l.kast, impact: l.impact, board: { kills: l.kills, assists: l.assists, deaths: l.deaths, hs: l.hsPercent } })),
             mvpId: m.solo?.playerId ?? result.mvp.id,
             ...(m.solo && solo && { you: { best: result.mvp.id === m.solo.playerId, duel: S.getSoloDuel(solo, m, result) } }),
-            tallies: tallyRounds(m.roundLog),
+            tallies: tallyRounds(m.roundLog), plays: playRows(m.roundLog),
             plan: livePlanFacts(m, result.players), odds: m.odds,
             // Em série, a zebra só se fecha no último mapa: quem conta é o resultado da carreira.
             ...(!series && zebraSize(m.odds, story.won) > 0 && { zebra: m.odds!.without }),

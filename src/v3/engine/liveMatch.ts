@@ -31,7 +31,7 @@ import { guideBlocker, guideNow, guideOf, readGuide } from './guide.ts';
 import { HABIT_ROUNDS, habitRoll, habitSite, habitWindow, hasHabit, hitSite, stackSite } from './habits.ts';
 import { cutRhythm, fightTilt, freshNerves, nervesAfterRound } from './nerves.ts';
 import { awaitedAt, awaitingAt } from './playMemory.ts';
-import { beat, carriesDoor, craftOf, drawPlay, fieldPp, keepNades, lateBy, livePlay, OPENING_SEC, slotOf, starOf, throwNades, wayOf } from './plays.ts';
+import { beat, carriesDoor, craftOf, drawPlay, fieldPp, keepNades, lateBy, livePlay, OPENING_SEC, slotOf, starOf, throwNades, watchPlay, wayOf } from './plays.ts';
 import { benchLogit, cardLogit, closePrep, notePrep } from './prep.ts';
 import { isOffBook, MOVE_SHAPE, MOVE_TEMPO, planMove } from './underdog.ts';
 import { readRoundFacts } from './matchCauses.ts';
@@ -2927,6 +2927,7 @@ function step(m: LiveMatchState, dt: number, meta: MapMeta, rng: Rng): void {
   if (m.sim) {
     m.roundElapsedSec += dt;
     runEngine(m, meta, stopped, rng);
+    if (m.play) watchPlay(m, meta.stage!);
   } else {
     // Em contato ninguém segue correndo pela rota: briga primeiro.
     const fighting = new Set((m.contacts ?? []).flatMap((c) => [c.tr, c.ct]));

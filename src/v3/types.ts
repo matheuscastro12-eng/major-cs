@@ -338,6 +338,14 @@ export interface BoardPlay {
 
 export type PlayBeat = 'EARLY' | 'DOOR' | 'OUT' | 'BACK' | `DOOR${number}`;
 
+/**
+ * Como a jogada saiu em campo. `asked` e `out`: as granadas dela cuja hora chegou, e as que foram para o lugar. `late`: de TR,
+ * quantos segundos depois do primeiro o último saiu. `dropped`: o banco mandou outra coisa no meio, e ela não terminou.
+ */
+export interface PlayRun { mastery: PlayMastery; asked: number; out: number; late?: number; dropped?: true }
+/** O que uma jogada fez num mapa: rounds, granadas, saídas com alguém atrasado e, na carreira, o domínio antes e depois. */
+export interface PlayRow { id: string; mastery?: PlayMastery; total: number; won: number; asked: number; out: number; late: number; from?: number; to?: number }
+
 /** A jogada que o time chamou neste round, e a posição de cada um nela. */
 export interface PlayCall {
   id: string;
@@ -355,6 +363,8 @@ export interface PlayCall {
   dropped?: true;
   /** Quem escolheu foi o banco, no intervalo. */
   picked?: true;
+  /** O que a partida viu dela: as granadas que já voaram, até qual ela olhou, quantas já deviam ter saído, quando isso mudou e o atraso da saída. */
+  seen?: { nades: number[]; last: number; asked: number; at: number; late?: number };
 }
 
 /** O que o técnico preparou para um mapa e o time leva para dentro do servidor. */
@@ -601,6 +611,8 @@ export interface RoundFacts {
   /** A jogada que o time chamou, e se quem escolheu foi o banco. */
   play?: string;
   picked?: true;
+  /** Como ela saiu. Ausente sem o 3D e quando o banco mandou outra coisa no meio. */
+  run?: PlayRun;
   /** O bomb em que eles esperavam o nosso ataque com gente a mais, e quantos estavam lá. */
   waited?: { site: 'A' | 'B'; men: number };
 }
@@ -673,6 +685,14 @@ export interface Nerves {
   log: NerveEvent[];
 }
 /** Uma coisa que o jogador fez antes da partida, com o momento em que ela aparece em campo. */
+/** Os costumes que uma demo revela. */
+export type ViceKind =
+  | 'ROTACIONA_CEDO' | 'FORCA_ECO' | 'AWP_REPETE' | 'EXECUCAO_REPETIDA' | 'ENTRADA_SEM_FLASH' | 'PAUSA_PREVISIVEL'
+  | 'LURK_TARDIO' | 'RETAKE_EM_FILA' | 'MEIO_ABANDONADO';
+
+/** Um motivo de a jogada render mais, ou menos, contra este adversário. */
+export interface PlayEdge { of: 'LIGHT' | 'LEAN' | 'HABIT' | 'STYLE'; pp: number; site?: 'A' | 'B'; habit?: ViceKind; style?: TeamStyle }
+
 export interface PrepCard {
   id: string;
   source: PrepSource;
@@ -691,6 +711,8 @@ export interface PrepCard {
   play?: string;
   /** Quanto do pp é a repetição, na média das vezes em que a jogada sai. No round vale a conta daquela vez. */
   repeat?: number;
+  /** O que mais pesa na jogada contra este adversário: a defesa, o costume ou o estilo deles. */
+  edge?: PlayEdge;
   /** Ninguém estudou: a tela só mostra depois que aconteceu em campo. */
   secret?: true;
   /** Rounds em que valeu e quantos deles foram ganhos. A partida preenche. */

@@ -3,7 +3,7 @@ import { MAP_IDS, MAP_UNIT_POSITIONS } from '../../../data/maps.ts';
 import { PLAY_ROLES, playById, playSpots, playsOf } from '../../../data/plays.ts';
 import type { Play, PlayKind } from '../../../data/plays.ts';
 import type { RealClub, RealPlayer } from '../../../data/realTeams.ts';
-import type { MapId, PlayerRole, Side } from '../../../types.ts';
+import type { MapId, PlayerRole, PlayRow, Side } from '../../../types.ts';
 import { ATTR, clamp, decimalText, mapDisplayName } from '../../career.ts';
 import { findPath, laneMetres } from '../../liveMatch.ts';
 import { castPlay, OWNER_SLOT } from '../../plays.ts';
@@ -231,15 +231,15 @@ export const shiftBooks = (state: FmCareerState, by: number): FmCareerState => w
 /** O que cada vez em campo ensina. */
 const LIVE_LESSON = 1.2;
 /** Depois do mapa: cada jogada que saiu ensina um pouco, entra na conta de rounds ganhos e fica na demo que os próximos vão ver. */
-export function creditPlays(state: FmCareerState, mapId: MapId, calls: readonly { id: string; total: number; won: number }[]): FmCareerState {
+export function creditPlays(state: FmCareerState, mapId: MapId, calls: readonly (Pick<PlayRow, 'id' | 'total' | 'won'> & Partial<PlayRow>)[]): FmCareerState {
   const mine = calls.filter(({ id, total }) => total > 0 && playById(id)?.mapId === mapId);
   if (!mine.length) return state;
   const book = getMapPlaybook(state, mapId);
   const [mastery, seen, tally] = [{ ...book.mastery }, { ...book.seen }, { ...book.tally }];
-  for (const { id, total, won } of mine) {
+  for (const { id, total, won, asked, out, late } of mine) {
     mastery[id] = learn(state, levelOf(book, id), LIVE_LESSON * total);
     seen[id] = round1((seen[id] ?? 0) + total);
-    tally[id] = { total: (tally[id]?.total ?? 0) + total, won: (tally[id]?.won ?? 0) + won, last: { total, won } };
+    tally[id] = { total: (tally[id]?.total ?? 0) + total, won: (tally[id]?.won ?? 0) + won, last: { total, won, ...(asked && { asked, out, ...(late && { late }) }) } };
   }
   return savePlaybook(state, { ...book, mastery, seen, tally });
 }

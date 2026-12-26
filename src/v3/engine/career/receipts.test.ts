@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LiveMatchState } from '../../types.ts';
+import { playById } from '../../data/plays.ts';
 import { averagePp, benchLogit, cardLogit } from '../prep.ts';
 import { career } from './depth/testKit.ts';
 import * as F from './fmCareer.ts';
@@ -119,5 +120,22 @@ describe('o recibo', () => {
     const tested = next.matchHistory.find((m) => m.work);
     if (tested) expect(tested.work!.after.total).toBeGreaterThanOrEqual(F.MIN_TEST);
     else expect(next.workPlan!.after!.total).toBeLessThan(F.MIN_TEST);
+  });
+
+  it('o jogo do assistente devolve cada jogada ao livro: os rounds, as granadas e o domínio que ela ganhou', () => {
+    const s = week();
+    let next = s;
+    for (let i = 0; i < 6 && !next.matchHistory.length; i++) next = F.advanceCareerWeek(next);
+    const [record] = next.matchHistory;
+    expect(record.plays!.length).toBeGreaterThan(2);
+    for (const r of record.plays!) {
+      const book = F.getMapPlaybook(next, playById(r.id)!.mapId);
+      expect(book.tally![r.id].total).toBeGreaterThanOrEqual(r.total);
+      expect(r.asked).toBe(r.total * playById(r.id)!.nades.length);
+      expect(r.out).toBeLessThanOrEqual(r.asked);
+      expect(r.to!).toBeGreaterThanOrEqual(r.from!);
+    }
+    // As jogadas têm o bloco delas: o recibo não as repete.
+    expect(F.listedReceipts(record)!.some((r) => r.play)).toBe(false);
   });
 });

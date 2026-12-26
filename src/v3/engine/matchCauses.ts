@@ -1,4 +1,5 @@
 // Por que a partida foi do jeito que foi: conta cada situação do jogo e separa as que custaram rounds.
+import { playRun } from './plays.ts';
 import type { LiveMatchState, MatchTopic, PrepWhen, RoundFacts, RoundResult, Side, TeamBuy, TopicTallies, TopicTally } from '../types.ts';
 
 export const MATCH_TOPICS: MatchTopic[] = ['RETAKE', 'POSTPLANT', 'EXECUTE', 'SITE_A', 'SITE_B', 'OPENING', 'TRADES', 'ANTI_ECO'];
@@ -42,6 +43,7 @@ export function cheapSide({ ecoSide, roundBuy }: Pick<LiveMatchState, 'ecoSide' 
 /** O que o round teve, na hora em que ele acaba. */
 export function readRoundFacts(m: LiveMatchState): RoundFacts {
   const cheap = cheapSide(m);
+  const run = playRun(m);
   const mine = new Set(m.units.filter((u) => u.side === m.userSide).map((u) => u.id));
   const [first] = m.roundKills;
   const fallen = m.roundKills.filter((k) => mine.has(k.victimId));
@@ -50,7 +52,7 @@ export function readRoundFacts(m: LiveMatchState): RoundFacts {
     ...(first && { opener: { killerId: first.killerId, victimId: first.victimId, mine: mine.has(first.killerId) } }),
     fallen: fallen.length, avenged: fallen.filter((k) => k.traded).length,
     ...(cheap && { eco: cheap }),
-    ...(m.play && { play: m.play.id }), ...(m.play?.picked && { picked: true }),
+    ...(m.play && { play: m.play.id }), ...(m.play?.picked && { picked: true }), ...(run && { run }),
     ...(m.userSide === 'TR' && m.expected?.men && { waited: { site: m.expected.site, men: m.expected.men } }),
   };
 }

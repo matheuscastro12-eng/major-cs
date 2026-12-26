@@ -2,9 +2,10 @@ import { useEffect, useState } from "react";
 import { PLAY_ROLES } from "../data/plays";
 import type { Play } from "../data/plays";
 import type { NextPlays } from "../engine/nextPlay";
+import { MASTERY_NAME } from "../engine/playRead";
 import { playName } from "../engine/plays";
 import { formatNumber, td, useI18n } from "../i18n";
-import type { BoardPlay } from "../types";
+import type { BoardPlay, PlayMastery } from "../types";
 import { PledgeLine } from "./CallsPanel";
 import type { Pledge } from "./CallsPanel";
 import { forksOf, shiftOf, stopsOf, throwsOf, wayOf } from "./career/plays/ways";
@@ -18,39 +19,52 @@ import "./nextPlay.css";
 /** A jogada do próximo round, no lugar das chamadas: o que cada uma vale agora e o que pesa nela. Sem escolha, o IGL decide. */
 export function NextPlay({ view, pledge, onPick }: { view: NextPlays; pledge?: Pledge; onPick: (id: string | null) => void }) {
   const { t } = useI18n(),
-    { side, shut, picked, record: [won, lost], news } = view,
+    { side, shut, picked, record: [won, lost], last } = view,
+    // O bomb em que eles esperavam já está no motivo do round que acabou.
+    news = view.news?.key === "live.nextPlay.news.waited" && last && !last.won ? null : view.news,
     options = [
-      { id: null, name: view.board ? td(view.board) : t("coach.buyAuto"), why: t(view.board ? "live.nextPlay.board" : "live.nextPlay.average"), tone: undefined, pp: view.igl },
-      ...view.rows.map((r) => ({ id: r.id, name: t(playName(r.id)), why: t(r.fact.key, r.fact.params), tone: r.fact.tone, pp: r.pp })),
+      { id: null, name: view.board ? td(view.board) : t("coach.buyAuto"), why: t(view.board ? "live.nextPlay.board" : "live.nextPlay.average"), tone: undefined, pp: view.igl, mastery: null },
+      ...view.rows.map((r) => ({ id: r.id, name: t(playName(r.id)), why: t(r.fact.key, r.fact.params), tone: r.fact.tone, pp: r.pp, mastery: r.mastery })),
     ];
   return (
-    <section className={`gotv-orders gotv-nextplay ${side}`} aria-label={t("live.nextPlay")}>
-      <div className="gotv-nextplay-head">
-        <h3>{t("live.nextPlay")}</h3>
-        {won + lost > 0 && <small>{t("live.nextPlay.record", { won, lost })}</small>}
-        {news && <p role="status">{glue(t(news.key, news.params))}</p>}
-      </div>
-      {shut ? (
-        <p className="gotv-nextplay-shut">
-          <span>{t("coach.buyAuto")}</span>
-          <small>{t("playbook.pistol", { side })}</small>
-        </p>
-      ) : (
-        <div className="gotv-orders-grid">
-          {options.map((o, i) => (
-            <button key={o.id ?? "IGL"} aria-keyshortcuts={KEYS[i]} aria-pressed={o.id === picked} data-tone={o.tone} onClick={() => onPick(o.id)}>
-              <kbd aria-hidden="true">{KEYS[i]}</kbd>
-              <span>
-                {glue(o.name)}
-                <small>{o.why}</small>
-              </span>
-              <b data-bad={o.pp < 0 || undefined}>{(o.pp < 0 ? "−" : "+") + formatNumber(Math.abs(o.pp), { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</b>
-            </button>
-          ))}
+    <>
+      <section className={`gotv-orders gotv-nextplay ${side}`} aria-label={t("live.nextPlay")}>
+        <div className="gotv-nextplay-head">
+          <h3>{t("live.nextPlay")}</h3>
+          {won + lost > 0 && <small>{t("live.nextPlay.record", { won, lost })}</small>}
+          {news && <p role="status">{glue(t(news.key, news.params))}</p>}
         </div>
+        {shut ? (
+          <p className="gotv-nextplay-shut">
+            <span>{t("coach.buyAuto")}</span>
+            <small>{t("playbook.pistol", { side })}</small>
+          </p>
+        ) : (
+          <div className="gotv-orders-grid">
+            {options.map((o, i) => (
+              <button key={o.id ?? "IGL"} aria-keyshortcuts={KEYS[i]} aria-pressed={o.id === picked} data-tone={o.tone} onClick={() => onPick(o.id)}>
+                <kbd aria-hidden="true">{KEYS[i]}</kbd>
+                <span>
+                  {glue(o.name)}
+                  <small>{o.mastery && <i data-mastery={o.mastery}>{t(MASTERY_NAME[o.mastery])}</i>}{o.why}</small>
+                </span>
+                <b data-bad={o.pp < 0 || undefined}>{(o.pp < 0 ? "−" : "+") + formatNumber(Math.abs(o.pp), { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</b>
+              </button>
+            ))}
+          </div>
+        )}
+        {pledge && <PledgeLine pledge={pledge} />}
+      </section>
+      {/* Depois da escolha no documento: no celular ele se apoia em cima dela. */}
+      {last && (
+        <p className="gotv-nextplay-last" data-tone={last.tone} role="status">
+          <small>{t(last.picked ? "live.run.mine" : "live.run.igl")}{last.mastery && ` · ${t(MASTERY_NAME[last.mastery])}`}</small>
+          <strong>{glue(t(playName(last.id)))}</strong>
+          <b>{t(last.head.key, last.head.params)}</b>
+          {last.lines.length > 0 && <span>{last.lines.map((l) => glue(t(l.key, l.params))).join(", ")}</span>}
+        </p>
       )}
-      {pledge && <PledgeLine pledge={pledge} />}
-    </section>
+    </>
   );
 }
 
@@ -106,7 +120,7 @@ export function PlayAhead({ play, spots, box, floor }: {
 /** Quanto o nome da jogada fica na tela, em ms: o mesmo de uma chamada. */
 const SHOUT_MS = 2800;
 /** Quem escolheu a jogada a vê sair: o nome dela, grande, no começo do round. Na eco, a frase diz que ela espera. */
-export function OwnPlay({ id, side, held }: { id: string; side: "TR" | "CT"; held: boolean }) {
+export function OwnPlay({ id, side, mastery, held }: { id: string; side: "TR" | "CT"; mastery?: PlayMastery; held: boolean }) {
   const { t } = useI18n(),
     [gone, leave] = useState(false);
   useEffect(() => {
@@ -116,7 +130,7 @@ export function OwnPlay({ id, side, held }: { id: string; side: "TR" | "CT"; hel
   if (gone) return null;
   return (
     <p className={`gotv-shout ${side}`} role="status">
-      <small>{t("live.nextPlay.yours")}</small>
+      <small>{t("live.nextPlay.yours")}{mastery && ` · ${t(MASTERY_NAME[mastery])}`}</small>
       <strong>{t(held ? "live.nextPlay.held" : playName(id))}</strong>
     </p>
   );

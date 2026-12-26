@@ -1,7 +1,7 @@
 // A próxima jogada, escolhida do banco no intervalo: quanto cada uma vale agora e o que pesa nela. São as contas do round: a
 // ficha da semana, as vezes em que ela já saiu e a defesa que o rival vai sortear.
 import { playById } from '../data/plays.ts';
-import type { LiveMatchState, Side } from '../types.ts';
+import type { LiveMatchState, PlayMastery, Side } from '../types.ts';
 import { fact, habitFact } from './callFacts.ts';
 import type { CallFact } from './callFacts.ts';
 import type { CallText } from './callStory.ts';
@@ -10,17 +10,17 @@ import { isPistolRound } from './liveMatch.ts';
 import { swapsBy } from './overtime.ts';
 import { addressOf, awaitedAt, awaitingAt, callOdds, timesCalled } from './playMemory.ts';
 import type { Rounds } from './playMemory.ts';
+import { edgeLine, playVerdict } from './playRead.ts';
+import type { PlayVerdict } from './playRead.ts';
 import { sideBook } from './plays.ts';
 import { playPp } from './prep.ts';
 import { crowdOdds, heavyAt, rivalDefence } from './tactics/demoPlaybooks.ts';
 import { isOffBook, planMove } from './underdog.ts';
 
-/** Quantas jogadas do livro aparecem ao lado do IGL. */
-const SHOWN = 3;
 /** Pontos acima ou abaixo do normal do mapa em que a defesa deles já é motivo. */
 const TELLING = 10;
 
-export interface NextPlay { id: string; pp: number; fact: CallFact }
+export interface NextPlay { id: string; pp: number; mastery: PlayMastery; fact: CallFact }
 export interface NextPlays {
   /** O lado em que o time joga o próximo round. */
   side: Side;
@@ -35,6 +35,8 @@ export interface NextPlays {
   rows: NextPlay[];
   /** Rounds ganhos e perdidos com as que saíram do banco neste mapa. */
   record: [won: number, lost: number];
+  /** A jogada do round que acabou: se funcionou, e o motivo. */
+  last: PlayVerdict | null;
   /** O costume que mudou com o round que acabou. */
   news: CallText | null;
 }
@@ -45,14 +47,24 @@ function timesFact(m: LiveMatchState, id: string): CallFact {
   return times ? fact(times > 1 ? 'bad' : 'edge', 'live.nextPlay.times', { times }) : fact('flat', 'live.nextPlay.fresh');
 }
 
+const edgeOf = (m: LiveMatchState, id: string) => m.prep?.find((c) => c.play === id)?.edge;
+/** Sem nada mudado no mapa, vale o que a semana já sabia deles. A que já saiu mais de uma vez pesa mais que isso. */
+function edgeFact(m: LiveMatchState, id: string): CallFact {
+  const edge = edgeOf(m, id);
+  if (!edge || timesCalled(m, id) > 1) return timesFact(m, id);
+  const { key, params } = edgeLine(edge);
+  return fact(edge.pp > 0 ? 'good' : 'bad', key, params);
+}
+
 function factOf(m: LiveMatchState, id: string): CallFact {
-  const play = playById(id)!, { side, site, kind } = play;
-  if (site && awaitedAt(m, side) === addressOf(play)) return fact('bad', side === 'TR' ? 'live.nextPlay.awaited' : 'live.nextPlay.avoided', { site });
-  if (site && side === 'CT') return habitFact(m, site, 'live.nextPlay.habit') ?? timesFact(m, id);
+  const play = playById(id)!, { side, site, kind } = play, address = addressOf(play);
+  if (site && address && awaitedAt(m, side) === address) return fact('bad', side === 'TR' ? 'live.nextPlay.awaited' : 'live.nextPlay.avoided', { site });
+  if (site && side === 'CT') return habitFact(m, site, 'live.nextPlay.habit') ?? edgeFact(m, id);
   // Quanta gente eles vão pôr no bomb só sabe quem estudou o time.
-  if (!site || kind === 'DEFAULT' || !isStudied(m)) return timesFact(m, id);
+  if (!site || kind === 'DEFAULT' || !isStudied(m)) return edgeFact(m, id);
   const men = heavyAt(m.mapId, site);
   const [now, usual] = [crowdOdds(m.mapId, site, men, rivalDefence(m)), crowdOdds(m.mapId, site, men)];
+  if (Math.abs(now - usual) < TELLING && edgeOf(m, id)) return edgeFact(m, id);
   return fact(now >= usual + TELLING ? 'bad' : now <= usual - TELLING ? 'good' : 'flat', 'live.nextPlay.men', { men, site, pct: now });
 }
 
@@ -85,17 +97,17 @@ export function nextPlays(m: LiveMatchState): NextPlays | null {
   const ahead: LiveMatchState = { ...m, round, userSide: side, roundPhase: 'setup' };
   const busy = plan && plan.dropped === undefined && (plan.path === 'CHAOS' || isOffBook({ plan: { ...plan, move: planMove(ahead) } }));
   if (!book.length || busy) return null;
-  const list = book.map((p) => ({ id: p.id, weight: p.weight ?? 1, chance: callOdds(m, p), pp: playPp(m, p.id) }));
+  const [done] = m.roundLog.slice(-1), last = done ? playVerdict(done) : null;
+  const list = book.map((p) => ({ id: p.id, mastery: p.mastery, chance: callOdds(m, p), pp: playPp(m, p.id) }));
   const all = list.reduce((n, p) => n + p.chance, 0);
-  const top = [...list].sort((a, b) => b.weight - a.weight).slice(0, SHOWN);
   const mine = m.roundLog.filter((r) => r.facts?.picked), won = mine.filter((r) => r.winner === 'USER').length;
   return {
     side, shut: isPistolRound(round), board, igl: board ? m.tacticalBonus : Math.round(list.reduce((n, p) => n + (p.chance / all) * p.pp, 0) * 10) / 10,
     picked: book.find((p) => p.id === m.coach!.play)?.id ?? null, record: [won, mine.length - won],
     // Com a troca de lado o costume dos dois recomeça.
-    news: side === m.userSide ? newsOf(m) : null,
+    news: side === m.userSide ? newsOf(m) : null, last,
     // Na ordem do livro: a tecla de cada uma não troca de um round para o outro.
-    rows: list.filter((p) => top.includes(p)).map(({ id, pp }) => ({ id, pp, fact: factOf(m, id) })),
+    rows: list.map(({ id, pp, mastery }) => ({ id, pp, mastery, fact: factOf(m, id) })),
   };
 }
 
