@@ -27,6 +27,7 @@ import { fellLately } from './viewPrefs.ts';
 export interface MatchViewport3DProps {
   /** Fonte única da verdade. O viewport só desenha; quem avança a partida é o pai. */
   match: LiveMatchState;
+  resting?: SceneProps['resting'];
   /**
    * Chamado ~15x por segundo com o tempo real decorrido, nunca em pausa nem durante um replay. Uso típico:
    * `(dt, meta) => setMatch((m) => tickLiveMatch(m, dt, meta))`. A velocidade 1x/2x/4x já é
@@ -147,7 +148,7 @@ function RadarFallback({ assets, match, onAdvance, replaying }: {
 }
 
 export function MatchViewport3D({
-  match, onAdvance, view = 'GOTV_FPS', povPlayerId, onPovChange, onShots, onImpact, onSceneChange, quality, onDown, onDrowning, onHeavy, grafites = NO_GRAFFITI, weaponSticker = null, stickerPool, cosmetics = null, clubs = null, arenaAccentColor = null,
+  match, resting, onAdvance, view = 'GOTV_FPS', povPlayerId, onPovChange, onShots, onImpact, onSceneChange, quality, onDown, onDrowning, onHeavy, grafites = NO_GRAFFITI, weaponSticker = null, stickerPool, cosmetics = null, clubs = null, arenaAccentColor = null,
   heartbeatIntensity = 0, replay = null, onReplayEnd, climax = null, onClimax, xray, photoOf, tagOf, onPhotoError, onDirectorChange, hideCrosshair, ref, className, style,
 }: MatchViewport3DProps) {
   const { t } = useI18n();
@@ -163,7 +164,7 @@ export function MatchViewport3D({
     onPovChange?.(id);
   };
   const props: SceneProps = {
-    match, onAdvance, view, povPlayerId: povPlayerId ?? ownPov, onPovChange: changePov, onShots, onImpact, grafites, weaponSticker, stickerPool, cosmetics, clubs, arenaAccentColor,
+    match, resting, onAdvance, view, povPlayerId: povPlayerId ?? ownPov, onPovChange: changePov, onShots, onImpact, grafites, weaponSticker, stickerPool, cosmetics, clubs, arenaAccentColor,
     heartbeatIntensity, replay, onReplayEnd, climax, onClimax, xray: xray ?? (view === 'BROADCAST' || view === 'TACTICAL'), photoOf, tagOf, onPhotoError, onDirectorChange, hideCrosshair, onDrowning, onHeavy,
   };
   const latest = useRef(props);

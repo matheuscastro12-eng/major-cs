@@ -914,6 +914,8 @@ export default function Live({
         key={stage3d.build}
         ref={flat ? undefined : viewport}
         quality={stage3d.quality}
+        // A cartela final também tampa tudo; o replay pedido nela acorda a cena.
+        resting={!!fast || (!!climax.over && !cup && !replay)}
         style={flat ? { position: "absolute", inset: 0, visibility: "hidden" } : undefined}
         onDown={(why, opening) => {
           toRadar();
