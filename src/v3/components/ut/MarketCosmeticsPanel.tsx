@@ -1,8 +1,9 @@
 import { formatPercent, td, tk, useI18n } from "../../i18n";
 import { useState } from "react";
 import * as U from "../../engine/ut/utEngine";
-import { num, ROLES, signed, type Run } from "./adapters";
+import { num, roleName, ROLES, signed, type Run } from "./adapters";
 import Foil from "./Foil";
+import { CardPoints } from "./MatchRead";
 import OwnCard from "./OwnCard";
 import { CosmeticSwatch } from "./SeasonPassPanel";
 import { Phrase, Stats, Tag, ViewTabs } from "./UtParts";
@@ -64,7 +65,7 @@ function Verdict({ price, average }: { price: number; average: number }) {
   );
 }
 
-function WatchButton({ s, run, id }: { s: U.UtState; run: Run; id: string }) {
+export function WatchButton({ s, run, id }: { s: U.UtState; run: Run; id: string }) {
   const { t } = useI18n(),
     on = !!s.watchlist?.includes(id);
   return (
@@ -96,6 +97,7 @@ function Listing({
       </div>
       <OwnCard c={l.card} />
       <p>{l.card.realClubName}</p>
+      <CardPoints s={s} c={l.card} />
       <Verdict
         price={l.buyNowPrice}
         average={U.priceTrend(l.priceHistory).average}
@@ -208,7 +210,7 @@ function Explore({ s, run }: { s: U.UtState; run: Run }) {
         {choice(
           "role",
           t("solo.funcao"),
-          ROLES.map((r) => [r, r]),
+          ROLES.map((r) => [r, roleName(r)]),
         )}
         {choice("region", t("career.regiao"), Object.entries(REGIONS))}
         {choice(

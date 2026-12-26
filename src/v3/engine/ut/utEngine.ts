@@ -101,6 +101,8 @@ export { coachOptions, runUtMatch, styleEdge, utChance, utVetoSides } from './ma
 export type * from './matchFlow.ts';
 export { chemistryContext } from './club.ts';
 export { coachesOf, coachValue, evenPoints, readSquad, squadPower } from './coaching.ts';
+export { ALBUM_SLOTS, albumPageOf, albumPages, albumWorth, fieldAlbumPage } from './album.ts';
+export type * from './album.ts';
 export { cardPoints, clubPower, powerContext, sealPoints } from './power.ts';
 export type { CoachValue } from './coaching.ts';
 export { starterCores } from './starters.ts';

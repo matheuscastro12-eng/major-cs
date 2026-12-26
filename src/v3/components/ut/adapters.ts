@@ -1,9 +1,10 @@
-import { formatNumber, tk } from "../../i18n";
+import { formatNumber, td, tk } from "../../i18n";
 import type { TranslationKey } from "../../i18n";
 import { playerPhoto } from "../../data/playerPhotos";
 import { ACTIVE_DUTY_MAPS } from "../../data/maps";
 import { getClubById } from "../../data/realTeams";
-import type { MapId, MapMeta } from "../../types";
+import type { MapId, MapMeta, PlayerRole } from "../../types";
+import { ROLE } from "../career/roles";
 import type { WeaponSticker } from "../../engine/render3d/stickers";
 import * as U from "../../engine/ut/utEngine";
 import { painted } from "../motion/painted";
@@ -65,11 +66,14 @@ export const swissProfileMatch = (
 
 export const num = (n: number) => formatNumber(n, { maximumFractionDigits: 1 });
 export const signed = (n: number) => (n > 0 ? "+" : "") + num(n);
+/** Quase certo não é certo: 100% só quando é. */
 export const pct = (p: number) =>
-  formatNumber(p * 100, { maximumFractionDigits: p < 0.01 ? 2 : 1 }) + "%";
+  formatNumber((p < 1 ? Math.min(p, 0.999) : p) * 100, { maximumFractionDigits: p < 0.01 ? 2 : 1 }) + "%";
 export const mapName = (id: string) =>
   ACTIVE_DUTY_MAPS.find((m) => m.id === id)?.displayName ?? id;
 export const ROLES = ["IGL", "AWP", "ENTRY", "LURKER", "ANCHOR"] as const;
+/** O nome da função na tela, igual ao resto do jogo: ANCHOR é o código do motor, e quem joga lê Support. */
+export const roleName = (role: PlayerRole): string => td(ROLE[role]);
 export const MODE_LABEL: Record<U.UtMatchRecord["mode"], string> = {
   PVP: "Rivals ao vivo",
   RIVALS: "Rivals contra a casa",

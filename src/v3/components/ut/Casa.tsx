@@ -12,7 +12,7 @@ import Bust from "../Bust";
 import { Icon } from "../CsIcons";
 import { arrive } from "../motion/screen";
 import Portrait from "../PlayerJerseyPortrait";
-import { mapName, num, pct, photoFirst, ROLES, signed, type Run } from "./adapters";
+import { mapName, num, pct, photoFirst, roleName, ROLES, signed, type Run } from "./adapters";
 import { PlayButton } from "./CompetitivePanel";
 import Foil from "./Foil";
 import Fresh, { FRESH_MS } from "./Fresh";
@@ -38,7 +38,7 @@ export function Lineup({ label, five, color, swaps }: { label: string; five: (Fa
           return (
             <li key={i} data-empty>
               <Bust nick={c} clubId="" />
-              <b>{c}</b>
+              <b>{roleName(c)}</b>
             </li>
           );
         const swap = swaps?.find((x) => x.card === c);
@@ -47,7 +47,7 @@ export function Lineup({ label, five, color, swaps }: { label: string; five: (Fa
             <Portrait ut nick={c.nick} displayClubId={c.realClubId} />
             <b>{c.nick}</b>
             <small>
-              {c.overall} {c.role}
+              {c.overall} {roleName(c.role)}
             </small>
             {swap?.out && <small>{t("ut.casa.bench.out", { nick: swap.out.nick, overall: swap.out.overall })}</small>}
           </li>
@@ -144,7 +144,7 @@ function Prize({ star: { cards } }: { star: H.StarDme }) {
         <li key={card.templateId}>
           <Portrait ut nick={card.nick} displayClubId={card.realClubId} />
           <b>{card.nick}</b>
-          <small>{card.overall} {card.role}</small>
+          <small>{card.overall} {roleName(card.role)}</small>
           <small data-up>{t("ut.casa.star.adds", { points: signed(Math.round(points)) })}</small>
         </li>
       ))}
@@ -193,7 +193,7 @@ function useTitle({ s, now }: Pick<Club, "s" | "now">) {
       const { userSide, scoreTR, scoreCT, opponent } = s.liveMatch!;
       return t("ut.casa.live", { score: userSide === "TR" ? `${scoreTR} × ${scoreCT}` : `${scoreCT} × ${scoreTR}`, rival: opponent.name });
     }
-    if (step.kind === "SQUAD") return t("ut.casa.squad", { roles: step.missing.join(", ") });
+    if (step.kind === "SQUAD") return t("ut.casa.squad", { roles: step.missing.map(roleName).join(", ") });
     if (step.kind === "DUE") {
       const { due } = step;
       if (due.id === "CHECKPOINT") return t(DUE_TITLE[due.id], { division: td(U.divisionLabel(due.division)) });
@@ -597,7 +597,7 @@ function Week({ s, now }: Pick<Club, "s" | "now">) {
             {team.map((p) => (
               <span key={p.playerId} data-mine={mine.has(p.playerId) || undefined}>
                 <Portrait ut size="sm" nick={p.nick} displayClubId="" />
-                {mine.has(p.playerId) ? `+${U.FIRE_BOOST}` : p.role}
+                {mine.has(p.playerId) ? `+${U.FIRE_BOOST}` : roleName(p.role)}
               </span>
             ))}
           </span>

@@ -4,7 +4,7 @@ import { REAL_CLUBS } from '../../data/realTeams.ts';
 import type { PlayerRole } from '../../types.ts';
 import { makeRng, shuffle } from '../../../engine/rng.ts';
 import { sealsOf } from './cardLog.ts';
-import { averageOverall, computeUtChemistry, rarityRank, squadProblem, utMarketValue } from './cards.ts';
+import { averageOverall, computeUtChemistry, rarityRank, ROLE_LABEL, squadProblem, utMarketValue } from './cards.ts';
 import { lineupRegionOf } from './chemistry.ts';
 import type { LineupRegion } from './chemistry.ts';
 import { describeReward, grantReward } from './rewards.ts';
@@ -175,7 +175,7 @@ function check(r: SbcRequirement, cards: UtCard[], avgOverall: number, chemistry
     case 'CLASSICO': return atLeast(`${r.min} ${r.label}`, count((c) => matchesSbc(UT_SBC_CATALOG.find((s) => s.id === r.sbcId)!, c)), r.min);
     case 'FUNCAO': {
       const current = count((c) => c.role === r.role);
-      return { label: `Exatamente ${r.exactly} ${r.role}`, current, target: r.exactly, met: current === r.exactly };
+      return { label: `Exatamente ${r.exactly} ${ROLE_LABEL[r.role]}`, current, target: r.exactly, met: current === r.exactly };
     }
   }
 }

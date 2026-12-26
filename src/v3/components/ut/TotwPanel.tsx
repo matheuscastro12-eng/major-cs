@@ -2,13 +2,14 @@ import { td, tk, useI18n, formatDecimal } from "../../i18n";
 import { useState } from "react";
 import type { MapId } from "../../types";
 import * as U from "../../engine/ut/utEngine";
+import { createUtCard } from "../../engine/ut/cards";
 import type { VetoSides } from "../../engine/mapVeto";
 import HouseVeto from "../HouseVeto";
 import { go } from "../motion/screen";
 import { Bar } from "../ui";
-import { cardClubs, mapName, num, pct, type Run } from "./adapters";
+import { cardClubs, mapName, num, pct, roleName, type Run } from "./adapters";
 import { CardPortrait } from "./Foil";
-import MatchRead from "./MatchRead";
+import MatchRead, { CardPoints } from "./MatchRead";
 import { Countdown, Phrase, SquadStrip, Stats, Tag } from "./UtParts";
 
 function Numbers({ p }: { p: U.TotwFeature }) {
@@ -97,6 +98,7 @@ export default function TotwPanel({
                 <p>
                   {td(player.reason)} {p.clubName}.
                 </p>
+                {!has && <CardPoints s={s} c={createUtCard(U.getUtTemplate(`base-${p.playerId}`)!, 1, "totw")} />}
                 <button
                   disabled={has || s.utCoins < price}
                   onClick={() => run(U.signTotwPlayer(s, p.playerId, week))}
@@ -136,7 +138,7 @@ export default function TotwPanel({
                   <th scope="row">
                     {p.nick} <small>{p.clubName}</small>
                   </th>
-                  <td>{p.role}</td>
+                  <td>{roleName(p.role)}</td>
                   <td>{p.overall}</td>
                   <td>{formatDecimal(p.rating, 2)}</td>
                   <td>{formatDecimal(p.adr, 1)}</td>

@@ -1,18 +1,42 @@
 import { td, tk, useI18n } from "../../i18n";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { auctionNet } from "../../engine/ut/market";
 import * as U from "../../engine/ut/utEngine";
 import { Bar } from "../ui";
-import type { Run } from "./adapters";
+import { num, type Run } from "./adapters";
 import Foil from "./Foil";
 import { Countdown, Phrase, RewardDetail, Tag, ViewTabs } from "./UtParts";
 
 const PAGE = 20;
 type Filter = "todos" | U.SbcTag | "concluidos";
 
-function Tags({ entry }: { entry: U.SbcEntry }) {
+/** Os desafios que o banco já fecha. A busca é cara: um por folga do navegador, com a tela já de pé. */
+function useDoable(s: U.UtState): Set<string> {
+  const [found, find] = useState<{ cards: unknown; squad: unknown; done: unknown; ids: Set<string> } | null>(null),
+    fresh = found && found.cards === s.clubCards && found.squad === s.activeSquad && found.done === s.completedSbcs;
+  useEffect(() => {
+    if (fresh) return;
+    const open = U.listSbcs(s).filter((e) => !e.completed).map((e) => e.challenge.id),
+      ids = new Set<string>();
+    let timer = 0;
+    const look = () => {
+      const id = open.shift();
+      if (!id) return find({ cards: s.clubCards, squad: s.activeSquad, done: s.completedSbcs, ids });
+      if (U.suggestSbcCards(s, id).valid) ids.add(id);
+      timer = window.setTimeout(look, 30);
+    };
+    timer = window.setTimeout(look, 300);
+    return () => clearTimeout(timer);
+  }, [s, fresh]);
+  return fresh ? found.ids : NONE;
+}
+const NONE = new Set<string>();
+
+function Tags({ entry, ready }: { entry: U.SbcEntry; ready?: boolean }) {
   const { t } = useI18n();
   return (
     <span className="utv2-tags">
+      {ready && !entry.completed && <Tag tone="good">{t("ut.sbc.canDo")}</Tag>}
       {entry.tags.includes("DESTAQUE") && <Tag tone="hot">{t("ut.store.featured")}</Tag>}
       {entry.tags.includes("REPETIVEL") && <Tag>{t("ut.sbc.repeatable")}</Tag>}
       {entry.expiresAt && (
@@ -28,6 +52,7 @@ function Tags({ entry }: { entry: U.SbcEntry }) {
 export default function SbcPanel({ s, run }: { s: U.UtState; run: Run }) {
   const { t } = useI18n(),
     entries = U.listSbcs(s),
+    doable = useDoable(s),
     [filter, sift] = useState<Filter>("todos"),
     [challengeId, choose] = useState(entries[0].challenge.id),
     [picked, pick] = useState<(string | null)[]>([]),
@@ -126,7 +151,7 @@ export default function SbcPanel({ s, run }: { s: U.UtState; run: Run }) {
               change([]);
             }}
           >
-            <Tags entry={e} />
+            <Tags entry={e} ready={doable.has(e.challenge.id)} />
             <b>{td(e.challenge.name)}</b>
             <small>{td(U.describeReward(e.challenge.reward))}</small>
             <span>
@@ -201,6 +226,7 @@ export default function SbcPanel({ s, run }: { s: U.UtState; run: Run }) {
           </button>
         </div>
         <p role="status">{note && td(note)}</p>
+        {ids.length === 5 && <p>{t("ut.casa.star.gives", { gives: num(Math.round(ids.reduce((sum, id) => sum + auctionNet(cards.get(id)!), 0))) })}</p>}
         {starters && (
           <p className="bad">{t("ut.sbc.leaving", { names: starters })}</p>
         )}

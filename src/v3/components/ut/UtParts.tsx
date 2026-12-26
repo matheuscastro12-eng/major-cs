@@ -5,7 +5,7 @@ import * as U from "../../engine/ut/utEngine";
 import { getUtTemplate } from "../../engine/ut/cards";
 import Portrait from "../PlayerJerseyPortrait";
 import NumberShift from "../motion/NumberShift";
-import { num, pct, photoFirst, signed, type Run } from "./adapters";
+import { num, pct, photoFirst, roleName, signed, type Run } from "./adapters";
 import Foil from "./Foil";
 import { useNow } from "./useNow";
 import "../../styles/utV2.css";
@@ -125,7 +125,7 @@ export function SquadStrip({
           <Portrait ut size="sm" nick={c.nick} displayClubId={c.realClubId} />
           <b>{c.nick}</b>
           <small>
-            {c.overall} {c.role}
+            {c.overall} {roleName(c.role)}
           </small>
         </li>
       ))}
@@ -230,7 +230,7 @@ export function RewardDetail({ reward }: { reward: U.UtReward }) {
       {card && (
         <li>
           <b>{td(card.editionTitle ?? card.nick)}</b>{" "}
-          <small>{t("ut.ovrDetail", { ovr: card.overall, detail: card.role })}</small>
+          <small>{t("ut.ovrDetail", { ovr: card.overall, detail: roleName(card.role) })}</small>
         </li>
       )}
       {reward.draw && (
@@ -263,9 +263,22 @@ function Fit({ s, c, week, run }: { s: U.UtState; c: U.UtCard; week: string; run
   if (out && worth && points <= 0) return <small>{t(points < 0 && U.weekOverall(c, week) > U.weekOverall(out, week) ? "ut.stage.chem" : "ut.stage.bench", swap)}</small>;
   return (
     <>
-      {(!out || worth) && <small data-up>{out ? t("ut.card.swap", swap) : t("ut.stage.fills", { role: c.role })}</small>}
+      {(!out || worth) && <small data-up>{out ? t("ut.card.swap", swap) : t("ut.stage.fills", { role: roleName(c.role) })}</small>}
       <button onClick={() => run(next)}>{t("ut.stage.play")}</button>
     </>
+  );
+}
+
+/** Carta que o clube ainda não tinha anda uma página do álbum: é o motivo de querer quem não entra no quinteto. */
+function AlbumStep({ s, c }: { s: U.UtState; c: U.UtCard }) {
+  const { t } = useI18n(),
+    page = U.albumPageOf(s, c);
+  if (!page || s.clubCards.filter((x) => x.playerId === c.playerId && x.realClubId === c.realClubId).length > 1) return null;
+  const { have, club } = page;
+  return (
+    <a className="ut-step" href={`#ut/album/${club.id}`}>
+      {have === U.ALBUM_SLOTS ? t("ut.album.closed", { club: club.name }) : t("ut.album.step", { club: club.name, n: have, max: U.ALBUM_SLOTS })}
+    </a>
   );
 }
 
@@ -292,6 +305,7 @@ function StageCards({ s, cards, run }: { s: U.UtState; cards: U.UtCard[]; run: R
       <div className="utv2-stage-best">
         <Foil c={best} />
         <Fit s={s} c={best} week={week} run={run} />
+        <AlbumStep s={s} c={best} />
       </div>
       {others.length > 0 && (
         <ul className="utv2-stage-rest">
@@ -299,6 +313,7 @@ function StageCards({ s, cards, run }: { s: U.UtState; cards: U.UtCard[]; run: R
             <li key={c.id}>
               <Foil c={c} />
               <Fit s={s} c={c} week={week} run={run} />
+              <AlbumStep s={s} c={c} />
             </li>
           ))}
         </ul>

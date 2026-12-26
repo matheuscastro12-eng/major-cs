@@ -336,3 +336,11 @@
     --pad: 8px;
   }
 }
+
+/* A carta é escura nos dois temas: o ganho e a perda usam os tons claros. */
+.utcab .utShell .foil:not(.LENDA) .ut-worth[data-tone="up"] {
+  color: #7fe0b4;
+}
+.utcab .utShell .foil:not(.LENDA) .ut-worth[data-tone="down"] {
+  color: #ffa0a0;
+}

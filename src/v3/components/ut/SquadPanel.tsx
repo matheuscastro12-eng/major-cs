@@ -2,7 +2,7 @@ import { useI18n, t, td, formatNumber } from "../../i18n";
 import { useState } from "react";
 import * as U from "../../engine/ut/utEngine";
 import { Bar } from "../ui";
-import { cardClubs, signed, type Run } from "./adapters";
+import { cardClubs, roleName, ROLES, signed, type Run } from "./adapters";
 import { CardPoints, CoachList } from "./MatchRead";
 import OwnCard from "./OwnCard";
 import Portrait from "../PlayerJerseyPortrait";
@@ -128,7 +128,7 @@ export default function SquadPanel({ s, run }: { s: U.UtState; run: Run }) {
               text={lineup.mapPoolScore + "/25"}
             />
             <p>
-              {["IGL", "AWP", "ENTRY", "LURKER", "ANCHOR"].map((role) => (
+              {ROLES.map((role) => (
                 <b
                   key={role}
                   className={
@@ -137,7 +137,7 @@ export default function SquadPanel({ s, run }: { s: U.UtState; run: Run }) {
                       : "bad"
                   }
                 >
-                  {role} {td("×")}{squad.filter((c) => c.role === role).length}{" "}
+                  {roleName(role)} {td("×")}{squad.filter((c) => c.role === role).length}{" "}
                 </b>
               ))}
             </p>
@@ -233,7 +233,7 @@ export default function SquadPanel({ s, run }: { s: U.UtState; run: Run }) {
           <div key={c.id} className="sticked">
             <OwnCard c={c} />
             <button onClick={() => run(U.setSquadCard(s, c.role, c.id))}>
-              {t("ut.escalar", { role: c.role })}
+              {t("ut.escalar", { role: roleName(c.role) })}
               <CardPoints s={s} c={c} />
             </button>
             {!c.untradeable && (

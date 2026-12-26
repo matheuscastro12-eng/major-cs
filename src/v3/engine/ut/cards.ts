@@ -10,6 +10,9 @@ import type { UtCard, UtCardTemplate, UtChemistry, UtRarity } from './types.ts';
 export const UT_RARITIES: UtRarity[] = ['BASE', 'DESTAQUE', 'MVP EVENTO', 'MAJOR FOIL', 'LENDA'];
 export const rarityRank = (rarity: UtRarity) => UT_RARITIES.indexOf(rarity);
 
+/** O nome da função nas frases do motor. ANCHOR é só o código: no jogo inteiro ela se chama Support. */
+export const ROLE_LABEL: Record<PlayerRole, string> = { IGL: 'IGL', AWP: 'AWP', ENTRY: 'Entry', LURKER: 'Lurker', ANCHOR: 'Support' };
+
 const PREFIX: Record<Exclude<UtRarity, 'LENDA'>, string> = { BASE: 'base', DESTAQUE: 'destaque', 'MVP EVENTO': 'mvp', 'MAJOR FOIL': 'foil' };
 const RARITY_BONUS: Record<UtRarity, number> = { BASE: 0, DESTAQUE: 2, 'MVP EVENTO': 4, 'MAJOR FOIL': 6, LENDA: 0 };
 /** Tamanho da tiragem, o número depois da barra no serial. */

@@ -12,6 +12,7 @@ import type { Dispatch, SetStateAction } from "react";
 import * as U from "../engine/ut/utEngine";
 import type { ProfileMatch } from "../engine/profile";
 import UtCabin from "./ut/UtCabin";
+import Album from "./ut/Album";
 import ArenaPanel from "./ut/ArenaPanel";
 import CapsulePanel from "./ut/CapsulePanel";
 import Enroll from "./ut/Enroll";
@@ -125,6 +126,8 @@ export default function UT({
         <TotwPanel s={s} set={set} run={run} />
       ) : tab === "passe" ? (
         <SeasonPassPanel s={s} run={run} />
+      ) : tab === "album" ? (
+        <Album key={view} s={s} run={run} start={view} />
       ) : tab === "lendas" ? (
         <Legends s={s} />
       ) : tab === "dmes" ? (

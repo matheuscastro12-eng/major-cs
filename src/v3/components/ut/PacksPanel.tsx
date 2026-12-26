@@ -67,6 +67,7 @@ function PackCard({
       <p>
         {sure ? <b>{t("ut.casa.pack.sure")}</b> : <Phrase text={t("ut.store.top")} parts={{ cards: <b>{t("ut.store.cards", { n: pack.cards })}</b>, pct: pct(top.perPack) }} />}
       </p>
+      {!sure && <p><Phrase text={t("ut.casa.pack.why")} parts={{ pct: <b>{pct(U.packUpgrade(s, pack))}</b> }} /></p>}
       {featured ? (
         <div className="cards utv2-showcase" tabIndex={0}>
           {stars.map((c) => (

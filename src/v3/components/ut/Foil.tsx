@@ -3,12 +3,14 @@ import { useI18n, td } from "../../i18n";
 import { PLAY_STYLES, sealsOf } from "../../engine/ut/utEngine";
 import type { UtCard, UtCardTemplate } from "../../engine/ut/types";
 import { getClubById } from "../../data/realTeams";
+import type { PlayerRole } from "../../types";
 import Portrait, { Logo } from "../PlayerJerseyPortrait";
+import { roleName } from "./adapters";
 import Seals from "./Seal";
 import "./carta.css";
 
 /** O alto de toda carta: a foto até o metal, o número, a função, o clube e o nome. */
-export function CardPortrait({ nick, club, metric, role }: { nick: string; club: string; metric: ReactNode; role: string }) {
+export function CardPortrait({ nick, club, metric, role }: { nick: string; club: string; metric: ReactNode; role: PlayerRole }) {
   const { t } = useI18n(),
     // Time de lenda é "navi-2021": o escudo é o do clube, e o ano vai embaixo dele.
     [, home, year] = /^(.+?)(?:-(\d{4}))?$/.exec(club) ?? [club, club];
@@ -18,7 +20,7 @@ export function CardPortrait({ nick, club, metric, role }: { nick: string; club:
         <Portrait ut nick={nick} displayClubId={home} />
         <div className="foilRating">
           <b aria-label={`${t("ut.ovrLabel")} ${metric}`}>{metric}</b>
-          <span>{role}</span>
+          <span>{roleName(role)}</span>
           {getClubById(home) && <Logo id={home} />}
           {year && <span>{year}</span>}
         </div>

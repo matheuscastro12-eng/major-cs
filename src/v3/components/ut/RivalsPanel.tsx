@@ -21,6 +21,7 @@ import {
   mapName,
   MODE_LABEL,
   num,
+  roleName,
   ROLES,
   signed,
   type Run,
@@ -382,7 +383,7 @@ function Room({
       />
       {missing.length > 0 && (
         <p className="bad">
-          {t("ut.rv.missing", { roles: missing.join(", ") })}{" "}
+          {t("ut.rv.missing", { roles: missing.map(roleName).join(", ") })}{" "}
           <a href="#ut/elenco">{t("ut.rv.complete")}</a>
         </p>
       )}

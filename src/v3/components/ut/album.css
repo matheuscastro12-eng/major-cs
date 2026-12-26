@@ -1,0 +1,93 @@
+/* A página aberta do álbum e a estante com as outras. */
+.ut-page-top {
+  scroll-margin-top: 12px;
+  outline: none;
+}
+.ut-page > h2 {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.ut-page > h2 > small {
+  margin-left: auto;
+}
+.ut-page > h2 > .crest {
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+}
+.cards.ut-five {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.ut-five > div {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+}
+.ut-five > div > button {
+  width: 100%;
+  white-space: normal;
+}
+/* Quem falta é só o contorno: dá para ver quem é pelo nome, e que o lugar está vazio. */
+.ut-five > [data-missing] .foil {
+  --metal: #75828f;
+  --edge: #3c4752;
+  --tone: #1b232c;
+  --print: none;
+}
+.ut-five > [data-missing] .foilPhoto .portrait > * {
+  filter: brightness(0);
+  opacity: 0.6;
+}
+.ut-pages {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
+  gap: 8px;
+  margin: 16px 0;
+}
+.ut-pages > button {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  text-align: left;
+}
+.ut-pages .crest {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+}
+.ut-pages b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ut-pages small {
+  font-variant-numeric: tabular-nums;
+}
+.ut-pips {
+  display: flex;
+  gap: 3px;
+}
+.ut-pips > i {
+  width: 6px;
+  height: 14px;
+  background: var(--line);
+}
+.ut-pips > [data-on] {
+  background: var(--accent);
+}
+.ut-step {
+  font-size: 12px;
+  line-height: 1.3;
+}
+@media (max-width: 650px) {
+  .cards.ut-five {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+/* Foto de evento tem fundo e viraria um quadro preto: ela só escurece. */
+.ut-five > [data-missing] .portrait[data-framed="scene"] > * {
+  filter: grayscale(1) brightness(0.28);
+}
