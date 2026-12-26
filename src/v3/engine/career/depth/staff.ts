@@ -10,7 +10,7 @@ import { shiftFans } from '../../hltv/hltvEngine.ts';
 import { rereadDemo } from '../demo.ts';
 import { STAFF_CATALOG } from '../market.ts';
 import {
-  absWeek, book, drawKey, getUserClub, hiredStaffLevel, lineupStrength, lowerFirst, mean, pushInbox, pushNews, rngFor, rungOf, shiftChemistry, staffLevel, startersOf, syncFinances,
+  absWeek, book, drawKey, getUserClub, isBuilding, hiredStaffLevel, lineupStrength, lowerFirst, mean, pushInbox, pushNews, rngFor, rungOf, shiftChemistry, staffLevel, startersOf, syncFinances,
   updateClub, updateUserPlayers, winProbability,
 } from '../shared.ts';
 import { addNote, freeDays, getDiary, MATCH_DAY, trainedDays, withDiary } from '../diary.ts';
@@ -437,7 +437,7 @@ export function settleBlock(state: FmCareerState, block: TrainingBlock): Trainin
 
 /** Bloco do dia ainda por fazer, ou null com a agenda desligada, dia sem treino ou sessão já consumida. */
 export function pendingBlock(state: FmCareerState, day: number = getDiary(state).day): TrainingBlock | null {
-  return day >= 0 && day < MATCH_DAY && canRunSchedule(state) && !(trainedDays(state) & (1 << day)) ? getWeeklySchedule(state).blocks[day] : null;
+  return day >= 0 && day < MATCH_DAY && !isBuilding(state) && canRunSchedule(state) && !(trainedDays(state) & (1 << day)) ? getWeeklySchedule(state).blocks[day] : null;
 }
 
 /** Faz o bloco de um dia, uma vez. Sem bloco devido, devolve o mesmo estado. */
@@ -513,7 +513,7 @@ export const homeBlock = (state: FmCareerState): TrainingBlock =>
 /** Faz o sábado em casa, uma vez. Em qualquer outra semana devolve o mesmo estado. */
 export function runHomeDay(state: FmCareerState): FmCareerState {
   const done = trainedDays(state);
-  if (done & (1 << MATCH_DAY) || !isHomeWeek(state)) return state;
+  if (done & (1 << MATCH_DAY) || !isHomeWeek(state) || isBuilding(state)) return state;
   const block = homeBlock(state);
   const before: Pick<NonNullable<FmDiary['weekTraining']>, 'applied' | 'gains' | 'worth'> = done ? getDiary(state).weekTraining! : { applied: [] };
   const plans = state.plans!.map((x) => (x.season === state.season && x.week === state.week ? { ...x, work: block } : x));

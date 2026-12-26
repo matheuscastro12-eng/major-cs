@@ -50,6 +50,9 @@ export function clubById({ clubs }: Pick<FmCareerState, 'clubs'>, id: string): R
   return roll.get(id);
 }
 
+/** O clube do usuário ainda não tem os cinco: sem jogo, sem treino e sem cobrança por resultado. */
+export const isBuilding = (state: Pick<FmCareerState, 'clubs' | 'userClubId'>): boolean => !!clubById(state, state.userClubId)?.building;
+
 export const startersOf = (club: RealClub) => club.players.filter((p) => p.isStarter);
 export const benchOf = (club: RealClub) => club.players.filter((p) => !p.isStarter);
 
@@ -154,6 +157,7 @@ export function staffLevel(state: FmCareerState, role: StaffRole): number {
 
 /** Completa os cinco titulares: primeiro o banco, de preferência na função vaga; depois um jovem. */
 export function ensureFiveStarters(club: RealClub, serial: string): RealClub {
+  if (club.building) return club;
   let players = club.players;
   for (let i = 0; ; i++) {
     const starters = players.filter((p) => p.isStarter);

@@ -59,7 +59,9 @@ export function Signing({ s, set, table, player, onSign }: Props & { set: (next:
     salaryK = table.kind === "EMPRESTIMO" ? player.salaryK : table.player.salaryK,
     promised = table.player.promise === "TITULAR_FIXO" || table.player.promise === "TITULAR_AWP",
     range = renewal ? null : F.arrivalRange(s, player, salaryK, nowK, swapId),
-    [starter, place] = useState(() => promised || (!!range && range[0] + range[1] > 0)),
+    // Sem os cinco, quem assina joga.
+    building = F.isBuilding(s),
+    [starter, place] = useState(() => building || promised || (!!range && range[0] + range[1] > 0)),
     [leaving, leave] = useState(false),
     impact = renewal ? null : F.arrivalImpact(s, player, salaryK, starter, nowK, swapId),
     slot = renewal ? null : F.slotFor(s, player, swapId),
@@ -77,12 +79,12 @@ export function Signing({ s, set, table, player, onSign }: Props & { set: (next:
         {impact && range ? (
           <>
             <h2>{t("mesa.close.where")}</h2>
-            <span className="deal-seg" data-wide>
+            {building ? <p>{t("mesa.close.inOpen")}</p> : <span className="deal-seg" data-wide>
               <button type="button" aria-pressed={starter} onClick={() => place(true)}>
                 {slot ? t("mesa.close.inFor", { nick: slot.nick }) : t("mesa.close.inOpen")}
               </button>
               <button type="button" aria-pressed={!starter} onClick={() => place(false)}>{t("mesa.close.bench")}</button>
-            </span>
+            </span>}
             {promised && !starter && <p className="deal-warn" role="status">{t("mesa.close.promised", { nick: player.nick })}</p>}
             <ul className="deal-effects">
               {starter ? (

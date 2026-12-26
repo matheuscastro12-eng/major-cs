@@ -18,7 +18,7 @@ import type { FmCareerState, FmMatchRecord, TransferNegotiation } from './types.
 
 type Publish = Parameters<typeof publishArticle>;
 
-const tell = (state: FmCareerState, draft: Publish[2], mood: Publish[3] = 'NEUTRO', day: number = getDiary(state).day): FmCareerState =>
+export const tell = (state: FmCareerState, draft: Publish[2], mood: Publish[3] = 'NEUTRO', day: number = getDiary(state).day): FmCareerState =>
   ({ ...state, hltv: publishArticle(state.hltv, { season: state.season, week: state.week, day }, draft, mood) });
 
 /** Quem chega a cada campeonato com a taça da última edição. */
@@ -58,7 +58,10 @@ interface Deal {
 const FIELD_SLACK = 2;
 /** O próximo campeonato em que o clube entra com o ranking de hoje, contado do dia da notícia. null quando nada garante a vaga. */
 export function debutOf(state: FmCareerState, clubId: string, day: number): TaleWords | null {
-  const rank = state.clubs.find((c) => c.id === clubId)?.vrsRank ?? Infinity;
+  const club = state.clubs.find((c) => c.id === clubId);
+  // Time pela metade não tem estreia marcada.
+  if (club?.building) return null;
+  const rank = club?.vrsRank ?? Infinity;
   const { majorInvites } = state;
   for (const { week, tournaments } of SEASON_CALENDAR) {
     if (week < state.week + Number(day >= MATCH_DAY)) continue;

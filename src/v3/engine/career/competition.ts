@@ -9,7 +9,7 @@ import {
 import type { FixtureOutcome, StageKey, StageKind, StageStanding } from './formats.ts';
 import { makeRng } from '../../../engine/rng.ts';
 import { hashSeed } from '../career.ts';
-import { absWeek, drawKey, getUserClub, rungOf, seriesPoints } from './shared.ts';
+import { absWeek, drawKey, getUserClub, isBuilding, rungOf, seriesPoints } from './shared.ts';
 import type { FmBestOf, FmCareerState, FmCompetition, FmHonour, FmMatchRecord, FmNode } from './types.ts';
 
 type Cycle = NonNullable<Tournament['majorCycle']>;
@@ -73,7 +73,7 @@ const weekEditions = (state: FmCareerState): WeekEvent[] => weekEvents(state).fi
 
 /** Convidados do próximo Major pelo ranking de hoje. */
 export const majorInvites = (state: Pick<FmCareerState, 'clubs'>): string[] =>
-  [...state.clubs].sort((a, b) => a.vrsRank - b.vrsRank).slice(0, MAJOR_FIELD).map((c) => c.id);
+  state.clubs.filter((c) => !c.building).sort((a, b) => a.vrsRank - b.vrsRank).slice(0, MAJOR_FIELD).map((c) => c.id);
 
 /** No Major a posição na chave é a do ranking. Nos outros há sorteio por potes: sem ele, os mesmos times abririam todo evento. */
 function drawPots(state: FmCareerState, t: Tournament, ranked: RealClub[]): RealClub[] {
@@ -172,7 +172,8 @@ function aliveIn(state: FmCareerState): string | null | undefined {
 /** Semana nova: inscreve o clube, abre ou continua o evento dele e os do Tier 1, e define o primeiro adversário. */
 export function prepareCompetition(input: FmCareerState): FmCareerState {
   const free: FmCareerState = { ...input, entry: null, aliveIn: aliveIn(input) };
-  const tournament = getActiveTournamentForWeek(free);
+  // Sem os cinco não há inscrição: o circuito joga, e o clube assiste.
+  const tournament = isBuilding(input) ? null : getActiveTournamentForWeek(free);
   const entered: FmCareerState = { ...free, entry: { week: input.week, tournamentId: tournament?.id ?? null, rank: getUserClub(input).vrsRank } };
   const others = openTopEvents(entered, tournament?.id);
   const state = tournament ? openEvent(others, tournament, true) : others;

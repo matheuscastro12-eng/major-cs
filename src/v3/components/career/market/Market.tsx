@@ -97,7 +97,7 @@ function More({ s, set, focusId }: Props & { focusId: string }) {
 }
 
 /** Conversas abertas, propostas pelos nossos e contratos no fim: o que tem prazo vem antes de procurar mais gente. O que um campeonato parou fica com quem espera. */
-function Waiting({ s, set, contracts }: Props & { contracts: string[] }) {
+export function Waiting({ s, set, contracts }: Props & { contracts: string[] }) {
   const { t } = useI18n();
   const talks = F.openTables(s).filter((x) => x.heldSince === undefined),
     sale = F.pendingSale(s),

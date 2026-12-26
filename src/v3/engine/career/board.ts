@@ -7,7 +7,7 @@ import { gatePct, rentK } from './base/rules.ts';
 import type { Tournament } from '../../data/tournaments.ts';
 import { clamp, decimalText, formatMoneyK } from '../career.ts';
 import { tellDeadline } from './news.ts';
-import { absWeek, book, getUserClub, mean, pushInbox, pushNews, rungOf, shiftBoard, updateClub, updateUserPlayers, syncFinances, weekOfYear } from './shared.ts';
+import { absWeek, book, getUserClub, isBuilding, mean, pushInbox, pushNews, rungOf, shiftBoard, updateClub, updateUserPlayers, syncFinances, weekOfYear } from './shared.ts';
 import type {
   BoardNote, BoardroomState, BoardWeight, DismissalRisk, FmCareerState, FmLedgerCategory, FmMatchRecord, SponsorGoal, SponsorGoalKind, Ultimatum, YearVerdict,
 } from './types.ts';
@@ -274,11 +274,11 @@ function checkEarlyAsk(state: FmCareerState): FmCareerState {
   });
 }
 
-const GOAL_LIMIT = 18;
+export const GOAL_LIMIT = 18;
 /** Mapas mínimos para uma média valer. */
 const MIN_RATING_MAPS = 3;
 
-function closeGoal(state: FmCareerState, goal: SponsorGoal, done: boolean): FmCareerState {
+export function closeGoal(state: FmCareerState, goal: SponsorGoal, done: boolean): FmCareerState {
   const next: FmCareerState = {
     ...state,
     boardroom: { ...state.boardroom, goals: state.boardroom.goals.map((g) => (g.id === goal.id ? { ...goal, status: done ? 'CUMPRIDA' : 'FALHOU' } : g)) },
@@ -351,6 +351,8 @@ export function closeDueGoals(state: FmCareerState, now = absWeek(state)): FmCar
 
 /** Virada da semana: prazos, ultimato novo e ultimato vencido. */
 export function advanceBoardWeek(state: FmCareerState): FmCareerState {
+  // Sem os cinco não há resultado para cobrar: o pedido é fechar a linha.
+  if (isBuilding(state)) return state;
   const now = absWeek(state);
   let next = checkEarlyAsk(closeDueGoals(state));
   if (isSplitStart(state.week)) {
@@ -358,7 +360,7 @@ export function advanceBoardWeek(state: FmCareerState): FmCareerState {
     const running = next.boardroom.goals.filter((g) => g.status === 'ATIVA' && !g.arcId && !g.advance).map((g) => g.kind);
     const fresh = createSponsorGoals(next).filter((g) => !running.includes(g.kind));
     const ids = new Set(fresh.map((g) => g.id));
-    next = { ...next, boardroom: { ...next.boardroom, goals: [...fresh, ...next.boardroom.goals.filter((g) => !ids.has(g.id))].slice(0, GOAL_LIMIT) } };
+    next = { ...next, boardroom: { ...next.boardroom, goals: [...fresh, ...next.boardroom.goals.filter((g) => !ids.has(g.id))].filter((g, i) => i < GOAL_LIMIT || g.status === 'ATIVA') } };
   }
   return next.fired ? next : checkUltimatum(next, now);
 }
@@ -441,6 +443,7 @@ export const nextReviewWeek = (state: Pick<FmCareerState, 'season' | 'week'>): n
  * Mês bom nunca tira: posição no esperado ou melhor, metade das séries vencidas e caixa no azul.
  */
 export function reviewBoardMonth(state: FmCareerState): FmCareerState {
+  if (isBuilding(state)) return state;
   const { rank, against, wins, series, balanceK } = boardFacts(state);
   const parts: { what: BoardWeight; points: number; good: boolean }[] = [
     { what: 'POSICAO', points: (rungOf(against) - rungOf(rank)) * 3, good: rank <= against },

@@ -1,0 +1,275 @@
+/* Montar o time: as cinco vagas são a tela; o resto serve a vaga da vez. */
+.asm-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 32px;
+  padding-top: 8px;
+}
+.asm-top > p {
+  max-width: 46ch;
+  color: var(--muted);
+  font: 400 16px/24px var(--sans);
+  text-wrap: pretty;
+}
+.asm-top dl {
+  display: flex;
+  grid-area: 1 / 2 / span 2;
+  gap: 32px;
+}
+.asm-top :is(dt, dd + dd) {
+  color: var(--muted);
+  font: var(--label);
+}
+.asm-top dt + dd {
+  font: var(--kpi);
+}
+.asm-top dd > small {
+  font-size: 0.6em;
+}
+.asm .asm-line {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.asm-line > li {
+  display: grid;
+  min-width: 0;
+}
+.fm-shell .asm-line :is(a, button) {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto auto auto 1fr;
+  align-content: start;
+  justify-items: start;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 12px 14px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--text);
+  text-align: left;
+  text-decoration: none;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.fm-shell .asm-line button {
+  border: 1px dashed var(--control-edge);
+  background: none;
+}
+.fm-shell .asm-line :is(a, button):hover {
+  border-color: var(--accent);
+}
+.fm-shell .asm-line button[aria-pressed="true"] {
+  border: 1px solid var(--accent);
+  background: var(--selected);
+}
+.asm-line .portrait,
+.asm-hole {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 5 / 4;
+  overflow: hidden;
+  border-radius: 6px;
+}
+.asm-hole {
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+}
+.asm-hole > svg {
+  width: 56px;
+  height: 56px;
+}
+/* Ainda não é nosso: a foto espera a assinatura apagada. */
+.asm-hole > .portrait {
+  opacity: 0.55;
+}
+.asm-line .asm-role {
+  margin-top: 10px;
+  color: var(--muted);
+  font: var(--label);
+}
+.asm-line b {
+  max-width: 100%;
+  overflow: hidden;
+  font: 700 24px/28px var(--display);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.asm-line small {
+  font: 400 14px/20px var(--sans);
+}
+.asm-line strong {
+  position: absolute;
+  right: 14px;
+  bottom: 38px;
+  font: 700 24px/28px var(--display);
+}
+.asm-line [data-signed] b {
+  max-width: calc(100% - 38px);
+}
+.asm-work {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(320px, 32%, 380px);
+  gap: 28px 40px;
+}
+.asm-work > * {
+  min-width: 0;
+}
+.asm-side {
+  display: grid;
+  gap: 28px;
+  align-content: start;
+}
+.fm-shell .asm h3 {
+  margin: 12px 0 0;
+  font: var(--subtitle);
+}
+.asm-names > ul > li {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) auto minmax(132px, 168px);
+  align-items: center;
+  gap: 4px 20px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+.asm-names > ul > li > .portrait {
+  width: 64px;
+  height: 64px;
+  overflow: hidden;
+  border-radius: 6px;
+}
+.asm-names a:not(.fm-textlink) {
+  color: var(--text);
+  font: 700 20px/24px var(--display);
+  text-decoration: underline;
+  text-decoration-color: var(--control-edge);
+  text-underline-offset: 3px;
+}
+.asm-who {
+  display: grid;
+  min-width: 0;
+}
+.asm-who li {
+  font: 400 14px/20px var(--sans);
+  text-wrap: pretty;
+}
+.asm-names dl {
+  display: grid;
+  grid-template-columns: 116px 132px;
+  gap: 6px 20px;
+}
+.asm-names dt {
+  color: var(--muted);
+  font: var(--label);
+}
+.asm-names dd {
+  font: 600 15px/20px var(--sans);
+  white-space: nowrap;
+}
+.asm-act {
+  display: grid;
+  gap: 6px;
+}
+.asm-names > .asm-far > li {
+  display: flex;
+  gap: 12px;
+  padding: 8px 0;
+}
+.asm-names > .asm-far > li > .portrait {
+  width: 40px;
+  height: 40px;
+}
+.asm-far span:not(.portrait, .portrait *) {
+  display: grid;
+}
+.asm-ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.asm-ask > p {
+  flex: 1 0 100%;
+}
+.fm-shell .asm-side > section {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+@container fm-work (width < 1080px) {
+  .asm-work {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .asm-top {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .asm-top dl {
+    flex-wrap: wrap;
+    grid-area: auto;
+    margin-top: 12px;
+  }
+}
+@container fm-work (width < 720px) {
+  .asm-top dl {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 16px;
+  }
+  /* No celular a vaga vira linha: foto de um lado, nome do outro. */
+  .asm .asm-line {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .fm-shell .asm-line :is(a, button) {
+    grid-template-columns: 56px minmax(0, 1fr) auto;
+    grid-template-rows: auto auto auto;
+    gap: 0 14px;
+    padding: 10px 12px;
+  }
+  .asm-line :is(a, button) > :is(.portrait, .asm-hole) {
+    grid-row: 1 / 4;
+    align-self: center;
+    aspect-ratio: 1;
+  }
+  .asm-line :is(a, button) > :not(.portrait, .asm-hole, strong) {
+    grid-column: 2;
+  }
+  .asm-hole > svg {
+    width: 32px;
+    height: 32px;
+  }
+  .asm-line .asm-role {
+    margin-top: 0;
+  }
+  .asm-line strong {
+    position: static;
+    grid-area: 1 / 3 / 4;
+    align-self: center;
+  }
+  .asm-names > ul > li {
+    grid-template-columns: 56px minmax(0, 1fr);
+  }
+  .asm-names > ul > li > .portrait {
+    align-self: start;
+    width: 56px;
+    height: 56px;
+  }
+  .asm-names > ul > li > :is(dl, .asm-act) {
+    grid-column: 1 / -1;
+  }
+  .asm-names dl {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin-top: 8px;
+  }
+  .asm-act > :is(button, .fm-choice) {
+    width: 100%;
+  }
+}

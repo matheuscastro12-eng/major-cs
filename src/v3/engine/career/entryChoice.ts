@@ -10,7 +10,7 @@ import { dipNear, noteDip } from './dips.ts';
 import { carryForecasts, forecastEvent } from './forecast.ts';
 import type { EventForecast } from './forecast.ts';
 import { isAlive } from './formats.ts';
-import { absWeek, getUserClub, mean, pushInbox, shiftBoard, startersOf } from './shared.ts';
+import { absWeek, getUserClub, isBuilding, mean, pushInbox, shiftBoard, startersOf } from './shared.ts';
 import type { FmCareerState } from './types.ts';
 
 export interface EntryOption {
@@ -43,7 +43,7 @@ function heldOver(state: FmCareerState, week: number): { event: Tournament; sure
 
 /** O que dá para escolher numa semana desta temporada que ainda não chegou. null quando não há escolha: pausa, Major, playoffs garantidos ou nenhum evento aberto. */
 export function weekEntry(state: FmCareerState, week: number): WeekEntry | null {
-  if (week <= state.week || week > SEASON_WEEKS || invitedMajor(state, week)) return null;
+  if (week <= state.week || week > SEASON_WEEKS || isBuilding(state) || invitedMajor(state, week)) return null;
   const events = getEntryEventsForWeek(state, week);
   const held = heldOver(state, week);
   if (!events.length || held?.sure) return null;
@@ -61,6 +61,7 @@ export function weekEntry(state: FmCareerState, week: number): WeekEntry | null 
 const CHOICES_AHEAD = 3;
 /** A próxima semana com mais de um evento aberto ao clube, depois de `from`: o que está marcado nela e quantos são. */
 export function nextChoice(state: FmCareerState, from = state.week): { week: number; event: Tournament | null; count: number } | null {
+  if (isBuilding(state)) return null;
   for (let week = from + 1; week <= state.week + CHOICES_AHEAD; week++) {
     const options = weekEntry(state, week)?.options ?? [];
     const count = options.filter((o) => o.event && !o.shut).length;

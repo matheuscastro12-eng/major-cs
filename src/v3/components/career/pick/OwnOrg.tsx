@@ -42,7 +42,13 @@ export default function OwnOrg({ s, org, onChange, onCreate, id }: { /** A carre
           {org.base !== "HOME" && <small>{t("sede.orgCity", { city: placeName(s, org.base), cost: cash(F.moveCostK(s, org.base)), rent: cash(F.rentAt(s, org.base)) })}. {t("sede.orgNote", { week: F.MOVE_WAIT + 1 })}</small>}
         </label>
       )}
-      <p id={note}>{t("career.org.start")} {t("career.org.fixed")}</p>
+      <fieldset className="pick-how">
+        <legend>{t("career.org.how")}</legend>
+        {([[false, "career.org.ready"], [true, "career.org.empty"]] as const).map(([empty, label]) => (
+          <button type="button" key={label} aria-pressed={org.empty === empty} onClick={() => onChange({ ...org, empty })}>{t(label)}</button>
+        ))}
+      </fieldset>
+      <p id={note}>{t(org.empty ? "career.org.emptyStart" : "career.org.start")} {t("career.org.fixed")}</p>
     </form>
   );
 }

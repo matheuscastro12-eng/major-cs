@@ -5,8 +5,9 @@ import { clamp, decimalText, formatMoneyK } from '../../career.ts';
 import { shiftFans } from '../../hltv/hltvEngine.ts';
 import { LOAN_WEEKS, recordNegotiation } from '../market.ts';
 import {
-  absWeek, book, ensureFiveStarters, getUserClub, MAX_ROSTER, pushInbox, pushNews, shiftBoard, syncFinances, updateClub, updateUserPlayers,
+  absWeek, book, ensureFiveStarters, getUserClub, isBuilding, MAX_ROSTER, pushInbox, pushNews, shiftBoard, syncFinances, updateClub, updateUserPlayers,
 } from '../shared.ts';
+import { syncRebuild } from '../rebuild/rebuild.ts';
 import { dropGoneStories } from '../story/story.ts';
 import type { FmCareerState, FmMatchRecord, TransferNegotiation } from '../types.ts';
 import { forgetPlayer, NO_CLAUSES, paySellOn, setClauses, TRIED_LANGUAGE } from './deals.ts';
@@ -48,6 +49,8 @@ const OUT_MORALE = -7;
 const JEALOUS_MORALE = -5;
 const JEALOUS_SHARE = 0.65;
 const HARD_LANGUAGE = 45;
+/** Sem ninguém para comparar, o nível que já anima a torcida. */
+const FIRST_NAME = 74;
 /** Gastar mais do que esta parte do caixa num nome só deixa a diretoria tensa. */
 const BOARD_SHARE = 0.6;
 
@@ -62,10 +65,11 @@ function seat(before: FmCareerState, player: RealPlayer, salaryK: number, starte
   const language = Math.round(getLanguageAdaptation(state, player));
   const replaced = slot ?? user.players.find((p) => p.id === swapId && p.isStarter);
   const sameRole = !starter || !replaced || replaced.role === player.role;
-  const chemistry = !starter ? -1 : -2 - (language < HARD_LANGUAGE ? 2 : 0) - (sameRole ? 0 : 2);
+  // Sem time ainda, não há entrosamento para perder: ele nasce no dia em que os cinco fecham.
+  const chemistry = user.building ? 0 : !starter ? -1 : -2 - (language < HARD_LANGUAGE ? 2 : 0) - (sameRole ? 0 : 2);
   const jealous = stay.filter((p) => p.isStarter && p.id !== slot?.id && !p.loan && p.overall >= player.overall - 1 && p.salaryK < salaryK * JEALOUS_SHARE)
     .sort((a, b) => a.salaryK - b.salaryK).slice(0, 2).map((p) => ({ id: p.id, nick: p.nick, morale: JEALOUS_MORALE }));
-  const best = Math.max(...stay.map((p) => p.overall));
+  const best = stay.length ? Math.max(...stay.map((p) => p.overall)) : FIRST_NAME;
   const impact: ArrivalImpact = {
     out: slot ? { id: slot.id, nick: slot.nick, morale: OUT_MORALE } : null, fieldPp: 0, chemistry, language, sameRole,
     payrollK: [state.finances.monthlyPayrollK, stay.reduce((s, p) => s + p.salaryK, salaryK)], wageRank: 1 + stay.filter((p) => p.salaryK > salaryK).length, jealous,
@@ -171,7 +175,9 @@ function renew(state: FmCareerState, table: NegotiationTable, player: RealPlayer
  * Assina o que foi combinado. starter decide se o reforço já joga a próxima partida, no lugar do titular da função.
  * O que muda no time é o que arrivalImpact mostrou.
  */
-export function signTable(state: FmCareerState, tableId: string, starter = false): FmCareerState {
+export function signTable(state: FmCareerState, tableId: string, plays = false): FmCareerState {
+  // Com vaga aberta no time, ninguém chega para o banco.
+  const starter = plays || isBuilding(state);
   const table = findTable(state, tableId);
   if (!table || table.kind === 'VENDA' || signProblem(state, table)) return state;
   const { player, club: seller } = findPlayer(state, table.playerId)!;
@@ -211,9 +217,9 @@ export function signTable(state: FmCareerState, tableId: string, starter = false
   if (swap) next = dropGoneStories(next);
   next = settleTable(next, table, player, seller ? `${seller.name} aceitou. ${player.nick} assinou.` : `${player.nick} é nosso, sem taxa.`);
   const price = !seller ? 'Chega livre.' : cashK ? `${formatMoneyK(cashK)} à vista.` : 'Nada à vista.';
-  return syncFinances(pushNews(next, {
+  return syncRebuild(syncFinances(pushNews(next, {
     category: 'Mercado', title: `OFICIAL: ${player.nick} é de ${user.name}`, body: `${price}${swap ? ` ${swap.nick} foi na troca.` : ''} ${starter ? 'Estreia no próximo jogo.' : 'Começa no banco.'}`,
-  }));
+  })));
 }
 
 // ─── Estreia e veredito ──────────────────────────────────────────────────────

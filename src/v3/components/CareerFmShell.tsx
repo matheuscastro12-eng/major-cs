@@ -12,6 +12,7 @@ import FmAdvanceStrip, { DayNow, WeekRuler } from "./career/FmAdvanceStrip";
 import FmCalendarScreen from "./career/FmCalendarScreen";
 import FmDecisionFocus from "./career/FmDecisionFocus";
 import FmInboxScreen from "./career/FmInboxScreen";
+import Assembly from "./career/assembly/Assembly";
 import FmOverviewScreen from "./career/FmOverviewScreen";
 import FmPreMatchScreen from "./career/FmPreMatchScreen";
 import FmResultScreen from "./career/FmResultScreen";
@@ -75,7 +76,7 @@ export default function Manager(props: Props) {
   if (s.fired) return <Fired s={s} fired={s.fired} set={set} {...jobStepOf(hash)} />;
   // Carreira nova passa pela análise do elenco antes da Visão Geral. Depois, só por este endereço.
   const { page, view } = parseFmHash(hash),
-    step = arrivalStep(hash) ?? (page === "hub" && !view && F.firstDayWaits(s) ? "clube" : null);
+    step = F.isBuilding(s) ? null : arrivalStep(hash) ?? (page === "hub" && !view && F.firstDayWaits(s) ? "clube" : null);
   if (step) return <Arrival s={s} set={set} step={step} />;
   // Campeonato que acabou abre o próprio balanço antes da Visão Geral, uma vez. Depois, pela página do torneio.
   const waits = page === "hub" && !view ? F.cupWaits(s) : null,
@@ -298,6 +299,8 @@ function FmShell({
             stops={stops}
             halted={adv.view.halt === "STOP"}
           />
+        ) : F.isBuilding(s) ? (
+          <Assembly s={s} set={set} world={world} />
         ) : (
           <FmOverviewScreen s={s} set={set} w={w} world={world} saved={saveStatus === "SAVED"} />
         )}

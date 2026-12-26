@@ -1,5 +1,7 @@
 // O que a tela de escolher o clube procura, filtra e ordena.
-import type { RegionId } from "../../../data/realTeams";
+import { DORMANT_ORGS, wakeOrg } from "../../../data/dormantOrgs";
+import type { ComebackTemper, DormantOrg, FeatPlace } from "../../../data/dormantOrgs";
+import type { RealClub, RegionId } from "../../../data/realTeams";
 import type { BasePlace, ClubOffer, CustomClubInput, Difficulty } from "../../../engine/career/fmCareer";
 import { t } from "../../../i18n";
 import type { TranslationKey } from "../../../i18n";
@@ -17,6 +19,20 @@ export const DIFFICULTY = {
 
 /** Quantas posições separam o clube do que a diretoria pede. */
 export const awayLine = (count: number): string => (count <= 0 ? t("pick.in") : count === 1 ? t("pick.awayOne") : t("pick.away", { count }));
+
+// ─── Orgs que voltam ─────────────────────────────────────────────────────────
+
+export const TEMPER = {
+  GIGANTE: ["volta.GIGANTE", "volta.GIGANTE.note"], SAUDADE: ["volta.SAUDADE", "volta.SAUDADE.note"], DIVIDA: ["volta.DIVIDA", "volta.DIVIDA.note"], PROJETO: ["volta.PROJETO", "volta.PROJETO.note"],
+} as const satisfies Record<ComebackTemper, [TranslationKey, TranslationKey]>;
+export const FEAT = { 1: "volta.feat.1", 2: "volta.feat.2", 4: "volta.feat.4", 8: "volta.feat.8", 0: "volta.feat.0" } as const satisfies Record<FeatPlace, TranslationKey>;
+export interface Comeback { org: DormantOrg; club: RealClub }
+/** As que já tiveram time. Na Jornada Brasil, só as daqui. */
+export const comebacksOf = (brazil: boolean): Comeback[] => DORMANT_ORGS.filter((org) => !brazil || org.region === "BR/SA").map((org) => ({ org, club: wakeOrg(org) }));
+export const findComebacks = (list: readonly Comeback[], query: string): Comeback[] => {
+  const text = fold(query);
+  return text ? list.filter(({ org }) => [org.name, org.tag].map(fold).some((x) => x.includes(text))) : [...list];
+};
 
 export const SORT = {
   rank: (x) => x.club.vrsRank,
@@ -66,8 +82,8 @@ export const ORG_COLORS: [hex: string, name: TranslationKey][] = [
 /** Parte de baixo do escudo. */
 const SHADE = "#12151c";
 
-export interface Org { name: string; tag: string; color: string; /** Onde ela começa morando. */ base: BasePlace }
-export const blankOrg: Org = { name: "", tag: "", color: ORG_COLORS[0][0], base: "HOME" };
+export interface Org { name: string; tag: string; color: string; /** Onde ela começa morando. */ base: BasePlace; /** Sem ninguém: a pessoa monta os cinco. */ empty: boolean }
+export const blankOrg: Org = { name: "", tag: "", color: ORG_COLORS[0][0], base: "HOME", empty: false };
 
 /** Sigla pelas iniciais. Nome de uma palavra só usa as três primeiras letras. */
 export function tagFrom(name: string): string {
@@ -75,5 +91,5 @@ export function tagFrom(name: string): string {
   return (words.length > 1 ? words.map(([first]) => first) : (words[0] ?? []).slice(0, 3)).join("").toUpperCase().slice(0, 5);
 }
 /** O que a pessoa preencheu, do jeito que a carreira recebe. `ghost` é o nome mostrado enquanto falta um. */
-export const orgInput = ({ name, tag, color, base }: Org, ghost: string): CustomClubInput =>
-  ({ name: name.trim() || ghost, tag: tag.trim() || tagFrom(name) || "?", region: "BR/SA", primaryColor: color, secondaryColor: SHADE, ...(base !== "HOME" && { base }) });
+export const orgInput = ({ name, tag, color, base, empty }: Org, ghost: string): CustomClubInput =>
+  ({ name: name.trim() || ghost, tag: tag.trim() || tagFrom(name) || "?", region: "BR/SA", primaryColor: color, secondaryColor: SHADE, ...(base !== "HOME" && { base }), ...(empty && { empty }) });
