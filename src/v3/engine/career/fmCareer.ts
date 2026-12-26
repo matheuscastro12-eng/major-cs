@@ -648,6 +648,10 @@ function recordMap(input: FmCareerState, tournament: Tournament, opponent: RealC
     ...(series.odds && (plan || isUnderdog(series.odds)) && { upset: { ...series.odds, ...(plan && { plan }) } }),
   });
   next = trackArrivals(creditCalls(fileReceipts(reviewMatch(state, spreadFmMatch(state, next, tournament, opponent, maps, { ...(bestOf === 1 && match && { match }), last: !following }), maps), maps), maps));
+  // O total do jogo, com o que ele puxou junto: a meta que fechou, o clássico, o ultimato vencido.
+  const board = next.board.confidence - state.board.confidence;
+  const fans = next.hltv.fanSupport - state.hltv.fanSupport;
+  next = { ...next, matchHistory: next.matchHistory.map((m) => (m.id === id ? { ...m, ...(board && { board }), ...(fans && { fans }) } : m)) };
   next = syncDecisions(addNote(next, { code: next.matchHistory[0].result === 'V' ? 'MATCH_WON' : 'MATCH_LOST', refId: id }));
   return following ? openFixture({ ...next, nextOpponentId: following.opponentId }) : openPostMatchStory(next);
 }

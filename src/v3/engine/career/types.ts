@@ -471,6 +471,9 @@ export interface FmMatchRecord {
   result: FormResult;
   prizeK: number;
   vrsDelta: number;
+  /** Quanto a confiança da diretoria e a torcida andaram com o jogo, quando andaram. Registro antigo não guarda. */
+  board?: number;
+  fans?: number;
   /** false quando o assistente comandou porque a semana virou sem jogo. */
   playedLive: boolean;
   /** Registro antigo não tem o dia. */

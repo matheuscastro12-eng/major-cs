@@ -1,15 +1,16 @@
 // As perguntas que o jogador faz, respondidas na tela em que ele as faz.
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { advance, career, patch, quiet, setPlayers, starters } from "../../engine/career/depth/testKit";
+import { advance, career, patch, playSeries, playWeek, quiet, setPlayers, starters } from "../../engine/career/depth/testKit";
 import * as F from "../../engine/career/fmCareer";
 import type { BoardNote } from "../../engine/career/types";
 import { getLocale, LOCALES, setLocale, t } from "../../i18n";
 import { findingText } from "./arrival/arrivalText";
 import BoardFinancePanel from "./BoardFinancePanel";
 import TableScene from "./deal/TableScene";
+import FmResultScreen from "./FmResultScreen";
 import FmSaleDecision, { SaleTerms } from "./FmSaleDecision";
-import { opensText, untilText } from "./fmText";
+import { opensText, signed, untilText } from "./fmText";
 import { moneyK } from "./fmWeek";
 import type { SaleDecision } from "./overview";
 import PlayerFile from "./PlayerFile";
@@ -186,5 +187,36 @@ describe("12 meses de contrato é até quando?", () => {
       setLocale(code);
       expect([code, text(<TableScene s={s} set={noop} id={table.id} />).includes(t("mesa.hint.monthsEnd", { until: untilText(s, F.termEnd(s, table.player.months)) }))]).toEqual([code, true]);
     }
+  });
+});
+
+describe("fui campeão: o que isso me deu com a diretoria e a torcida?", () => {
+  const eve = quiet(career()),
+    won = playWeek(eve, true),
+    [final] = won.matchHistory,
+    page = (s: F.FmCareerState, id: string) => text(<FmResultScreen s={s} id={id} />),
+    facts = (m: F.FmMatchRecord) => `${t("mesa.close.board")} ${signed(m.board!)} ${t("mesa.close.fans")} ${signed(m.fans!)}`;
+  it("cada jogo guarda o que mudou, e a soma bate com a semana", () => {
+    expect(final.place).toEqual([1, 1]);
+    // Título de um grande evento: 14 de confiança e 12 de torcida, fora o que a própria vitória vale.
+    expect([final.board! > 14, final.fans! > 12]).toEqual([true, true]);
+    const total = (key: "board" | "fans") => won.matchHistory.reduce((sum, m) => sum + (m[key] ?? 0), 0);
+    expect([total("board"), total("fans")]).toEqual([won.board.confidence - eve.board.confidence, won.hltv.fanSupport - eve.hltv.fanSupport]);
+  });
+  it("o resultado mostra as duas, no dia e na página do jogo antigo, em dez idiomas", () => {
+    const first = won.matchHistory.at(-1)!;
+    for (const { code } of LOCALES) {
+      setLocale(code);
+      for (const m of [final, first]) expect([code, page(won, m.id).includes(facts(m))]).toEqual([code, true]);
+    }
+  });
+  it("a derrota mostra a conta também, e jogo de save antigo abre sem as linhas", () => {
+    const lost = playSeries(eve, false),
+      [m] = lost.matchHistory;
+    expect([m.board! < 0, m.fans! < 0, page(lost, m.id).includes(facts(m))]).toEqual([true, true, true]);
+    const { board: _b, fans: _f, ...old } = m,
+      html = page({ ...lost, matchHistory: [old] }, m.id);
+    expect(html).toContain("VRS");
+    expect(html).not.toMatch(new RegExp(`${t("mesa.close.fans")}|NaN|undefined`));
   });
 });
