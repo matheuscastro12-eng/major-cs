@@ -182,7 +182,7 @@ export function skip(st: Stage, s: Sim, b: Bot, seconds: number): void {
 // ─── Brigar ──────────────────────────────────────────────────────────────────
 
 /** Metros entre a mira e o alvo em que ele começa a frear: o freio e a mira chegam juntos, e a primeira bala sai no fim da freada. */
-const SETTLED_M = 0.5;
+const SETTLED_M = 0.36;
 /** Quanto o corpo ainda anda no meio da rajada, em m/s. */
 const DRIFT = 0.45;
 
@@ -219,6 +219,8 @@ function duel(st: Stage, s: Sim, b: Bot, top: number): void {
 /** Passos por série, em média, e a pausa entre as séries. Dentro dela a pausa quase não existe. */
 const SERIES = 3;
 const SERIES_PAUSE = 0.6;
+/** A pausa de quem o técnico mandou segurar. */
+const STILL_PAUSE = 2;
 /** Com alguém chegando ele não para de balançar, e o passo é mais largo: quem aparece encontra um alvo andando. */
 const ALERT_PAUSE = 0.12;
 const ALERT_M = 26;
@@ -241,11 +243,12 @@ function settle(st: Stage, s: Sim, b: Bot, top: number, home = b.arrived && !b.w
     want.glide = true;
     return;
   }
-  const alert = !quiet(s, b, ALERT_M, 3);
+  // Mandado segurar pelo técnico, ele espera quieto mesmo com alguém chegando.
+  const alert = !b.still && !quiet(s, b, ALERT_M, 3);
   if (s.t >= b.dodgeUntil) {
     if (b.dodge) {
       b.dodge = 0;
-      b.dodgeUntil = s.t + (--b.beats > 0 ? between(s, 0.02, 0.2) : lasting(s, alert ? ALERT_PAUSE : SERIES_PAUSE, 0.7));
+      b.dodgeUntil = s.t + (--b.beats > 0 ? between(s, 0.02, 0.2) : lasting(s, alert ? ALERT_PAUSE : b.still ? STILL_PAUSE : SERIES_PAUSE, 0.7));
     } else {
       if (b.beats <= 0) b.beats = 1 + Math.floor(-Math.log(1 - roll(s)) * SERIES);
       b.dodge = (roll(s) < 0.7 ? -1 : 1) * (b.sway > 0 ? 1 : -1);
@@ -269,7 +272,7 @@ function settle(st: Stage, s: Sim, b: Bot, top: number, home = b.arrived && !b.w
     want.dx = want.dz = 0;
     return;
   }
-  want.speed = top * (alert ? 0.8 : 0.6);
+  want.speed = top * (alert ? 0.8 : b.still ? 0.45 : 0.6);
   want.counter = false;
 }
 

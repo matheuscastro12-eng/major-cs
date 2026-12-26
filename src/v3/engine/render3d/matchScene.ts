@@ -40,7 +40,7 @@ import type { MapBake } from './navPaths.ts';
 import { loadOpenModel } from './openModels.ts';
 import { openCall } from '../calls.ts';
 import { angleDelta } from './angles.ts';
-import { CameraBody } from './cameraBody.ts';
+import { CameraBody, deathRoll } from './cameraBody.ts';
 import { CROUCH_DROP_M, RUN_SPEED, SquadMotion, WALK_SPEED } from './playerMotion.ts';
 import { EYE_HEIGHT_M, PlayerModels } from './players3d.ts';
 import type { MatchClubs } from './clubKit.ts';
@@ -160,8 +160,6 @@ const BLEND_SECONDS = 0.7;
 const FALLEN_SECONDS = 2.5;
 /** Tempo olhando para o próprio corpo antes de a câmera passar para outro jogador. */
 const DEATH_CAM_SECONDS = 1.4;
-/** Quanto a cabeça tomba ao cair, em radianos: o bastante para sentir, sem perder o que está na tela. */
-const DEATH_ROLL = 0.28;
 /** Quem está fora da tela tem a pose refeita 10 vezes por segundo. */
 const OFFSCREEN_POSE_SEC = 0.1;
 const AIM_HOLD_SECONDS = 1.4;
@@ -1363,6 +1361,8 @@ export async function createMatchScene(
   };
   const eyeHeight = { value: EYE_HEIGHT_M };
   let deathDrop = 0;
+  /** Segundos desde que este jogador caiu. */
+  let fallenFor = 0;
   const body = new CameraBody();
   let aerial: boolean | null = null;
   const [minX, , minZ] = meta.bounds.min;
@@ -1487,6 +1487,7 @@ export async function createMatchScene(
     const a = actors[povIndex];
     if (firstPerson) {
       const alive = m.units[povIndex]?.alive;
+      fallenFor = alive ? 0 : fallenFor + dt;
       deathDrop = damp(deathDrop, alive ? 0 : 1, alive ? 30 : 5, dt);
       if (justCut) body.settle();
       if (!calm) body.step(a.speed, a.strafe, dt);
@@ -1504,7 +1505,7 @@ export async function createMatchScene(
       const eye = { x: a.at.x + Math.cos(a.yaw) * side, y: a.footY + (height - 0.05 + body.drop) * metre, z: a.at.z - Math.sin(a.yaw) * side };
       const free = resolvePlayerCollision(eye, solids, LENS_RADIUS_M * metre, 0, 0.1 * metre);
       pose.position.set(free.x, free.y + 0.05 * metre, free.z);
-      euler.set(a.pitch + viewmodel.lift + viewmodel.punch.pitch + body.pitch, a.yaw + Math.PI + viewmodel.punch.yaw + body.yaw, deathDrop * DEATH_ROLL + Math.cos(phase) * 0.0035 * gait + body.roll);
+      euler.set(a.pitch + viewmodel.lift + viewmodel.punch.pitch + body.pitch, a.yaw + Math.PI + viewmodel.punch.yaw + body.yaw, (calm ? 0 : deathRoll(fallenFor)) + Math.cos(phase) * 0.0035 * gait + body.roll);
       pose.quaternion.setFromEuler(euler);
       // Em câmera lenta o olho fecha um pouco no alvo.
       pose.fov = THREE.MathUtils.lerp(FPS_FOV, SCOPE_FOV, viewmodel.scope) * (1 - (clip ? 0 : CLOSE_IN * (1 - Math.min(1, tempo * m.speed))));
@@ -1585,7 +1586,7 @@ export async function createMatchScene(
     if (index !== povIndex) {
       povIndex = index;
       justCut = true;
-      deadFor = deathDrop = shotsFired = hurt = flash = grenadeUntil = 0;
+      deadFor = deathDrop = fallenFor = shotsFired = hurt = flash = grenadeUntil = 0;
       lastHp = m.units[index].hp;
     }
     const unit = m.units[povIndex];

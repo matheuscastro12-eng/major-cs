@@ -12,7 +12,7 @@ const COUNTER = 38;
 const RELEASE = 24;
 /** Abaixo desta velocidade o tiro já sai reto, e quem está no duelo deixa o corpo escorregar em vez de travar. */
 const SLIDING = 1.9;
-const SLIDE = 9;
+const SLIDE = 5;
 /** Segundos para agachar ou levantar. */
 const DUCK = 0.18;
 

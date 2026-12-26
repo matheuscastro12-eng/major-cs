@@ -249,8 +249,8 @@ export interface Shot { t: number; by: number; yaw: number; pitch: number }
  * O rifle nos duelos do Major (1 217 rajadas que acertaram, nove mapas): metade passa de seis balas, de perto ou de longe, e uma em
  * cinco fica em até três. No meio da rajada quase metade agacha.
  */
-const SPRAY = 7;
-const SPRAY_SPREAD = 0.55;
+const SPRAY = 8;
+const SPRAY_SPREAD = 0.6;
 /** De longe, esta parte é só um toque. */
 const TAP = 0.28;
 const TAP_M = 20;
@@ -260,8 +260,8 @@ const SPILL = 3;
 const SPILL_SPREAD = 0.45;
 /** Altura em que a mira fica quando o alvo cai. */
 const FALLEN = 1.05;
-/** Um em três aperta antes de terminar de frear, e a primeira bala sai torta. */
-const EAGER = 0.33;
+/** Quase metade aperta antes de terminar de frear, e a primeira bala sai torta. */
+const EAGER = 0.45;
 
 const spray = (s: Sim, d: number): number =>
   (d > TAP_M && roll(s) < TAP ? 1 + Math.floor(roll(s) * 3) : Math.max(2, Math.min(30, Math.round(lasting(s, SPRAY, SPRAY_SPREAD)))));
@@ -275,7 +275,7 @@ export function planBurst(s: Sim, b: Bot, d: number): void {
     : kind === 'pistol' ? (d < 9 ? [3, 9] : [1, 4])
       : d < 12 ? [8, 24] : [4, 9];
   b.burst = kind === 'rifle' ? spray(s, d) : Math.round(lo + (hi - lo) * roll(s));
-  b.haste = kind === 'rifle' ? (d < 4 ? 1 : roll(s) < EAGER ? between(s, 0.34, d < 16 ? 0.8 : 0.5) : 0.33) : 1;
+  b.haste = kind === 'rifle' ? (d < 4 ? 1 : roll(s) < EAGER ? between(s, 0.34, d < 16 ? 0.85 : 0.6) : 0.33) : 1;
   b.early = kind === 'rifle' ? Math.min(1.2, Math.max(0.1, lasting(s, HANDS_85.early, HANDS_85.wild))) : 0;
   b.high = roll(s) < (kind === 'pistol' ? HANDS_85.pistolHigh : HANDS_85.high) + (b.skill - 85) * 0.006 + b.tapper;
   b.pull = Math.min(1.04, HANDS_85.pull + (b.skill - 85) * 0.002 + gauss(s) * HANDS_85.wobble * errorScale(b.skill));
