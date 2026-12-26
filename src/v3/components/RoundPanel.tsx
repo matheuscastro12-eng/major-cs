@@ -6,6 +6,7 @@ import { readOpening, readRound, readVerdict } from "../engine/roundRead";
 import type { LeapRead, RoundRead, RoundVerdict } from "../engine/roundRead";
 import * as G from "./GearIcons";
 import { Face } from "./GotvHud";
+import type { ClubBadge } from "../engine/render3d/clubKit";
 import { Frozen } from "./HudFreeze";
 
 /** Segundos de tela da abertura do round e do resumo do que foi pulado. */
@@ -40,12 +41,14 @@ export interface Leap {
  * O round em uma frase, colado no placar e sempre no mesmo lugar: como ele abre, o que está acontecendo agora, o que
  * se passou no trecho que a tela pulou e por que acabou assim. Dos lados, quantos restam de cada time.
  */
-export function RoundPanel({ m, leap, work, photoOf, onBad }: {
+export function RoundPanel({ m, leap, work, photoOf, kits, onBad }: {
   m: LiveMatchState;
   leap: Leap | null;
   /** Plant ou defuse em andamento, de 0 a 1. */
   work: number | null;
   photoOf: (nick: string) => string | undefined;
+  /** As camisas dos dois times. */
+  kits: { home: ClubBadge; rival: ClubBadge };
   onBad: (url: string) => void;
 }) {
   const { t } = useI18n(),
@@ -62,12 +65,12 @@ export function RoundPanel({ m, leap, work, photoOf, onBad }: {
   const [ours, theirs] = read.alive;
   return (
     <Frozen
-      deps={[t, m.userSide, head, sub, tone, ours, theirs, opening?.buys?.ours, opening?.buys?.theirs, recap, star?.unitId, star?.kind, photo, work]}
+      deps={[t, m.userSide, head, sub, tone, ours, theirs, opening?.buys?.ours, opening?.buys?.theirs, recap, star?.unitId, star?.kind, photo, kits, work]}
       render={() => {
         const cell = (side: Side) => {
           const own = side === m.userSide;
           return (
-            <Corner side={side} own={own} alive={own ? ours : theirs} buy={opening?.buys?.[own ? "ours" : "theirs"]} star={star?.unit?.side === side ? { nick: star.unit.nick, photo, kind: star.kind, against: star.against } : null} onBad={onBad} />
+            <Corner side={side} own={own} alive={own ? ours : theirs} buy={opening?.buys?.[own ? "ours" : "theirs"]} star={star?.unit?.side === side ? { nick: star.unit.nick, photo, kit: own ? kits.home : kits.rival, kind: star.kind, against: star.against } : null} onBad={onBad} />
           );
         };
         return (
@@ -102,7 +105,7 @@ function Corner({ side, own, alive, buy, star, onBad }: {
   own: boolean;
   alive: number;
   buy?: TeamBuy;
-  star: { nick: string; photo?: string; kind: NonNullable<RoundVerdict["star"]>["kind"]; against?: number } | null;
+  star: { nick: string; photo?: string; kit: ClubBadge; kind: NonNullable<RoundVerdict["star"]>["kind"]; against?: number } | null;
   onBad: (url: string) => void;
 }) {
   const { t } = useI18n();
@@ -110,7 +113,7 @@ function Corner({ side, own, alive, buy, star, onBad }: {
     <span className={"gotv-read-side " + side} data-own={own || undefined} data-star={!!star || undefined} aria-hidden="true">
       {star ? (
         <>
-          <Face nick={star.nick} url={star.photo} onBad={onBad} />
+          <Face nick={star.nick} url={star.photo} kit={star.kit} onBad={onBad} />
           {star.kind === "DEFUSE" ? <G.DefuseKitIcon size={18} /> : <b>{star.kind === "CLUTCH" ? `1v${star.against ?? 1}` : star.kind}</b>}
         </>
       ) : buy ? (

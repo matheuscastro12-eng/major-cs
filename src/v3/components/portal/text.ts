@@ -79,4 +79,4 @@ export const clubColor = (world: PortalWorld, clubId: string | null) => world.cl
 /** A cor do clube no campo da foto. */
 export const fieldColor = (world: PortalWorld, clubId: string | null) => ({ "--club": clubColor(world, clubId) }) as CSSProperties;
 
-export const hasPhoto = (nick: string) => !!playerPhoto(nick, false);
+export const hasPhoto = (nick: string) => !!playerPhoto(nick);

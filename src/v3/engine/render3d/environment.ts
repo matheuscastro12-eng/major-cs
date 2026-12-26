@@ -142,6 +142,11 @@ const bool lean = true;
 #else
 const bool lean = false;
 #endif
+#ifdef BAKED
+const bool gi = true;
+#else
+const bool gi = false;
+#endif
 varying vec3 vWPos;
 varying vec3 vWNorm;
 uniform highp sampler3D uLightTex;
@@ -167,10 +172,12 @@ const LIGHT_BODY = /* glsl */ `
   vec3 lightN = normalize(vWNorm) * (gl_FrontFacing ? 1.0 : -1.0);
   #endif
   vec3 cell = (vWPos + lightN * 0.7 - uLightMin) / uLightSize;
-  vec2 baked = any(lessThan(cell, vec3(0.0))) || any(greaterThan(cell, vec3(1.0))) ? vec2(1.0, 0.25) : texture(uLightTex, cell).rg;
+  bool inside = !any(lessThan(cell, vec3(0.0))) && !any(greaterThan(cell, vec3(1.0)));
+  // Com luz assada quem precisa da grade antiga é só a sombra dos jogadores, lá embaixo.
+  vec2 baked = gi || !inside ? vec2(1.0, 0.25) : texture(uLightTex, cell).rg;
   vec3 fine = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
   #if defined(LIGHTMAP) || defined(FITTED)
-  if (uGi > 0.5 && lean) {
+  if (gi && lean) {
     #ifdef LIGHTMAP
     vec3 incoming = pow(texture2D(uGiAtlas, vLm).rgb, vec3(2.2)) * uGiAtlasScale;
     #else
@@ -180,7 +187,7 @@ const LIGHT_BODY = /* glsl */ `
     reflectedLight.indirectSpecular = vec3(0.0);
   } else
   #endif
-  if (uGi > 0.5) {
+  if (gi) {
     // Luz assada: o atlas (ou a grade, para quem se move) dá a cor e a força; a direção dela desenha o relevo na sombra.
     vec3 way = giWay(vWPos + lightN * 0.5).xyz;
     #ifdef LIGHTMAP
@@ -216,6 +223,7 @@ const LIGHT_BODY = /* glsl */ `
       reflectedLight.directSpecular *= 1.0 - shade * 0.9;
       // O sol direto é só parte da luz do chão (o resto é o céu pré-calculado): sem tirar um pouco do
       // indireto, a sombra quase não aparece. Onde o mapa já está na sombra, o céu pré-calculado já é baixo.
+      if (gi && inside && shade > 0.0) baked.r = texture(uLightTex, cell).r;
       reflectedLight.indirectDiffuse *= 1.0 - shade * 0.35 * smoothstep(0.3, 0.9, baked.r);
     }
   }
@@ -430,9 +438,16 @@ void directOnStage(const in IncidentLight directLight, const in vec3 geometryPos
 #undef RE_Direct
 #define RE_Direct directOnStage
 `;
-/** O reflexo do céu são várias leituras por ponto, para um brilho que parede e chão quase não têm. Sem luz assada ele ainda ilumina. */
+/**
+ * O reflexo do céu são várias leituras por ponto, para um brilho que parede e chão quase não têm. Com luz assada, a parte difusa que o
+ * three calcula aqui é trocada inteira logo depois: só o reflexo conta, e no leve nem ele.
+ */
 const LEAN_MAPS = /* glsl */ `
-if (!lean || uGi < 0.5) {
+if (gi) {
+  #if defined(USE_ENVMAP) && defined(RE_IndirectSpecular)
+  if (!lean) radiance += getIBLRadiance(geometryViewDir, geometryNormal, material.roughness);
+  #endif
+} else {
 #include <lights_fragment_maps>
 }
 `;
@@ -442,6 +457,7 @@ type PieceUniforms = FittedUniforms & Pick<SurfaceUniforms, 'uMetre' | 'uPbr' | 
 
 /** Liga um MeshStandardMaterial à luz pré-calculada e, se houver `surface`, às texturas procedurais; com `pieces`, ao acabamento das peças. */
 export function patchMaterial<T extends THREE.MeshStandardMaterial>(material: T, light: LightUniforms, surface?: SurfaceUniforms, pieces?: PieceUniforms): T {
+  if (light.uGi.value) material.defines = { ...material.defines, BAKED: '' };
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, light, surface ?? {}, pieces ?? {});
     shader.vertexShader = shader.vertexShader
@@ -451,7 +467,7 @@ export function patchMaterial<T extends THREE.MeshStandardMaterial>(material: T,
     let fragment = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${LIGHT_HEAD}${surface ? SURFACE_HEAD : pieces ? FITTED_HEAD : ''}`)
       .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>${surface || pieces ? LEAN_DIRECT : ''}`)
-      .replace('#include <lights_fragment_maps>', surface || pieces ? LEAN_MAPS : '#include <lights_fragment_maps>')
+      .replace('#include <lights_fragment_maps>', LEAN_MAPS)
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>\n${LIGHT_BODY}${surface ? CONTACT_BODY : pieces ? 'reflectedLight.indirectDiffuse *= surfaceAo;\nreflectedLight.indirectSpecular *= surfaceAo;' : ''}${SHARE_BODY}`)
       .replace('#include <opaque_fragment>', '#include <opaque_fragment>\n#ifdef OPAQUE\ngl_FragColor.a = mix(1.0, directShare, uHdr);\n#endif');
     if (surface) {
@@ -470,7 +486,7 @@ export function patchMaterial<T extends THREE.MeshStandardMaterial>(material: T,
     }
     shader.fragmentShader = fragment;
   };
-  const flags = Object.keys(material.defines ?? {}).filter((d) => d === 'DRESSED' || d === 'LIGHTMAP' || d === 'SPRAY' || d === 'LEAN').join('-');
+  const flags = Object.keys(material.defines ?? {}).filter((d) => d === 'DRESSED' || d === 'LIGHTMAP' || d === 'SPRAY' || d === 'LEAN' || d === 'BAKED').join('-');
   material.customProgramCacheKey = () => `${surface ? 'rtm-surface' : pieces ? 'rtm-pieces' : 'rtm-light'}${flags}`;
   return material;
 }

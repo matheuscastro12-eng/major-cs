@@ -3,8 +3,10 @@ import csmLocal from "./csmLocal.ts";
 import liquipediaLocal from "./liquipediaLocal.ts";
 import focus from "./photoFocus.json" with { type: "json" };
 
-/** Recortes do bo3.gg que já estavam no jogo sem endereço em bo3-photos.json. */
-const bo3Local: Record<string, string> = { freq: "/players/bo3-freq.webp", lash: "/players/bo3-lash.webp", xureba: "/players/bo3-xureba.webp" };
+/** Recortes do bo3.gg guardados pelo nick: não têm endereço em bo3-photos.json, ou o endereço de lá já não responde. */
+const bo3Local = byNick("bo3", "ax1le destiny freq gbb lash nafany pepe tomate xureba");
+/** Fotos de evento do Wikimedia Commons, com licença livre (autores em CREDITS.md). */
+const commonsLocal = byNick("cc", "adren dev1ce stewie2k");
 const cached = new Set(
   Object.keys(import.meta.glob("/public/players/*.webp")).map((path) =>
     path.slice("/public".length),
@@ -14,21 +16,23 @@ const bo3Photos = new Map(
   Object.entries(photos).map(([nick, url]) => [nick.trim().toLowerCase(), url]),
 );
 
+function byNick(source: string, nicks: string): Record<string, string> {
+  return Object.fromEntries(nicks.split(" ").map((nick) => [nick, `/players/${source}-${nick}.webp`]));
+}
+
 /**
- * Ordem: recorte do bo3 empacotado, retrato do CS Manager, foto da Liquipedia e, só no Manager, a URL remota do
- * bo3. A remota vem por último porque o bo3 troca o hash do arquivo e a antiga passa a dar 404.
+ * Ordem: recorte do bo3, retrato do CS Manager, foto da Liquipedia e do Commons. Só vale o que está no pacote: o bo3
+ * troca o nome dos arquivos, e o endereço antigo deixava o jogador sem foto e sem retrato até a rede desistir.
  */
-export function playerPhoto(nick: string, ut: boolean, failed: string[] = []) {
+export function playerPhoto(nick: string, failed: string[] = []) {
   const key = nick.trim().toLowerCase();
   const url = bo3Photos.get(key);
-  const packed = [url ? "/players/" + url.split("/").pop() : bo3Local[key], csmLocal[key], liquipediaLocal[key]];
-  const local = packed.find((p) => p && cached.has(p) && !failed.includes(p));
-  if (local) return local;
-  return !ut && url && !failed.includes(url) ? url : undefined;
+  const packed = [url && "/players/" + url.split("/").pop(), bo3Local[key], csmLocal[key], liquipediaLocal[key], commonsLocal[key]];
+  return packed.find((p) => p && cached.has(p) && !failed.includes(p)) || undefined;
 }
 
 /** Foto de evento tem fundo: não serve de camisa nem de rosto recortado, só aparece inteira. */
-export const isEventPhoto = (url: string) => url.startsWith("/players/liq-");
+export const isEventPhoto = (url: string) => /^\/players\/(liq|cc)-/.test(url);
 /** Só entra como é: nem empresta a camisa a um reforço nem tem o rosto posto na camisa de outro. */
 export const isWholePhoto = (url: string) => isEventPhoto(url) || url.startsWith("/players/csm-");
 

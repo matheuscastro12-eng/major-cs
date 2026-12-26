@@ -2,7 +2,7 @@
 import { getActiveTournamentForWeek, getCalendarWeek, SEASON_CALENDAR } from '../../data/tournaments.ts';
 import type { Tournament } from '../../data/tournaments.ts';
 import { RATINGS_REV, rebaseRated, rebaseRoster } from '../../data/ratingsRebase.ts';
-import { getAllRealPlayers, STAND_INS } from '../../data/realTeams.ts';
+import { getAllRealPlayers, getClubById, STAND_INS } from '../../data/realTeams.ts';
 import type { RealClub, RealPlayer } from '../../data/realTeams.ts';
 import type { LiveMatchState } from '../../types.ts';
 import { clamp, decimalText } from '../career.ts';
@@ -107,7 +107,7 @@ function replayHistory(hall: HallOfFameState, state: FmCareerState): HallOfFameS
  * caixa, moral, confiança nem numeração do que já existia.
  */
 export function migrateFmCareer(old: CoreFmCareer): FmCareerState {
-  const saved = withStandIns(freshRatings(old));
+  const saved = withCrests(withStandIns(freshRatings(old)));
   const { hltv, boardroom, demoRoom, meta, comms, legacy, immersion } = saved;
   if (hltv && boardroom && demoRoom && meta && comms && legacy && immersion) return hydrateDiary(upgradeBooks(hydrateDepth(freshGoalText(saved as FmCareerState))), canRunSchedule);
   const core = saved as FmCareerState;
@@ -133,6 +133,13 @@ export function migrateFmCareer(old: CoreFmCareer): FmCareerState {
   next = trackAlumni(next);
   // Carreira antiga já no Major, ou com vaga, recebe os stickers que teria ganhado.
   return hydrateDiary(upgradeBooks(hydrateDepth(withCovers(syncMajorStickers(freshGoalText(next))))), canRunSchedule);
+}
+
+/** O escudo é o do jogo de hoje, não o do dia em que a carreira começou: clube que ganhou (ou perdeu) arquivo depois vem em dia. */
+function withCrests(saved: CoreFmCareer): CoreFmCareer {
+  const now = (c: RealClub) => { const base = getClubById(c.id); return base && base.logoUrl !== c.logoUrl ? { ...c, logoUrl: base.logoUrl } : c; };
+  const clubs = saved.clubs.map(now);
+  return clubs.some((c, i) => c !== saved.clubs[i]) ? { ...saved, clubs } : saved;
 }
 
 /** Save de antes da nota por estatística de verdade: os elencos vêm para a base nova uma vez só. */
