@@ -3,6 +3,7 @@ import { PLAYER_ROLES } from '../../data/realTeams.ts';
 import { clamp } from '../career.ts';
 import { recordEvoMatchProgress } from './cardEvo.ts';
 import type { EvoUpgrade } from './cardEvo.ts';
+import { logMatch } from './cardLog.ts';
 import type { ChemistryContext } from './chemistry.ts';
 import { DIVISION_THRESHOLDS, UT_DIVISIONS } from './divisions.ts';
 import type { UtMatchLine } from './performance.ts';
@@ -37,8 +38,8 @@ function addRivalsPoints(state: UtState, points: number): UtState {
 export type MatchProgress = { lines: UtMatchLine[]; now: number } | null;
 
 /**
- * Soma moedas, pontos, ELO, campanha e histórico; com progress, também passe, missões, EVO e semana de Rivals. Quem
- * chama garante que a mesma partida só passa por aqui uma vez.
+ * Soma moedas, pontos, ELO, campanha e histórico; com progress, também passe, missões, EVO, semana de Rivals e a história de
+ * cada carta. Quem chama garante que a mesma partida só passa por aqui uma vez.
  */
 export function recordMatch(state: UtState, record: UtMatchRecord, progress: MatchProgress): { state: UtState; upgrades: EvoUpgrade[] } {
   const won = record.result === 'V';
@@ -52,5 +53,6 @@ export function recordMatch(state: UtState, record: UtMatchRecord, progress: Mat
   const report = { matchId: record.id, mapId: record.mapId, won, lines: progress.lines };
   const passed = recordPassMatch(next, record.mode, report, progress.now);
   const ranked = record.mode === 'PVP' || record.mode === 'RIVALS' ? recordRivalsResult(passed, won, progress.now) : passed;
-  return recordEvoMatchProgress(ranked, report);
+  const { state: evolved, upgrades } = recordEvoMatchProgress(ranked, report);
+  return { state: { ...evolved, clubCards: logMatch(evolved.clubCards, record, progress.lines) }, upgrades };
 }

@@ -20,7 +20,8 @@
   color: var(--ink);
   font: 600 12px/1.35 var(--font-ui);
   text-align: center;
-  background: linear-gradient(120deg, var(--edge), #fff 15%, var(--metal) 24%, var(--edge) 50%, var(--metal) 74%, #fff 85%, var(--edge));
+  --frame: linear-gradient(120deg, var(--edge), #fff 15%, var(--metal) 24%, var(--edge) 50%, var(--metal) 74%, #fff 85%, var(--edge));
+  background: var(--frame);
   transition: transform 0.26s;
 }
 .foil.DESTAQUE {
@@ -205,6 +206,60 @@
   letter-spacing: -0.01em;
   white-space: nowrap;
 }
+/* Os selos são chapas do metal da própria carta. */
+.ut-seals {
+  position: absolute;
+  z-index: 2;
+  top: 5.5cqw;
+  right: max(8px, 4.5cqw);
+  display: grid;
+  gap: 2cqw;
+  filter: drop-shadow(0 2px 1px #000a);
+}
+.ut-seal {
+  display: block;
+  width: 22px;
+  height: auto;
+  aspect-ratio: 1;
+  fill: #0d131a;
+  background: linear-gradient(135deg, #fff, var(--metal, #ffd785) 45%, color-mix(in srgb, var(--edge, #8d5d20) 45%, var(--metal, #ffd785)));
+  clip-path: polygon(24% 0, 76% 0, 100% 24%, 100% 76%, 76% 100%, 24% 100%, 0 76%, 0 24%);
+}
+.ut-seals > .ut-seal {
+  width: max(24px, 17cqw);
+}
+/* Carta de veterano: a tinta saiu da beirada e o metal apareceu. Os riscos vêm com as partidas seguintes. */
+.ut-wear,
+.ut-wear::before,
+.ut-wear::after {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.ut-wear::before,
+.ut-wear::after {
+  content: "";
+  background: var(--frame);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 150' preserveAspectRatio='none'%3E%3Cpath d='M9.1 -1 9.9 3.3 12.5 3.1 13.3 -1zM18.3 -1 19.1 2.6 21.2 2.4 23.5 1.7 24.3 -1zM44.8 -1 45.6 1.8 47.7 2.4 49.9 2.3 51.4 1.8 52.2 -1zM47.5 4.9 48.3 4.2 49.3 5 48.5 5.7zM62.4 -1 63.2 2.5 65.4 2 67.5 1.9 68.3 -1zM101 -0.8 94.2 0 94.4 2.3 94.5 4.7 95.2 6.5 96.9 9.2 97.2 11.2 96.9 12.7 96.9 14.5 96.6 16.3 95.9 18.5 96 21 96.4 22.7 98.2 24.4 101 25.2zM92.4 4.3 92.9 4.9 92.3 5.7 91.8 5.1zM94.8 14.2 95.5 14.9 94.8 15.8 94.1 15.1zM92.6 4.2 92.9 4.7 92.5 5.2 92.1 4.7zM94 21.8 94.6 22.5 94 23.3 93.4 22.6zM101 64.3 97.2 65.1 97.5 67.1 101 67.9zM101 114.1 97.7 114.9 97.7 116.6 98.1 118.2 101 119zM101 122.4 98 123.2 97.9 125.2 97.8 127.6 96.5 130.2 96.8 132 97.5 134.2 97.1 136.8 97.5 139 98.2 141.7 98 143.6 101 144.4zM96.6 128.1 96.9 128.6 96.5 129.1 96.2 128.6zM95.9 140.1 96.3 140.6 95.8 141.2 95.3 140.7zM94.6 132.7 95.3 133.4 94.6 134.3 93.9 133.6zM1.8 151 2.6 148.3 4.6 146.9 6.3 146.5 8.5 146.5 11.1 144.9 13.3 146.1 15.6 145.6 17.6 146.8 19.5 146.6 21.2 146.3 23.3 145.7 25.7 146.7 28.1 146.3 29.7 147 31.4 148.1 33.6 147.8 35.8 148 37.7 148.3 39.4 148.1 41.2 148.2 42 151zM37.3 147 38 147.5 38.8 146.9 38.1 146.3zM18.1 143.9 18.6 144.4 19.3 143.8 18.8 143.3zM32.3 146.4 33.2 147.1 34.3 146.3 33.4 145.6zM36.1 146.4 37 147.1 38 146.3 37.2 145.5zM34.2 145.3 35 145.9 35.9 145.2 35.1 144.5zM32 145.6 32.3 145.9 32.8 145.5 32.4 145.2zM71.9 151 72.7 148 75 147.3 77.2 147.5 79.8 146 81.4 146.4 83.8 146 86 147.3 86.8 151zM72.6 146.1 73.4 146.7 74.3 146 73.5 145.3zM79.5 143.9 80.2 144.4 81.1 143.8 80.4 143.1zM92.1 151 92.9 146.5 94.6 146.6 96.8 147.3 99.3 148 100.1 151zM94.2 144.4 94.6 144.7 95 144.3 94.6 144zM-1 -0.8 2.3 0 2.1 1.8 3.2 4.2 3.6 6.3 2.3 8.1 -1 8.9zM5.5 6 5.1 6.4 5.6 7 6 6.5zM-1 11.4 1.7 12.2 2.6 14.4 2.5 16.8 2.6 18.7 3.2 20.8 2.5 22.5 2.1 24.8 -1 25.6zM3.8 21.1 3.2 21.9 3.9 22.7 4.5 22zM4.5 24.7 4.2 25.1 4.6 25.5 4.9 25.1zM-1 27.6 1.8 28.4 3.6 30.8 4 33.2 3.7 34.8 3.4 36.6 3.6 39.1 3.3 41.3 4.1 43.9 3.8 46.4 3.2 48.5 3.1 51.1 2.7 53.4 2.7 55.3 1.6 57.3 -1 58.1zM5.3 38.8 4.6 39.6 5.3 40.6 6.1 39.8zM5.3 36.2 4.9 36.8 5.4 37.4 5.9 36.9zM4.8 39.7 4.3 40.3 4.9 41.1 5.5 40.5zM5.4 53.4 4.7 54.3 5.5 55.4 6.3 54.5zM-1 83 1.6 83.8 2.6 85.6 2.3 88.3 1.7 90 2.2 92.2 2.1 94.2 -1 95zM4.1 95.2 3.6 95.9 4.2 96.8 4.9 96.1zM-1 -1 17.1 -1 12 2.5 10.7 3.6 8.6 3.8 7.8 5.5 5.8 5.8 6.1 8.4 2.8 7.5 3.3 10.4 -0.1 9.3 -1 17.2zM101 -1 82.8 -1 91 -0.2 91.4 1.7 93.1 2.3 94.3 3.4 93.5 6.5 94.3 8 95.1 9.5 96.8 10.1 99.7 9.5 101 14.7zM101 151 85.4 151 88.9 147.9 92.4 149.3 92.4 146.9 93.1 145.4 95.5 145.5 96.6 144.4 95.8 141.3 97.7 140.9 97.7 138.7 101 135.7zM-1 151 16.5 151 11 149.2 9.1 148.6 8.1 147 7.9 144.7 6.9 143.1 6 141.4 2.9 142 1.5 140.9 2 137.8 -1 132.5z'/%3E%3C/svg%3E") 0 0 / 100% 100%;
+}
+.ut-wear::after {
+  opacity: calc(0.85 * var(--worn));
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 150' preserveAspectRatio='none'%3E%3Cpath d='M33.1 124.3 40.7 119.8 48.2 114.6 40.4 119.4zM13.4 111.7 21.6 108.1 29.7 103.8 21.2 107.7zM19.6 115 26 112 32.4 108.2 25.8 111.6zM33.9 111.1 39.3 108.2 44.7 104.5 39.1 107.8zM31.1 124.6 41.1 118.9 51.1 112.8 40.7 118.7zM23.9 119 30.6 114.9 37.3 109.9 30.3 114.5zM89.7 96 97.7 90.5 105.7 84.3 97.4 90.1zM89.3 113.2 97.1 107.5 104.9 100.9 96.8 107.1zM70.7 101.7 79.9 95 89.1 87.8 79.6 94.7zM90.7 112.9 96.1 109.2 101.5 105 95.9 108.9zM69.4 99 79.8 90.8 90.1 82.1 79.4 90.5zM62.2 13.6 69.1 18 76.1 21.5 68.9 17.5zM73.4 28.4 76.4 30.2 79.5 31 76.3 29.7zM58.8 17.4 65.4 20.6 72 23.1 65.2 20.2zM58.2 16.7 68.4 21.3 78.6 24.9 68 20.8z'/%3E%3C/svg%3E");
+}
+/* Na carta clara o metal some: quem aparece é o cinza de baixo. */
+.foil.LENDA .ut-wear::before,
+.foil.LENDA .ut-wear::after {
+  background: var(--edge);
+}
+/* O que se lê fica por cima do gasto. */
+.ut-wear ~ * {
+  position: relative;
+  z-index: 1;
+}
+.ut-wear ~ .ut-seals {
+  position: absolute;
+  z-index: 2;
+}
 .foil .edition {
   display: flex;
   flex-wrap: wrap;
@@ -280,4 +335,12 @@
   .foil {
     --pad: 8px;
   }
+}
+
+/* A carta é escura nos dois temas: o ganho e a perda usam os tons claros. */
+.utcab .utShell .foil:not(.LENDA) .ut-worth[data-tone="up"] {
+  color: #7fe0b4;
+}
+.utcab .utShell .foil:not(.LENDA) .ut-worth[data-tone="down"] {
+  color: #ffa0a0;
 }

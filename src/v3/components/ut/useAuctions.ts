@@ -12,7 +12,8 @@ const walked = new WeakMap<U.UtState, { state: U.UtState; news: boolean }>();
 /** O clube para desenhar: o que está gravado, com o mercado na hora de agora e o que já fechou para a pessoa. */
 export function useAuctions(tab: string, saved: U.UtState | null, set: Dispatch<SetStateAction<U.UtState | null>>): U.UtState | null {
   const answer = useAnswer("ut"),
-    watching = tab === "mercado",
+    // O álbum vende a carta que falta, se ela estiver no mercado agora.
+    watching = tab === "mercado" || tab === "album",
     [, redraw] = useReducer((n: number) => n + 1, 0);
   // Antes de pintar: o mercado de duas horas atrás não chega a aparecer.
   useLayoutEffect(() => {

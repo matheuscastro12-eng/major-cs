@@ -14,6 +14,7 @@ const isList = <T>(v: unknown, item: (x: unknown) => x is T): v is T[] => Array.
 const isAnyShape = isShape as (v: unknown) => v is Shape;
 const isCounts = (v: unknown) => isShape(v) && Object.values(v).every(isNumber);
 const numbers = (v: Shape, ...keys: string[]) => keys.every((k) => isNumber(v[k]));
+const isTally = (v: unknown) => isShape(v) && numbers(v, 'games', 'kills', 'clutches', 'mvps');
 
 /** Só entram campos opcionais: apagar qualquer um deles é seguro. */
 type OptionalKey = 'rivalsWeek' | 'weekendMajor' | 'weekendMajorTrophies' | 'draft' | 'featuredBattles' | 'seasonPass' | 'unlockedCosmetics' | 'equippedCosmetics' | 'unlockedCoaches'
@@ -42,17 +43,20 @@ const VALID: Record<OptionalKey, (v: unknown) => boolean> = {
   practiceSwiss: (v) => isShape(v) && isText(v.status) && numbers(v, 'wins', 'losses') && isList(v.rounds, isAnyShape),
 };
 
-/** EVO de trilha que não existe mais, ou com registro torto, sai da carta. O overall ganho fica. */
+/** EVO de trilha que não existe mais, ou com registro torto, sai da carta, e história quebrada recomeça. O overall ganho fica. */
 function cleanCard(card: UtCard): UtCard {
-  const { evo } = card;
+  const { evo, log } = card;
   const track = isShape(evo) && isText(evo.trackId) ? getEvoTrack(evo.trackId) : undefined;
   const goodEvo = evo === undefined || (!!track && isList(evo.progress, isNumber) && Number.isInteger(evo.stage) && evo.stage >= 0
     && (evo.completed === true || evo.stage < track.stages.length));
   const goodStyles = card.playStyles === undefined || (Array.isArray(card.playStyles) && card.playStyles.every((p) => PLAY_STYLE_IDS.includes(p)));
-  if (goodEvo && goodStyles) return card;
+  const goodLog = log === undefined || (isTally(log) && (log.last === undefined || isTally(log.last)) && (log.mates === undefined || isCounts(log.mates))
+    && (log.best === undefined || (isShape(log.best) && numbers(log.best, 'kills') && isText(log.best.rival) && isText(log.best.mapId) && isList(log.best.score, isNumber))));
+  if (goodEvo && goodStyles && goodLog) return card;
   const clean = { ...card };
   if (!goodEvo) delete clean.evo;
   if (!goodStyles) delete clean.playStyles;
+  if (!goodLog) delete clean.log;
   return clean;
 }
 

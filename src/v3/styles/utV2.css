@@ -841,6 +841,18 @@ details .utv2-evo-preview {
 .utv2-stage-rest > li:nth-child(2) { animation-delay: 0.43s; }
 .utv2-stage-rest > li:nth-child(3) { animation-delay: 0.51s; }
 .utv2-stage-rest > li:nth-child(n + 4) { animation-delay: 0.59s; }
+/* Com uma ou duas ao lado sobra largura, e a maior tem de continuar sendo a melhor. */
+@media (min-width: 681px) {
+  .utcab .utv2-stage:has(.utv2-stage-rest > :nth-child(-n + 2):last-child) {
+    width: min(940px, 94vw);
+  }
+  .utv2-stage-cards:has(.utv2-stage-rest > :nth-child(-n + 2):last-child) {
+    grid-template-columns: 330px minmax(0, 1fr);
+  }
+  .utv2-stage-rest > li:only-child {
+    max-width: 260px;
+  }
+}
 .utcab .utv2-stage small:not(.foil *) {
   color: var(--gray);
   font: 500 13px/18px var(--font-ui);
@@ -1062,6 +1074,10 @@ details .utv2-evo-preview {
 .utcab .division>strong {white-space:nowrap}
 .utcab .utShell .utv2-pack[data-pack="LENDAS_BR"] {background:var(--lights);border-color:var(--accent)}
 .utcab .utShell .utv2-pack[data-pack="LENDAS_BR"] h2 {color:var(--accent)}
+/* Na prateleira o nome fica na faixa da arte, sempre escura, com a embalagem no canto dela. */
+.utcab .utShell .store .utv2-pack {position:relative}
+.utcab .utShell .store .utv2-pack h2 {padding-right:104px;color:#fff}
+.utcab .utShell .store .utv2-pack>i.ut-award {position:absolute;top:16px;right:20px;margin:0}
 @media(max-width:1199px){
   .utcab .utv2-tiers {grid-template-columns:repeat(6,1fr)}
 }
@@ -1264,30 +1280,56 @@ details .utv2-evo-preview {
   .rivals .ut-no-games strong, .utcab-top[data-mode=arena] ~ .utShell .ut-no-games strong { flex: none }
 }
 
-/* O que a partida rendeu: uma conta por coluna, com o antes e o depois. */
-.utcab .utShell .ut-receipt { margin: 0 0 20px; padding: 18px 20px; border: 1px solid var(--line); border-top: 3px solid var(--gray); background: var(--panel); scroll-margin-top: 84px; }
+/* O que a partida rendeu: quem decidiu em pé, o lance dele e o que entrou no clube. Os totais abrem embaixo, a um toque. */
+.utcab .utShell .ut-receipt { --n: 1; display: grid; grid-template-columns: auto minmax(0, 1fr); margin: 0 0 20px; padding: 0; border: 1px solid var(--line); border-top: 3px solid var(--gray); background: var(--panel); scroll-margin-top: 84px; }
 .utcab .utShell .ut-receipt[data-won] { border-top-color: var(--positive); }
-.utcab .ut-receipt > header { position: static; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 16px; align-items: start; padding: 0; border: 0; background: none; }
-.utcab .ut-receipt > header::before, .utcab .utv2-stage > header::before { content: none; }
-.utcab .utShell .ut-receipt h2 { margin: 0; padding: 0; border: 0; color: var(--white); font: 800 34px/38px var(--display); text-transform: none; }
+.utcab .ut-receipt .uth-five { grid-area: 1 / 1 / 3; width: 172px; }
+/* Encostado na borda, só a direita leva o corte. */
+.utcab .utShell .ut-receipt .uth-five li { margin: 0; clip-path: polygon(0 0, 100% 0, 84% 100%, 0 100%); }
+.utcab .ut-receipt > div { grid-column: 2; padding: 16px 20px 12px; }
+.utcab .ut-receipt header { position: static; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 16px; align-items: start; height: auto; padding: 0; border: 0; background: none; white-space: normal; }
+.utcab .ut-receipt header::before, .utcab .utv2-stage > header::before { content: none; }
+.utcab .utShell .ut-receipt h2 { margin: 0; padding: 0; border: 0; color: var(--white); font: 800 34px/38px var(--display); text-transform: none; white-space: nowrap; justify-content: flex-start; gap: 0 14px; }
 .utcab .ut-receipt h2 span { color: var(--gray); font-variant-numeric: tabular-nums; }
 .utcab .ut-receipt[data-won] h2 span { color: var(--positive); }
-.utcab .ut-receipt > header p, .utcab .ut-receipt > p { grid-column: 1; margin: 0; color: var(--gray); font: 500 14px/20px var(--font-ui); }
-.utcab .ut-receipt > header button { grid-area: 1 / 2 / span 2; min-height: 40px; }
-.utcab .ut-receipt > header + p { margin-top: 4px; }
-.utcab .ut-receipt ul, .utcab .ut-receipt ol { margin: 14px 0 0; padding: 0; list-style: none; }
-.utcab .ut-receipt ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 16px 28px; }
-.utcab .ut-receipt ul > li { display: grid; align-content: start; gap: 6px; min-width: 0; padding-top: 10px; border-top: 1px solid var(--line); }
-.utcab .ut-receipt small { color: var(--gray); font: 500 13px/18px var(--font-ui); }
-.utcab .ut-receipt ul > li > b { color: var(--white); font: 800 28px/32px var(--display); font-variant-numeric: lining-nums tabular-nums; }
-.utcab .ut-receipt ul > li > :is(span, a):not(.m-fill) { color: var(--gray); font: 500 13px/18px var(--font-ui); }
-.utcab .ut-receipt ul > li > [data-up] { color: var(--positive); font-weight: 700; }
-.utcab .ut-receipt ol { display: flex; flex-wrap: wrap; gap: 8px 24px; padding-top: 12px; border-top: 1px solid var(--line); }
-.utcab .ut-receipt ol > li { color: var(--text); font: 600 14px/20px var(--font-ui); }
-.utcab .ut-receipt ol b { color: var(--white); }
+.utcab .ut-receipt p { margin: 0; color: var(--gray); font: 500 14px/20px var(--font-ui); }
+.utcab .ut-receipt header button { grid-area: 1 / 2 / span 2; min-height: 40px; }
+.utcab .ut-receipt header ~ p { margin-top: 10px; }
+.utcab .ut-receipt .ut-did { color: var(--text); font-size: 16px; line-height: 24px; }
+.utcab .ut-did b { display: block; color: var(--white); font: 800 26px/30px var(--display); text-wrap: balance; }
+.utcab .ut-did b:lang(ja) { word-break: auto-phrase; }
+.utcab .ut-did span { white-space: nowrap; }
+.utcab .ut-receipt ul { margin: 0; padding: 0; list-style: none; }
+.utcab .ut-receipt .ut-gains { grid-column: 2; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 24px; padding: 0 20px 14px; color: var(--gray); font: 500 14px/24px var(--font-ui); }
+.utcab .ut-gains b { color: var(--white); font: 800 19px/24px var(--display); font-variant-numeric: lining-nums tabular-nums; }
+.utcab .ut-gains a { color: var(--positive); font-weight: 700; }
+.utcab .ut-gains .ut-seal { display: inline-block; margin: -4px 4px 0 0; }
+/* Selo que saiu é a notícia da partida: a linha é dele, e a chapa bate na tela. */
+.utcab .ut-gains .ut-won { flex: 0 0 100%; color: var(--text); font-size: 16px; }
+.utcab .ut-gains .ut-won > .ut-seal { width: 34px; margin-right: 8px; }
+@media (prefers-reduced-motion: no-preference) {
+  .utcab .ut-gains .ut-won > .ut-seal { animation: ut-stamp var(--m-move) var(--m-out) var(--m-count) backwards; }
+}
+@keyframes ut-stamp { from { opacity: 0; transform: scale(2); } }
+.utcab .ut-receipt details { grid-column: 1 / -1; border-top: 1px solid var(--line); }
+.utcab .ut-receipt details > summary { display: flex; align-items: center; min-height: 44px; padding: 0 20px; background: none; color: var(--accent); font: 600 14px/20px var(--font-ui); }
+.utcab .ut-receipt details > ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 16px 28px; padding: 4px 20px 18px; }
+.utcab .ut-receipt details li { display: grid; align-content: start; gap: 6px; min-width: 0; padding-top: 10px; border-top: 1px solid var(--line); }
+.utcab .ut-receipt details small { color: var(--gray); font: 500 13px/18px var(--font-ui); }
+.utcab .ut-receipt details li > b { color: var(--white); font: 800 28px/32px var(--display); font-variant-numeric: lining-nums tabular-nums; }
+.utcab .ut-receipt details li > span:not(.m-fill) { color: var(--gray); font: 500 13px/18px var(--font-ui); }
+.utcab .ut-receipt details li > [data-up] { color: var(--positive); font-weight: 700; }
 @media (max-width: 600px) {
-  .utcab .utShell .ut-receipt { padding: 14px; }
-  .utcab .utShell .ut-receipt h2 { font-size: 28px; line-height: 32px; }
-  .utcab .ut-receipt ul { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; }
-  .utcab .ut-receipt ul > li > b { font-size: 22px; line-height: 26px; }
+  .utcab .ut-receipt .uth-five { grid-row: 1; width: 112px; }
+  .utcab .ut-receipt > div { padding: 12px 14px; }
+  .utcab .ut-receipt header { gap: 0 8px; }
+  .utcab .ut-receipt header button { grid-row: 1; padding-inline: 10px; }
+  .utcab .ut-receipt header p { grid-column: 1 / -1; }
+  .utcab .utShell .ut-receipt h2 { gap: 0 10px; font-size: 26px; line-height: 30px; }
+  .utcab .ut-receipt .ut-did { font-size: 15px; line-height: 21px; }
+  .utcab .ut-did b { font-size: 21px; line-height: 24px; }
+  .utcab .ut-receipt .ut-gains { grid-column: 1 / -1; gap: 0 16px; padding: 10px 14px; }
+  .utcab .ut-receipt details > summary { padding: 0 14px; }
+  .utcab .ut-receipt details > ul { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; padding: 4px 14px 16px; }
+  .utcab .ut-receipt details li > b { font-size: 22px; line-height: 26px; }
 }

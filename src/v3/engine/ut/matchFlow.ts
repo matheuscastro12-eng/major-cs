@@ -14,7 +14,8 @@ import type { ChemistryContext, UtCoach } from './chemistry.ts';
 import { getActiveSquad, recordMatch } from './club.ts';
 import { coachCards, coachPlans, fieldChance, HOUSE_BENCH, readSquad } from './coaching.ts';
 import type { UtField } from './coaching.ts';
-import { linesOfMatch } from './performance.ts';
+import { linesOfMatch, momentOf } from './performance.ts';
+import type { UtMoment } from './performance.ts';
 import { utClubInfo, utLineup } from './pvp.ts';
 import { weekOf } from './totw.ts';
 import type { UtCard, UtMatchRecord, UtResult, UtState } from './types.ts';
@@ -120,6 +121,8 @@ export function runUtMatch(match: LiveMatchState, meta: MapMeta): LiveMatchState
 export type UtMatchResult = UtResult<{
   record: UtMatchRecord | null;
   upgrades: EvoUpgrade[];
+  /** O lance de uma carta nossa que mais pesou. */
+  moment?: UtMoment | null;
   /** Treino não conta para o nível do perfil: dá para repetir sem limite. */
   practice?: boolean;
 }>;
@@ -151,7 +154,7 @@ export function settleUtMatch(
   // No Draft o quinteto é emprestado: não é o do clube que jogou.
   const next = mode === 'DRAFT' ? played : bond(played);
   const line = `${won ? 'Vitória' : 'Derrota'}: ${record.coins.toLocaleString('pt-BR')} moedas e ${record.points} pontos.`;
-  return { state: next, ok: true, record, upgrades, message: [line, ...upgrades.map(evoUpgradeMessage)].join(' ') };
+  return { state: next, ok: true, record, upgrades, moment: momentOf(match), message: [line, ...upgrades.map(evoUpgradeMessage)].join(' ') };
 }
 
 /** Treino jogado na tela: sem moeda, ponto, ELO nem missão, senão viraria máquina de prêmio. O que fica é o quinteto mais entrosado. */
@@ -162,7 +165,7 @@ export function settleTraining(state: UtState, match: LiveMatchState, mode: 'ARE
     result: won ? 'V' : 'D', coins: 0, points: 0, eloDelta: 0, forfeit: false, ...benchOf(match),
   };
   return {
-    state: bond(recordMatch({ ...state, liveMatch: null }, record, null).state), ok: true, record, upgrades: [], practice: true,
+    state: bond(recordMatch({ ...state, liveMatch: null }, record, null).state), ok: true, record, upgrades: [], moment: momentOf(match), practice: true,
     message: `${won ? 'Vitória' : 'Derrota'} por ${record.scoreUser} a ${record.scoreOpponent} contra ${record.opponentName}.`,
   };
 }

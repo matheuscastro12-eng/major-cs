@@ -32,7 +32,7 @@ export const doors: readonly Door[] = [
       ["historico", tk("ut.hist.tab")],
     ],
   },
-  { label: tk("ut.legend.collection"), icon: "Folha", pages: [["lendas", tk("ut.legend.tab")], ["dmes", tk("ut.sbcs")]] },
+  { label: tk("ut.legend.collection"), icon: "Folha", pages: [["album", tk("ut.album.tab")], ["lendas", tk("ut.legend.tab")], ["dmes", tk("ut.sbcs")]] },
   { label: tk("ut.src.shop"), icon: "Cartas", pages: [["packs", tk("ut.packs")], ["capsulas", tk("ut.capsulas")], ["cosmeticos", tk("ut.cosmeticos3d")]] },
   { label: tk("career.mercado"), icon: "Mercado", pages: [["mercado", tk("career.mercado")]] },
 ];

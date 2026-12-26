@@ -3,7 +3,8 @@ import { hashSeed } from '../career.ts';
 import { REAL_CLUBS } from '../../data/realTeams.ts';
 import type { PlayerRole } from '../../types.ts';
 import { makeRng, shuffle } from '../../../engine/rng.ts';
-import { averageOverall, computeUtChemistry, rarityRank, squadProblem, utMarketValue } from './cards.ts';
+import { sealsOf } from './cardLog.ts';
+import { averageOverall, computeUtChemistry, rarityRank, ROLE_LABEL, squadProblem, utMarketValue } from './cards.ts';
 import { lineupRegionOf } from './chemistry.ts';
 import type { LineupRegion } from './chemistry.ts';
 import { describeReward, grantReward } from './rewards.ts';
@@ -174,7 +175,7 @@ function check(r: SbcRequirement, cards: UtCard[], avgOverall: number, chemistry
     case 'CLASSICO': return atLeast(`${r.min} ${r.label}`, count((c) => matchesSbc(UT_SBC_CATALOG.find((s) => s.id === r.sbcId)!, c)), r.min);
     case 'FUNCAO': {
       const current = count((c) => c.role === r.role);
-      return { label: `Exatamente ${r.exactly} ${r.role}`, current, target: r.exactly, met: current === r.exactly };
+      return { label: `Exatamente ${r.exactly} ${ROLE_LABEL[r.role]}`, current, target: r.exactly, met: current === r.exactly };
     }
   }
 }
@@ -202,14 +203,14 @@ export function evaluateSbcSubmission(state: UtState, challengeId: string, cardI
 const SUGGEST_STARTS = 6;
 
 /**
- * As cinco reservas mais baratas que fecham o desafio, por busca local. Titular e carta em evolução nunca entram. Sem
- * solução no clube, devolve o que chega mais perto, com valid = false.
+ * As cinco reservas mais baratas que fecham o desafio, por busca local. Titular, carta em evolução e carta com selo nunca
+ * entram. Sem solução no clube, devolve o que chega mais perto, com valid = false.
  */
 export function suggestSbcCards(state: UtState, challengeId: string, now = Date.now()): { ids: string[]; valid: boolean } {
   const challenge = getSbcChallenge(challengeId, now);
   if (!challenge) return { ids: [], valid: false };
   const starters = new Set(Object.values(state.activeSquad));
-  const usable = state.clubCards.filter((c) => !starters.has(c.id) && !isEvolving(state, c));
+  const usable = state.clubCards.filter((c) => !starters.has(c.id) && !isEvolving(state, c) && !sealsOf(c).length);
   if (usable.length < 5) return { ids: usable.map((c) => c.id), valid: false };
   const byValue = [...usable].sort((a, b) => utMarketValue(a) - utMarketValue(b));
   const target = challenge.requirements.find((r) => r.kind === 'OVERALL')?.min ?? 70;

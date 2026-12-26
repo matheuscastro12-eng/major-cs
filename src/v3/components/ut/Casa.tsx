@@ -9,11 +9,10 @@ import { td, tk, useI18n } from "../../i18n";
 import type { TranslationKey } from "../../i18n";
 import type { PlayerRole } from "../../types";
 import Bust from "../Bust";
-import { STYLE_LABEL } from "../coachText";
 import { Icon } from "../CsIcons";
 import { arrive } from "../motion/screen";
 import Portrait from "../PlayerJerseyPortrait";
-import { mapName, num, pct, photoFirst, ROLES, signed, type Run } from "./adapters";
+import { mapName, num, pct, photoFirst, roleName, ROLES, signed, type Run } from "./adapters";
 import { PlayButton } from "./CompetitivePanel";
 import Foil from "./Foil";
 import Fresh, { FRESH_MS } from "./Fresh";
@@ -29,8 +28,8 @@ type Club = { s: U.UtState; run: Run; now: number };
 // ─── Objetos do palco ────────────────────────────────────────────────────────
 
 type Face = Pick<U.UtCard, "nick" | "realClubId" | "overall" | "role">;
-/** Um quinteto em pé, lado a lado. Quem falta fica em silhueta, com o nome da vaga; `swaps` marca quem acaba de entrar. */
-function Lineup({ label, five, color, swaps }: { label: string; five: (Face | PlayerRole)[]; color?: string; swaps?: H.BenchPick["swaps"] }) {
+/** Gente em pé, lado a lado. Quem falta fica em silhueta, com o nome da vaga; `swaps` marca quem acaba de entrar. */
+export function Lineup({ label, five, color, swaps }: { label: string; five: (Face | PlayerRole)[]; color?: string; swaps?: H.BenchPick["swaps"] }) {
   const { t } = useI18n();
   return (
     <ul className="uth-five" aria-label={label} style={color ? ({ "--club": color } as CSSProperties) : undefined}>
@@ -39,7 +38,7 @@ function Lineup({ label, five, color, swaps }: { label: string; five: (Face | Pl
           return (
             <li key={i} data-empty>
               <Bust nick={c} clubId="" />
-              <b>{c}</b>
+              <b>{roleName(c)}</b>
             </li>
           );
         const swap = swaps?.find((x) => x.card === c);
@@ -48,7 +47,7 @@ function Lineup({ label, five, color, swaps }: { label: string; five: (Face | Pl
             <Portrait ut nick={c.nick} displayClubId={c.realClubId} />
             <b>{c.nick}</b>
             <small>
-              {c.overall} {c.role}
+              {c.overall} {roleName(c.role)}
             </small>
             {swap?.out && <small>{t("ut.casa.bench.out", { nick: swap.out.nick, overall: swap.out.overall })}</small>}
           </li>
@@ -136,23 +135,16 @@ function Deal({ s, ids, star, children }: { s: U.UtState; ids: string[]; star?: 
 }
 
 /** Quem vem no prêmio: a carta, quando é certa; no sorteio, todos os que podem vir e o que cada um soma. */
-function Prize({ star: { cards, coach } }: { star: H.StarDme }) {
+function Prize({ star: { cards } }: { star: H.StarDme }) {
   const { t } = useI18n();
   if (cards.length === 1) return <Foil c={cards[0].card} />;
   return (
-    <ul className="uth-five" data-pool={coach ? undefined : true} data-one={coach && true}>
-      {coach && (
-        <li>
-          <Portrait ut nick={coach.signs.nick} displayClubId="" />
-          <b>{coach.signs.nick}</b>
-          <small>{t(STYLE_LABEL[coach.signs.style])}</small>
-        </li>
-      )}
+    <ul className="uth-five" data-pool>
       {cards.map(({ card, points }) => (
         <li key={card.templateId}>
           <Portrait ut nick={card.nick} displayClubId={card.realClubId} />
           <b>{card.nick}</b>
-          <small>{card.overall} {card.role}</small>
+          <small>{card.overall} {roleName(card.role)}</small>
           <small data-up>{t("ut.casa.star.adds", { points: signed(Math.round(points)) })}</small>
         </li>
       ))}
@@ -201,7 +193,7 @@ function useTitle({ s, now }: Pick<Club, "s" | "now">) {
       const { userSide, scoreTR, scoreCT, opponent } = s.liveMatch!;
       return t("ut.casa.live", { score: userSide === "TR" ? `${scoreTR} × ${scoreCT}` : `${scoreCT} × ${scoreTR}`, rival: opponent.name });
     }
-    if (step.kind === "SQUAD") return t("ut.casa.squad", { roles: step.missing.join(", ") });
+    if (step.kind === "SQUAD") return t("ut.casa.squad", { roles: step.missing.map(roleName).join(", ") });
     if (step.kind === "DUE") {
       const { due } = step;
       if (due.id === "CHECKPOINT") return t(DUE_TITLE[due.id], { division: td(U.divisionLabel(due.division)) });
@@ -214,8 +206,7 @@ function useTitle({ s, now }: Pick<Club, "s" | "now">) {
       return step.bench.swaps.length === 1 && out ? t("ut.casa.bench.one", { nick: card.nick, out: out.nick }) : t("ut.casa.bench.many", { n: step.bench.swaps.length });
     }
     if (step.kind === "STAR") {
-      const { cards, coach } = step.star;
-      if (coach) return t("ut.casa.star.coach", { nick: coach.signs.nick });
+      const { cards } = step.star;
       return cards.length === 1 ? t("ut.casa.star.card", { nick: cards[0].card.nick }) : t("ut.casa.star.draw");
     }
     if (step.kind === "WEEKEND") return t("ut.casa.weekend", { n: U.WEEKEND_MAJOR_MATCHES - step.left + 1, max: U.WEEKEND_MAJOR_MATCHES });
@@ -301,17 +292,18 @@ function useScene(step: H.UtStep, club: Club): Scene {
       thing: <Loot rewards={step.due.rewards} />,
     };
   if (step.kind === "PACK") {
-    const pack = U.getUtPack(step.packId)!;
+    const pack = U.getUtPack(step.packId)!,
+      sure = U.promisedCards(s, pack.id);
     return {
       art: "/art/mode-ut.webp",
       where: t("ut.packs"),
       children: (
         <>
           <p>
-            <Phrase text={t("ut.casa.pack.why")} parts={{ pct: <b>{pct(U.packUpgrade(s, pack))}</b> }} />
+            {sure ? <b>{t("ut.casa.pack.sure")}</b> : <Phrase text={t("ut.casa.pack.why")} parts={{ pct: <b>{pct(U.packUpgrade(s, pack))}</b> }} />}
           </p>
           <dl className="uth-odds" aria-label={t("ut.store.odds")}>
-            {U.packOverallBands(pack).map(({ id, perPack }) => (
+            {U.packOverallBands(pack, sure).map(({ id, perPack }) => (
               <div key={id} style={{ "--p": perPack } as CSSProperties}>
                 <dt>{id}</dt>
                 <dd>{pct(perPack)}</dd>
@@ -356,7 +348,7 @@ function useScene(step: H.UtStep, club: Club): Scene {
   }
   if (step.kind === "STAR") {
     const { star } = step,
-      { cards, coach, gives } = star,
+      { cards, gives } = star,
       challenge = U.getSbcChallenge(star.challengeId, now)?.name,
       points = num(star.points),
       back = star.reward.coins;
@@ -366,16 +358,14 @@ function useScene(step: H.UtStep, club: Club): Scene {
       children: (
         <>
           <p>
-            {coach
-              ? t("ut.casa.star.coach.why", { nick: coach.signs.nick, points, out: coach.best.nick })
-              : cards.length === 1
-                ? t("ut.casa.star.card.why", { nick: cards[0].card.nick, points, out: cards[0].out?.nick ?? "" })
-                : t("ut.casa.star.draw.why", { n: cards.length, points })}
+            {cards.length === 1
+              ? t("ut.casa.star.card.why", { nick: cards[0].card.nick, points, out: cards[0].out?.nick ?? "" })
+              : t("ut.casa.star.draw.why", { n: cards.length, points })}
           </p>
           <p>{back ? t("ut.casa.star.back", { gives: near(gives), coins: num(back) }) : t("ut.casa.star.gives", { gives: near(gives) })}</p>
         </>
       ),
-      act: <Sure label={t("ut.casa.dme.go")} sure={t("ut.casa.dme.sure")} onSure={() => run(H.deliverStar(s, star), challenge)} />,
+      act: <Sure label={t("ut.casa.dme.go")} sure={t("ut.casa.dme.sure")} onSure={() => run(H.deliverDme(s, star), challenge)} />,
       thing: (
         <Deal s={s} ids={star.ids} star>
           <Prize star={star} />
@@ -607,7 +597,7 @@ function Week({ s, now }: Pick<Club, "s" | "now">) {
             {team.map((p) => (
               <span key={p.playerId} data-mine={mine.has(p.playerId) || undefined}>
                 <Portrait ut size="sm" nick={p.nick} displayClubId="" />
-                {mine.has(p.playerId) ? `+${U.FIRE_BOOST}` : p.role}
+                {mine.has(p.playerId) ? `+${U.FIRE_BOOST}` : roleName(p.role)}
               </span>
             ))}
           </span>

@@ -91,7 +91,8 @@ describe('nenhuma resposta serve para quase todo mundo', () => {
   });
 
   it('nas casas do Ultimate', () => {
-    const battles = Array.from({ length: 30 }, (_, i) => U.createUtState({ clubName: 'Brasa', clubTag: 'BRS', seed: i + 1 })).flatMap((s) => s.squadBattles);
+    // Oitocentos elencos: em 120, o sorteio sozinho já anda quatro pontos para cada lado.
+    const battles = Array.from({ length: 200 }, (_, i) => U.createUtState({ clubName: 'Brasa', clubTag: 'BRS', seed: i + 1 })).flatMap((s) => s.squadBattles);
     spreadOut(battles.map((b) => U.readSquad(b.squad).style), 0.15);
   });
 });

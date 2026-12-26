@@ -2,9 +2,10 @@
 // certo pesa; e a chance que a tela mostra é a da partida que abre.
 import { describe, expect, it } from 'vitest';
 import type { LiveMatchState, MapId, MapMeta, TeamStyle } from '../../types.ts';
+import { PLAYER_ROLES } from '../../data/realTeams.ts';
 import { counterOf, matchupPp, rivalRead, TEAM_STYLES } from '../coach.ts';
 import { averagePp } from '../prep.ts';
-import { averageOverall } from './cards.ts';
+import { averageOverall, createUtCard } from './cards.ts';
 import { COACH_PP } from './coaching.ts';
 import { lineupTeamwork, UT_COACHES, UT_SPECIAL_COACHES } from './chemistry.ts';
 import { benchOf, buildUtMatch } from './matchFlow.ts';
@@ -30,10 +31,10 @@ const drafted = (s = drafting()): UtState => {
   const picks = [...Object.entries(offers).map(([role, cards]) => [role, cards[0].id]), ['COACH', coachOffers[0]], ['MAPA', mapOffers[0]]];
   return picks.reduce((state, [slot, id]) => U.pickDraftSlot(state, slot as U.DraftSlot, id).state, s);
 };
-/** Os rivais da casa: os da Arena e as Squad Battles de quatro clubes. Só os da Arena são poucos para ter todo estilo. */
+/** Os rivais da casa: os da Arena e as Squad Battles de doze clubes. Com menos, falta um jogo parelho em algum estilo. */
 const houses: UtRival[] = [
   ...U.communityOpponents().map((o) => U.houseRival(o.id)!),
-  ...[1, 2, 3, 4].flatMap((seed) => club(seed).squadBattles.map(U.battleRival)),
+  ...Array.from({ length: 12 }, (_, i) => club(i + 1)).flatMap((s) => s.squadBattles.map(U.battleRival)),
 ];
 /** O rival da casa daquele estilo mais parelho com o clube: longe disso, a mesma vantagem rende menos chance. */
 const evenRival = (s: UtState, style: TeamStyle): UtRival => {
@@ -125,13 +126,12 @@ describe('técnico', () => {
 
   it('nenhum estilo é a resposta para tudo: contra o padrão os seis valem o mesmo, fora o idioma', () => {
     const squad = U.getActiveSquad(club());
-    const all = [...UT_COACHES, ...UT_SPECIAL_COACHES];
     // Quem fala a língua de dois do quinteto ajuda na conversa, mesmo sem ter para quem traduzir.
     const talks = (c: U.UtCoach) => !!U.coachValue(c, squad, {}).translates || lineupTeamwork(squad, { coachId: c.id }).clutchBonus > lineupTeamwork(squad).clutchBonus;
-    const silent = all.filter((c) => !talks(c)).map((c) => U.coachValue(c, squad, {}).even);
+    const silent = UT_COACHES.filter((c) => !talks(c)).map((c) => U.coachValue(c, squad, {}).even);
     expect(silent.length).toBeGreaterThan(3);
     expect(new Set(silent.map((n) => n.toFixed(6))).size).toBe(1);
-    for (const coach of all) {
+    for (const coach of [...UT_COACHES, ...UT_SPECIAL_COACHES]) {
       const { even, beats, loses } = U.coachValue(coach, squad, {});
       expect(even).toBeGreaterThan(3);
       expect(beats.points - loses.points).toBeGreaterThan(8);
@@ -139,10 +139,38 @@ describe('técnico', () => {
       // Correr e esperar custam ritmo na engine: o treino desses paga a conta.
       const [card] = U.createRivalsMatch(calling(coach.id, { ...club(), unlockedCoaches: ['guerri'] }), FRIDAY)!.prep!;
       const [least, most] = coach.style === 'ANTI_STRAT' ? [-0.2, 0.2] : [2.5, 3.5];
-      expect(averagePp(card) - COACH_PP, coach.nick).toBeGreaterThan(least);
-      expect(averagePp(card) - COACH_PP, coach.nick).toBeLessThan(most);
+      const pays = averagePp(card) - COACH_PP - (coach.extraPp ?? 0);
+      expect(pays, coach.nick).toBeGreaterThan(least);
+      expect(pays, coach.nick).toBeLessThan(most);
     }
   });
+
+  it('o que sai em DME ganha do melhor livre na maioria dos clubes que fecham o desafio, e nunca por mais de um ponto', () => {
+    const PACKS = [['BRONZE', 3], ['BRONZE', 6], ['OURO_RMR', 10], ['OURO_RMR', 20], ['MAJOR_FOIL', 8], ['LENDAS_BR', 8]] as const;
+    for (const signs of UT_SPECIAL_COACHES) {
+      const { id } = U.SBC_CHALLENGES.find((c) => c.reward.coachId === signs.id)!;
+      let clubs = 0, better = 0;
+      for (let n = 0; n < 48; n++) {
+        const [pack, count] = PACKS[n % PACKS.length];
+        let s = club(n + 1);
+        for (let i = 0; i < count; i++) s = U.openStorePack({ ...s, utCoins: 999_999 }, pack, FRIDAY, n * 100 + i).state;
+        s = U.autoBuildSquad(s, 'FORCA', FRIDAY).state;
+        if (!U.suggestSbcCards(s, id, FRIDAY).valid) continue;
+        /** Em pontos de chance, contra um rival de cada estilo. */
+        const against = (c: U.UtCoach) => {
+          const { even, beats, loses } = U.coachValue(c, U.getActiveSquad(s), U.powerContext(s, FRIDAY));
+          return TEAM_STYLES.map((style) => [beats, loses].find((x) => x.style === style)?.points ?? even);
+        };
+        const free = UT_COACHES.map(against);
+        const gains = against(signs).map((points, i) => points - Math.max(...free.map((f) => f[i])));
+        expect(Math.max(...gains), `${signs.nick}, clube ${n}`).toBeLessThanOrEqual(1);
+        clubs++;
+        better += Number(gains[TEAM_STYLES.indexOf('PADRAO')] > 0);
+      }
+      expect(clubs).toBeGreaterThan(20);
+      expect(better / clubs, signs.nick).toBeGreaterThan(0.5);
+    }
+  }, 60_000);
 
   it('o técnico que sai em DME só senta depois de liberado', () => {
     const s = club();
@@ -259,13 +287,46 @@ describe('carta e clube', () => {
     const s = club();
     const five = U.getActiveSquad(s);
     const worse = { ...five[1], id: 'reserva', playerId: 'outro', overall: five[1].overall - 8 };
-    expect(U.cardPoints(s, worse)).toMatchObject({ out: { id: five[1].id } });
-    expect(U.cardPoints(s, worse)!.points).toBeLessThan(-3);
+    expect(U.cardPoints(s, worse, FRIDAY)).toMatchObject({ out: { id: five[1].id } });
+    expect(U.cardPoints(s, worse, FRIDAY)!.points).toBeLessThan(-3);
     const grown = { ...five[1], overall: five[1].overall + 5 };
-    expect(U.cardPoints(s, grown)).toMatchObject({ out: null });
-    expect(U.cardPoints(s, grown)!.points).toBeGreaterThan(2);
+    expect(U.cardPoints(s, grown, FRIDAY)).toMatchObject({ out: null });
+    expect(U.cardPoints(s, grown, FRIDAY)!.points).toBeGreaterThan(2);
     // O mesmo jogador não entra duas vezes.
-    expect(U.cardPoints(s, { ...worse, playerId: five[2].playerId })).toBeNull();
+    expect(U.cardPoints(s, { ...worse, playerId: five[2].playerId }, FRIDAY)).toBeNull();
+  });
+
+  it('os pontos que a tela diz são os da partida: a força por trás da chance anda o que a troca prometeu', () => {
+    const week = U.teamOfTheWeek(U.weekOf(FRIDAY)).map((p) => U.getUtTemplate(`base-${p.playerId}`)!);
+    const best = PLAYER_ROLES.flatMap((role) => U.UT_CARD_CATALOG.filter((t) => t.role === role).sort((a, b) => b.overall - a.overall).slice(0, 5));
+    // Longe do parelho a mesma força rende menos chance: a comparação volta à régua da força, que é a da promessa.
+    const odds = (p: number) => Math.log(p / (1 - p)), perPoint = odds(0.5 + U.evenPoints(1) / 100);
+    const lead = (s: UtState) => odds(U.utChance(U.clubFixture(s, houses[0], undefined, FRIDAY))!) / perPoint;
+    let swaps = 0;
+    // Clube novo com os cinco da semana no banco, e clube com o melhor do jogo, onde a engine já não conta tudo.
+    for (const added of [week, best]) for (const seed of [5, 9, 23]) {
+      const deep = { ...club(seed), clubCards: [...club(seed).clubCards, ...added.map((t, i) => createUtCard(t, 1, `x${i}`))] };
+      const s = added === best ? U.autoBuildSquad(deep, 'FORCA', FRIDAY).state : deep;
+      for (const card of s.clubCards) {
+        const worth = U.cardPoints(s, card, FRIDAY), next = U.setSquadCard(s, card.role, card.id);
+        if (!worth?.out || !next.ok) continue;
+        swaps++;
+        expect(U.evenPoints(lead(next.state) - lead(s)), `clube ${seed}: ${card.nick}`).toBeCloseTo(worth.points, 6);
+      }
+    }
+    expect(swaps).toBeGreaterThan(60);
+  });
+
+  it('quem está Em Chamas pesa na semana dele: o melhor quinteto de hoje conta com ele, e o de sempre não', () => {
+    const s = club(), hot = U.teamOfTheWeek(U.weekOf(FRIDAY)).find((p) => p.role === 'AWP')!;
+    const awp = U.getActiveSquad(s).find((c) => c.role === 'AWP')!;
+    // Um ponto de overall a menos que o titular, e três a mais enquanto a semana durar.
+    const star: UtCard = { ...awp, id: 'quente', playerId: hot.playerId, nick: hot.nick, overall: awp.overall - 1 };
+    const deep = { ...s, clubCards: [...s.clubCards, star] };
+    expect(U.cardPoints(deep, star, FRIDAY)!.points).toBeGreaterThan(1);
+    expect(U.cardPoints(deep, star, FRIDAY + 7 * 86_400_000)!.points).toBeLessThan(0);
+    expect(U.autoBuildSquad(deep, 'FORCA', FRIDAY).state.activeSquad.AWP).toBe('quente');
+    expect(U.autoBuildSquad(deep, 'FORCA', null).state.activeSquad.AWP).toBe(awp.id);
   });
 
   it('nome e sigla que cabem no campo entram inteiros no clube', () => {

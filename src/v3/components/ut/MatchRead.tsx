@@ -99,13 +99,14 @@ export function CoachList({ s, run }: Club) {
   const { t } = useI18n(),
     squad = U.getActiveSquad(s),
     signedUp = U.coachesOf(s),
-    current = U.findCoach(s.coachId)?.id;
+    current = U.findCoach(s.coachId)?.id,
+    [now] = useState(() => Date.now());
   const about = (coach: U.UtCoach) => {
-    const { even, beats, loses, translates } = U.coachValue(coach, squad, U.chemistryContext(s));
+    const { even, beats, loses, translates } = U.coachValue(coach, squad, U.powerContext(s, now));
     return (
       <>
         <b>{coach.nick}</b>
-        <strong>{points(even)}</strong>
+        <strong>{t("ut.casa.star.adds", { points: points(even) })}</strong>
         <small>{t(STYLE_LABEL[coach.style])} · {coach.languages.map((l) => td(l)).join(", ")}</small>
         <small>{td(coach.work.label)}</small>
         <small data-tone="up">{t("ut.coach.against", { points: points(beats.points), style: t(STYLE_LABEL[beats.style]) })}</small>
@@ -130,7 +131,7 @@ export function CoachList({ s, run }: Club) {
         ))}
         <button aria-pressed={!current} onClick={() => run(U.setCoach(s, null))}>
           <b>{t("ut.read.none")}</b>
-          <strong>0</strong>
+          <strong>{t("ut.casa.star.adds", { points: 0 })}</strong>
           <small>{t("ut.read.noneNote")}</small>
         </button>
       </div>

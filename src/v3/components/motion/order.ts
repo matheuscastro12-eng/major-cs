@@ -19,7 +19,7 @@ export const ORDER: Order = {
   "carreira/balanco": ["campanha", "jogadores", "numeros"] satisfies CupStep[],
   solo: ["hub", "atleta", "evolucao", "dinheiro", "radar", "jornada", "hltv"],
   "solo/hltv": PORTAL,
-  ut: ["hub", "totw", "passe", "elenco", "evolucoes", "jogar", "online", "battles", "major", "draft", "arena", "historico", "lendas", "dmes", "packs", "capsulas", "cosmeticos", "mercado"],
+  ut: ["hub", "totw", "passe", "elenco", "evolucoes", "jogar", "online", "battles", "major", "draft", "arena", "historico", "album", "lendas", "dmes", "packs", "capsulas", "cosmeticos", "mercado"],
   "ut/major": ["serie", "suico", "treino"],
   hltv: PORTAL,
   // Recuperar a senha é tela de dentro das duas.

@@ -1,9 +1,13 @@
 // Vitrine da loja: chance por faixa de overall, destaques, oferta do dia e o pack da Seleção da Semana. O sorteio dos
 // quatro packs fixos continua em store.ts.
-import { makeRng, pick } from '../../../engine/rng.ts';
+import { makeRng, pick, weightedIndex } from '../../../engine/rng.ts';
+import type { Rng } from '../../../engine/rng.ts';
+import { PLAYER_ROLES } from '../../data/realTeams.ts';
 import { hashSeed } from '../career.ts';
 import { createUtCard, drawWeights, getUtTemplate, PRINT_RUN, rarityRank, UT_RARITIES } from './cards.ts';
+import { getActiveSquad } from './club.ts';
 import { auctionNet } from './market.ts';
+import { cardPoints, TEAM_WORTH } from './power.ts';
 import { advanceMissions } from './seasonPass.ts';
 import { getUtPack, openUtPack, packPool, rollPack, UT_PACK_CATALOG } from './store.ts';
 import { nextDayReset, nextWeekReset, teamOfTheWeek, weekOf } from './totw.ts';
@@ -24,33 +28,44 @@ export interface OverallBand {
 
 const bandOf = (overall: number): OverallBandId => BANDS.find((b) => overall >= b.min)!.id;
 
+const chancesOf = new WeakMap<UtPack, [UtCardTemplate, number][]>();
 /** Cada carta que o pack pode dar e a chance dela por carta aberta. É a mesma conta do sorteio, sem simulação. */
 function pullChances(pack: UtPack): [UtCardTemplate, number][] {
+  const known = chancesOf.get(pack);
+  if (known) return known;
   // Raridade sem carta no recorte é sorteada de novo: a chance dela se divide entre as outras.
   const pools = UT_RARITIES.map((r) => ({ odds: pack.odds[r], pool: packPool(pack, r) })).filter((p) => p.odds > 0 && p.pool.length);
   const totalOdds = pools.reduce((sum, p) => sum + p.odds, 0);
-  return pools.flatMap(({ odds, pool }) => {
+  const chances = pools.flatMap(({ odds, pool }) => {
     const weights = drawWeights(pool), total = weights.reduce((sum, w) => sum + w, 0);
     return pool.map((t, i): [UtCardTemplate, number] => [t, (odds / totalOdds) * (weights[i] / total)]);
   });
+  chancesOf.set(pack, chances);
+  return chances;
 }
-const atLeastOne = (perCard: number, pack: UtPack) => 1 - (1 - perCard) ** pack.cards;
+const atLeastOne = (perCard: number, cards: number) => 1 - (1 - perCard) ** cards;
+type Pick = (t: UtCardTemplate) => boolean;
+const chanceOf = (chances: [UtCardTemplate, number][], is: Pick) => chances.reduce((sum, [t, p]) => sum + (is(t) ? p : 0), 0);
+
+/** A chance de sair quem `is` escolhe, por carta e no pack. Com `sure`, só nos packs que trazem ao menos uma dessas cartas. */
+function pullOdds(pack: UtPack, is: Pick, sure?: Promised): { perCard: number; perPack: number } {
+  const chances = pullChances(pack), one = chanceOf(chances, is), n = pack.cards;
+  if (!sure) return { perCard: one, perPack: atLeastOne(one, n) };
+  const hit = chanceOf(chances, (t) => sure.has(t)), both = chanceOf(chances, (t) => sure.has(t) && is(t)), kept = atLeastOne(hit, n);
+  return { perCard: (both + (one - both) * atLeastOne(hit, n - 1)) / kept, perPack: 1 - ((1 - one) ** n - (1 - one - hit + both) ** n) / kept };
+}
 
 /** Quanto o pack deixa em média, aberto e vendido inteiro no leilão. */
 export const packResale = (pack: UtPack): number => pack.cards * pullChances(pack).reduce((sum, [t, p]) => sum + p * auctionNet(t), 0);
 
-/** A chance de cada faixa de overall, somada carta a carta. */
-export function packOverallBands(pack: UtPack): OverallBand[] {
-  const chance: Record<OverallBandId, number> = { '88+': 0, '84-87': 0, '80-83': 0, '<80': 0 };
-  for (const [t, p] of pullChances(pack)) chance[bandOf(t.overall)] += p;
-  return BANDS.map(({ id }) => ({ id, perCard: chance[id], perPack: atLeastOne(chance[id], pack) }));
-}
+/** A chance de cada faixa de overall e de cada raridade. */
+export const packOverallBands = (pack: UtPack, sure?: Promised): OverallBand[] => BANDS.map(({ id }) => ({ id, ...pullOdds(pack, (t) => bandOf(t.overall) === id, sure) }));
+export const packRarities = (pack: UtPack, sure?: Promised) => UT_RARITIES.map((id) => ({ id, ...pullOdds(pack, (t) => t.rarity === id, sure) }));
 
 /** Chance de vir ao menos uma carta de overall maior que o do titular da função dela. */
 export function packUpgrade(state: UtState, pack: UtPack): number {
   const five = state.clubCards.filter((c) => state.activeSquad[c.role] === c.id);
-  const better = ([t]: [UtCardTemplate, number]) => !five.some((c) => (c.role === t.role ? c.overall >= t.overall : c.playerId === t.playerId));
-  return atLeastOne(pullChances(pack).filter(better).reduce((sum, [, p]) => sum + p, 0), pack);
+  return pullOdds(pack, (t) => !five.some((c) => (c.role === t.role ? c.overall >= t.overall : c.playerId === t.playerId))).perPack;
 }
 
 /** As melhores cartas que podem sair, um jogador por vez. */
@@ -58,6 +73,42 @@ export function packHighlights(pack: UtPack, count = 5): UtCardTemplate[] {
   return UT_RARITIES.filter((r) => pack.odds[r] > 0).flatMap((r) => packPool(pack, r))
     .sort((a, b) => b.overall - a.overall || rarityRank(b.rarity) - rarityRank(a.rarity))
     .filter((t, i, all) => all.findIndex((x) => x.nick === t.nick) === i).slice(0, count);
+}
+
+// ─── Pack de boas-vindas ─────────────────────────────────────────────────────
+
+/** Os modelos que o pack de boas-vindas promete, ao menos um. null quando não há promessa. */
+export type Promised = Set<UtCardTemplate> | null;
+const promises = new WeakMap<UtState, { week: string; sure: Promised }>();
+
+/**
+ * O primeiro pack do clube traz alguém para o quinteto de hoje: uma carta que se sente na partida, ou que fecha a vaga
+ * aberta. A tela diz isso no lugar da chance, e a chance do resto é a dos packs que cumprem.
+ */
+export function promisedCards(state: UtState, packId: UtPackId, now = Date.now()): Promised {
+  if (packId !== 'BRONZE' || !state.firstPack || !state.unopenedPacks.BRONZE) return null;
+  const known = promises.get(state), week = weekOf(now);
+  if (known?.week === week) return known.sure;
+  const five = getActiveSquad(state), open = PLAYER_ROLES.filter((r) => !five.some((c) => c.id === state.activeSquad[r]));
+  const enters = (t: UtCardTemplate) => (open.length
+    ? open.includes(t.role) && !five.some((c) => c.playerId === t.playerId)
+    : (cardPoints(state, createUtCard(t, 1, 0), now)?.points ?? 0) >= TEAM_WORTH);
+  const cards = pullChances(getUtPack(packId)!).map(([t]) => t).filter(enters), sure = cards.length ? new Set(cards) : null;
+  promises.set(state, { week, sure });
+  return sure;
+}
+
+/** O sorteio de sempre, contando só os packs em que vem alguém de `sure`. */
+function rollPromised(pack: UtPack, sure: Set<UtCardTemplate>, rng: Rng): UtCardTemplate[] {
+  const chances = pullChances(pack), hit = chanceOf(chances, (t) => sure.has(t)), pulled: UtCardTemplate[] = [];
+  while (pulled.length < pack.cards) {
+    // Enquanto falta quem foi prometido, a vez dele é a chance de sair agora entre as cartas que restam. Na última, é certa.
+    const left = pack.cards - pulled.length;
+    const now = pulled.some((t) => sure.has(t)) ? null : left === 1 || rng() < hit / atLeastOne(hit, left);
+    const pool = chances.filter(([t]) => !pulled.includes(t) && (now === null || sure.has(t) === now));
+    pulled.push(pool[weightedIndex(rng, pool.map(([, p]) => p))][0]);
+  }
+  return pulled;
 }
 
 // ─── Pack da Seleção da Semana ───────────────────────────────────────────────
@@ -145,7 +196,11 @@ export function openDailyDeal(state: UtState, now = Date.now(), seed?: number): 
   return counted(openUtPack(paid, id, seed), now);
 }
 
-/** openUtPack com o progresso da temporada. É o que a loja usa. */
-export const openStorePack = (state: UtState, packId: UtPackId, now = Date.now(), seed?: number): Opened => counted(openUtPack(state, packId, seed), now);
+/** openUtPack com o progresso da temporada e a promessa do pack de boas-vindas. É o que a loja usa. */
+export function openStorePack(state: UtState, packId: UtPackId, now = Date.now(), seed?: number): Opened {
+  const sure = promisedCards(state, packId, now);
+  const opened = counted(openUtPack(state, packId, seed, sure ? (pack, rng) => rollPromised(pack, sure, rng) : undefined), now);
+  return opened.ok && state.firstPack && packId === 'BRONZE' ? { ...opened, state: { ...opened.state, firstPack: undefined } } : opened;
+}
 
 export const totwPackEndsAt = nextWeekReset;

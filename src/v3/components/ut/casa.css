@@ -33,14 +33,14 @@
 .utcab .utShell .uth-act .action { min-width: 200px; min-height: 52px; justify-content: center; font-size: 18px; }
 .uth-thing { display: grid; align-items: center; min-width: 0; }
 
-/* Cinco em pé, no corte do telão. A cor é a do clube. */
-.uth-five { display: grid; grid-template: minmax(0, 1fr) repeat(3, auto) / repeat(5, minmax(0, 1fr)); align-self: stretch; min-width: 0; }
-.utcab .utShell .uth-five li {
+/* Gente em pé, no corte do telão: cinco na Casa, três na entrada do modo. A cor é a do clube. */
+.uth-five { display: grid; grid-template: minmax(0, 1fr) repeat(3, auto) / repeat(var(--n, 5), minmax(0, 1fr)); align-self: stretch; min-width: 0; }
+:is(.utcab .utShell, .ute) .uth-five li {
   position: relative;
   display: grid;
   /* Nome com nome, nota com nota: quem tem uma linha a mais não sobe o próprio nome. */
   grid-row: 1 / -1;
-  grid-template-rows: subgrid;
+  grid-template: subgrid / minmax(0, 1fr);
   justify-items: center;
   overflow: hidden;
   margin-inline: -7px;
@@ -51,11 +51,11 @@
   color: #fff;
 }
 .uth-five li::after { content: ""; position: absolute; inset: 55% 0 0; background: linear-gradient(transparent, #060a0fe6 70%); }
-.utcab .uth-five :is(.portrait, .drawn) { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; border-radius: 0; background: none; }
-.utcab .uth-five .portrait[data-framed] { --at-y: 38cqh; --size: 21cqh; }
+:is(.utcab, .ute) .uth-five :is(.portrait, .drawn) { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; border-radius: 0; background: none; }
+:is(.utcab, .ute) .uth-five .portrait[data-framed] { --at-y: 38cqh; --size: 21cqh; }
 .uth-five :is(b, small) { z-index: 1; max-width: 100%; overflow: hidden; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
 .uth-five b { grid-row: 2; font: 800 clamp(15px, 1.5vw, 22px)/1.1 var(--display); }
-.utcab .utShell .uth-five small { color: #c9d6e2; font: 600 14px/20px var(--font-ui); }
+:is(.utcab .utShell, .ute) .uth-five small { color: #c9d6e2; font: 600 14px/20px var(--font-ui); letter-spacing: 0; text-transform: none; }
 .uth-five small { grid-row: 3; }
 .uth-five small + small { grid-row: 4; }
 
@@ -140,7 +140,6 @@
 .utcab .utShell .uth-five[data-pool] li { grid-row: span 4; margin-block-end: 8px; }
 .uth-trade > .uth-five[data-pool] b { font: 800 18px/22px var(--display); }
 .utcab .uth-five[data-pool] .portrait[data-framed] { --at-y: 34cqh; --size: 30cqh; }
-.uth-trade > .uth-five[data-one] { grid-template-columns: minmax(0, 200px); place-content: stretch center; align-self: center; height: 280px; }
 .utcab .utShell .uth-five small[data-up] { color: #7ee2a8; font: 800 18px/22px var(--display); }
 
 /* ── Depois ── */
@@ -201,7 +200,7 @@
   .utcab .utShell .uth-next button { min-height: 56px; padding: 8px 0; border-left: 0; border-top: 1px solid var(--line); }
   .utcab .utShell .uth-five li { margin-inline: -3px; padding-bottom: 8px; }
   .uth-five b { font-size: 14px; font-weight: 700; }
-  .utcab .utShell .uth-five small { font: 600 14px/15px var(--display); white-space: normal; }
+  :is(.utcab .utShell, .ute) .uth-five small { font: 600 14px/15px var(--display); white-space: normal; }
   .uth-trade { padding-block: 14px; }
   /* Sem largura para os cinco e o prêmio lado a lado, a troca desce. */
   .uth-trade:not([data-cards], [data-star]) { grid-template-columns: minmax(0, 1fr); gap: 8px; }
@@ -219,7 +218,6 @@
   .uth-five[data-pool] li::after { content: none; }
   .uth-trade > .uth-five[data-pool] b { font: 700 15px/22px var(--display); }
   .uth-five[data-pool] small:not([data-up]) { display: none; }
-  .uth-trade > .uth-five[data-one] { height: 200px; }
   .uth-loot { gap: 14px 20px; }
   .utcab .utShell .uth-thing > .uth-loot { padding-block: 20px 4px; }
   .uth-loot .uth-sachet { width: 92px; }
