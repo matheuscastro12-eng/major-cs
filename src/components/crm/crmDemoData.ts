@@ -53,6 +53,7 @@ const tests: Record<AccountFilter, (a: AdminAccount) => boolean> = {
   premium: (a) => a.paid,
   gratuito: (a) => a.kind === 'conta' && !a.paid,
   fundador: (a) => a.isFounder,
+  pos_lancamento: (a) => a.paid && !!a.paidAt && a.paidAt >= '2026-12-27T14:08:35.000Z',
   admin: (a) => a.isAdmin,
   pendente: (a) => a.kind === 'pendente',
   sem_conta: (a) => a.kind === 'pago_sem_conta',
@@ -89,6 +90,7 @@ const kpis: AccountsKpis = {
   fundadores: 500,
   vagasFundadorUsadas: 500,
   limiteFundador: 500,
+  posLancamento: { compras: 12, cents: 42000 },
   admins: 1,
   pendentes: 504,
   pagosSemConta: 10,
@@ -318,10 +320,21 @@ export const demoApi: typeof live = {
           { method: 'stripe', product: 'passe', orders: 90, cents: 180000 },
         ],
       },
+      career: {
+        weeks: 26,
+        people: [
+          { far: 0, free: 210, paid: 14 },
+          { far: 4, free: 120, paid: 18 },
+          { far: 10, free: 74, paid: 21 },
+          { far: 26, free: 31, paid: 9 },
+          { far: 27, free: 12, paid: 26 },
+        ],
+      },
       funnel: {
         available: true,
         days: [
           ['v3-hub', 1180, 164],
+          ['v3-campanha', 320, 58],
           ['v3-temporada-2', 510, 131],
           ['v3-online', 160, 26],
         ].flatMap(([src, views, opens]) =>

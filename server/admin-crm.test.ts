@@ -9,7 +9,7 @@ import beta from '../api/beta.js';
 import { requestAccess } from '../src/state/beta.js';
 import { adminSessionAlive } from '../src/state/adminSession.js';
 import {
-  buildPeople, buildTrend, computeKpis, CRM_FILTERS, FILTER_TESTS, isoDay, lifetimeSales, listOrders, listPeople, matchesSearch, parseListQuery, planRepairs,
+  buildPeople, buildTrend, computeKpis, CRM_FILTERS, FILTER_TESTS, isoDay, lifetimeSales, listOrders, listPeople, matchesSearch, parseListQuery, planRepairs, LAUNCH_AT, salesAfterLaunch,
   ORDER_FILTERS, salesByMethod, spDay, toIso, type ConfirmedSale, type CrmSnapshot, type Order, type OrderTotal, type Person,
 } from './admin-crm.js';
 import { signAdminSession } from './auth.js';
@@ -146,6 +146,23 @@ const pixOf = (email: string, n = 1) => `rtm-${email}-176640000${n}`;
 const paid = (email: string, cents: number, days = 60, n = 1): { event: Row; sale: ConfirmedSale } =>
   ({ event: { correlation_id: pixOf(email, n), created_at: ago(days) }, sale: { ck: checkoutKey(pixOf(email, n)), day: spDay(ago(days).getTime()), method: 'pix', cents } });
 const receita = (l: Person[], price: number, sales: ConfirmedSale[], orders: OrderTotal[] = []) => computeKpis(l, price, lifetimeSales(l, price, sales), orders, NOW).receita;
+
+test('pós-lançamento: só quem pagou depois, sem cortesia, com o valor que entrou', () => {
+  const at = (min: number) => new Date(Date.parse(LAUNCH_AT) + min * 60_000);
+  const sale = (email: string, cents: number): { event: Row; sale: ConfirmedSale } => ({ event: { correlation_id: pixOf(email), created_at: at(5) }, sale: { ck: checkoutKey(pixOf(email)), day: spDay(at(5).getTime()), method: 'pix', cents } });
+  const real = sale('valor@x.com', 3000);
+  const all = buildPeople(snap({
+    accounts: ['antes', 'valor', 'preco', 'amigo'].map((n) => acc(`${n}@x.com`, n === 'amigo' ? { payment_method: 'admin' } : {})),
+    paidEmails: [{ email: 'antes@x.com', created_at: at(-1) }, { email: 'valor@x.com', created_at: at(5) }, { email: 'preco@x.com', created_at: at(9) }, { email: 'amigo@x.com', created_at: at(9) }, { email: 'orfao@x.com', created_at: at(20) }],
+    pixEvents: [real.event],
+  }), Date.parse(LAUNCH_AT) + 86_400_000);
+  const day = spDay(LAUNCH_AT), next = spDay(at(1440).getTime());
+  assert.deepEqual(salesAfterLaunch(all, 3500, [real.sale]), { compras: 3, cents: 3000 + 2 * 3500 });
+  assert.equal(listPeople(all, parseListQuery({})).facets.pos_lancamento, 3, 'o filtro da lista mostra as mesmas pessoas');
+  // quem comprou e excluiu a conta: do dia seguinte em diante é certo que foi depois
+  const gone = [{ ck: 'a', day, method: 'pix', cents: 3500 }, { ck: 'b', day: next, method: 'pix', cents: null }, { ck: 'c', day: null, method: 'pix', cents: 3500 }];
+  assert.deepEqual(salesAfterLaunch([], 3500, [], gone), { compras: 1, cents: 3500 });
+});
 
 test('receita: valor real das vendas confirmadas + preço atual só pras antigas', () => {
   const real = [paid('p0@x.com', 2000), paid('p1@x.com', 2000)];

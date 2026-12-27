@@ -235,7 +235,7 @@ function Game() {
   const leadsTo = (m: LiveMatchState) =>
     mode === "solo" ? t("solo.semana") : mode === "ut" ? utPageName(utHome(m.id)) : closeFm(m)?.next.name;
   useSaves({ desk, p, s, u, profile, solo, ut, playing: broadcasting });
-  useFunnel({ mode, solo: s, ut: u, match: broadcasting ? match : null });
+  useFunnel({ mode, career: f, solo: s, ut: u, match: broadcasting ? match : null });
   useEffect(() => void settleCard(), []);
   useEffect(() => {
     wakeInvite();

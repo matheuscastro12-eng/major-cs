@@ -35,8 +35,13 @@ export function Overview({
           },
           {
             name: 'Fundadores',
-            value: num(k.fundadores) + ' / ' + num(k.limiteFundador),
-            sub: 'Vagas usadas · ' + num(k.vagasFundadorUsadas),
+            value: num(k.fundadores),
+            sub: 'Os primeiros a comprar',
+          },
+          {
+            name: 'Vendas pós-lançamento',
+            value: num(k.posLancamento.compras),
+            sub: money(k.posLancamento.cents) + ' desde 27/12',
             main: true,
           },
           {
@@ -204,7 +209,8 @@ function OfferTest({ rows }: { rows: OfferEvent[] }) {
   );
 }
 /** Do site à compra, e de onde veio quem viu a oferta. Uma pessoa conta uma vez por dia em cada passo. */
-function Funnel({ data: { days, visitorsAvailable, funnel } }: { data: RevenueData }) {
+function Funnel({ data }: { data: RevenueData }) {
+  const { days, visitorsAvailable, funnel } = data;
   if (!funnel?.available || !visitorsAvailable)
     return (
       <section>
@@ -272,8 +278,44 @@ function Funnel({ data: { days, visitorsAvailable, funnel } }: { data: RevenueDa
           'Ninguém viu a oferta nesses dias.'
         )}
       </section>
+      <CareerReach data={data} />
       <OfferTest rows={funnel.ab ?? []} />
     </>
+  );
+}
+/** Quanta gente chegou a cada ponto da Carreira. Quem parou na semana 10 passou também pelas anteriores. */
+function CareerReach({ data }: { data: RevenueData }) {
+  const c = data.career;
+  if (!c) return null;
+  const at = (far: number, who: 'free' | 'paid') =>
+      sum(c.people.filter((p) => p.far >= far).map((p) => p[who])),
+    all = (far: number) => at(far, 'free') + at(far, 'paid'),
+    began = all(0),
+    rows: [string, number][] = [
+      ['Começaram uma carreira', 0],
+      ...[2, 4, 8, 13, 20, 26].map((w): [string, number] => ['Semana ' + w, w]),
+      ['Segunda temporada', c.weeks + 1],
+    ];
+  return (
+    <section>
+      <h2>Até onde jogam a Carreira · 28 dias</h2>
+      {began ? (
+        <Bars
+          max={began}
+          rows={rows.map(([name, far]) => ({
+            name,
+            value: all(far),
+            sub:
+              share(all(far), began) +
+              ' de quem começou · ' +
+              num(at(far, 'free')) +
+              ' sem conta paga',
+          }))}
+        />
+      ) : (
+        'Ainda sem registro. A contagem começou com esta versão.'
+      )}
+    </section>
   );
 }
 const PRODUCTS: Record<string, string> = {

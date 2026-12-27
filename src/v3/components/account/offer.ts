@@ -1,4 +1,4 @@
-// O que se sabe da conta antes de alguém entrar: se este endereço tem uma, e quantos selos de Fundador restam.
+// O que se sabe da conta antes de alguém entrar: se este endereço tem uma, e quanto ela custa.
 import { create } from "zustand";
 import { priceCents, setPriceCents, usePrice } from "../../../state/price";
 import { useI18n } from "../../i18n";
@@ -22,8 +22,7 @@ function remember(up: boolean) {
 export const useOffer = create<{
   /** null: ainda não se sabe. false: este endereço não tem conta (link de teste sem banco), e ela some da tela. */
   up: boolean | null;
-  seats: number;
-}>(() => ({ up: remembered() || null, seats: 0 }));
+}>(() => ({ up: remembered() || null }));
 
 async function get(path: string): Promise<Record<string, unknown>> {
   const r = await fetch(path, { signal: AbortSignal.timeout(10_000) }),
@@ -42,7 +41,7 @@ export async function askOffer(): Promise<void> {
   asked = true;
   try {
     const { accounts } = await get("/api/account?price=1"),
-      up = typeof accounts === "boolean" ? accounts : await askSeats();
+      up = typeof accounts === "boolean" ? accounts : typeof (await get("/api/account")).limit === "number";
     remember(up);
     // Um tropeço do servidor não esconde a conta de quem já a viu aqui.
     useOffer.setState({ up: up || remembered() });
@@ -50,13 +49,6 @@ export async function askOffer(): Promise<void> {
     asked = false;
     if (useOffer.getState().up === null) useOffer.setState({ up: false });
   }
-}
-/** true quando a conta respondeu. */
-export async function askSeats(): Promise<boolean> {
-  const { limit, founders } = await get("/api/account");
-  if (typeof limit !== "number") return false;
-  useOffer.setState({ seats: Math.max(0, limit - Number(founders)) });
-  return true;
 }
 
 /** O preço que o servidor cobra, no formato do idioma. Vazio enquanto ele não chega: nenhum outro valor aparece no lugar. */

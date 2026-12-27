@@ -129,6 +129,54 @@
   height: 30px;
 }
 
+/* Para quem ainda não tem a conta: o convite para guardar a campanha. */
+.run-keep {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px 24px;
+  margin: clamp(14px, 2.4vh, 24px) 0 0;
+  padding: 16px 0 0;
+  border: 0;
+  border-top: 1px solid #ffffff40;
+  background: none;
+}
+.rtm .run-keep h3 {
+  margin: 0 0 2px;
+  color: var(--ink);
+  font: 700 22px/26px var(--display);
+}
+.run-keep p {
+  max-width: 62ch;
+  margin: 0;
+  color: var(--soft);
+  font: 500 15px/22px var(--sans);
+}
+.run-keep > p > b {
+  color: var(--ink);
+  font: 800 26px/30px var(--display);
+}
+.rtm .run-keep > a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 8px 20px;
+  border-radius: 4px;
+  background: var(--ink);
+  color: #0b0e13;
+  font: 700 16px/20px var(--sans);
+  text-align: center;
+}
+.rtm .run-keep > a:hover {
+  background: #fff;
+}
+@media (max-width: 860px) {
+  .run-keep {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* Etapa 2 */
 .arr-player[data-first] {
   border-color: var(--accent);

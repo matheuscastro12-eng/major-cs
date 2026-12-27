@@ -14,11 +14,13 @@ export interface AdminAccount {
   streak: { current: number; best: number; lastDay: string | null };
   revokedAt: string | null; issues: AccountIssue[];
 }
-export type AccountFilter = 'todos' | 'premium' | 'gratuito' | 'fundador' | 'admin' | 'pendente' | 'sem_conta' | 'sem_nick' | 'sem_metodo' | 'inconsistente';
+export type AccountFilter = 'todos' | 'premium' | 'gratuito' | 'fundador' | 'pos_lancamento' | 'admin' | 'pendente' | 'sem_conta' | 'sem_nick' | 'sem_metodo' | 'inconsistente';
 export type AccountSort = 'created_at' | 'email' | 'nick' | 'status' | 'founder_no' | 'last_active';
 export interface AccountsQuery { query?: string; filter?: AccountFilter; sort?: AccountSort; dir?: 'asc' | 'desc'; page?: number; pageSize?: number; }
 export interface AccountsKpis {
-  totalContas: number; premiumAtivos: number; gratuitas: number; fundadores: number; vagasFundadorUsadas: number; limiteFundador: number; admins: number;
+  totalContas: number; premiumAtivos: number; gratuitas: number; fundadores: number; vagasFundadorUsadas: number; limiteFundador: number;
+  /** vitalícias vendidas depois que a versão nova entrou no ar */
+  posLancamento: { compras: number; cents: number }; admins: number;
   pendentes: number; pagosSemConta: number; semNick: number; semMetodo: number; inconsistentes: number;
   ativos7d: number; ativos30d: number; pagantes: number; cortesias: number; conversaoPct: number;
   porMetodo: { method: string; n: number }[];
@@ -143,6 +145,8 @@ export interface RevenueData {
   visitorsAvailable: boolean;
   days: RevenueDay[];
   allTime: { totalCents: number; vitByMethod: (MethodCount & { cents: number })[]; orders: RevenueAllTimeOrder[] };
+  /** até onde cada pessoa foi na Carreira, 28d. far = semanas corridas, 0 = só criou */
+  career?: { weeks: number; people: { far: number; free: number; paid: number }[] };
   /** opcional: servidor antigo (sem o funil deployado) não devolve o campo */
   funnel?: { available: boolean; days: FunnelEventDay[]; ab?: OfferEvent[] };
 }

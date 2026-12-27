@@ -71,10 +71,8 @@ export function CrmAccountDrawer({
   const pass = api.password;
   // O servidor recusa estas trocas: em vez de um botão que só responde erro, a gaveta diz por quê.
   const premium = a?.paid || a?.kind === 'pago_sem_conta',
-    seats = !!kpis && kpis.vagasFundadorUsadas < kpis.limiteFundador,
     onlyAdmin = !!a?.isAdmin && kpis?.admins === 1,
     canRevoke = !a?.isAdmin,
-    canFound = !!a?.paid && (a.founderNo !== null || seats),
     // sem conta nem cadastro, quem perde o acesso some da lista: a gaveta fecha junto
     leaves = a?.kind === 'pago_sem_conta' && !a.pendingAt;
   return (
@@ -225,7 +223,7 @@ export function CrmAccountDrawer({
                       : api.grantAccess(pass(), email),
                 ],
                 [
-                  a.isFounder || canFound,
+                  a.isFounder || a.paid,
                   (a.isFounder ? 'Desativar' : 'Ativar') + ' Fundador',
                   () => api.setAccountFounder(pass(), email, !a.isFounder),
                 ],
@@ -252,9 +250,6 @@ export function CrmAccountDrawer({
           )}
           {a.kind === 'conta' && !a.paid && (
             <small>Fundador e Admin precisam de Premium.</small>
-          )}
-          {kpis && a.paid && !a.isFounder && !canFound && (
-            <small>As vagas de Fundador acabaram.</small>
           )}
           {(a.kind === 'conta' || a.pendingAt) && (
             <form

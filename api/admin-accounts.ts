@@ -11,7 +11,7 @@ import { accountPriceCents, accountReference, assignFounderNumbers, cleanEnv, fi
 import { ATTENTION_STATUSES } from '../server/order-settle.js';
 import { authorizeAdmin } from '../server/admin-auth.js';
 import {
-  applyRepairs, buildPeople, buildTrend, computeKpis, DEFAULT_REPAIRS, ensureCrmSchema, goneSales, grantPremium, isoDay, isPaymentMethod, lifetimeSales, listOrders, listPeople,
+  applyRepairs, buildPeople, buildTrend, computeKpis, DEFAULT_REPAIRS, ensureCrmSchema, goneSales, grantPremium, isoDay, isPaymentMethod, lifetimeSales, salesAfterLaunch, listOrders, listPeople,
   loadConfirmedSales, loadCrmSnapshot, loadErasedSales, loadOrders, loadOrderTotals, parseListQuery, PAYMENT_METHODS, planRepairs, publicMethod, REPAIR_OPS, revokePremium,
   salesByMethod, setAdmin, setFounder, setPaymentMethod, spDay, toIso, type ActionResult, type Person, type RepairOp,
 } from '../server/admin-crm.js';
@@ -80,7 +80,7 @@ async function route(req: Req, res: Res) {
   const loadSales = async () => {
     const [people, confirmed, orders, erased] = await Promise.all([loadPeople(), loadConfirmedSales(sql), loadOrderTotals(sql), loadErasedSales(sql)]);
     const gone = goneSales(people, erased), sales = lifetimeSales(people, price, confirmed, gone);
-    return { people, gone, sales, orders, kpis: computeKpis(people, price, sales, orders) };
+    return { people, gone, sales, orders, kpis: { ...computeKpis(people, price, sales, orders), posLancamento: salesAfterLaunch(people, price, confirmed, gone) } };
   };
 
   // list: { query, filter, sort, dir, page, pageSize } → página + chips + KPIs.
@@ -173,7 +173,7 @@ async function route(req: Req, res: Res) {
 
   if (action === 'setadmin' || action === 'setfounder') {
     if (typeof body.value !== 'boolean') { res.status(400).json({ ok: false, error: 'value precisa ser true ou false' }); return; }
-    respond(action === 'setadmin' ? await setAdmin(sql, email, body.value) : await setFounder(sql, email, body.value, admin.actor, FOUNDER_LIMIT));
+    respond(action === 'setadmin' ? await setAdmin(sql, email, body.value) : await setFounder(sql, email, body.value, admin.actor));
     return;
   }
 
@@ -409,7 +409,20 @@ async function route(req: Req, res: Res) {
         GROUP BY 1, 2, 3`;
       funnelAb = ab.map((r) => ({ type: String(r.type), src: String(r.src).slice(0, 40), variant: String(r.variant), n: Number(r.n) }));
     } catch { /* sem A/B: o bloco não aparece */ }
+    // Até onde cada pessoa foi na Carreira: o ponto mais longe de cada navegador, em semanas corridas (0 = só criou).
+    let career: { weeks: number; people: { far: number; free: number; paid: number }[] } | undefined;
+    try {
+      const steps = await sql`
+        SELECT far, count(*) FILTER (WHERE NOT paid)::int AS free, count(*) FILTER (WHERE paid)::int AS paid FROM (
+          SELECT sid, max((data->>'far')::int) AS far, bool_or(data->>'paid' = 'true') AS paid
+          FROM events
+          WHERE type = 'career_step' AND data->>'far' ~ '^[0-9]{1,4}$' AND created_at >= (((now() AT TIME ZONE 'America/Sao_Paulo')::date - 27)::timestamp AT TIME ZONE 'America/Sao_Paulo')
+          GROUP BY sid) s
+        GROUP BY far ORDER BY far`;
+      career = { weeks: 26, people: steps.map((r) => ({ far: Number(r.far), free: Number(r.free), paid: Number(r.paid) })) };
+    } catch { /* sem telemetria: o bloco não aparece */ }
     res.status(200).json({
+      career,
       vitPriceCents: price,
       visitorsAvailable,
       days: days.map((r) => {
