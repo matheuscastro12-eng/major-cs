@@ -24,7 +24,7 @@ function Season({ p }: { p: SoloSeasonView }) {
   const prizes = [
     ...p.trophies.map((name) => ({ cup: true, text: td(name) })),
     ...(p.mvps ? [{ cup: true, text: times("MVP", p.mvps) }] : []), ...(p.evps ? [{ cup: false, text: times("EVP", p.evps) }] : []),
-    ...(p.top20 ? [{ cup: true, text: `HLTV Top 20 #${p.top20}` }] : []),
+    ...(p.top20 ? [{ cup: true, text: `DRAFT5 Top 20 #${p.top20}` }] : []),
   ];
   return (
     <li data-live={p.live || undefined}>

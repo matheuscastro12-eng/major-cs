@@ -3,6 +3,7 @@ import { StrictMode, lazy, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import { isDesktopLauncherMode } from './desktop/tauriBridge.ts'
 import { noteTrouble, watchTrouble } from './v3/components/report/trouble.ts'
+import { sendTrouble } from './v3/components/report/sendTrouble.ts'
 import { openLocale } from './v3/i18n/core.ts'
 import App from './App.tsx'
 import { movedTo } from './oldAddress.ts'
@@ -38,5 +39,5 @@ const start = () =>
     </StrictMode>,
   )
 
-watchTrouble()
+watchTrouble(sendTrouble)
 void openLocale().then(start)

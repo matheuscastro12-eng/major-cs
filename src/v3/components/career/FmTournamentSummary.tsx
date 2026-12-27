@@ -2,9 +2,12 @@ import { useMemo, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { useI18n, td } from "../../i18n";
 import * as F from "../../engine/career/fmCareer";
+import { canRushDebut, rushDebut } from "../../engine/career/firstMatch";
 import type { FmCompetitionView } from "../../engine/career/fmCareer";
 import { getCalendarWeek, MAJOR_FIELD, VENUE_THEMES } from "../../data/tournaments";
 import ClubLink from "../ClubLink";
+import { Icon } from "../CsIcons";
+import { go } from "../motion/screen";
 import { Logo } from "../PlayerJerseyPortrait";
 import { CampaignLine } from "./Balance";
 import { stageName, stageSize, stakeText } from "./bracket";
@@ -13,7 +16,7 @@ import { boardStage, focusStage, wholeCup } from "./cupLayout";
 import { useCupMoment } from "./cupMoment";
 import { firstNames, roundShort } from "./cupText";
 import FmDuel, { MapScene } from "./FmDuel";
-import { fmHref } from "./fmRoutes";
+import { fmHref, stopHref } from "./fmRoutes";
 import { clubOf, dayFull, placeText, stakes, tagOf } from "./fmText";
 import { mapName, moneyK, saturdayPct } from "./fmWeek";
 import type { FmWeek } from "./fmWeek";
@@ -41,7 +44,7 @@ function CutNote({ s }: { s: F.FmCareerState }) {
 }
 
 /** O jogo do clube: quando, contra quem e o que ele muda. Depois do jogo, o placar e onde a campanha ficou. */
-function ClubGame({ s, w, v }: { s: F.FmCareerState; w: FmWeek; v: FmCompetitionView }) {
+function ClubGame({ s, set, w, v }: { s: F.FmCareerState; set: (n: F.FmCareerState) => void; w: FmWeek; v: FmCompetitionView }) {
   const { t } = useI18n();
   const { record, day } = w.context,
     fixture = w.context.fixture!,
@@ -58,7 +61,12 @@ function ClubGame({ s, w, v }: { s: F.FmCareerState; w: FmWeek; v: FmCompetition
     chance = record ? null : w.chance,
     // Até sábado o treino marcado ainda mexe nela.
     saturday = useMemo(() => saturdayPct(s), [s]),
+    debut = canRushDebut(s),
     estimate = t(saturday === null ? "fm.match.estimate" : "fm.match.estimateToday");
+  const play = () => {
+    const { state, stop } = rushDebut(s);
+    go(stop ? stopHref(state, stop) : fmHref("pre-jogo", fixture.key), () => set(state));
+  };
   return (
     <div className="cup-next" data-travel-from="jogo">
       <MapScene mapId={w.mapId} />
@@ -113,6 +121,12 @@ function ClubGame({ s, w, v }: { s: F.FmCareerState; w: FmWeek; v: FmCompetition
         <a className="cup-next-go" href={record ? fmHref("resultado", record.id) : fmHref("pre-jogo", fixture.key)}>
           {t(record ? "fm.overview.report" : "fm.match.preview")}
         </a>
+      )}
+      {debut && (
+        <div className="cup-debut">
+          <button type="button" className="fm-cta" onClick={play}>{t("debut.play")} <Icon name="Avançar" size={20} /></button>
+          <p>{t("debut.note")}</p>
+        </div>
       )}
     </div>
   );
@@ -267,7 +281,7 @@ export default function FmTournamentSummary({ s, set, w }: { s: F.FmCareerState;
       <div className="fm-ov-cup">
         <SundayCup s={s} set={set} />
         <CupEvent key={`${v.id}-${v.focusId}-${v.status}`} s={s} v={v} start={focusStage(v, s.userClubId)}>
-          <ClubGame s={s} w={w} v={v} />
+          <ClubGame s={s} set={set} w={w} v={v} />
         </CupEvent>
         <SpotNote lines={spotLines(s).slice(0, 1)} />
         <EntryNote s={s} />

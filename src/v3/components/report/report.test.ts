@@ -3,6 +3,7 @@ import { FM_SAVE_KEY, loadFmCareer } from "../../engine/career/fmCareer";
 import { UT_SAVE_KEY } from "../../engine/ut/utEngine";
 import { browserName, reportText, savesFile, setSavesAside, whatsAppLink } from "./reportText";
 import type { Scene } from "./reportText";
+import { worthTelling } from "./sendTrouble";
 import { isStale, noteTrouble, troubles } from "./trouble";
 
 const disk = new Map<string, string>();
@@ -100,4 +101,12 @@ it.each([
   ["Chrome 143, iPhone", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/143.0.0.0 Mobile/15E148 Safari/604.1"],
 ])("navegador: %s", (name, agent) => {
   expect(browserName(agent)).toBe(name);
+});
+
+describe("erro que chega sozinho", () => {
+  it("deixa de fora o que não é do jogo", () => {
+    for (const x of ["Script error.", "Error: ResizeObserver loop completed", "AbortError: cancelado", "TypeError: x < chrome-extension://abc/a.js:1:2", "TypeError: Failed to fetch dynamically imported module: x", ""])
+      expect(worthTelling(x), x).toBe(false);
+    expect(worthTelling("TypeError: Cannot read properties of undefined < assets/index.js:1:2")).toBe(true);
+  });
 });

@@ -309,7 +309,7 @@ describe("estado do idioma", () => {
     );
     // Fala de duas frases dentro de um modelo continua inteira.
     expect(td("Nora Kessler, para HLTV: Tem gente perguntando quem é FURIA. O que você responde?")).toBe(
-      t("data.hltv.reporterPara", { a: "Nora Kessler", b: "HLTV", c: t("data.hltv.quemEEsse", { a: "FURIA" }) }),
+      t("data.hltv.reporterPara", { a: "Nora Kessler", b: "DRAFT5", c: t("data.hltv.quemEEsse", { a: "FURIA" }) }),
     );
     i18n.setLocale("pt-BR");
     expect(td("15.000 moedas")).toBe("15.000 moedas");
