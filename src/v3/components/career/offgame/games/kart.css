@@ -1,0 +1,66 @@
+/* Kart: a pista em cima, o turbo embaixo, ao alcance do polegar. A cena é fim de tarde nos dois temas. */
+.og-kart { width: 100%; max-width: 1080px; margin-inline: auto; color: var(--text); container-type: inline-size; }
+.og-kart-stage { position: relative; height: clamp(420px, 62dvh, 580px); overflow: hidden; border-radius: 4px; background: #101a29; color: #f4f7fc; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.og-kart[data-phase="play"] .og-kart-stage { touch-action: none; cursor: ew-resize; }
+/* Jogando, a tecla vale em qualquer lugar da tela: o contorno em volta da pista só distrai. */
+.og-kart-stage:focus-visible { outline: 0; }
+.og-kart-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.og-kart[data-phase="end"] canvas { opacity: 0.22; }
+.og-kart :is(.og-kart-place, .og-kart-lap) { position: absolute; top: 14px; display: grid; grid-template-columns: auto auto; align-items: baseline; margin: 0; padding: 8px 14px 6px; border-radius: 4px; background: #0b1017c7; pointer-events: none; }
+.og-kart .og-kart-place { left: 14px; }
+.og-kart .og-kart-lap { right: 14px; }
+.og-kart :is(.og-kart-place, .og-kart-lap) span { grid-column: 1 / -1; color: #c4d0de; font: 600 13px/16px var(--font-ui); }
+.og-kart :is(.og-kart-place, .og-kart-lap) small { color: #c4d0de; font: 700 24px/28px var(--font-display); }
+.og-kart .og-kart-place b { font: 800 64px/54px var(--font-display); animation: og-kart-bump 260ms var(--m-out); }
+.og-kart .og-kart-lap b { font: 800 40px/40px var(--font-display); }
+@keyframes og-kart-bump { from { transform: scale(1.35); } }
+.og-kart-lights { position: absolute; inset: 20px 0 auto; display: grid; justify-items: center; gap: 8px; pointer-events: none; }
+.og-kart-lights > span { display: flex; gap: 10px; padding: 9px 12px; border-radius: 6px; background: #0b1017; }
+.og-kart-lights u { width: 28px; height: 28px; border-radius: 50%; background: #2a3444; }
+.og-kart-lights u[data-on] { background: #ff4b3e; }
+.og-kart-lights[data-go] i { background: #69dda9; }
+.og-kart-lights b { padding: 3px 10px; border-radius: 3px; background: #0b1017d9; font: 700 18px/22px var(--font-display); }
+.og-kart .og-kart-note { position: absolute; inset: 112px 8px auto; margin: 0; text-align: center; pointer-events: none; }
+.og-kart-note span { display: inline-block; padding: 5px 14px; border-radius: 4px; background: #0b1017e6; color: #f4f7fc; font: 800 24px/28px var(--font-display); animation: og-kart-note 1.7s var(--m-out) both; }
+.og-kart-note span[data-tone="good"] { background: #69dda9; color: #06251a; }
+.og-kart-note span[data-tone="bad"] { background: #f4be50; color: #1c1406; }
+@keyframes og-kart-note { from { opacity: 0; transform: translateY(12px) scale(0.92); } 10%, 78% { opacity: 1; transform: none; } to { opacity: 0; } }
+.og-kart .og-kart-board { position: absolute; inset: 0; display: grid; align-content: center; gap: 6px; width: min(100% - 32px, 440px); margin: auto; padding: 0; list-style: none; }
+.og-kart .og-kart-board li { display: grid; grid-template-columns: 44px 60px minmax(0, 1fr); align-items: center; gap: 12px; margin: 0; padding: 5px 14px; border: 0; border-radius: 4px; background: #0b1017d9; animation: og-kart-in 320ms var(--m-out) calc(var(--i) * 60ms) backwards; }
+.og-kart .og-kart-board li[data-me] { background: #83bbff; color: #08182a; }
+.og-kart-board b { font: 800 34px/40px var(--font-display); text-align: center; }
+.og-kart-board .portrait { display: block; width: 60px; height: 48px; background: none; }
+.og-kart-you { width: 40px; height: 44px; justify-self: center; }
+.og-kart-board li > span:last-child { overflow: hidden; font: 700 24px/28px var(--font-display); text-overflow: ellipsis; white-space: nowrap; }
+.og-kart-board li:not([data-me]) > span:last-child { color: var(--paint); }
+@keyframes og-kart-in { from { opacity: 0; transform: translateX(-24px); } }
+.og-kart-foot { display: flex; align-items: center; justify-content: space-between; gap: 28px; min-height: 104px; padding: 16px 0 0; }
+.og-kart-foot > div { flex: 1; }
+.og-kart .og-kart-foot h2 { display: block; min-height: 0; margin: 0 0 4px; padding: 0; border: 0; color: var(--text); font: 800 30px/32px var(--font-display); }
+.og-kart-foot p { max-width: 74ch; margin: 0 0 4px; color: var(--muted); font: 400 15px/22px var(--font-ui); }
+.og-kart-foot p b { color: var(--text); font-weight: 600; }
+.og-kart-foot dl { display: flex; flex-wrap: wrap; gap: 4px 22px; margin: 6px 0 0; }
+.og-kart-foot dl div { display: flex; align-items: baseline; gap: 7px; }
+.og-kart-foot dt { color: var(--muted); font: 500 14px/20px var(--font-ui); }
+.og-kart-foot dd { margin: 0; color: var(--text); font: 700 22px/24px var(--font-display); }
+.og-kart :is(.og-kart-go, .og-kart-go:hover:enabled) { flex: none; min-height: 52px; padding: 0 26px; border: 0; border-radius: 4px; background: var(--cta, var(--accent)); color: var(--on-cta, #08182a); font: 800 20px/24px var(--font-display); }
+.og-kart .og-kart-go:hover:enabled { filter: brightness(1.08); }
+.og-kart .og-kart-turbo { position: relative; flex: none; display: flex; align-items: center; justify-content: center; gap: 12px; width: 320px; min-height: 72px; padding: 0 20px; overflow: hidden; border: 1px solid var(--control-edge); border-radius: 4px; background: var(--raised); color: var(--text); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.og-kart-turbo u { position: absolute; inset: auto 0 0; height: 10px; background: var(--accent); transform: scaleX(0); transform-origin: 0 50%; }
+.og-kart-turbo span { position: relative; font: 800 32px/36px var(--font-display); }
+.og-kart-turbo small { position: relative; color: var(--muted); font: 500 14px/20px var(--font-ui); }
+.og-kart .og-kart-turbo[data-ready] { border-color: #f4be50; background: #f4be50; color: #1c1406; animation: og-kart-ready 260ms var(--m-out); }
+.og-kart-turbo[data-ready] u { opacity: 0; }
+@keyframes og-kart-ready { from { transform: scale(1.05); } }
+@container (width < 620px) {
+  .og-kart-stage { height: clamp(360px, 56dvh, 520px); }
+  .og-kart .og-kart-place b { font-size: 52px; line-height: 46px; }
+  .og-kart-note span { font-size: 20px; line-height: 24px; }
+  .og-kart-foot { flex-direction: column; align-items: stretch; gap: 12px; padding-top: 12px; }
+  .og-kart .og-kart-turbo { width: 100%; min-height: 84px; }
+  .og-kart-help { text-align: center; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .og-kart, .og-kart * { animation-duration: 1ms !important; }
+  .og-kart-note span { animation: none; }
+}
