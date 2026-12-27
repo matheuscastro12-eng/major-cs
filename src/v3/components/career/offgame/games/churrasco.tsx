@@ -26,7 +26,7 @@ const FLIP = 0.34, SERVE = 0.42, DROP = 0.22;
 
 function boxOf(w: number, h: number, top: number, n: number): Box {
   const col = w / n, gh = h - top, sw = Math.min(col * 0.58, 116, gh * 0.42);
-  return { w, h, top, col, sw, sh: Math.min(gh - 84, sw * 1.55), cy: top + (gh - 34) / 2 };
+  return { w, h, top, col, sw, sh: Math.min(gh - 84, Math.max(sw * 1.55, 118)), cy: top + (gh - 34) / 2 };
 }
 /** O contorno de um bife: um oval torto, sempre o mesmo para a mesma carne. */
 function cut(seed: number, sw: number, sh: number): Path2D {
@@ -464,7 +464,7 @@ export default function Churrasco({ setup, done }: GameProps) {
                 <span className="og-churrasco-face"><PlayerJerseyPortrait nick={o.nick} playerId={o.id} displayClubId="free-agent" size="sm" /></span>
                 <b>{o.nick}</b>
                 <span className="og-churrasco-order">{known && <i data-point={o.point} aria-hidden="true" />}{spoken(i)}</span>
-                {special === o.id && <span className="og-churrasco-star">{say("special")}</span>}
+                {special === o.id && <span className="og-churrasco-star"><span>{say("special")}</span></span>}
                 {grade && <strong className="og-churrasco-say" data-grade={grade}>{say(grade)}</strong>}
               </>
             );

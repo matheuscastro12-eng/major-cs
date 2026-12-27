@@ -21,7 +21,7 @@
 .og-churrasco-order i[data-point="medium"] { background: #c47c70; }
 .og-churrasco-order i[data-point="mwell"] { background: #a87258; }
 .og-churrasco-order i[data-point="well"] { background: #7a4c30; }
-.og-churrasco-star { position: absolute; top: 6px; right: 50%; translate: calc(50% + 70px); max-width: 74px; padding: 2px 6px; border-radius: 3px; background: #f4be50; color: #1c1406; font: 700 11px/13px var(--font-ui); }
+.og-churrasco-star { position: absolute; top: 6px; right: 50%; translate: calc(50% + 70px); max-width: 92px; padding: 2px 6px; overflow-wrap: normal; border-radius: 3px; background: #f4be50; color: #1c1406; font: 700 11px/13px var(--font-ui); }
 .og-churrasco .og-churrasco-say { position: absolute; bottom: 10px; display: block; padding: 6px 12px; border-radius: 4px; background: #f4f7fc; color: #101c30; font: 800 20px/22px var(--font-display); letter-spacing: 0; animation: og-churrasco-pop 320ms var(--m-out) 260ms backwards; }
 .og-churrasco .og-churrasco-say[data-grade="perfect"] { background: #69dda9; color: #06251a; }
 .og-churrasco .og-churrasco-say:is([data-grade="under"], [data-grade="over"]) { background: #f4be50; color: #1c1406; }
@@ -58,7 +58,10 @@
   .og-churrasco-face .portrait { width: 52px; }
   .og-churrasco-guests b { font-size: 17px; line-height: 20px; }
   .og-churrasco-order { flex-direction: column; gap: 3px; font-size: 12px; line-height: 14px; }
-  .og-churrasco-star { translate: 50%; top: 2px; max-width: 100%; padding-inline: 4px; }
+  /* Sem espaço para o nome: fica a estrela, e o texto segue para o leitor de tela. */
+  .og-churrasco-star { top: 4px; right: 4px; translate: none; width: 24px; height: 24px; padding: 0; overflow: hidden; }
+  .og-churrasco-star::before { content: ""; position: absolute; inset: 4px; background: currentColor; clip-path: polygon(50% 0, 63% 34%, 100% 36%, 71% 59%, 81% 95%, 50% 74%, 19% 95%, 29% 59%, 0 36%, 37% 34%); }
+  .og-churrasco-star > span { position: absolute; opacity: 0; }
   .og-churrasco .og-churrasco-say { padding: 5px 6px; font-size: 16px; line-height: 17px; }
   .og-churrasco-meats span { padding: 5px 7px; font-size: 16px; }
   .og-churrasco-meats kbd, .og-churrasco-keys { display: none; }
