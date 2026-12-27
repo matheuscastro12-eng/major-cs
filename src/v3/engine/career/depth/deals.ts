@@ -348,7 +348,7 @@ export function acceptSaleOffer(state: FmCareerState, id: string, deal?: { later
   const player = getUserClub(state).players.find((p) => p.id === playerId)!;
   const buyer = state.clubs.find((c) => c.id === buyerId)!;
   let next = forgetPlayer(moveToRival(state, player, buyerId, priceK, undefined, deal?.laterK), playerId);
-  if (player.isStarter) next = shiftChemistry(next, SALE_STARTER_CHEMISTRY);
+  if (player.isStarter) next = shiftChemistry(next, SALE_STARTER_CHEMISTRY, 'SAIDA', player.nick);
   next = pushNews(tellSale(state, next, player, buyer, priceK, 'VENDA'), { category: 'Mercado', title: `${player.nick} vai para ${buyer.name}`, body: `${formatMoneyK(priceK)} entram no caixa.` });
   next = closeDecision(settleLetter(next, messageId, `${player.nick} foi vendido por ${formatMoneyK(priceK)}.`), id, 'SOLD');
   return addNote(next, { code: 'SOLD', refId: playerId, delta: priceK });
@@ -365,7 +365,7 @@ export function checkReleaseClauses(state: FmCareerState): FmCareerState {
     if (!releaseClauseK || player.loan || releaseClauseK > Math.min(player.buyoutK * 1.3, saleCapK(state, player)) || rng() >= RELEASE_CHANCE || heldByMajor(state, player)) continue;
     const [buyer] = interestedClubs(state, state.userClubId, player, releaseClauseK, 1, CLOSING_DAY);
     if (!buyer) continue;
-    return pushInbox(tellSale(state, shiftChemistry(moveToRival(state, player, buyer.id, releaseClauseK), -4), player, buyer, releaseClauseK, 'MULTA'), {
+    return pushInbox(tellSale(state, shiftChemistry(moveToRival(state, player, buyer.id, releaseClauseK), -4, 'SAIDA', player.nick), player, buyer, releaseClauseK, 'MULTA'), {
       from: 'DIRETORIA', senderName: 'Conselho do clube', subject: `${buyer.name} pagou a multa de ${player.nick}`, link: 'MERCADO', choices: [],
       body: `Entraram ${formatMoneyK(releaseClauseK)}. A cláusula estava no contrato e não havia o que fazer.`,
     });

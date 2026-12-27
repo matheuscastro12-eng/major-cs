@@ -14,7 +14,7 @@ import { cameTogether, lineOrigin } from '../depth/lineDeal.ts';
 import { getDepth, hash01, withDepth } from '../depth/state.ts';
 import { startingChemistry } from '../depth/teamBond.ts';
 import { tell } from '../news.ts';
-import { absWeek, clubById, ensureFiveStarters, getUserClub, isBuilding, mean, pushInbox, rngFor, shiftBoard, startersOf, syncFinances, updateClub, weekOfYear } from '../shared.ts';
+import { absWeek, clubById, ensureFiveStarters, getUserClub, isBuilding, mean, noteChemistry, pushInbox, rngFor, shiftBoard, startersOf, syncFinances, updateClub, weekOfYear } from '../shared.ts';
 import type { ComebackMark, FmCareerState, FmFounder, FmRebuild, SponsorGoal } from '../types.ts';
 import { BIG_NAME, wereMates } from './will.ts';
 
@@ -190,7 +190,8 @@ function finish(input: FmCareerState, rushed: boolean): FmCareerState {
     delete open.building;
     return { ...open, players: c.players.map((p) => ({ ...p, isStarter: five.has(p.id) })) };
   });
-  state = { ...state, chemistry: startingChemistry(club.players, (a, b) => wereMates(a.id, b.id) || cameTogether(state, a.id, b.id)), rebuild: { ...state.rebuild!, done: absWeek(state) } };
+  const chemistry = startingChemistry(club.players, (a, b) => wereMates(a.id, b.id) || cameTogether(state, a.id, b.id));
+  state = { ...noteChemistry(state, chemistry - state.chemistry, 'CHEGADA', names(club.players)), chemistry, rebuild: { ...state.rebuild!, done: absWeek(state) } };
   const line = state.boardroom.goals.find((g) => g.kind === 'LINHA' && g.status === 'ATIVA');
   if (line) state = closeGoal(state, { ...line, progress: LINE_SIZE }, club.players.filter((p) => isRushed(club, p)).length <= YOUTH_ALLOWED);
   const rank = askedRank(state.rebuild!);

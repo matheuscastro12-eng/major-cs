@@ -4,6 +4,7 @@ import type { CallRecord, LiveQuickCall, Side } from '../../types.ts';
 import { DRILL_KEYS, DRILLED_CALLS, drillKey, isBookCall } from '../callBook.ts';
 import { obeyOdds } from '../callObey.ts';
 import { ATTR } from '../career.ts';
+import { callHearing } from './chem/chem.ts';
 import { getStaffAttributes, getWeeklySchedule } from './depth/staff.ts';
 import { getDepth, hash01, pct, round1, withDepth } from './depth/state.ts';
 import type { TrainingBlock } from './depth/types.ts';
@@ -70,7 +71,7 @@ export function forecast(state: FmCareerState, level: number): CallForecast {
   const igl = team.find((p) => p.role === 'IGL');
   const best = Math.max(...team.map((p) => p.overall));
   const odds = team.map((p) => obeyOdds(
-    { comms: p.attributes[ATTR.COMUNICACAO], mental: p.attributes[ATTR.MENTAL], tilt: 0, star: p !== igl && p.overall === best },
+    { comms: p.attributes[ATTR.COMUNICACAO], mental: p.attributes[ATTR.MENTAL], tilt: 0, star: p !== igl && p.overall === best, bond: callHearing(state, p.id) },
     { drill: level, igl: igl?.attributes[ATTR.COMUNICACAO] ?? 35, morale: p.morale, pressure: 0 },
   ));
   return {

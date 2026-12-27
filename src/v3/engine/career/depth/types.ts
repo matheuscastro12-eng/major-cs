@@ -3,6 +3,7 @@ import type { Play } from '../../../data/plays.ts';
 import type { BenchReason } from '../../../data/marketNow.ts';
 import type { MapId, PlayerRole, Side } from '../../../types.ts';
 import type { MapZone, StaffRole } from '../types.ts';
+import type { ChemState } from '../chem/types.ts';
 import type { SaidLine, StoryArc, StoryEffect } from '../story/types.ts';
 
 // ─── 1. Olheiros ─────────────────────────────────────────────────────────────
@@ -757,6 +758,8 @@ export interface FmDepthState {
   languageAdaptation: Record<string, number>;
   /** Chave de pairKey(a, b). */
   pairAffinity: Record<string, number>;
+  /** Extrato da química e atividades fora do jogo. Save antigo ganha na primeira virada de semana. */
+  chem?: ChemState;
   /** Mais recente primeiro. */
   promises: PlayerPromise[];
 

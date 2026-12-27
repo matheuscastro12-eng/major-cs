@@ -118,6 +118,8 @@ describe('quem obedece', () => {
   const man = { comms: 78, mental: 78, tilt: 0, star: false }, room = { drill: 50, igl: 80, morale: 70, pressure: 0 };
   it('treino, comunicação, IGL vivo, moral e tilt encurtam ou alongam a saída', () => {
     const base = obeyOdds(man, room);
+    expect(obeyOdds({ ...man, bond: 6 }, room).delay).toBeLessThan(base.delay);
+    expect(obeyOdds({ ...man, bond: -6 }, room).delay).toBeGreaterThan(base.delay);
     expect(obeyOdds(man, { ...room, drill: 95 }).delay).toBeLessThan(base.delay);
     for (const worse of [obeyOdds({ ...man, comms: 50 }, room), obeyOdds({ ...man, tilt: -60 }, room), obeyOdds(man, { ...room, igl: 35 }), obeyOdds(man, { ...room, morale: 10 }), obeyOdds(man, { ...room, pressure: 6 })]) {
       expect(worse.delay).toBeGreaterThan(base.delay);

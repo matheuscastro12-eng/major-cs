@@ -4,6 +4,7 @@ import type { FmStop } from './decisions.ts';
 import { enterDay } from './dailyEvents.ts';
 import { finishScheduleWeek, pendingBlock, runHomeDay, runScheduleDay } from './depth/staff.ts';
 import { addNote, CLOSING_DAY, firstDayOf, getDiary, MATCH_DAY, withDiary } from './diary.ts';
+import { closeOutingDay } from './offgame/outings.ts';
 import { absWeek } from './shared.ts';
 import type { FmCareerState, FmDay, FmDiary, FmDiaryNote, FmWorkday } from './types.ts';
 import { noteWorth } from './weekWorth.ts';
@@ -66,6 +67,8 @@ export function stepDay(input: FmCareerState, ops: WeekOps): DayStep {
     const trained = runHomeDay(state);
     if (trained !== state) state = addNote(trained, { code: `BLOCK_${getDiary(trained).weekTraining!.applied.at(-1)!.kind}` });
   }
+  // Ninguém conduziu a atividade marcada: a comissão toca antes de o dia virar.
+  state = closeOutingDay(state, day);
   if (day < CLOSING_DAY) return answer(input, enterDay(withDiary(state, { day: (day + 1) as FmDay })), true);
   const week = absWeek(state);
   const closed = ops.closeWeek(getDiary(state).legacyBatchDue ? ops.runBatch(state) : state);

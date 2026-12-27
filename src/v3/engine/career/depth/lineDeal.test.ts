@@ -375,6 +375,7 @@ describe('org sem time compra uma line inteira', () => {
     const [goal] = ready.boardroom.goals;
     expect(F.getUserClub(done).balanceK).toBe(outcome.balanceK[1] + goal.rewardK);
     expect(done.chemistry).toBeGreaterThanOrEqual(64);
+    expect(F.chemOf(done).log.some((n) => n.why === 'CHEGADA' && n.by > 0)).toBe(true);
     // O pacote é uma notícia só, sem "primeiro dos cinco" para quem chegou junto.
     expect(done.rebuild!.signed).toHaveLength(F.getUserClub(done).players.length);
     expect(done.hltv.articles.length - ready.hltv.articles.length).toBeLessThanOrEqual(3);

@@ -89,7 +89,7 @@ export function sellPlayer(state: FmCareerState, decisionId: string, deal?: { la
 function missIdol(left: FmCareerState, impact: SaleImpact, nick: string, body: string): FmCareerState {
   if (!impact.idol) return left;
   const sad = new Map(impact.friends.map((f) => [f.id, f.morale]));
-  const next = updateUserPlayers({ ...shiftChemistry(left, impact.chemistry - STARTER_CHEMISTRY), hltv: shiftFans(left.hltv, impact.fans) },
+  const next = updateUserPlayers({ ...shiftChemistry(left, impact.chemistry - STARTER_CHEMISTRY, 'SAIDA', nick), hltv: shiftFans(left.hltv, impact.fans) },
     (p) => (sad.has(p.id) ? { ...p, morale: clamp(p.morale + sad.get(p.id)!, 0, 100) } : p));
   return pushNews(next, { category: 'Equipe', title: `O vestiário sente a saída de ${nick}`, body });
 }
@@ -267,7 +267,7 @@ export function releasePlayer(state: FmCareerState, playerId: string): FmCareerS
   // A renovação que estava em conversa acaba junto.
   next = withDepth(next, { tables: getDepth(next).tables.map((t) => (t.playerId === playerId && isWaiting(t) ? { ...t, status: 'PERDIDA', counter: null } : t)) });
   next = book(forgetPlayer({ ...next, freeAgents: [...next.freeAgents, toFreeAgent(player)] }, playerId), `Rescisão: ${player.nick}`, -costK, 'FOLHA');
-  if (player.isStarter) next = shiftChemistry(next, STARTER_CHEMISTRY);
+  if (player.isStarter) next = shiftChemistry(next, STARTER_CHEMISTRY, 'SAIDA', player.nick);
   next = pushNews(next, { category: 'Mercado', title: `${player.nick} rescinde o contrato`, body: `O clube pagou ${formatMoneyK(costK)} e o jogador está livre no mercado.` });
   next = missIdol(next, impact, player.nick, `${player.nick} saiu com o contrato rescindido. A torcida cobra explicação.`);
   return dropGoneStories(addNote(next, { code: 'RELEASED', refId: playerId, delta: -costK }));

@@ -1,10 +1,11 @@
 // Vestiário: hierarquia, panelinhas, duplas, idioma e promessas.
 import type { RealClub, RealPlayer } from '../../../data/realTeams.ts';
-import type { PlayerRole } from '../../../types.ts';
+import type { PlayerRole, TeamworkBonus } from '../../../types.ts';
 import { ATTR, clamp, formatMoneyK } from '../../career.ts';
 import { absWeek, brokenPromises, getUserClub, mean, pushInbox, pushNews, shiftChemistry, startersOf, updateUserPlayers } from '../shared.ts';
 import { tellBrokenWord } from '../news.ts';
-import { shiftBonds } from '../story/people.ts';
+import { wereMates } from '../rebuild/will.ts';
+import { frictionOf, shiftBonds } from '../story/people.ts';
 import type { FmCareerState, InboxLink } from '../types.ts';
 import { getDiary } from '../diary.ts';
 import { getPersonalityTraits } from './scouting.ts';
@@ -125,11 +126,20 @@ const startingAffinity = (a: RealPlayer, b: RealPlayer) => Math.round(
   40 + hash01(pairKey(a.id, b.id)) * 14 + (nativeLanguageOf(a.nationality) === nativeLanguageOf(b.nationality) ? 4 : -2) + (Math.abs(a.age - b.age) <= 3 ? 2 : -1),
 );
 
+/** Quem nunca jogou junto. Já ter dividido um time no começo da carreira vale muito; jeitos que batem de frente, contra. */
+const strangerAffinity = (a: RealPlayer, b: RealPlayer) => Math.round(
+  28 + hash01(pairKey(a.id, b.id)) * 10 + (nativeLanguageOf(a.nationality) === nativeLanguageOf(b.nationality) ? 5 : -3) + (Math.abs(a.age - b.age) <= 3 ? 2 : -1)
+  + (wereMates(a.id, b.id) ? 26 : 0) - Math.max(0, frictionOf(a, b) - 0.5) * 12,
+);
+/** A dupla que ainda não tem conta própria. Save de antes do extrato fica com a conta de antes até a primeira virada. */
+const firstAffinity = (state: FmCareerState, a: RealPlayer, b: RealPlayer) => (getDepth(state).chem ? strangerAffinity : startingAffinity)(a, b);
+export const affinityOf = (state: FmCareerState, a: RealPlayer, b: RealPlayer): number => getDepth(state).pairAffinity[pairKey(a.id, b.id)] ?? firstAffinity(state, a, b);
+
 const MAX_TRADE_PCT = 8;
 const MAX_FLASH_PCT = 6;
 
 export function getPairChemistry(state: FmCareerState, a: RealPlayer, b: RealPlayer): PairChemistry {
-  const affinity = getDepth(state).pairAffinity[pairKey(a.id, b.id)] ?? startingAffinity(a, b);
+  const affinity = affinityOf(state, a, b);
   const { value, label } = synergyOf(a.role, b.role);
   // Sem entender a call, nem dupla antiga se encontra.
   const understood = Math.min(getLanguageAdaptation(state, a), getLanguageAdaptation(state, b));
@@ -140,13 +150,13 @@ export function getPairChemistry(state: FmCareerState, a: RealPlayer, b: RealPla
   };
 }
 
-const pairsOf = (players: RealPlayer[]): [RealPlayer, RealPlayer][] => players.flatMap((a, i) => players.slice(i + 1).map((b): [RealPlayer, RealPlayer] => [a, b]));
+export const pairsOf = (players: RealPlayer[]): [RealPlayer, RealPlayer][] => players.flatMap((a, i) => players.slice(i + 1).map((b): [RealPlayer, RealPlayer] => [a, b]));
 
 export const getStarterPairs = (state: FmCareerState): PairChemistry[] =>
   pairsOf(startersOf(getUserClub(state))).map(([a, b]) => getPairChemistry(state, a, b)).sort((x, y) => y.affinity - x.affinity);
 
 /** Bônus que as dez duplas titulares levam para a partida, em pontos percentuais por duelo de troca e de entrada. */
-export function getTeamworkBonus(state: FmCareerState): { tradeKillBonus: number; flashAssistBonus: number } {
+export function getTeamworkBonus(state: FmCareerState): Pick<TeamworkBonus, 'tradeKillBonus' | 'flashAssistBonus'> {
   const pairs = getStarterPairs(state);
   return { tradeKillBonus: round1(mean(pairs.map((p) => p.tradeKillBonus))), flashAssistBonus: round1(mean(pairs.map((p) => p.flashAssistBonus))) };
 }
@@ -157,7 +167,7 @@ export function growPairs(state: FmCareerState, playerIds: string[], amount: num
   const pairAffinity = { ...getDepth(state).pairAffinity };
   for (const [a, b] of pairsOf(players)) {
     const key = pairKey(a.id, b.id);
-    const now = pairAffinity[key] ?? startingAffinity(a, b);
+    const now = pairAffinity[key] ?? firstAffinity(state, a, b);
     pairAffinity[key] = round1(pct(now + (amount > 0 ? amount * (1 - now / 125) : amount)));
   }
   return withDepth(state, { pairAffinity });
@@ -386,7 +396,7 @@ function closePromise(state: FmCareerState, promise: PlayerPromise, status: 'CUM
   const toll = PROMISE_TOLL[status];
   if (status === 'CUMPRIDA') {
     const happy = shiftBonds(updateUserPlayers(state, (p) => (p.id === promise.playerId ? { ...p, morale: pct(p.morale + toll.morale) } : p)), { [promise.playerId]: toll.bond }, { code: 'CUMPRIU', about: promise.kind });
-    return pushNews(shiftChemistry(happy, PROMISE_TOLL.CUMPRIDA.chemistry), {
+    return pushNews(shiftChemistry(happy, PROMISE_TOLL.CUMPRIDA.chemistry, 'PALAVRA', promise.playerNick), {
       category: 'Equipe', title: `Promessa cumprida: ${promise.playerNick}`, body: `${label}. O vestiário viu que a palavra vale.`,
     });
   }
@@ -396,7 +406,7 @@ function closePromise(state: FmCareerState, promise: PlayerPromise, status: 'CUM
   let next = updateUserPlayers(state, (p) => ({
     ...p, morale: pct(p.morale + (p.id === promise.playerId ? toll.morale : ripple.morale + (friends.includes(p.id) ? FRIEND_TOLL.morale : 0))),
   }));
-  next = shiftBonds(shiftChemistry(next, ripple.chemistry), { [promise.playerId]: toll.bond }, { code: 'QUEBROU', about: promise.kind });
+  next = shiftBonds(shiftChemistry(next, ripple.chemistry, 'PALAVRA', promise.playerNick), { [promise.playerId]: toll.bond }, { code: 'QUEBROU', about: promise.kind });
   next = shiftBonds(next, Object.fromEntries(friends.map((id) => [id, FRIEND_TOLL.bond])), { code: 'AMIGO', about: promise.playerNick });
   const loud = rank === 'LIDER' || rank === 'VETERANO';
   if (!KEPT_INSIDE.has(promise.kind)) next = tellBrokenWord(next, promise, label, loud);
@@ -529,7 +539,7 @@ export function advanceLockerRoom(state: FmCareerState): FmCareerState {
   const next = withDepth(state, { joinedAbsWeek, languageAdaptation, pairAffinity });
   // Titular que não entende a call segura o entrosamento do time.
   const lost = startersOf(getUserClub(next)).filter((p) => getLanguageAdaptation(next, p) < LOST_IN_CALL).length;
-  return lost ? shiftChemistry(next, -Math.min(2, lost)) : next;
+  return lost ? shiftChemistry(next, -Math.min(2, lost), 'IDIOMA') : next;
 }
 
 // ─── Retrato ─────────────────────────────────────────────────────────────────

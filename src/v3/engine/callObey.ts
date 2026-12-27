@@ -17,11 +17,11 @@ export const mustObey = (m: Pick<LiveMatchState, 'board'>, call: LiveQuickCall):
 export const drillOf = (m: Pick<LiveMatchState, 'board' | 'userSide'>, side: LiveMatchState['userSide'], call: LiveQuickCall): number =>
   (m.board?.drills && side === m.userSide ? m.board.drills[drillKey(side, call)] ?? UNDRILLED : NEUTRAL);
 
-export interface Listener { comms: number; mental: number; tilt: number; star: boolean }
+export interface Listener { comms: number; mental: number; tilt: number; star: boolean; /** O que a química soma à clareza, de -6 a 6. */ bond?: number }
 export interface Room { drill: number; igl: number; morale: number; pressure: number }
 /** Segundos até sair, a chance de não ouvir na primeira, e a de achar que sabe mais. A aba de treino e a partida usam a mesma conta. */
-export function obeyOdds({ comms, mental, tilt, star }: Listener, { drill, igl, morale, pressure }: Room): { delay: number; deaf: number; stubborn: number } {
-  const clarity = drill * 0.5 + comms * 0.22 + igl * 0.16 + mental * 0.12 - Math.max(0, -tilt) * 0.15 - Math.max(0, 50 - morale) * 0.15 - pressure;
+export function obeyOdds({ comms, mental, tilt, star, bond = 0 }: Listener, { drill, igl, morale, pressure }: Room): { delay: number; deaf: number; stubborn: number } {
+  const clarity = drill * 0.5 + comms * 0.22 + igl * 0.16 + mental * 0.12 + bond - Math.max(0, -tilt) * 0.15 - Math.max(0, 50 - morale) * 0.15 - pressure;
   return {
     delay: clamp((92 - clarity) / 12, 0.4, 5.5),
     deaf: clamp((58 - clarity) / 60, 0, 0.35),
@@ -42,7 +42,7 @@ export function obey(m: LiveMatchState, u: LiveUnit, call: LiveQuickCall, key: s
   const mine = u.side === m.userSide;
   const noise = m.venueContext?.pressure;
   const odds = obeyOdds(
-    { comms: u.attributes?.[COMMS] ?? USUAL, mental: u.attributes?.[MENTAL] ?? USUAL, tilt: u.tilt ?? 0, star: u.role !== 'IGL' && !u.hasC4 && call !== 'SAVE' && team.every((o) => o === u || o.skill < u.skill) },
+    { comms: u.attributes?.[COMMS] ?? USUAL, mental: u.attributes?.[MENTAL] ?? USUAL, tilt: u.tilt ?? 0, star: u.role !== 'IGL' && !u.hasC4 && call !== 'SAVE' && team.every((o) => o === u || o.skill < u.skill), bond: mine ? m.teamwork?.hear?.[u.id] : 0 },
     { drill: drillOf(m, u.side, call), igl: igl?.alive ? igl.attributes?.[COMMS] ?? USUAL : 35, morale: mine ? m.userMorale : 60, pressure: noise === 'MAXIMA' || noise === 'ALTA' ? NOISE[noise] : 0 },
   );
   const now = m.roundElapsedSec;

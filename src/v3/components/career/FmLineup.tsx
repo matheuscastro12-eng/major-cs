@@ -3,6 +3,7 @@ import * as F from "../../engine/career/fmCareer";
 import Portrait from "../PlayerJerseyPortrait";
 import { Icon } from "../CsIcons";
 import NumberShift from "../motion/NumberShift";
+import { chemHref, outName } from "./chem/chemText";
 import { FormMark } from "./FormMark";
 import { decimal } from "./fmWeek";
 import type { FmWeek } from "./fmWeek";
@@ -13,7 +14,7 @@ import { ROLE } from "./roles";
 /** Quem precisa de atenção antes do próximo mapa. */
 export default function FmLineup({ s, w }: { s: F.FmCareerState; w: FmWeek }) {
   const { t } = useI18n();
-  const five = F.orderedStarters(s);
+  const five = F.orderedStarters(s), today = F.outingToday(s);
   return (
     <section className="fm-ov-lineup" aria-labelledby="fm-lineup-title">
       <div className="fm-ov-head">
@@ -88,7 +89,7 @@ export default function FmLineup({ s, w }: { s: F.FmCareerState; w: FmWeek }) {
           ] as const
         ).map(([id, label, value, bad]) => (
           <div key={id}>
-            <dt>{label}</dt>
+            <dt>{id === "quimica" ? <a href={chemHref}>{today ? t("chem.today", { what: outName(today.what) }) : label}</a> : label}</dt>
             <dd className={bad ? "bad" : ""}>
               <NumberShift value={Math.round(value)} memory={`${w.club.id}:${id}`} good={id === "fadiga" ? "down" : "up"} />
             </dd>

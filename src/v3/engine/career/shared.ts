@@ -8,6 +8,7 @@ import type { BrazilMilestone } from '../../data/tournaments.ts';
 import type { ClubInfo, NewsItem, PlayerAttributes } from '../../types.ts';
 import { clamp, hashSeed } from '../career.ts';
 import { sponsorK } from './base/rules.ts';
+import type { ChemWhy } from './chem/types.ts';
 import type { BoardStatus, FmCareerState, FmLedgerCategory, InboxMessage, LegacyRole, StaffRole } from './types.ts';
 
 export const MAX_ROSTER = 8;
@@ -130,8 +131,21 @@ export function shiftBoard(state: FmCareerState, delta: number): FmCareerState {
   return { ...state, board: { ...state.board, confidence, mood: moodOf(confidence) } };
 }
 
-export const shiftChemistry = (state: FmCareerState, delta: number): FmCareerState =>
-  ({ ...state, chemistry: clamp(Math.round(state.chemistry + delta), 0, 100) });
+const CHEM_LOG = 60;
+/** Põe no extrato o que já mudou no entrosamento. O mesmo motivo na mesma semana soma numa linha só. */
+export function noteChemistry(state: FmCareerState, by: number, why: ChemWhy, about?: string): FmCareerState {
+  const chem = state.depth?.chem;
+  if (!by || !chem) return state;
+  const now = absWeek(state);
+  const same = chem.log.find((n) => n.absWeek === now && n.why === why && n.about === about);
+  const log = same ? chem.log.flatMap((n) => (n !== same ? [n] : n.by + by ? [{ ...n, by: n.by + by }] : [])) : [{ absWeek: now, why, by, ...(about && { about }) }, ...chem.log].slice(0, CHEM_LOG);
+  return { ...state, depth: { ...state.depth!, chem: { ...chem, log } } };
+}
+/** Única porta do entrosamento do time: muda o número e diz por quê. */
+export function shiftChemistry(state: FmCareerState, delta: number, why: ChemWhy = 'CONVERSA', about?: string): FmCareerState {
+  const chemistry = clamp(Math.round(state.chemistry + delta), 0, 100);
+  return noteChemistry({ ...state, chemistry }, chemistry - state.chemistry, why, about);
+}
 
 export function completeMilestone(state: FmCareerState, id: BrazilMilestone['id']): FmCareerState {
   const milestone = state.brazilMilestones.find((m) => m.id === id);

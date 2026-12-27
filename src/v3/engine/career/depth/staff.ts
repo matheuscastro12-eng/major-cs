@@ -412,7 +412,7 @@ function runBlock(state: FmCareerState, block: TrainingBlock, day: number): FmCa
       next = trainAttributes(next, `aim-${day}`, [ATTR.AIM, ATTR.REFLEXO], coach, block.playerId);
       break;
     case 'BOOTCAMP':
-      next = growPairs(shiftChemistry(shiftProficiency(learnCalls(learnBook(next, mapId, CAMP_LESSON)), { utility: 1, retake: 2, antiEco: 1 }), 1), getUserClub(next).players.map((p) => p.id), 2);
+      next = growPairs(shiftChemistry(shiftProficiency(learnCalls(learnBook(next, mapId, CAMP_LESSON)), { utility: 1, retake: 2, antiEco: 1 }), 1, 'BOOTCAMP'), getUserClub(next).players.map((p) => p.id), 2);
       break;
     case 'RETAKE':
       next = trainAttributes(shiftProficiency(next, { retake: 3 }), `retake-${day}`, [ATTR.POSICIONAMENTO, ATTR.CLUTCH], coach);

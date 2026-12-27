@@ -105,6 +105,8 @@ export const REST = "folga";
 export const CALLS_SUB = "calls";
 /** A sede do clube, e o país para onde ele pode ir. Mora em Diretoria. */
 export const BASE_SUB = "sede";
+/** A química do time. Mora no Vestiário. */
+export const CHEM_SUB = "quimica";
 export const BASE = "#carreira/diretoria/sede";
 /** O celular de bastidor abre por cima de qualquer página. */
 export const PHONE = "#carreira/hltv/celular";
@@ -195,7 +197,7 @@ export function itemMissing(s: F.FmCareerState, r: FmRoute): boolean {
     case "inbox":
       return !has(s.inbox);
     case "vestiario":
-      return !has(F.getUserClub(s).players);
+      return sub !== CHEM_SUB && !has(F.getUserClub(s).players);
     case "staff":
       return sub !== REST && sub !== CALLS_SUB && !/^[0-4]$/.test(sub);
     case "mercado":

@@ -14,6 +14,7 @@ import { advanceScouts, getPersonalityTraits } from './scouting.ts';
 import { chargeRiders, payGoalBonuses, pruneTies } from './signing.ts';
 import { settleStay } from './squadCalls.ts';
 import { advanceCondition, applyTravel, conditionSkillDelta, endRest, refreshStaffMarket } from './staff.ts';
+import { markChemWeek } from '../chem/chem.ts';
 import { closeStoryWeek, openStoryWeek } from '../story/story.ts';
 
 export type { BlockGain } from './blockGains.ts';
@@ -88,7 +89,8 @@ export const closeDepthWeek = (state: FmCareerState): FmCareerState =>
 
 /** Começo da semana nova, com adversário definido. */
 export function openDepthWeek(state: FmCareerState, isNewMonth: boolean): FmCareerState {
-  let next = payGoalBonuses(payMajorBonuses(applyTravel(refreshStaffMarket(closeAntiStrat(state, 'EXPIRADO')))));
+  let next = markChemWeek(state);
+  next = payGoalBonuses(payMajorBonuses(applyTravel(refreshStaffMarket(closeAntiStrat(next, 'EXPIRADO')))));
   if (isNewMonth) next = settleBenchCuts(next);
   next = openStoryWeek(next);
   return sendPreMatchPress(next, getActiveTournamentForWeek(next), next.clubs.find((c) => c.id === next.nextOpponentId) ?? null);

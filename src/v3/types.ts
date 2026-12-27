@@ -254,6 +254,15 @@ export interface TeamworkBonus {
   /** Último vivo contra dois ou mais. */
   clutchBonus?: number;
 }
+/** O entrosamento da carreira: além da média, o de cada dupla. Chave "id|id", em ordem alfabética. */
+export interface CareerTeamwork extends TeamworkBonus {
+  /** Pontos percentuais de troca de cada dupla. */
+  duos?: Record<string, number>;
+  /** Pontos de clareza que a química soma à chamada, por jogador, de -6 a 6. */
+  hear?: Record<string, number>;
+  /** Trocas de abate feitas entre os dois neste mapa. */
+  trades?: Record<string, number>;
+}
 
 export type EmotionalState = 'ON_FIRE' | 'FOCO' | 'TENSO' | 'TILTADO';
 
@@ -868,7 +877,7 @@ export interface LiveMatchState {
   antiStratBonus: number;
   antiStratLabel: string | null;
   /** Entrosamento do usuário. A carreira de técnico e o Ultimate Team preenchem. */
-  teamwork?: TeamworkBonus;
+  teamwork?: CareerTeamwork;
   /** O mesmo para o adversário. Só o Ultimate Team preenche. */
   rivalTeamwork?: TeamworkBonus;
   /** Livro de táticas do usuário neste mapa, em pontos percentuais por situação. */

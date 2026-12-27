@@ -5,7 +5,7 @@ import { clamp, decimalText, formatMoneyK } from '../../career.ts';
 import { shiftFans } from '../../hltv/hltvEngine.ts';
 import { LOAN_WEEKS, recordNegotiation } from '../market.ts';
 import {
-  absWeek, book, ensureFiveStarters, getUserClub, isBuilding, MAX_ROSTER, pushInbox, pushNews, shiftBoard, syncFinances, updateClub, updateUserPlayers,
+  absWeek, book, ensureFiveStarters, getUserClub, isBuilding, MAX_ROSTER, pushInbox, pushNews, shiftBoard, shiftChemistry, syncFinances, updateClub, updateUserPlayers,
 } from '../shared.ts';
 import { syncRebuild } from '../rebuild/rebuild.ts';
 import { dropGoneStories } from '../story/story.ts';
@@ -76,7 +76,7 @@ function seat(before: FmCareerState, player: RealPlayer, salaryK: number, starte
     fans: player.overall >= 86 || player.overall > best ? 5 : player.overall >= best - 2 ? 2 : 0, board: nowK > Math.max(1, user.balanceK) * BOARD_SHARE ? -3 : 0, words,
   };
   const mood = new Map([...jealous, ...(impact.out ? [impact.out] : [])].map((p) => [p.id, p.morale]));
-  const joined = updateClub({ ...state, chemistry: clamp(state.chemistry + chemistry, 0, 100) }, user.id, (c) => ensureFiveStarters({
+  const joined = updateClub(chemistry ? shiftChemistry(state, chemistry, 'CHEGADA', player.nick) : state, user.id, (c) => ensureFiveStarters({
     ...c, players: [...stay.map((p) => ({ ...p, isStarter: p.isStarter && p.id !== slot?.id, morale: clamp(p.morale + (mood.get(p.id) ?? 0), 0, 100) })), {
       ...player, clubId: c.id, isStarter: starter, salaryK, morale: clamp(66 + Math.round(getPlayerWill(state, player).score / 4), 0, 100),
     }],
