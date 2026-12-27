@@ -63,7 +63,7 @@ test('vercel.json: CSP ainda em Report-Only, estrita e com report-uri', () => {
   assert.ok((dirs.get('connect-src') ?? []).includes('blob:'), 'as texturas dos modelos 3D são lidas de blob:');
   assert.ok((dirs.get('connect-src') ?? []).includes('wss:'), 'o servidor do PvP mora em outro endereço');
   assert.ok((dirs.get('connect-src') ?? []).includes(R2_URL), 'mapas e modelos vêm do R2');
-  assert.ok((dirs.get('connect-src') ?? []).includes('https://assets.roadtomajor.com.br'), 'o domínio próprio do bucket já entra liberado');
+  assert.ok((dirs.get('connect-src') ?? []).includes('https://pub-3ab0edd673bf468d9c1d5202f725669d.r2.dev'), 'o r2.dev do mesmo bucket segue liberado como alternativa');
   assert.ok((dirs.get('img-src') ?? []).includes('https:'), 'fotos dos jogadores vêm do bo3.gg');
   assert.deepEqual(dirs.get('report-uri'), ['/api/csp-report']);
   // O navegador que conhece o report-to junta os relatórios de um minuto num pedido só.

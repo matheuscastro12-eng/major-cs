@@ -18,7 +18,7 @@ export function assetUrl(path: string, versions = VERSIONS, host = REMOTE.host):
   return `${base}${path}${v ? `?v=${v}` : ''}`;
 }
 
-/** Bytes de um arquivo do R2, pelo endereço. O navegador não conta o tamanho do que vem de outro site sem Timing-Allow-Origin, e o r2.dev não manda. */
+/** Bytes de um arquivo do R2, pelo endereço. O navegador não conta o tamanho do que vem de outro site sem Timing-Allow-Origin, e o bucket não manda. */
 export function remoteSize(url: string, { host, sizes }: { host: string; sizes: Record<string, number> } = REMOTE): number {
   return host && url.startsWith(`${host}/`) ? (sizes[url.slice(host.length + 1).split('?')[0]] ?? 0) : 0;
 }

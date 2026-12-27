@@ -32,10 +32,10 @@ export function assetVersions(root: string): Record<string, string> {
 
 /**
  * Endereço público do bucket do R2 com maps3d/ e models/. Quem o abastece é scripts/sync-r2-assets.ts.
- * Quando assets.roadtomajor.com.br estiver ativo no bucket, basta apontar VITE_R2_ASSETS_URL para ele (ou trocar aqui):
- * o connect-src do vercel.json já o libera.
+ * O domínio próprio está ativo no bucket. O r2.dev (https://pub-3ab0edd673bf468d9c1d5202f725669d.r2.dev) continua
+ * funcionando como alternativa: basta apontar VITE_R2_ASSETS_URL para ele. O connect-src do vercel.json libera os dois.
  */
-export const R2_URL = 'https://pub-3ab0edd673bf468d9c1d5202f725669d.r2.dev';
+export const R2_URL = 'https://assets.roadtomajor.com.br';
 
 /** De onde o site baixa mapas e modelos. VITE_R2_ASSETS_URL troca o bucket; vazia, volta para a própria origem (''). */
 export const remoteHost = (override: string | undefined): string => (override ?? R2_URL).trim().replace(/\/+$/, '');
