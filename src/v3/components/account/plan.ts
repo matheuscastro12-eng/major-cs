@@ -5,12 +5,12 @@ import type { Account } from "../../../state/account";
 export interface Plan {
   /** Carreiras de Manager guardadas ao mesmo tempo. */
   saves: number;
-  /** Temporadas inteiras numa mesma carreira. */
-  seasons: number;
+  /** Campeonatos inteiros numa mesma carreira. A copa de domingo não conta. */
+  cups: number;
 }
 export const PLANS = {
-  free: { saves: 1, seasons: 1 },
-  paid: { saves: 5, seasons: Infinity },
+  free: { saves: 1, cups: 3 },
+  paid: { saves: 5, cups: Infinity },
 } as const satisfies Record<string, Plan>;
 
 /** Quem paga é quem o servidor diz que pagou. Sem rede, vale a última resposta dele neste aparelho. */

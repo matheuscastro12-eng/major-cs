@@ -7,8 +7,8 @@ import InvitePanel from "./InvitePanel";
 export default function InviteStop({ at }: { at: GateAt }) {
   const { t } = useI18n(),
     { mine, on } = useInvite();
-  // Só a trava da temporada abre com amigos.
-  if (at !== "temporada-2") return null;
+  // Só a trava da carreira abre com amigos.
+  if (at !== "campeonatos") return null;
   return (
     <section className="invite-stop" hidden={!on && !mine}>
       <h2>{t("invite.or")}</h2>

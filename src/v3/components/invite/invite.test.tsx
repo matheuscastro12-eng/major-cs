@@ -46,19 +46,22 @@ describe("o convite", () => {
   it("sem a migration, some da tela e a trava fica como era", () => {
     Object.assign(useInvite.getInitialState(), { mine: null, on: false });
     expect(renderToStaticMarkup(<InvitePanel src="tela" />)).toBe("");
-    expect(renderToStaticMarkup(<GateStop at="temporada-2" cards={[] as never} career={null} />)).toMatch(/class="invite-stop" hidden=""/);
+    expect(renderToStaticMarkup(<GateStop at="campeonatos" cards={[] as never} career={null} />)).toMatch(/class="invite-stop" hidden=""/);
   });
-  it("na trava, comprar vem antes de chamar amigos, e só a trava da temporada chama", () => {
+  it("na trava, comprar vem antes de chamar amigos, e só a trava da carreira chama", () => {
     Object.assign(useInvite.getInitialState(), { mine: null, on: true });
-    const html = renderToStaticMarkup(<GateStop at="temporada-2" cards={[] as never} career={null} />);
+    const html = renderToStaticMarkup(<GateStop at="campeonatos" cards={[] as never} career={null} />);
     expect(html.indexOf("#entrar/criar")).toBeGreaterThan(0);
     expect(html.indexOf("#entrar/criar")).toBeLessThan(html.indexOf(t("invite.or")));
     expect(renderToStaticMarkup(<GateStop at="online" cards={[] as never} career={null} />)).not.toContain(t("invite.or"));
   });
   it("cada amigo que comprou abre uma temporada, e só da carreira", () => {
     const at = (season: number) => ({ mode: "carreira", tab: "hub", manager: { season }, solo: null }),
-      stops = (season: number, extra: number) => stopsAt("temporada-2", at(season)) && !friendsOpened("temporada-2", at(season), extra);
+      stops = (season: number, extra: number) => stopsAt("campeonatos", at(season)) && !friendsOpened("campeonatos", at(season), extra);
     expect([stops(1, 0), stops(2, 0), stops(2, 1), stops(3, 1), stops(3, 2), stops(4, 2)]).toEqual([false, true, false, true, false, true]);
+    // Sem amigo nenhum, a primeira temporada para no terceiro campeonato.
+    expect(friendsOpened("campeonatos", at(1), 0)).toBe(false);
+    expect(friendsOpened("campeonatos", at(1), 1)).toBe(true);
     expect(friendsOpened("online", at(2), 2)).toBe(false);
   });
 });

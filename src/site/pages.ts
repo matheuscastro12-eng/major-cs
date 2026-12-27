@@ -16,7 +16,7 @@ export const PLAY = '/#carreira'
 export const playWith = (club: RealClub) => `/#carreira/novo/${encodeURIComponent(club.id)}`
 export const playBrazil = (club: RealClub) => `/#carreira/brasil/${encodeURIComponent(club.id)}`
 
-const FREE = 'Abre no navegador, sem instalar. A primeira temporada é grátis e não pede conta.'
+const FREE = 'Abre no navegador, sem instalar. Os 3 primeiros campeonatos são grátis e não pedem conta.'
 const majors = CUPS.filter((c) => c.first.kind === 'MAJOR')
 const cupBy = (series: string) => CUPS.find((c) => c.series === series)!
 
@@ -52,7 +52,7 @@ function clubPage(club: RealClub): SitePage {
   return {
     path: clubPath(club),
     title: `${name}: elenco de CS2 e campeonatos · Road to Major`,
-    description: `Comande ${name} no Road to Major, manager de CS2 no navegador. ${rank}º no ranking do jogo, com ${list(known)}. Primeira temporada grátis.`,
+    description: `Comande ${name} no Road to Major, manager de CS2 no navegador. ${rank}º no ranking do jogo, com ${list(known)}. 3 campeonatos grátis.`,
     crumbs: [{ name: 'Times', path: '/times' }, { name, path: clubPath(club) }],
     body: `<div class="lead">
 <div>
@@ -202,7 +202,7 @@ function careerPage(): SitePage {
   return {
     path: '/carreira',
     title: 'Modo Carreira: seja o técnico de um clube de CS2 · Road to Major',
-    description: `Escolha um dos ${CLUBS.length} clubes, treine, contrate, faça o veto e chegue ao Major. Manager de CS2 no navegador, com a primeira temporada grátis.`,
+    description: `Escolha um dos ${CLUBS.length} clubes, treine, contrate, faça o veto e chegue ao Major. Manager de CS2 no navegador, com 3 campeonatos grátis.`,
     crumbs: [{ name: 'Carreira', path: '/carreira' }],
     art: { wide: '/art/mode-manager.webp' },
     body: `<div class="lead">
@@ -224,7 +224,7 @@ ${section('O dia do jogo', `<p>Você faz o veto entre ${ACTIVE_DUTY_MAPS.length}
 <dl class="terms">\n${ACTIVE_DUTY_MAPS.map((m) => `<div><dt>${m.displayName}</dt><dd>${esc(m.description)}</dd></div>`).join('\n')}\n</dl>`)}
 ${section('A temporada', `<p>Ganhar rende pontos no ranking, e o ranking abre campeonatos maiores. Os ${MAJOR_FIELD} primeiros são convidados para cada Major: ${list(majors.map((c) => link(c.path, c.name)))}. Quem está fora sobe pela base ou por um qualificatório.</p>
 <p class="more"><a href="/campeonatos">Ver os ${CUPS.length} campeonatos e o calendário</a></p>`)}
-${section('Grátis para começar', `<p>A primeira temporada inteira é grátis e sem conta, e a carreira fica salva no seu navegador. Da segunda em diante, o jogo pede a conta vitalícia: um pagamento só, sem mensalidade, com até cinco carreiras salvas e save na nuvem. Ele avisa antes, e a sua carreira continua guardada.</p>
+${section('Grátis para começar', `<p>Os 3 primeiros campeonatos são grátis e sem conta, e a carreira fica salva no seu navegador. Depois deles, o jogo pede a conta vitalícia: um pagamento só, sem mensalidade, com até cinco carreiras salvas e save na nuvem. Ele avisa antes, e a sua carreira continua guardada.</p>
 <p class="more"><a href="/termos">Ler os termos</a></p>`)}
 ${section('Clubes daqui', `${clubRows(ours)}\n<p class="more"><a href="/times">Ver os ${CLUBS.length} times</a></p>`, { note: 'Os mais bem colocados do Brasil e da América do Sul no começo do jogo.' })}`,
   }
