@@ -27,6 +27,8 @@ import type { PageId } from "./career/fmRoutes";
 import CareerView from "./career/CareerView";
 import { PAGE_NAME, pageName } from "./career/pageName";
 import SavesScreen from "./career/saves/SavesScreen";
+import { useCupBreak } from "./account/cupBreak";
+import CupBreakDialog from "./account/CupBreakDialog";
 import { OfferPlate } from "./account/OfferCard";
 import type { CareerDesk } from "./career/careerDesk";
 import type { ManagerSave, SaveStatus } from "./career/managerSave";
@@ -186,6 +188,10 @@ function FmShell({
         halted={adv.view.halt === "STOP" && here === stops[0]}
       />
     );
+  // Entre um campeonato grátis e o outro. O balanço e o resultado que ainda não foram lidos vêm antes; partida, veto e avanço não são
+  // interrompidos.
+  const cup = useCupBreak(s),
+    offering = !!cup.now && !ask && !veto && !s.liveMatch && !adv.view.running && !(view && F.cupWaits(s));
   // Escolheu no menu: ele sai antes de o assunto abrir por cima da página.
   useEffect(() => watchSpot(() => drawer.current?.close()), []);
   // Anuncia a virada de semana sem roubar o foco.
@@ -350,7 +356,7 @@ function FmShell({
         {(href) => <CareerView href={href} s={s} set={set} world={world} stops={stops} halted={adv.view.halt === "STOP"} />}
       </Peek>
       <Suspense fallback={null}>
-        <PhoneRise key={s.userClubId} s={s} set={set} busy={!!ask || !!veto || !!s.liveMatch || stops.length > 0 || page === "mercado"} />
+        <PhoneRise key={s.userClubId} s={s} set={set} busy={offering || !!ask || !!veto || !!s.liveMatch || stops.length > 0 || page === "mercado"} />
       </Suspense>
       {veto && w.opponent && (
         <FmVetoStage
@@ -365,6 +371,7 @@ function FmShell({
           close={() => openVeto(null)}
         />
       )}
+      {offering && <CupBreakDialog key={cup.now!.key} at={cup.now!} club={w.club.name} done={cup.done} />}
       {ask && <MatchDialog key={ask} s={s} save={save} w={w} ask={ask} close={() => {
         askMatch(null);
         if (w.played) work.current?.querySelector<HTMLElement>("[data-fm-focus]")?.focus();

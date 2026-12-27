@@ -7,7 +7,7 @@ import { useOffer } from "./offer";
 import { PLANS } from "./plan";
 
 export type GateAt = "campeonatos" | "solo-semana-4" | "online";
-/** Onde o jogo para quando a chave do servidor está ligada: quem não tem a conta joga três campeonatos do Manager. */
+/** Onde o jogo para quando a chave do servidor está ligada: quem não tem a conta joga cinco campeonatos do Manager. */
 export const CHOSEN: GateAt | null = "campeonatos";
 /** As carreiras salvas e o começo de outra continuam abertos: a trava é da carreira que passou do limite, não do modo. */
 const FREE_TABS = ["saves", "novo", "brasil"];
@@ -18,7 +18,7 @@ type Run = Pick<F.FmCareerState, "season"> & Partial<Pick<F.FmCareerState, "cupR
 /** Campeonatos que a carreira jogou até o fim, do mais novo ao mais velho. */
 export const cupsPlayed = (s: Partial<Pick<F.FmCareerState, "cupRuns">>) => (s.cupRuns ?? []).filter((r) => r.done && !r.side);
 /** O limite já passou? Save de antes dos balanços não tem a lista: nele vale a temporada. */
-const spent = (s: Run) => s.season > 1 || cupsPlayed(s).length >= PLANS.free.cups;
+export const spent = (s: Run) => s.season > 1 || cupsPlayed(s).length >= PLANS.free.cups;
 
 export interface Whereabouts {
   mode: string;

@@ -108,6 +108,13 @@
 .receipt .seal { margin-bottom: 12px; }
 .receipt p { margin: 0; font: 500 16px/24px var(--sans); }
 
+/* Entrar: quem é novo não precisa de conta. */
+.enter-free { display: grid; gap: 12px; margin-top: 20px; padding: 16px; border-radius: 4px; background: var(--panel); }
+.rtm .enter-free p { margin: 0; color: var(--white); font: 500 16px/24px var(--sans); text-wrap: pretty; }
+/* Voltou do cartão sem pagar, e o prazo de reembolso junto dos botões. */
+.rtm .enter-quit { margin: 16px 0 0; padding: 12px 16px; border-radius: 4px; background: var(--panel); color: var(--white); font: 600 16px/24px var(--sans); }
+.rtm .enter-back { margin: 0; color: var(--white); font: 600 15px/22px var(--sans); }
+
 /* O palco ao lado: o que a pessoa já tem neste aparelho. */
 .enter-stage { position: sticky; top: var(--mast); isolation: isolate; display: flex; flex-direction: column; align-self: start; align-items: start; justify-content: end; gap: 8px; height: calc(100dvh - var(--mast)); min-height: 440px; padding: 40px var(--gutter) 56px clamp(32px, 5vw, 72px); overflow: hidden; --muted: #d4dbe3; --white: #fff; color: #fff; background: linear-gradient(0deg, #060a10f2, #060a1040 70%), url(/art/hero-arena.webp) 40% center / cover #080d14; }
 .enter-stage::before, .enter-stage::after { content: ""; position: absolute; inset: 0 14% 0 42%; z-index: -1; transform: skewX(-22deg); background: linear-gradient(0deg, transparent, var(--accent) 94%); opacity: 0.6; mix-blend-mode: screen; }

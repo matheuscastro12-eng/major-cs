@@ -125,3 +125,13 @@
 - Revisão: 1440×900 e 390×844 na visão de minimapa, e 1280×720 e 390×844 na 3D, no tema escuro.
 - Não testado: aparelho real, tema claro e o volume de cada som ouvido de fato.
 - `/unslop` não foi rodado: a linguagem visual não mudou.
+
+## 27/12/2026: conversão, onda 1 · cinco campeonatos grátis e a janela entre eles (modo autônomo)
+- Pedido do Matheus: cinco campeonatos grátis no lugar de três, uma janela que chama para a conta vitalícia a cada campeonato, Entrar que diz que dá para jogar sem conta, volta do cartão com aviso e compra mais limpa.
+- Mantido: tokens, fontes, botões, `dialog.sheet`, preço riscado e linha da promoção. Sem componente nem cor nova, e sem mockups: a composição veio no pedido.
+- Janela entre campeonatos: as rodadas 1 e 2 descartaram janela por cima do jogo; esta existe a pedido explícito do Matheus. Abre depois do balanço, do 1º ao 4º campeonato, com quantos já foram, quantos restam, o preço de hoje e dois botões. Fechar é seguir jogando, e ela não volta para o mesmo campeonato. No 5º quem fala é a trava.
+- Ela espera partida, veto, simulação e avanço dos dias. Conta paga e quem ganhou temporada de amigos não a veem.
+- Entrar: o aviso e "Jogar grátis" vêm antes do formulário, no contorno: a ação principal da tela continua sendo entrar. Quem já gastou os grátis não o vê, porque o botão levaria à trava.
+- Compra: botões, prazo de reembolso e só depois o texto legal. O selo passa a dizer o preço.
+- Revisão: 1440×900 e 390×844 em Entrar, compra, volta do cartão, os dois 409, janela no 1º e no 4º, Visão Geral e trava, no build de produção. Sem rolagem lateral em Entrar, compra e trava, onde foi medida, e sem erro no console.
+- Não testado: cobrança real no Stripe e no Woovi, celular e leitor de tela reais, tema claro. `/unslop` não foi rodado: a linguagem visual não mudou.

@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { confirmPasswordReset, hasSetupKey, login, requestPasswordReset, setInitialPassword, useAccount } from "../../../state/account";
 import type { Account } from "../../../state/account";
+import { usePaywallGate } from "../../../state/paywallGate";
+import { setCheckoutSrc } from "../../../state/track";
 import type { FmCareerState } from "../../engine/career/fmCareer";
 import { priceCents } from "../../../state/price";
 import { useI18n } from "../../i18n";
@@ -16,6 +18,8 @@ import { useCard } from "./card";
 import { useCloud } from "./cloud";
 import Field from "./Field";
 import { useOffer } from "./offer";
+import { spent } from "./gate";
+import { PLANS } from "./plan";
 import Refusal from "./Refusal";
 import Seal from "./Seal";
 import type { Cards } from "./slots";
@@ -50,8 +54,9 @@ const EmailField = ({ form, write, wrong }: Pick<Step, "form" | "write"> & { wro
   );
 };
 
-function Enter({ form, write, leave }: Step) {
+function Enter({ form, write, leave, free }: Step & { /** Ainda há o que jogar de graça neste aparelho. */ free: boolean }) {
   const { t } = useI18n(),
+    gated = usePaywallGate(true),
     box = useRef<HTMLFormElement>(null),
     { busy, trouble, tell, ask } = useAsk(box);
   async function submit(e: FormEvent) {
@@ -64,6 +69,12 @@ function Enter({ form, write, leave }: Step) {
     <>
       <Title>{t("account.enterTitle")}</Title>
       <p>{t("account.sameLogin")}</p>
+      {free && (
+        <div className="enter-free">
+          <p>{t("account.noNeed")}{gated && <> {t("account.firstFree", { n: PLANS.free.cups })}</>}</p>
+          <a className="second" href="#carreira">{t("account.playFree")}</a>
+        </div>
+      )}
       <form ref={box} noValidate onSubmit={(e) => void submit(e)}>
         <EmailField form={form} write={write} wrong={trouble?.field === "email" && <Refusal trouble={trouble} />} />
         <Field
@@ -180,7 +191,7 @@ function MakePassword({ form, write, leave, account, receipt }: Step & { account
     const nick = form.nick.trim();
     if (nick.length < 3 || nick.length > 24) return tell({ text: "account.badNick", field: "nick" });
     if (form.password.length < PASSWORD_MIN) return tell({ text: "account.shortPassword", field: "password" });
-    if (await ask("password", "make", () => setInitialPassword(form.password, nick))) leave();
+    if (await ask("password", "make", () => setInitialPassword(account.email, form.password, nick))) leave();
   }
   if (!hasSetupKey(account.email))
     return (
@@ -249,7 +260,7 @@ function Receipt({ by, account }: { by: Method; account: Account }) {
   );
 }
 
-export default function EnterPage({ tab, back, cards, nick, career }: {
+export default function EnterPage({ tab, back, cards, nick, career, playing }: {
   tab: string;
   /** De onde a pessoa veio. */
   back: string;
@@ -258,6 +269,8 @@ export default function EnterPage({ tab, back, cards, nick, career }: {
   nick: string;
   /** A carreira de onde ela saiu para comprar. */
   career: FmCareerState | null;
+  /** A carreira aberta neste aparelho, venha ela de onde vier. */
+  playing: FmCareerState | null;
 }) {
   const { t } = useI18n(),
     { account } = useAccount(),
@@ -265,6 +278,9 @@ export default function EnterPage({ tab, back, cards, nick, career }: {
     card = useCard((c) => c.state),
     page = useRef<HTMLElement>(null),
     came = useRef(true),
+    // Quem já chegou pela tela de compra tem a origem de lá: ir e voltar pelas abas não a troca.
+    [door] = useState(tab),
+    gated = usePaywallGate(true),
     [form, fill] = useState<Form>(() => ({ email: account?.email ?? useCloud.getState().last, password: "", nick, code: "" })),
     [paidBy, pay] = useState<Method | null>(null),
     by = card ? "card" : paidBy,
@@ -296,11 +312,11 @@ export default function EnterPage({ tab, back, cards, nick, career }: {
         {(view === "enter" || view === "buy") && !card && (
           <div className="enter-ways">
             <a href="#entrar" aria-current={view === "enter" ? "page" : undefined}>{t("account.enter")}</a>
-            <a href="#entrar/criar" aria-current={view === "buy" ? "page" : undefined}>{t("account.create")}</a>
+            <a href="#entrar/criar" aria-current={view === "buy" ? "page" : undefined} onClick={() => { if (view !== "buy" && door !== "criar") setCheckoutSrc("v3-aba"); }}>{t("saves.buy")}</a>
           </div>
         )}
         {view === "enter" ? (
-          <Enter {...step} />
+          <Enter {...step} free={!(gated && playing && spent(playing))} />
         ) : view === "buy" ? (
           <Buy email={form.email} back={back} write={step.write("email")} method={pay} settling={card === "wait" || card === "late" ? card : null} />
         ) : view === "reset" ? (

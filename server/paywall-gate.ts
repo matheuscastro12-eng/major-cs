@@ -13,7 +13,7 @@
 //
 // São duas chaves, e uma nunca mexe na outra:
 //   paywall_gate / PAYWALL_GATE                    → flags.paywallGate: as travas do site anterior (Road to Pro e Pick'em).
-//   carreira_paywall_gate / CARREIRA_PAYWALL_GATE  → flags.carreiraPaywallGate: a Carreira depois dos três campeonatos grátis.
+//   carreira_paywall_gate / CARREIRA_PAYWALL_GATE  → flags.carreiraPaywallGate: a Carreira depois dos cinco campeonatos grátis.
 // Passo a passo para ligar e desligar: docs/trava-carreira.md.
 
 export type GateValue = 'on' | 'off';

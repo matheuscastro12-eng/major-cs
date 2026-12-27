@@ -4,16 +4,16 @@ import type { FormEvent } from "react";
 import { LEGAL_PATHS } from "../../../legal";
 import { AccountError, beginCheckout, beginPix, emailSignup, getToken, refreshAccount, useAccount, useAccountStore } from "../../../state/account";
 import { priceCents } from "../../../state/price";
-import { setCheckoutSrc, trackCheckoutBlocked, trackCheckoutError, trackCheckoutFormAbandon, trackCheckoutOpen, trackCheckoutView, trackPaywallView, trackPixCharge, trackSignup } from "../../../state/track";
+import { trackBuyPage, trackCheckoutBlocked, trackCheckoutError, trackCheckoutFormAbandon, trackCheckoutOpen, trackPixCharge, trackSignup } from "../../../state/track";
 import { useI18n } from "../../i18n";
 import Field from "./Field";
-import { leaveForCard } from "./card";
+import { leaveForCard, useCard } from "./card";
 import Gives from "./Gives";
 import { useOffer, usePriceTag } from "./offer";
 import Price from "./Price";
 import PixPay from "./PixPay";
 import type { Bill } from "./PixPay";
-import { EMAIL, SUPPORT } from "./trouble";
+import { EMAIL, refusedWhy, SUPPORT } from "./trouble";
 import Refusal from "./Refusal";
 import Title from "./Title";
 import { useAsk } from "./useAsk";
@@ -47,6 +47,8 @@ export default function Buy({ email, back, write, method, settling }: {
     /** O valor que está escrito na tela agora. */
     seen = priceCents(),
     { up } = useOffer(),
+    /** Voltou do cartão sem pagar. O aviso é desta visita à tela: na próxima, já foi lido. */
+    [quit] = useState(() => useCard.getState().quit),
     form = useRef<HTMLFormElement>(null),
     carded = useRef(false),
     typed = useRef(false),
@@ -59,12 +61,8 @@ export default function Buy({ email, back, write, method, settling }: {
     order: readonly Method[] = locale === "pt-BR" ? ["pix", "card"] : ["card", "pix"];
 
   useEffect(() => {
-    // O primeiro lugar que trouxe a pessoa até aqui vence.
-    setCheckoutSrc("v3-conta", true);
-    if (!up) return;
-    trackPaywallView("v3-conta");
-    if (billed.current) return;
-    trackCheckoutView();
+    trackBuyPage(!!up && !billed.current);
+    if (!up || billed.current) return;
     const opened = Date.now();
     let told = false;
     const end = () => {
@@ -81,6 +79,7 @@ export default function Buy({ email, back, write, method, settling }: {
       end();
     };
   }, [up]);
+  useEffect(() => useCard.setState({ quit: false }), []);
   useEffect(() => {
     typed.current = !!email.trim();
   }, [email]);
@@ -131,7 +130,7 @@ export default function Buy({ email, back, write, method, settling }: {
         }
       } catch (e) {
         carded.current = false;
-        trackCheckoutError(by === "pix" ? "pix" : "stripe", e instanceof AccountError ? `http ${e.status}` : "falha");
+        trackCheckoutError(by === "pix" ? "pix" : "stripe", refusedWhy(e));
         throw e;
       }
     });
@@ -173,6 +172,7 @@ export default function Buy({ email, back, write, method, settling }: {
   return (
     <>
       <Title key="buy">{t("perk.buyTitle")}</Title>
+      {quit && <p className="enter-quit" role="status">{t("account.cardBack")}</p>}
       <Price />
       <form ref={form} noValidate onSubmit={submit}>
         <Field
@@ -189,12 +189,6 @@ export default function Buy({ email, back, write, method, settling }: {
           wrong={trouble?.field === "email" && <Refusal trouble={trouble} />}
         />
         {refusal}
-        <p className="enter-law">
-          {t("account.law")}{" "}
-          {LAW.map(([name, href]) => (
-            <a key={href} href={href} hrefLang="pt-BR" target="_blank" rel="noreferrer">{t(name)}</a>
-          ))}
-        </p>
         <div className="enter-acts">
           {order.map((by, i) => (
             <button key={by} type={i ? "button" : "submit"} className={i ? "second" : "action"} aria-busy={busy === by || undefined} onClick={i ? () => pay(by) : undefined}>
@@ -202,7 +196,14 @@ export default function Buy({ email, back, write, method, settling }: {
             </button>
           ))}
         </div>
+        <p className="enter-back">{t("account.refundDays")}</p>
         {order[0] === "pix" && <p className="enter-how">{t("account.pixNote")}</p>}
+        <p className="enter-law">
+          {t("account.law")}{" "}
+          {LAW.map(([name, href]) => (
+            <a key={href} href={href} hrefLang="pt-BR" target="_blank" rel="noreferrer">{t(name)}</a>
+          ))}
+        </p>
       </form>
       <Gives short />
     </>

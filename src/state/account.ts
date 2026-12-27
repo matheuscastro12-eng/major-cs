@@ -15,6 +15,7 @@ import { create } from 'zustand';
 import { ct } from './career-i18n';
 import { CloudError, pullSave } from './cloudWire';
 import { invitedBy } from './inviteLink';
+import { payLocales } from './payLocale';
 import { takePrice } from './price';
 
 const TOKEN_KEY = 'rtm-acct-token-v1';
@@ -189,7 +190,7 @@ export async function fetchAdminKey(): Promise<string | null> {
 
 export async function signup(email: string, password: string, nick: string): Promise<Account> {
   // Refazer o cadastro que ainda não foi pago: o token guardado prova que é a mesma pessoa.
-  const d = await post({ action: 'signup', email, password, nick, token: getToken() ?? undefined, origin: window.location.origin, invite: invitedBy(), attr: { ...sessionAttribution(), offerVariant: offerVariant() } });
+  const d = await post({ action: 'signup', email, password, nick, token: getToken() ?? undefined, origin: window.location.origin, locale: payLocales(), invite: invitedBy(), attr: { ...sessionAttribution(), offerVariant: offerVariant() } });
   setToken(String(d.token));
   const a = toAcct(d); setAccount(a); return a;
 }
@@ -198,38 +199,67 @@ export async function signup(email: string, password: string, nick: string): Pro
 // gerada AQUI (fica no localStorage deste navegador). Depois do pagamento, a
 // senha é criada com essa chave (setInitialPassword). Sem a chave (outro
 // aparelho, cache limpo): "Esqueci minha senha" cria a senha pelo e-mail.
-const SETUP_KEY = 'rtm-setup-key-v1';
-function readSetup(): { email: string; key: string } | null {
+// Uma chave por e-mail: quem tenta outro e-mail e volta ao primeiro continua sendo a mesma pessoa para o servidor.
+const SETUP_KEYS = 'rtm-setup-keys-v2';
+/** O formato antigo guardava um e-mail só. Ele continua valendo na leitura e nunca é sobrescrito. */
+const OLD_SETUP_KEY = 'rtm-setup-key-v1';
+const KEPT_KEYS = 20;
+const cleanEmail = (email: string) => email.trim().toLowerCase();
+/** Sem armazenamento, a chave vale enquanto a página está aberta. */
+const memoryKeys = new Map<string, string>();
+function readSetupKeys(): Map<string, string> {
+  const keys = new Map<string, string>();
   try {
-    const p = JSON.parse(localStorage.getItem(SETUP_KEY) || 'null') as { email?: unknown; key?: unknown } | null;
-    return p && typeof p.email === 'string' && typeof p.key === 'string' ? { email: p.email, key: p.key } : null;
-  } catch { return null; }
+    const old = JSON.parse(localStorage.getItem(OLD_SETUP_KEY) || 'null') as { email?: unknown; key?: unknown } | null;
+    if (old && typeof old.email === 'string' && typeof old.key === 'string') keys.set(cleanEmail(old.email), old.key);
+  } catch { /* registro antigo estragado: valem os outros */ }
+  try {
+    const all = JSON.parse(localStorage.getItem(SETUP_KEYS) || 'null') as Record<string, unknown> | null;
+    for (const [email, key] of Object.entries(all ?? {})) if (typeof key === 'string') { keys.delete(email); keys.set(email, key); }
+  } catch { /* idem */ }
+  for (const [email, key] of memoryKeys) keys.set(email, key);
+  return keys;
+}
+function writeSetupKeys(keys: Map<string, string>): void {
+  try { localStorage.setItem(SETUP_KEYS, JSON.stringify(Object.fromEntries([...keys].slice(-KEPT_KEYS)))); } catch { /* sem storage: a senha sai pelo reset por e-mail */ }
 }
 function setupKeyFor(email: string): string {
-  const cur = readSetup();
-  if (cur && cur.email === email) return cur.key;
+  const keys = readSetupKeys(), had = keys.get(email);
+  if (had) return had;
   const bytes = new Uint8Array(32);
   crypto.getRandomValues(bytes);
   const key = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
-  try { localStorage.setItem(SETUP_KEY, JSON.stringify({ email, key })); } catch { /* sem storage: a senha sai pelo reset por e-mail */ }
+  memoryKeys.set(email, key);
+  writeSetupKeys(keys.set(email, key));
   return key;
 }
+/** A senha foi criada: a chave deste e-mail não serve mais. As dos outros ficam. */
+function dropSetupKey(email: string): void {
+  memoryKeys.delete(email);
+  const keys = readSetupKeys();
+  keys.delete(email);
+  writeSetupKeys(keys);
+  try {
+    const old = JSON.parse(localStorage.getItem(OLD_SETUP_KEY) || 'null') as { email?: unknown } | null;
+    if (typeof old?.email === 'string' && cleanEmail(old.email) === email) localStorage.removeItem(OLD_SETUP_KEY);
+  } catch { /* sem storage */ }
+}
 /** este navegador tem a chave pra criar a senha desta conta? */
-export function hasSetupKey(email: string): boolean { return readSetup()?.email === email.trim().toLowerCase(); }
+export function hasSetupKey(email: string): boolean { return readSetupKeys().has(cleanEmail(email)); }
 
 export async function emailSignup(email: string): Promise<Account> {
-  const em = email.trim().toLowerCase();
+  const em = cleanEmail(email);
   const d = await post({ action: 'emailSignup', email: em, setupKey: setupKeyFor(em), origin: window.location.origin, invite: invitedBy(), attr: { ...sessionAttribution(), offerVariant: offerVariant() } });
   setToken(String(d.token));
   const a = toAcct(d); setAccount(a); return a;
 }
-export async function setInitialPassword(password: string, nick: string): Promise<void> {
-  const token = getToken(); const s = readSetup();
-  if (!token || !s) throw new AccountError(ct('Use "Esqueci minha senha" com o seu e-mail.'), 403, { reset: true });
-  const d = await post({ action: 'setPassword', token, setupKey: s.key, password, nick });
+export async function setInitialPassword(email: string, password: string, nick: string): Promise<void> {
+  const token = getToken(), em = cleanEmail(email), setupKey = readSetupKeys().get(em);
+  if (!token || !setupKey) throw new AccountError(ct('Use "Esqueci minha senha" com o seu e-mail.'), 403, { reset: true });
+  const d = await post({ action: 'setPassword', token, setupKey, password, nick });
   // A sessão antiga morre quando a senha muda: a que vale agora vem na resposta.
   if (typeof d.token === 'string' && d.token) setToken(d.token);
-  try { localStorage.removeItem(SETUP_KEY); } catch { /* sem storage */ }
+  dropSetupKey(em);
   await refreshAccount();
 }
 
@@ -243,7 +273,7 @@ export async function confirmPasswordReset(email: string, code: string, password
 }
 
 export async function login(email: string, password: string): Promise<Account> {
-  const d = await post({ action: 'login', email, password, origin: window.location.origin });
+  const d = await post({ action: 'login', email, password, origin: window.location.origin, locale: payLocales() });
   setToken(String(d.token));
   const a = toAcct(d); setAccount(a); return a;
 }
@@ -253,7 +283,7 @@ export async function claim(cs: string): Promise<boolean> {
 }
 export async function beginCheckout(): Promise<string | null> {
   const token = getToken(); if (!token) throw new Error(ct('Faça login antes de pagar.'));
-  const d = await post({ action: 'checkout', token, origin: window.location.origin, invite: invitedBy() });
+  const d = await post({ action: 'checkout', token, origin: window.location.origin, locale: payLocales(), invite: invitedBy() });
   if (d.paid) return null;
   if (typeof d.url !== 'string' || !d.url) throw new Error(ct('Checkout indisponível. Tente de novo.'));
   return d.url;
@@ -301,7 +331,7 @@ export async function beginCoinsPix(tier: CoinTierId): Promise<CoinCharge> {
 export async function beginCoinsCheckout(tier: CoinTierId): Promise<string> {
   const token = getToken(); if (!token) throw new Error(ct('Faça login antes de comprar coins.'));
   let origin = ''; try { origin = window.location.origin; } catch { /* sem window */ }
-  const d = await post({ action: 'coinsCheckout', token, tier, origin, attr: { ...sessionAttribution(), offerVariant: offerVariant() } });
+  const d = await post({ action: 'coinsCheckout', token, tier, origin, locale: payLocales(), attr: { ...sessionAttribution(), offerVariant: offerVariant() } });
   if (typeof d.url !== 'string' || !d.url) throw new Error(ct('Checkout indisponível. Tente de novo.'));
   return d.url;
 }
@@ -373,7 +403,7 @@ export async function beginPassPix(season: number): Promise<PassCharge> {
 export async function beginPassCheckout(season: number): Promise<string | null> {
   const token = getToken(); if (!token) throw new Error(ct('Faça login antes de comprar o passe.'));
   let origin = ''; try { origin = window.location.origin; } catch { /* sem window */ }
-  const d = await post({ action: 'passCheckout', token, season, origin });
+  const d = await post({ action: 'passCheckout', token, season, origin, locale: payLocales() });
   if (d.already) return null;
   if (typeof d.url !== 'string' || !d.url) throw new Error(ct('Checkout indisponível. Tente de novo.'));
   return d.url;
@@ -400,7 +430,7 @@ export async function claimPaidPassOrders(): Promise<PaidPassClaim | null> {
 export async function askSupporter(what: 'Checkout' | 'Cancel' | 'Resume' | 'Pay' | 'Sync'): Promise<string | null> {
   const token = getToken();
   if (!token) throw new AccountError(ct('Entre novamente na conta.'), 401);
-  const d = await post({ action: `supporter${what}`, token, origin: window.location.origin });
+  const d = await post({ action: `supporter${what}`, token, origin: window.location.origin, locale: payLocales() });
   const { account } = useAccountStore.getState();
   if (account) setAccount({ ...account, supporter: toSupporter(d.supporter) });
   return typeof d.url === 'string' ? d.url : null;

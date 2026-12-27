@@ -1,11 +1,13 @@
 // A volta do cartão. O Stripe devolve a pessoa com ?conta=ok&cs=…, e a confirmação pode demorar um pouco mais que ela.
 import { create } from "zustand";
 import { claim, getToken, refreshAccount } from "../../../state/account";
+import { trackCheckoutCancel } from "../../../state/track";
 import { go } from "../motion/screen";
 
 /** O Stripe recarrega o jogo: o lugar de onde a pessoa saiu fica nesta aba. */
 const FROM = "rtm-v3-cartao-de";
 export function leaveForCard(back: string, url: string): void {
+  useCard.setState({ quit: false });
   try {
     sessionStorage.setItem(FROM, back);
   } catch {
@@ -26,7 +28,9 @@ export const useCard = create<{
   state: "wait" | "late" | "paid" | null;
   /** De onde a pessoa saiu para o cartão, até a volta ser resolvida. */
   from: string | null;
-}>(() => ({ state: null, from: cardFrom() }));
+  /** Voltou do cartão sem pagar: a tela de compra diz que nada foi cobrado. */
+  quit: boolean;
+}>(() => ({ state: null, from: cardFrom(), quit: false }));
 
 const EVERY = 5_000,
   PATIENCE = 60_000;
@@ -48,6 +52,10 @@ export async function settleCard(): Promise<void> {
   history.replaceState(history.state, "", url.pathname + url.search + url.hash);
   // Quem desistiu no Stripe volta para a compra, de onde escolhe o Pix ou segue o jogo.
   if (back === "ok") useCard.setState({ state: "wait" });
+  else {
+    useCard.setState({ quit: true });
+    trackCheckoutCancel();
+  }
   go("#entrar/criar", settled, { instead: true });
   if (back !== "ok") return;
   let claimed = false;

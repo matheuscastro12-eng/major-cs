@@ -247,16 +247,34 @@ export const ACCOUNT_CHECKOUT_KIND = 'account';
 // - adaptive_pricing desligado: com ele ligado na conta, o Stripe converte o
 //   price_data em BRL pra moeda do cartão/IP (aparecia "$6.46" em USD) e a
 //   sessão pode vir com currency != 'brl' (o webhook só aceita 'brl').
-// - locale pt-BR: a página do Checkout em português.
+// - locale: o idioma de quem paga (stripeLocale). Sem nenhum que o Stripe fale, 'auto': ele lê o do navegador.
 // - statement_descriptor_suffix: "ROAD TO MAJOR" na fatura do cartão (máx. 22
 //   chars, sem < > \ ' " *). O nome no TOPO do Checkout ("PreceptorAPG") é o
 //   nome público da conta Stripe — config do dashboard, não dá por código (ver NOTES-PR.md).
 export const STRIPE_STATEMENT_SUFFIX = 'ROAD TO MAJOR';
-export const stripeBrlPresentation = {
+const STRIPE_LOCALES = ['bg', 'cs', 'da', 'de', 'el', 'en', 'en-GB', 'es', 'es-419', 'et', 'fi', 'fil', 'fr', 'fr-CA', 'hr', 'hu', 'id', 'it', 'ja', 'ko', 'lt', 'lv', 'ms', 'mt', 'nb', 'nl', 'pl', 'pt', 'pt-BR', 'ro', 'ru', 'sk', 'sl', 'sv', 'th', 'tr', 'vi', 'zh', 'zh-HK', 'zh-TW'] as const;
+export type StripeLocale = (typeof STRIPE_LOCALES)[number] | 'auto';
+/** Nomes que o navegador usa e o Stripe chama de outro jeito. */
+const STRIPE_ALIASES = new Map<string, StripeLocale>([['pt-pt', 'pt'], ['pt', 'pt-BR'], ['no', 'nb'], ['nn', 'nb'], ['tl', 'fil'], ['es-es', 'es'], ['zh-hant', 'zh-TW']]);
+/** O primeiro idioma pedido que o Stripe fala. O pedido vem do navegador: só sai daqui o que está na lista. */
+export function stripeLocale(asked: unknown): StripeLocale {
+  for (const raw of (Array.isArray(asked) ? asked : [asked]).slice(0, 8)) {
+    if (typeof raw !== 'string') continue;
+    const tag = raw.trim().toLowerCase().replaceAll('_', '-'), [lang, region] = tag.split('-'),
+      exact = STRIPE_ALIASES.get(tag) ?? STRIPE_LOCALES.find((l) => l.toLowerCase() === tag);
+    if (exact) return exact;
+    // Espanhol de fora da Espanha é o latino-americano.
+    if (lang === 'es' && region) return 'es-419';
+    const near = STRIPE_ALIASES.get(lang) ?? STRIPE_LOCALES.find((l) => l === lang);
+    if (near) return near;
+  }
+  return 'auto';
+}
+export const stripeBrlPresentation = (locale?: unknown) => ({
   adaptive_pricing: { enabled: false },
-  locale: 'pt-BR',
+  locale: stripeLocale(locale),
   payment_intent_data: { statement_descriptor_suffix: STRIPE_STATEMENT_SUFFIX },
-} satisfies Pick<Stripe.Checkout.SessionCreateParams, 'adaptive_pricing' | 'locale' | 'payment_intent_data'>;
+} satisfies Pick<Stripe.Checkout.SessionCreateParams, 'adaptive_pricing' | 'locale' | 'payment_intent_data'>);
 
 /** O Payment Link legado tem preço próprio, fixo no painel do Stripe. Na promoção ele cobraria outro valor: melhor falhar. */
 export function legacyCheckoutUrl(email: string): string {
@@ -266,18 +284,18 @@ export function legacyCheckoutUrl(email: string): string {
 
 // Checkout de cartão da vitalícia com o preço configurado (price_data em BRL,
 // igual coins/passe). Sem chave do Stripe, cai no Payment Link legado.
-export async function accountCheckoutUrl(email: string, origin?: unknown): Promise<string> {
+export async function accountCheckoutUrl(email: string, origin?: unknown, locale?: unknown): Promise<string> {
   let stripe: Stripe;
   try { stripe = stripeClient(); } catch { return legacyCheckoutUrl(email); }
-  const session = await stripe.checkout.sessions.create(accountCheckoutParams(email, checkoutBase(origin)));
+  const session = await stripe.checkout.sessions.create(accountCheckoutParams(email, checkoutBase(origin), locale));
   return session.url || legacyCheckoutUrl(email);
 }
 
 /** O que o Stripe recebe para cobrar a conta. */
-export function accountCheckoutParams(email: string, base: string) {
+export function accountCheckoutParams(email: string, base: string, locale?: unknown) {
   const em = normalizeEmail(email);
   return {
-    ...stripeBrlPresentation,
+    ...stripeBrlPresentation(locale),
     mode: 'payment',
     customer_email: em,
     client_reference_id: accountReference(em),
