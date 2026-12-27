@@ -162,7 +162,7 @@ export default function ScrimGroups({ s, set, x }: Props) {
                       <>
                         <Chat s={s} x={x} tier={tier} onTake={(offer) => show({ offer })} />
                         <div className="sc-bottom">
-                          <p>{!F.openScrimDays(s).length ? x.ui.noDay : F.canAsk(s) ? "" : x.ui.asked}</p>
+                          <p>{F.isBuilding(s) ? t("chem.block.BUILDING") : !F.openScrimDays(s).length ? x.ui.noDay : F.canAsk(s) ? "" : x.ui.asked}</p>
                           <button type="button" className="fm-outline" disabled={!F.canAsk(s)} onClick={() => show("ASK")}>{x.ui.ask}</button>
                         </div>
                       </>

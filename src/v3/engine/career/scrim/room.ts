@@ -11,7 +11,7 @@ import { raiseKnowledge } from '../depth/scouting.ts';
 import { getDepth, pct, withDepth } from '../depth/state.ts';
 import type { ScrimResult, TrainingBlock, WeekBlocks } from '../depth/types.ts';
 import { absDay, freeDays, getDiary } from '../diary.ts';
-import { absWeek, benchOf, clubById, drawKey, getUserClub, rungOf, startersOf } from '../shared.ts';
+import { absWeek, benchOf, clubById, drawKey, getUserClub, isBuilding, rungOf, startersOf } from '../shared.ts';
 import type { FmCareerState } from '../types.ts';
 import { canEnter, getRoom, groupClubs, groupFeed, HOURS, LINES, membersNow, ownTier, scrimGroups, SCRIM_TIERS, tierOf } from './groups.ts';
 import type { ScrimAim, ScrimDate, ScrimMsg, ScrimRoom, ScrimSetup, ScrimTier } from './types.ts';
@@ -54,7 +54,7 @@ function say(state: FmCareerState, msg: Omit<ScrimMsg, 'id' | 'v' | 'day' | 'min
 export const scrimDates = (state: FmCareerState): ScrimDate[] => getRoom(state).dates.filter((d) => d.absWeek === absWeek(state));
 /** Dias úteis de hoje em diante em que cabe um treino novo. */
 export const openScrimDays = (state: FmCareerState): number[] =>
-  (canRunSchedule(state) ? freeDays(state).filter((d) => !scrimDates(state).some((x) => x.day === d)) : []);
+  (!isBuilding(state) && canRunSchedule(state) ? freeDays(state).filter((d) => !scrimDates(state).some((x) => x.day === d)) : []);
 
 /** Quem pode entrar no lugar de um titular. */
 export const scrimBench = (state: FmCareerState) => benchOf(getUserClub(state));

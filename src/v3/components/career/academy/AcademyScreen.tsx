@@ -122,7 +122,7 @@ function blockLine(s: F.FmCareerState, code: F.OfferBlocker | F.BidBlocker): str
 /** O que falta para ele brigar por vaga no principal. */
 function gapLine(s: F.FmCareerState, p: AcademyProspect): string {
   const near = F.gapToMain(s, p);
-  if (!near) return "";
+  if (!near) return t("staff.vagaAberta");
   return near.gap > 0 ? t("academy.gap", { n: near.gap, nick: near.rival.nick }) : t("academy.over", { nick: near.rival.nick });
 }
 

@@ -83,6 +83,13 @@ describe('os 24 rounds', () => {
 });
 
 describe('o grupo', () => {
+  it('org sem time lê o grupo e só marca treino depois de fechar os cinco', () => {
+    const empty = F.createFmCareer('', { dormantOrg: 'skgaming', matchSalt: 't' });
+    expect(F.canAsk(empty)).toBe(false);
+    expect(F.scrimGroups(empty).flatMap((g) => F.openOffers(empty, g.tier))).toEqual([]);
+    expect(F.canAsk(F.completeWithYouths(empty))).toBe(true);
+  });
+
   it('cada clube está em um grupo só, e o de cima fica trancado até uma surpresa', () => {
     const s = career('pain');
     const [up, own, down] = F.scrimGroups(s).slice(-3);
