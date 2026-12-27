@@ -39,7 +39,7 @@ import {
   advanceFmWorld, freshPhone, keepMapMoments, starOfMap, livingMoraleShift, livingSkillBonus, migrateFmCareer, spreadCircuitRound, spreadFmMatch,
 } from './living.ts';
 import type { CoreFmCareer, RivalPairing } from './living.ts';
-import { closeCompetitions, competitionIdOf, currentFixtureNode, majorInvites, prepareCompetition, recordCompetitionMatch, weekResults } from './competition.ts';
+import { closeCompetitions, competitionIdOf, currentFixtureNode, majorInvites, prepareCompetition, recordCompetitionMatch, waitsForFriend, weekResults } from './competition.ts';
 import type { FixtureNode } from './competition.ts';
 import { fileCupMap, fileCupWeek } from './cupRun.ts';
 import { placeOf, winsNeeded } from './formats.ts';
@@ -76,16 +76,16 @@ import { expireWorkPlan, imaginedRounds, reviewMatch, tallyMap } from './review.
 import type { DayStep } from './day.ts';
 import { getAdvanceStops, getDayContext, syncDecisions } from './decisions.ts';
 import { absDay, addNote, CLOSING_DAY, createDiary, firstDayOf, getDiary, isNewerSave, MATCH_DAY, withDiary } from './diary.ts';
-import { advanceScouting, settleLoans, tellLeft } from './market.ts';
+import { advanceScouting, prospectsFor, settleLoans, tellLeft } from './market.ts';
 import { resolveTeamBoard } from './tactics.ts';
 import {
   absWeek, ageGrowthFactor, book, changeOverall, clubById, completeMilestone, computeFmTeamRating, ensureFiveStarters,
   getUserClub, lineupStrength, lowerFirst, mean, pushInbox, pushNews, rankClubs, rngFor, shiftBoard, shiftChemistry, staffLevel,
-  raceChance, seriesFatigue, seriesPoints, startersOf, syncFinances, toClubInfo, toFreeAgent, updateClub, updateUserPlayers, vrsExpectation, winProbability,
+  isHuman, raceChance, seriesFatigue, seriesPoints, startersOf, syncFinances, toClubInfo, toFreeAgent, updateClub, updateUserPlayers, vrsExpectation, winProbability, worldRng,
 } from './shared.ts';
 import { closeYear } from './yearAsk.ts';
 import type {
-  CreateFmCareerOptions, FmBestOf, FmCareerState, FmGrowth, FmMapResult, FmMatchRecord, FmSeries, FmUpsetRecord, HiddenMoment, MajorStickerReport,
+  AcademyProspect, CreateFmCareerOptions, FmBestOf, FmCareerState, FmGrowth, FmMapResult, FmMatchRecord, FmSeries, FmUpsetRecord, HiddenMoment, MajorStickerReport,
 } from './types.ts';
 import { closeUpsetPlan, drawPlan, dropUpsetPath, expectedVeto, homeRoute, livePlan, markedStats, matchPrep, planCard, seriesPlan, takeUpsetPath, upsetPlanFor } from './upset.ts';
 import { weekPlayed } from './weekWorth.ts';
@@ -214,9 +214,9 @@ function enterCustomClub(clubs: RealClub[], custom: RealClub): { clubs: RealClub
 }
 
 /** A mesa de quem acabou de chegar a um clube: tudo que é do trabalho, e não do circuito. */
-const emptyDesk = (club: RealClub, region: RegionId) => ({
+const emptyDesk = (club: RealClub, region: RegionId, prospects: readonly AcademyProspect[] = ACADEMY_PROSPECTS_POOL) => ({
   staff: [],
-  academy: structuredClone(ACADEMY_PROSPECTS_POOL.filter((p) => p.region === region).slice(-2)),
+  academy: structuredClone(prospects.filter((p) => p.region === region).slice(-2)),
   scoutingMissions: [], negotiations: [],
   finances: {
     balanceK: 0, monthlyPayrollK: 0, monthlyStaffK: 0, monthlySponsorK: 0, prizeMoneyK: 0, stickerMoneyK: 0, ledger: [],
@@ -241,7 +241,7 @@ const emptyDesk = (club: RealClub, region: RegionId) => ({
  * argumento é ignorado. BRASIL_MAJOR só existe para clube BR/SA: em outra região, a carreira vira GLOBAL.
  */
 export function createFmCareer(clubIdOrCustom: string, options: CreateFmCareerOptions = {}): FmCareerState {
-  const { customClub, careerMode: requested = 'GLOBAL', seed, matchSalt = seed, marketNow = MARKET_NOW } = options;
+  const { customClub, careerMode: requested = 'GLOBAL', seed, matchSalt = seed, marketNow = MARKET_NOW, humanClubIds } = options;
   let clubs = structuredClone(REAL_CLUBS);
   let freeAgents = structuredClone(FREE_AGENTS);
   let userClubId = clubIdOrCustom;
@@ -266,8 +266,8 @@ export function createFmCareer(clubIdOrCustom: string, options: CreateFmCareerOp
   const base: CoreFmCareer = {
     ...(city && city.region !== club.region && { base: { city: city.id, region: city.region, since: 1, born: true as const } }),
     ...(matchSalt && { matchSalt }), ...(seed && { seed }), ratingsRev: RATINGS_REV,
-    careerMode, season: 1, week: 1, userClubId, clubs, freeAgents,
-    ...emptyDesk(club, city?.region ?? club.region),
+    careerMode, season: 1, week: 1, userClubId, ...(humanClubIds && { humanClubIds }), clubs, freeAgents,
+    ...emptyDesk(club, city?.region ?? club.region, prospectsFor({ humanClubIds, userClubId })),
     chemistry: customClub ? 48 : 62,
     brazilMilestones: careerMode === 'BRASIL_MAJOR' ? BRAZIL_JOURNEY_MILESTONES.map((m) => ({ ...m, completed: false })) : [],
     nextSerial: 1,
@@ -338,7 +338,7 @@ export function takeJob(state: FmCareerState, clubId: string): FmCareerState {
 // ─── Adversário e veto ───────────────────────────────────────────────────────
 
 /** Veto no formato do confronto e demo do adversário. Vale para o primeiro jogo da semana e para cada um que vier depois. O plano era do rival anterior. */
-function openFixture(input: FmCareerState): FmCareerState {
+export function openFixture(input: FmCareerState): FmCareerState {
   const state = closeUpsetPlan(input);
   const next: FmCareerState = {
     ...state, veto: createVetoState(`BO${currentFixtureNode(state)?.bestOf ?? 1}`), shownRates: getUserClub(state).mapWinrates, demoReview: null, series: null,
@@ -745,14 +745,16 @@ function recordMap(input: FmCareerState, tournament: Tournament, opponent: RealC
   const id = bestOf === 1 ? `${series.fixtureKey}-${map.mapId}` : series.fixtureKey;
   const charted = fixture ? recordCompetitionMatch(state, fixture, { matchId: id, won: user >= need, scoreUser, scoreOpponent }) : state;
   const following = fixture && currentFixtureNode(charted);
+  // Na sala, a chave pode estar parada no jogo do amigo: a semana deste clube ainda não acabou.
+  const waiting = !!fixture && !following && waitsForFriend(charted, fixture);
   const edition = fixture && charted.competitions!.find((c) => c.id === fixture.edition.id)!;
   const plan = seriesPlan(state, opponent, maps);
   let next = applyUserResult(charted, tournament, opponent, {
-    id, bestOf, maps, scoreUser, scoreOpponent, fixture, last: !following, place: edition ? placeOf(edition, state.userClubId) : null,
+    id, bestOf, maps, scoreUser, scoreOpponent, fixture, last: !following && !waiting, place: edition && !waiting ? placeOf(edition, state.userClubId) : null,
     ...(series.odds && (plan || isUnderdog(series.odds)) && { upset: { ...series.odds, ...(plan && { plan }) } }),
   });
   next = tellFirsts(next, next.matchHistory[0]);
-  next = trackArrivals(creditCalls(fileReceipts(reviewMatch(state, spreadFmMatch(state, next, tournament, opponent, maps, { ...(bestOf === 1 && match && { match }), last: !following }), maps), maps), maps));
+  next = trackArrivals(creditCalls(fileReceipts(reviewMatch(state, spreadFmMatch(state, next, tournament, opponent, maps, { ...(bestOf === 1 && match && { match }), last: !following && !waiting }), maps), maps), maps));
   // O total do jogo, com o que ele puxou junto: a meta que fechou, o clássico, o ultimato vencido.
   const board = next.board.confidence - state.board.confidence;
   const fans = next.hltv.fanSupport - state.hltv.fanSupport;
@@ -761,6 +763,7 @@ function recordMap(input: FmCareerState, tournament: Tournament, opponent: RealC
   // A final do clube encerra o evento: os números dos outros jogos entram já, e o balanço abre com a taça.
   if (edition && edition.phase === 'CLOSED') next = fileCupWeek(next, edition.id);
   next = settleDuels(syncDecisions(addNote(next, { code: next.matchHistory[0].result === 'V' ? 'MATCH_WON' : 'MATCH_LOST', refId: id })));
+  if (waiting) return { ...next, nextOpponentId: null };
   return following ? openFixture({ ...next, nextOpponentId: following.opponentId }) : endSundayCup(openPostMatchStory(next));
 }
 
@@ -829,10 +832,24 @@ export function saturdayChance(state: FmCareerState): number | null {
   return then === state ? null : estimateFmSeriesProbability(then);
 }
 
-/** Um mapa sem 3D, comandado pelo assistente. */
-function simulateMap(input: FmCareerState, tournament: Tournament, opponent: RealClub): FmCareerState {
+/** Série que a sala já decidiu, contada por este clube: os mapas do veto e o que saiu em cada um. */
+export interface SettledSeries {
+  picks: MapId[];
+  maps: Pick<FmMapResult, 'mapId' | 'scoreUser' | 'scoreOpponent' | 'rounds' | 'lines'>[];
+}
+
+/** Um mapa sem 3D, comandado pelo assistente. `settled`: jogo entre dois técnicos, que já tem resultado e aqui só entra na carreira. */
+function simulateMap(input: FmCareerState, tournament: Tournament, opponent: RealClub, settled?: SettledSeries): FmCareerState {
   const { state, mapId, series, fixture, id: seriesId } = nextMap(input);
   const id = `${seriesId}-${mapId}`;
+  const done = settled?.maps[series.maps.length];
+  if (done) {
+    const { rounds } = done;
+    return recordMap(state, tournament, opponent, fixture, series, {
+      ...done, playedLive: false, tallies: tallyMap(state, mapId, { rounds }, id),
+      plays: playRows(imaginedRounds(state, mapId, { rounds }, id)), prep: delegatedReceipts(state, opponent, mapId, rounds, id, undefined),
+    });
+  }
   const rng = rngFor(state, `assistente-${id}`);
   const hit = drawPlan(state, opponent, id);
   const p = hit === undefined ? matchChance(state, opponent, mapId, true).chance : drawnChance(state, opponent, mapId, hit);
@@ -857,13 +874,14 @@ function simulateMap(input: FmCareerState, tournament: Tournament, opponent: Rea
 }
 
 /** O que falta do confronto aberto, sem 3D. */
-function simulateSeries(state: FmCareerState): FmCareerState {
+export function simulateSeries(input: FmCareerState, settled?: SettledSeries): FmCareerState {
+  const state = settled ? { ...input, selectedMapId: settled.picks[0], veto: { ...input.veto, completed: true, pickedMaps: settled.picks } } : input;
   const tournament = getActiveTournamentForWeek(state);
   const opponent = getNextFmOpponent(state);
   if (!tournament || !opponent || hasPlayedThisWeek(state)) return state;
   const played = state.matchHistory[0]?.id;
   let next = reachMatchDay(state);
-  do next = simulateMap(next, tournament, opponent); while (next.matchHistory[0]?.id === played);
+  do next = simulateMap(next, tournament, opponent, settled); while (next.matchHistory[0]?.id === played);
   return next;
 }
 
@@ -918,7 +936,7 @@ const EVENT_VRS_K = 18;
 /** O que os eventos da semana mudam no ranking, e uma rodada entre quem ficou de fora deles, em pares próximos. */
 function simulateRivalMatches(state: FmCareerState): FmCareerState {
   if (getCalendarWeek(state.week).tournaments.some((t) => t.kind === 'PAUSA')) return state;
-  const rng = rngFor(state, 'rivais');
+  const rng = worldRng(state, 'rivais');
   const club = new Map(state.clubs.map((c) => [c.id, c]));
   const change = new Map<string, { points: number; results: FormResult[] }>();
   const count = (id: string, points: number, result: FormResult) => {
@@ -937,7 +955,7 @@ function simulateRivalMatches(state: FmCareerState): FmCareerState {
     count(b.id, -points, aWon ? 'D' : 'V');
   }
   const pairings: RivalPairing[] = [];
-  const queue = state.clubs.filter((c) => c.id !== state.userClubId && !busy.has(c.id));
+  const queue = state.clubs.filter((c) => !isHuman(state, c.id) && !busy.has(c.id));
   while (queue.length >= 2) {
     const a = queue.shift()!;
     const [b] = queue.splice(Math.floor(rng() * Math.min(5, queue.length)), 1);
@@ -1022,6 +1040,8 @@ function settleMaps(state: FmCareerState): FmCareerState {
 /** O corpo e a cabeça voltam ao normal, o fundamento enferruja, e cada um pode ganhar um ponto de overall. */
 function developPlayers(state: FmCareerState): FmCareerState {
   const rng = rngFor(state, 'evolucao');
+  // Na sala, o treino de um técnico não pode mudar o sorteio dos outros clubes.
+  const circuit = state.humanClubIds ? worldRng(state, 'evolucao') : rng;
   const { proficiency } = state.weeklyPlan;
   const grown: FmGrowth[] = [];
   const settle = (p: RealPlayer): RealPlayer => ({
@@ -1033,11 +1053,11 @@ function developPlayers(state: FmCareerState): FmCareerState {
     return settle(player);
   };
   const theirs = (p: RealPlayer): RealPlayer =>
-    (p.overall < p.potential && rng() < PLAYING * ageGrowthFactor(p.age) * (p.isStarter ? 1 : 0.7) ? changeOverall(p, 1, rng) : p);
+    (p.overall < p.potential && circuit() < PLAYING * ageGrowthFactor(p.age) * (p.isStarter ? 1 : 0.7) ? changeOverall(p, 1, circuit) : p);
   const next: FmCareerState = {
     ...state,
     weeklyPlan: { ...state.weeklyPlan, proficiency: { utility: rust(proficiency.utility), retake: rust(proficiency.retake), antiEco: rust(proficiency.antiEco) } },
-    clubs: state.clubs.map((c) => ({ ...c, players: c.players.map(c.id === state.userClubId ? mine : theirs) })),
+    clubs: state.clubs.map((c) => (c.id !== state.userClubId && isHuman(state, c.id) ? c : { ...c, players: c.players.map(c.id === state.userClubId ? mine : theirs) })),
   };
   return grown.reduce((s, g) => addNote(s, { code: 'GREW', refId: g.playerId }), fileGrowth(next, grown));
 }
@@ -1080,11 +1100,14 @@ function closeMonth(state: FmCareerState): FmCareerState {
   const waits = (p: RealPlayer) => shut || !!state.entry?.saturday || p.id in heldContracts;
   // Quem o clube rival já tinha deixado de lado sai livre. No meio de uma conversa nossa, espera ela acabar.
   const talking = inTalks(state);
-  const freed = state.clubs.flatMap((c) => c.players.filter((p) => p.contractMonths <= 1 && !p.loan && !talking.has(p.id) && shelfOf(state, p)).map((player) => ({ player, club: c })));
+  const friend = (c: RealClub) => c.id !== state.userClubId && isHuman(state, c.id);
+  const freed = state.clubs.flatMap((c) => (friend(c) ? [] : c.players).filter((p) => p.contractMonths <= 1 && !p.loan && !talking.has(p.id) && shelfOf(state, p)).map((player) => ({ player, club: c })));
   const leaving = new Set(freed.map(({ player }) => player.id));
   next = {
     ...next, freeAgents: [...next.freeAgents, ...freed.map(({ player }) => toFreeAgent(player))],
     clubs: next.clubs.map((c) => {
+      // O mês do amigo fecha na mesa dele.
+      if (friend(c)) return c;
       const mine = c.id === state.userClubId;
       const players = c.players.filter((p) => !leaving.has(p.id)).map((p) => {
         if (p.loan) return p;
@@ -1113,7 +1136,7 @@ function closeMonth(state: FmCareerState): FmCareerState {
 
 /** Aniversário, queda dos veteranos e o pedido do ano, conferido e refeito. */
 function startNewSeason(state: FmCareerState): FmCareerState {
-  const rng = rngFor(state, 'temporada');
+  const rng = worldRng(state, 'temporada');
   const birthday = <T extends RealPlayer>(p: T): T => ({ ...p, age: p.age + 1 });
   const club = getUserClub(state);
   const clubs = state.clubs.map((c) => ({
@@ -1134,35 +1157,72 @@ function startNewSeason(state: FmCareerState): FmCareerState {
   });
 }
 
-/**
- * Fecha uma semana já liquidada ou livre e abre a seguinte: rivais, evolução, contas a cada quatro semanas, adversário e
- * caixa. Não joga nem treina por ninguém.
- */
-function closeSettledWeek(state: FmCareerState): FmCareerState {
-  const { season, week } = state;
-  let next = sendMajorInvites(simulateRivalMatches(awardSpots(closeCompetitions({ ...state, liveMatch: null, series: null }))));
-  next = settleMaps(developPlayers(next));
-  next = advanceBootcamp(next);
+/** Um passo da virada. `opened` é esta mesma carreira antes de a semana fechar. */
+export type WeekStep = (state: FmCareerState, opened: FmCareerState) => FmCareerState;
+/** Quem dá os passos: a carreira de uma pessoa ou a sala, que tem um mundo e várias mesas. */
+export interface WeekRun {
+  /** Passo da mesa, uma vez por técnico. O que ele muda no circuito, o técnico seguinte já encontra. */
+  desk: (step: WeekStep) => void;
+  /** Passo do mundo, uma vez por semana. Todas as mesas partem do mesmo mundo e contam a mesma história. */
+  world: (step: WeekStep) => void;
+  /** O passo do mundo que inscreve os clubes: ele precisa saber o evento de cada técnico. */
+  enter: (step: WeekStep) => void;
+}
+
+/** Prazo do Major, treino, corpo e contas do elenco no fim da semana. */
+function closeDesk(state: FmCareerState): FmCareerState {
+  let next = advanceBootcamp(settleMaps(state));
   next = shiftChemistry(next, chemistryDrift(next));
   next = settleLoans(next);
   next = expireWorkPlan(closeDepthWeek(advanceScouting(next)));
-  next = endHeldContracts(checkRankMilestone(next));
+  return endHeldContracts(checkRankMilestone(next));
+}
 
-  next = next.week >= SEASON_WEEKS ? retireVeterans(startNewSeason(closeDueGoals(next, absWeek(next) + 1))) : { ...next, week: next.week + 1 };
-  next = advanceBase(next);
-  const isNewMonth = (absWeek(next) - 1) % WEEKS_PER_MONTH === 0;
-  // O patrocínio de quem se mudou depende da semana: ele é relido antes de o mês fechar.
-  next = isNewMonth ? hintBase(closeMonth(next.base ? syncFinances(next) : next)) : syncFinances(next);
-  next = forgetGone(next);
-  next = closeEntry(arriveBySpot(tellSpots(prepareWeek(advanceMarket(next)), { season, week })));
+/** A segunda-feira da mesa, com o adversário já definido. */
+const openDesk = ({ season, week }: Pick<FmCareerState, 'season' | 'week'>, isNewMonth: boolean): WeekStep => (state, opened) => {
+  let next = closeEntry(arriveBySpot(tellSpots(state, { season, week })));
   const tournament = getActiveTournamentForWeek(next);
   // A vaga já rende stickers: o dinheiro entra na semana em que o Major começa.
   if (tournament?.kind === 'MAJOR') next = reachMajorStage(next, tournament, 'CHALLENGERS');
   next = openDepthWeek(advanceFmWorld(next, { season, week }, isNewMonth), isNewMonth);
   // O que saiu enquanto a semana fechava, como a conversa que venceu calada, só se lê na segunda: é da edição que abre.
-  const read = new Set(state.hltv.articles.map((a) => a.id));
+  const read = new Set(opened.hltv.articles.map((a) => a.id));
   const articles = next.hltv.articles.map((a) => (!a.late && !read.has(a.id) && a.season === season && a.week === week ? { ...a, late: true as const } : a));
   return { ...next, hltv: { ...next.hltv, articles } };
+};
+
+/**
+ * Fecha uma semana já liquidada ou livre e abre a seguinte: rivais, evolução, contas a cada quatro semanas, adversário e
+ * caixa. Não joga nem treina por ninguém. A ordem dos passos é a mesma sozinho e na sala.
+ */
+export function closeWeek(run: WeekRun, { season, week }: Pick<FmCareerState, 'season' | 'week'>): void {
+  run.desk((s) => ({ ...s, liveMatch: null, series: null }));
+  run.world(closeCompetitions);
+  run.desk(awardSpots);
+  run.world(simulateRivalMatches);
+  run.desk(sendMajorInvites);
+  run.world(developPlayers);
+  run.desk(closeDesk);
+  if (week >= SEASON_WEEKS) {
+    run.desk((s) => closeDueGoals(s, absWeek(s) + 1));
+    run.world((s) => retireVeterans(startNewSeason(s)));
+  } else run.world((s) => ({ ...s, week: s.week + 1 }));
+  run.desk(advanceBase);
+  const isNewMonth = absWeek({ season, week }) % WEEKS_PER_MONTH === 0;
+  // O patrocínio de quem se mudou depende da semana: ele é relido antes de o mês fechar.
+  run.world((s) => (isNewMonth ? hintBase(closeMonth(s.base ? syncFinances(s) : s)) : syncFinances(s)));
+  run.desk(forgetGone);
+  run.world(advanceMarket);
+  run.enter(prepareWeek);
+  run.desk(openDesk({ season, week }, isNewMonth));
+}
+
+/** A virada de uma carreira só: um mundo, uma mesa, um passo depois do outro. */
+function closeSettledWeek(opened: FmCareerState): FmCareerState {
+  let state = opened;
+  const step = (next: WeekStep) => { state = next(state, opened); };
+  closeWeek({ desk: step, world: step, enter: step }, opened);
+  return state;
 }
 
 /** Avança zero ou um dia. A parada, quando há, diz o que falta resolver. É o relógio da gestão. */

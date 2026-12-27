@@ -303,10 +303,14 @@ export function hireOrUpgradeStaff(state: FmCareerState, role: StaffRole): FmCar
 export const SCOUTING_COST_K = 8;
 export const MAX_MISSIONS = 2;
 
+/** Os prospectos que este técnico pode revelar. Na sala a base é dividida: o mesmo garoto não pode subir nos dois clubes. */
+export const prospectsFor = ({ humanClubIds, userClubId }: Pick<FmCareerState, 'humanClubIds' | 'userClubId'>) =>
+  (humanClubIds ? ACADEMY_PROSPECTS_POOL.filter((_, i) => i % humanClubIds.length === humanClubIds.indexOf(userClubId)) : ACADEMY_PROSPECTS_POOL);
+
 /** Prospectos da região que ninguém revelou nem contratou neste save. */
 export function hiddenProspects(state: FmCareerState, region: RegionId) {
   const known = new Set([...state.academy, ...state.clubs.flatMap((c) => c.players), ...state.freeAgents].map((p) => p.id));
-  return ACADEMY_PROSPECTS_POOL.filter((p) => p.region === region && !known.has(p.id));
+  return prospectsFor(state).filter((p) => p.region === region && !known.has(p.id));
 }
 
 /** O que uma missão de base traz com o olheiro-chefe de hoje: em quantas semanas e até quantos nomes. */

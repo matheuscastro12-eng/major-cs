@@ -9,7 +9,7 @@ import {
 import type { FixtureOutcome, StageKey, StageKind, StageStanding } from './formats.ts';
 import { makeRng } from '../../../engine/rng.ts';
 import { hashSeed } from '../career.ts';
-import { absWeek, drawKey, getUserClub, rungOf, seriesPoints } from './shared.ts';
+import { absWeek, getUserClub, humansOf, isHuman, rungOf, seriesPoints, worldKey } from './shared.ts';
 import type { FmBestOf, FmCareerState, FmCompetition, FmHonour, FmMatchRecord, FmNode } from './types.ts';
 
 type Cycle = NonNullable<Tournament['majorCycle']>;
@@ -24,7 +24,7 @@ export const competitionIdOf = (season: number, t: Pick<Tournament, 'id' | 'kind
 
 /** Em que semana do evento o calendário está: a dos playoffs, quando ele tem duas. */
 const partOf = (t: Tournament): 0 | 1 => (t.opensAt || t.majorStage === 'LEGENDS' ? 1 : 0);
-const saltOf = drawKey;
+const saltOf = worldKey;
 
 /** Só edição com formato. A de um save antigo não tem chave para seguir. */
 const findEdition = (state: FmCareerState, id: string) => state.competitions?.find((c) => c.id === id && c.formatId);
@@ -32,9 +32,13 @@ const findEdition = (state: FmCareerState, id: string) => state.competitions?.fi
 const honourOf = (state: FmCareerState, edition: FmCompetition): FmHonour => {
   const place = placeOf(edition, state.userClubId);
   const event = ALL_EVENTS.find(({ t }) => t.id === edition.eventIds[0])!.t;
+  const places = state.humanClubIds && Object.fromEntries(state.humanClubIds.flatMap((id) => {
+    const at = placeOf(edition, id);
+    return at ? [[id, at] as const] : [];
+  }));
   return {
     id: edition.id, season: edition.season, week: state.week, tournamentId: event.id, name: event.name,
-    championId: championOf(edition)!, runnerUpId: loserOf(finalOf(edition)!)!, ...(place && { place }),
+    championId: championOf(edition)!, runnerUpId: loserOf(finalOf(edition)!)!, ...(places && { places }), ...(place && { place }),
   };
 };
 
@@ -91,18 +95,21 @@ const STEP_DOWN = 220;
 /** Pontos de ranking que valem um degrau de folga. */
 const RUNG_POINTS = 12;
 
-function pickField(state: FmCareerState, t: Tournament, userIn: boolean): FmCompetition['field'] {
+/** `entrants`: os clubes com técnico inscritos aqui. Eles têm lugar garantido, e os outros com técnico não entram. */
+function pickField(state: FmCareerState, t: Tournament, entrants: readonly string[]): FmCompetition['field'] {
   const { size } = FORMATS[t.format!];
-  const user = state.clubs.find((c) => c.id === state.userClubId)!;
+  const mine = state.clubs.filter((c) => entrants.includes(c.id));
+  const user = mine[0] ?? state.clubs.find((c) => c.id === state.userClubId)!;
+  const near = (c: RealClub) => Math.min(...(mine.length ? mine : [user]).map((x) => Math.abs(rungOf(c.vrsRank) - rungOf(x.vrsRank))));
   const busy = new Set(weekEditions(state).flatMap(({ edition }) => edition.field.map((f) => f.clubId).filter((id) => isAlive(edition, id))));
   const invited = t.majorCycle && state.majorInvites?.cycle === t.majorCycle ? state.majorInvites.clubIds : null;
   // Quem ganhou a vaga num qualificatório entra antes do ranking.
   const spots = new Set((state.spots ?? []).filter((x) => x.season === state.season && x.tournamentId === t.id).map((x) => x.clubId));
-  const home = t.tier === 3 ? [homeRegion(state)] : t.regions;
+  const home = t.tier !== 3 ? t.regions : state.humanClubIds && mine.length ? mine.map((c) => c.region) : [homeRegion(state)];
   const rng = makeRng(hashSeed(`${saltOf(state)}-convites-${state.season}-${t.id}`));
   // Só o evento que o técnico pôs no lugar do padrão, ou a copa em que ele entrou no domingo. O qualificatório fica como é: nele está quem quer subir.
   const picked = isSundayCup(state) || planFor(state, state.week)?.tournamentId === t.id;
-  const steps = userIn && picked && t.tier > 1 && t.kind !== 'QUALIFICATORIO' ? stepsBelowUsual(state, t) : 0;
+  const steps = mine.length && picked && t.tier > 1 && t.kind !== 'QUALIFICATORIO' ? stepsBelowUsual(state, t) : 0;
   const cost = (c: RealClub): number => {
     if (invited) return (invited.includes(c.id) ? 0 : 1000) + c.vrsRank;
     if (spots.has(c.id)) return -1;
@@ -116,10 +123,10 @@ function pickField(state: FmCareerState, t: Tournament, userIn: boolean): FmComp
         + Math.abs(user.vrsPoints - STEP_DOWN * steps - c.vrsPoints) / RUNG_POINTS + rng() * FIELD_MIX;
     }
     return (busy.has(c.id) ? 4000 : 0) + (home.length && !home.includes(c.region) ? 400 : 0) + (outside ? 100 : 0)
-      + Math.abs(rungOf(c.vrsRank) - rungOf(user.vrsRank)) + rng() * FIELD_MIX;
+      + near(c) + rng() * FIELD_MIX;
   };
-  const rivals = state.clubs.filter((c) => c.id !== user.id).map((c) => ({ c, cost: cost(c) })).sort((a, b) => a.cost - b.cost || a.c.vrsRank - b.c.vrsRank);
-  const ranked = [...(userIn ? [user] : []), ...rivals.map(({ c }) => c)].slice(0, size)
+  const rivals = state.clubs.filter((c) => c.id !== user.id && !isHuman(state, c.id)).map((c) => ({ c, cost: cost(c) })).sort((a, b) => a.cost - b.cost || a.c.vrsRank - b.c.vrsRank);
+  const ranked = [...mine, ...rivals.map(({ c }) => c)].slice(0, size)
     .sort((a, b) => b.vrsPoints - a.vrsPoints || a.vrsRank - b.vrsRank);
   return drawPots(state, t, ranked)
     .map((c, i) => ({ clubId: c.id, seed: i + 1, points: c.vrsPoints }));
@@ -127,40 +134,41 @@ function pickField(state: FmCareerState, t: Tournament, userIn: boolean): FmComp
 
 // ─── Semana ──────────────────────────────────────────────────────────────────
 
-function newEdition(state: FmCareerState, t: Tournament, userIn: boolean): FmCompetition {
+function newEdition(state: FmCareerState, t: Tournament, entrants: readonly string[]): FmCompetition {
   const id = competitionIdOf(state.season, t);
   return {
     id, season: state.season, eventIds: ALL_EVENTS.filter((e) => e.week <= state.week && competitionIdOf(state.season, e.t) === id).map((e) => e.t.id),
-    ...(t.majorCycle && { cycle: t.majorCycle }), formatId: t.format!, field: pickField(state, t, userIn), nodes: [], phase: 'ENTRY',
+    ...(t.majorCycle && { cycle: t.majorCycle }), formatId: t.format!, field: pickField(state, t, entrants), nodes: [], phase: 'ENTRY',
   };
 }
 
-function openEvent(state: FmCareerState, t: Tournament, userIn: boolean): FmCareerState {
-  const me = state.userClubId;
+function openEvent(state: FmCareerState, t: Tournament, entrants: readonly string[]): FmCareerState {
   const salt = saltOf(state);
   const part = partOf(t);
+  const userIn = entrants.length > 0;
   const running = part ? findEdition(state, competitionIdOf(state.season, t)) : undefined;
-  if (running && (!userIn || isAlive(running, me))) {
+  if (running && (!userIn || entrants.some((id) => isAlive(running, id)))) {
     const edition = running.eventIds.includes(t.id) ? running : { ...running, eventIds: [...running.eventIds, t.id] };
-    return saveEdition(state, userIn ? playOut(edition, me, part, salt) : edition);
+    return saveEdition(state, userIn ? playOut(edition, entrants, part, salt) : edition);
   }
-  let edition = newEdition(state, t, userIn);
-  if (!part) return saveEdition(state, userIn ? playOut(edition, me, 0, salt) : playOut(edition, null, -1, salt));
+  let edition = newEdition(state, t, entrants);
+  if (!part) return saveEdition(state, userIn ? playOut(edition, entrants, 0, salt) : playOut(edition, null, -1, salt));
   // Save que chegou aos playoffs sem a chave da primeira semana: ela é contada agora, com o clube classificado.
-  for (edition = playOut(edition, userIn ? me : null, 0, salt); userIn;) {
-    const node = pendingNode(edition, me);
+  for (edition = playOut(edition, userIn ? entrants : null, 0, salt); userIn;) {
+    const me = entrants.find((id) => pendingNode(edition, id));
+    const node = me && pendingNode(edition, me);
     if (!node || partOfNode(edition, node) > 0) break;
-    edition = playOut(settleNode(edition, node.id, { winnerId: me, origin: 'SUMMARY' }), me, 0, salt);
+    edition = playOut(settleNode(edition, node.id, { winnerId: me, origin: 'SUMMARY' }), entrants, 0, salt);
   }
-  return saveEdition(state, userIn ? playOut(edition, me, 1, salt) : edition);
+  return saveEdition(state, userIn ? playOut(edition, entrants, 1, salt) : edition);
 }
 
 /** Os eventos do Tier 1 da semana abrem antes: quem está neles não entra em mais nenhum. */
-const openTopEvents = (state: FmCareerState, except: string | undefined): FmCareerState =>
-  getCalendarWeek(state.week).tournaments.filter((t) => t.format && t.tier === 1 && t.id !== except).reduce((s, t) => openEvent(s, t, false), state);
+const openTopEvents = (state: FmCareerState, except: readonly (string | null | undefined)[]): FmCareerState =>
+  getCalendarWeek(state.week).tournaments.filter((t) => t.format && t.tier === 1 && !except.includes(t.id)).reduce((s, t) => openEvent(s, t, []), state);
 
 /** Um evento como ele abriria na semana do save com o clube inscrito: quem entra e em que pote, sem nenhum jogo. */
-export const draftEdition = (state: FmCareerState, t: Tournament): FmCompetition => newEdition(openTopEvents(state, t.id), t, true);
+export const draftEdition = (state: FmCareerState, t: Tournament): FmCompetition => newEdition(openTopEvents(state, [t.id]), t, [state.userClubId]);
 
 /** Evento de duas semanas que chegou à segunda: o clube segue nele? undefined quando não há chave para dizer. */
 function aliveIn(state: FmCareerState): string | null | undefined {
@@ -174,20 +182,37 @@ export function prepareCompetition(input: FmCareerState): FmCareerState {
   const free: FmCareerState = { ...input, entry: null, aliveIn: aliveIn(input) };
   const tournament = getActiveTournamentForWeek(free);
   const entered: FmCareerState = { ...free, entry: { week: input.week, tournamentId: tournament?.id ?? null, rank: getUserClub(input).vrsRank } };
-  const others = openTopEvents(entered, tournament?.id);
-  const state = tournament ? openEvent(others, tournament, true) : others;
-  return { ...state, nextOpponentId: currentFixtureNode(state)?.opponentId ?? null };
+  if (input.humanClubIds) return meetRival(openRoomEvents(entered, input.roomEntries ?? firstEntries(input)));
+  const others = openTopEvents(entered, [tournament?.id]);
+  const state = tournament ? openEvent(others, tournament, [input.userClubId]) : others;
+  return meetRival(state);
+}
+const meetRival = (state: FmCareerState): FmCareerState => ({ ...state, nextOpponentId: currentFixtureNode(state)?.opponentId ?? null });
+
+/** O evento em que o clube deste estado começa a semana. */
+export const entryOf = (state: FmCareerState): string | null => getActiveTournamentForWeek({ ...state, entry: null, aliveIn: aliveIn(state) })?.id ?? null;
+/** Sala nova: ninguém tem história, e o evento de cada técnico sai só do ranking. */
+const firstEntries = (state: FmCareerState): Record<string, string | null> => Object.fromEntries(humansOf(state).map((id) => [id, entryOf({ ...state, userClubId: id })]));
+
+/** A semana da sala abre uma vez só: o Tier 1 em que não há técnico e, na ordem dos assentos, o evento de cada um. Quem chama lê sempre as mesmas chaves. */
+function openRoomEvents(state: FmCareerState, entries: Record<string, string | null>): FmCareerState {
+  const { tournaments } = getCalendarWeek(state.week);
+  const humans = humansOf(state);
+  return [...new Set(humans.map((id) => entries[id]))].reduce((s, eventId) => {
+    const t = tournaments.find((x) => x.id === eventId);
+    return t ? openEvent(s, t, humans.filter((id) => entries[id] === eventId)) : s;
+  }, openTopEvents(state, Object.values(entries)));
 }
 
 /** O clube que caiu no sábado entra na copa de domingo: a inscrição da semana passa para ela, e a chave abre com ele dentro. */
 export function enterSunday(state: FmCareerState, cup: Tournament, subs: NonNullable<FmCareerState['entry']>['subs']): FmCareerState {
   const entry = { ...state.entry!, tournamentId: cup.id, saturday: state.entry!.tournamentId!, ...(subs?.length && { subs }) };
-  const opened = openEvent({ ...state, entry, lastMatchAbsWeek: null }, cup, true);
+  const opened = openEvent({ ...state, entry, lastMatchAbsWeek: null }, cup, [state.userClubId]);
   return { ...opened, nextOpponentId: currentFixtureNode(opened)?.opponentId ?? null };
 }
 /** A mesma chave, sem abrir nada no save. */
 export const draftSunday = (state: FmCareerState, cup: Tournament): FmCompetition =>
-  newEdition({ ...state, entry: { ...state.entry!, tournamentId: cup.id, saturday: state.entry!.tournamentId! } }, cup, true);
+  newEdition({ ...state, entry: { ...state.entry!, tournamentId: cup.id, saturday: state.entry!.tournamentId! } }, cup, [state.userClubId]);
 
 export interface FixtureNode { edition: FmCompetition; tournament: Tournament; node: FmNode; opponentId: string; bestOf: FmBestOf }
 
@@ -223,8 +248,21 @@ export function recordCompetitionMatch(state: FmCareerState, fixture: FixtureNod
   const settled = settleNode(edition, node.id, {
     winnerId: result.won ? state.userClubId : opponentId, matchId: result.matchId, origin: 'CAREER', score: node.slots[0] === state.userClubId ? score : [score[1], score[0]],
   });
-  return saveEdition(state, playOut(settled, state.userClubId, partOf(tournament), saltOf(state)));
+  return saveEdition(state, playOut(settled, humansOf(state), partOf(tournament), saltOf(state)));
 }
+
+/** Na sala, a chave pode parar no jogo do amigo. Este clube ainda joga nesta semana quando ela andar? */
+export function waitsForFriend(state: FmCareerState, { edition: { id }, tournament }: FixtureNode): boolean {
+  const edition = state.humanClubIds && findEdition(state, id);
+  if (!edition || pendingNode(edition, state.userClubId)) return false;
+  // O resultado do amigo não decide se este clube joga, só contra quem: a prévia serve com qualquer um.
+  const ahead = playOut(edition, state.userClubId, partOf(tournament), saltOf(state));
+  const node = pendingNode(ahead, state.userClubId);
+  return !!node && partOfNode(ahead, node) <= partOf(tournament);
+}
+
+/** Jogo que este técnico comandou: os números dele já entraram por outra porta. */
+export const isOurGame = (state: FmCareerState, node: FmNode): boolean => node.origin === 'CAREER' && (!state.humanClubIds || node.slots.includes(state.userClubId));
 
 /** Fim da semana: os eventos dela chegam ao campeão, ou aos playoffs que ficam para a próxima. */
 export function closeCompetitions(state: FmCareerState): FmCareerState {

@@ -5,7 +5,7 @@ import { clamp, formatMoneyK } from '../../career.ts';
 import { negotiateContractRenewal, signFreeAgent, STAFF_CATALOG, submitTransferBid, transferAskK, transferBlocker } from '../market.ts';
 import {
   absWeek, ageGrowthFactor, book, changeOverall, ensureFiveStarters, getUserClub, MAX_ROSTER, pushInbox, pushNews, rngFor, shiftChemistry, startersOf,
-  syncFinances, updateClub,
+  syncFinances, updateClub, isHuman,
 } from '../shared.ts';
 import { absDay, closeDecision, CLOSING_DAY, findDecision, firstDayOf, getDiary, isPending, onCooldown, openDecision, setCooldown, addNote } from '../diary.ts';
 import type { FmCareerState, FmDecision, FmMatchRecord } from '../types.ts';
@@ -142,7 +142,7 @@ export function joinRival(state: FmCareerState, player: RealPlayer, buyerId: str
 export function interestedClubs(state: FmCareerState, sellerId: string, player: RealPlayer, priceK: number, limit: number, day?: number): RealClub[] {
   const rng = rngFor(state, `interesse-${player.id}`);
   const closed = closedDesks(state, day);
-  return state.clubs.filter((c) => c.id !== sellerId && c.id !== state.userClubId && !closed.has(c.id) && c.balanceK >= priceK && c.players.length < MAX_ROSTER)
+  return state.clubs.filter((c) => c.id !== sellerId && !isHuman(state, c.id) && !closed.has(c.id) && c.balanceK >= priceK && c.players.length < MAX_ROSTER)
     .filter((c) => Math.min(...startersOf(c).map((p) => p.overall)) <= player.overall + 1)
     .map((c) => ({ c, order: c.vrsRank / 40 + rng() })).sort((a, b) => a.order - b.order).slice(0, limit).map((x) => x.c);
 }
@@ -466,7 +466,7 @@ export function loanDestinations(state: FmCareerState, prospectId: string): Real
   if (!prospect) return [];
   const { academyLoans } = getDepth(state);
   const closed = closedDesks(state);
-  return state.clubs.filter((c) => c.id !== state.userClubId && c.tier >= 2 && !closed.has(c.id) && academyLoans.filter((l) => l.clubId === c.id).length < 2
+  return state.clubs.filter((c) => !isHuman(state, c.id) && c.tier >= 2 && !closed.has(c.id) && academyLoans.filter((l) => l.clubId === c.id).length < 2
     && Math.min(...startersOf(c).map((p) => p.overall)) - prospect.overall <= 14);
 }
 

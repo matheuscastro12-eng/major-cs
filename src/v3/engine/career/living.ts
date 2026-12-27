@@ -47,14 +47,14 @@ import { quickMatchReport, seriesLines } from './quickMatch.ts';
 import { upgradeBooks } from './depth/playbook.ts';
 import { withKills } from './scoreboard.ts';
 import { findPlayer, getDepth, hydrateDepth, withDepth } from './depth/state.ts';
-import { currentFixtureNode, fixtureStakes, hasOwnBracket, pickemField, pickemStarted, standingsForBoard, weekResults } from './competition.ts';
+import { currentFixtureNode, fixtureStakes, hasOwnBracket, pickemField, pickemStarted, standingsForBoard, weekResults, isOurGame } from './competition.ts';
 import type { FixtureNode } from './competition.ts';
 import { fileCupWeek, looseBoard, nodeBoard, nodeLines } from './cupRun.ts';
 import { specOf } from './formats.ts';
 import { CLOSING_DAY, firstDayOf, getDiary, hydrateDiary, MATCH_DAY } from './diary.ts';
 import { debutOf, reigningOf, tellChampions, tellRun } from './news.ts';
 import {
-  absWeek, benchOf, drawKey, getUserClub, lineupStrength, mean, pushInbox, rngFor, shiftBoard, startersOf, updateUserPlayers, vrsExpectation, winProbability,
+  absWeek, benchOf, drawKey, getUserClub, lineupStrength, mean, pushInbox, shiftBoard, startersOf, updateUserPlayers, vrsExpectation, winProbability, worldKey, worldRng,
 } from './shared.ts';
 import type { FmCareerState, FmMapResult, FmMatchRecord, FmQuickMatch, FmStar } from './types.ts';
 
@@ -407,7 +407,7 @@ export type RivalPairing = { aId: string; bId: string; aWon: boolean };
 
 /** Placar e evento de cada jogo entre rivais. O vencedor é o da simulação; aqui só ganha forma. */
 function toResults(state: FmCareerState, pairings: RivalPairing[]): HltvResult[] {
-  const rng = rngFor(state, 'placares');
+  const rng = worldRng(state, 'placares');
   const events = getCalendarWeek(state.week).tournaments.filter((t) => t.kind !== 'PAUSA' && !hasOwnBracket(state, t)).sort((a, b) => a.tier - b.tier);
   const club = (id: string) => state.clubs.find((c) => c.id === id)!;
   return pairings.map(({ aId, bId, aWon }) => {
@@ -419,12 +419,12 @@ function toResults(state: FmCareerState, pairings: RivalPairing[]): HltvResult[]
 
 /** Rodada dos rivais no portal: resultados, zebra e números. state ainda está na semana que terminou. */
 export function spreadCircuitRound(state: FmCareerState, pairings: RivalPairing[]): FmCareerState {
-  const rng = rngFor(state, 'numeros-rivais');
+  const rng = worldRng(state, 'numeros-rivais');
   const pairLines = pairings.map(({ aId, bId, aWon }) => ([[aId, aWon], [bId, !aWon]] as const).flatMap(([id, won]) =>
     simulateStatLines(startersOf(state.clubs.find((c) => c.id === id)!), won, rng)));
   const lines = pairLines.flat();
   const mine = state.matchHistory.filter((m) => m.season === state.season && m.week === state.week);
-  const brackets = weekResults(state).filter(({ node }) => node.origin === 'SUMMARY');
+  const brackets = weekResults(state).filter(({ node }) => !isOurGame(state, node));
   // Mapa de chave também entra nos números: sem ele, quem joga os maiores eventos sumia dos líderes da temporada.
   for (const game of brackets) lines.push(...nodeLines(state, game));
   // Dos eventos, o mata-mata: a fase de grupos inteira não cabe na lista.
@@ -491,7 +491,7 @@ export function advanceFmWorld(state: FmCareerState, ended: Pick<FmCareerState, 
   };
   if (next.season > ended.season) next = { ...next, hltv: resetSeasonTallies(next.hltv) };
   if (isSplitStart(next.week)) {
-    const meta = rollMetaPatch(next.meta, drawKey(next), next.season, next.week);
+    const meta = rollMetaPatch(next.meta, worldKey(next), next.season, next.week);
     next = {
       ...next, meta,
       hltv: publishArticle(next.hltv, monday, {

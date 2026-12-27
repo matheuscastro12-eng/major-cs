@@ -120,6 +120,8 @@ export function tellSpots(state: FmCareerState, ended: Pick<FmCareerState, 'seas
   if (!lost || !event) return next;
   const winner = state.clubs.find((c) => c.id === lost.clubId)!;
   const place = state.honours?.find((h) => h.id === `t${ended.season}-${lost.from.tournamentId}`)?.place;
+  // Na sala, a vaga pode ter saído do qualificatório que só o amigo jogou.
+  if (state.humanClubIds && !place) return next;
   const { vrsRank } = getUserClub(state);
   const again = SEASON_CALENDAR.find((w) => w.week >= state.week && likelyEvent(state, w.week)?.kind === 'QUALIFICATORIO');
   return pushInbox(next, {

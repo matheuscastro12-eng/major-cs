@@ -8,7 +8,7 @@ import { ATTR, clamp, formatMoneyK, hashSeed, mapDisplayName } from '../career.t
 import { inTalks } from './depth/state.ts';
 import { stampPrep } from './diary.ts';
 import {
-  absWeek, book, drawPrefix, ensureFiveStarters, getUserClub, lowerFirst, mean, pushNews, rngFor, shiftBoard, shiftChemistry, staffLevel, startersOf, syncFinances, updateClub, updateUserPlayers,
+  absWeek, book, drawPrefix, ensureFiveStarters, getUserClub, lowerFirst, mean, pushNews, rngFor, shiftBoard, shiftChemistry, staffLevel, startersOf, syncFinances, updateClub, updateUserPlayers, isHuman, worldRng,
 } from './shared.ts';
 import type {
   DemoRoomState, FmCareerState, HiddenVice, LeakedComms, LegacyRole, LegacyStaffMember, LegacyStaffState, MetaPatch, MetaState, MetaWeapon, ViceKind,
@@ -391,7 +391,7 @@ const retirementChance = (age: number) => (age < 33 ? 0 : age < 35 ? 0.25 : age 
  * perde ninguém com contrato: a decisão ali é dele.
  */
 export function retireVeterans(state: FmCareerState): FmCareerState {
-  const rng = rngFor(state, 'aposentadoria');
+  const rng = worldRng(state, 'aposentadoria');
   const retired: { player: RealPlayer; club: string }[] = [];
   const busy = inTalks(state);
   const leaves = (p: RealPlayer, club: string) => {
@@ -401,7 +401,7 @@ export function retireVeterans(state: FmCareerState): FmCareerState {
     return true;
   };
   const clubs = state.clubs.map((c) => {
-    if (c.id === state.userClubId) return c;
+    if (isHuman(state, c.id)) return c;
     const players = c.players.map((p) => {
       if (!leaves(p, c.name)) return p;
       // O substituto é um jovem um pouco abaixo de quem saiu, para o clube não desabar.

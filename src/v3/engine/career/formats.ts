@@ -309,9 +309,11 @@ export const pendingNode = (edition: FmCompetition, clubId: string): FmNode | nu
 
 /**
  * Anda com a edição até o próximo jogo de `clubId`, o fim da semana pedida ou a taça. Cada rodada espera o jogo dele: os
- * outros confrontos só ganham resultado depois. Sem `clubId`, vai direto. Em -1, só sorteia a primeira rodada.
+ * outros confrontos só ganham resultado depois. Com uma lista, a rodada espera todos eles. Sem `clubId`, vai direto. Em -1, só
+ * sorteia a primeira rodada.
  */
-export function playOut(input: FmCompetition, clubId: string | null, part: -1 | 0 | 1, salt: string): FmCompetition {
+export function playOut(input: FmCompetition, clubId: string | readonly string[] | null, part: -1 | 0 | 1, salt: string): FmCompetition {
+  const waits = typeof clubId === 'string' ? [clubId] : clubId ?? [];
   const spec = specOf(input);
   if (!spec) return input;
   let edition = input;
@@ -323,7 +325,7 @@ export function playOut(input: FmCompetition, clubId: string | null, part: -1 | 
     if (open.length) {
       const step = Math.min(...open.map((n) => n.step ?? 0));
       const round = open.filter((n) => (n.step ?? 0) === step);
-      if (partOf(now, round[0].round) > part || (clubId && round.some((n) => n.slots.includes(clubId)))) return edition;
+      if (partOf(now, round[0].round) > part || round.some((n) => n.slots.some((id) => id && waits.includes(id)))) return edition;
       const played = new Map(round.map((n) => [n.id, { ...n, ...drawSeries(edition, salt, n) }]));
       edition = { ...edition, nodes: fillSlots(edition.nodes.map((n) => played.get(n.id) ?? n)) };
       continue;

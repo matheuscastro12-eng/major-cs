@@ -31,6 +31,15 @@ export const drawPrefix = ({ seed }: Pick<FmCareerState, 'seed'>): string => (se
 /** Mesmo save, mesma semana e mesmo assunto: mesmo sorteio. */
 export const rngFor = (s: FmCareerState, topic: string): Rng => makeRng(hashSeed(`${drawKey(s)}-${absWeek(s)}-${topic}`));
 
+/** Os clubes com técnico de verdade. */
+export const humansOf = (s: Pick<FmCareerState, 'humanClubIds' | 'userClubId'>): readonly string[] => s.humanClubIds ?? [s.userClubId];
+/** A IA não vende, compra, treina nem renova por estes clubes. */
+export const isHuman = (s: Pick<FmCareerState, 'humanClubIds' | 'userClubId'>, clubId: string): boolean =>
+  (s.humanClubIds ? s.humanClubIds.includes(clubId) : clubId === s.userClubId);
+/** A semente do que é do circuito. Na sala ela não leva o clube, e os dois técnicos veem o mesmo mundo. Sozinho, é a de sempre. */
+export const worldKey = (s: Pick<FmCareerState, 'seed' | 'userClubId' | 'humanClubIds'>): string => (s.humanClubIds ? `${s.seed}-mundo` : drawKey(s));
+export const worldRng = (s: FmCareerState, topic: string): Rng => makeRng(hashSeed(`${worldKey(s)}-${absWeek(s)}-${topic}`));
+
 const ours = new WeakMap<FmCareerState, RealClub>();
 /** O estado nunca muda no lugar, então cada um procura o clube na lista uma vez só. */
 export function getUserClub(state: FmCareerState): RealClub {

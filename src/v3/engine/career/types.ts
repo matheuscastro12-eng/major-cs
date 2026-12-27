@@ -718,6 +718,8 @@ export interface FmHonour {
   name: string;
   championId: string;
   runnerUpId: string;
+  /** Só na sala: a colocação de cada técnico. */
+  places?: Record<string, [number, number]>;
   /** Colocação do clube do usuário. Sem ela, ele não disputou. */
   place?: [number, number];
 }
@@ -805,6 +807,10 @@ export interface FmCareerState extends CalendarState {
   /** 1..26. */
   week: number;
   userClubId: string;
+  /** Só na sala com amigo: os clubes que têm técnico de verdade, na ordem dos assentos. Sem ele, o único é `userClubId`. */
+  humanClubIds?: string[];
+  /** Só na sala, e só enquanto a semana abre: o evento de cada técnico. */
+  roomEntries?: Record<string, string | null>;
   /** Todos os clubes, inclusive o do usuário, em ordem de VRS. */
   clubs: RealClub[];
   freeAgents: RealPlayer[];
@@ -909,6 +915,8 @@ export interface CreateFmCareerOptions {
   matchSalt?: string;
   /** Quem os clubes já deixaram de lado. Sem ela, a lista de hoje. */
   marketNow?: readonly BenchedPlayer[];
+  /** Sala com amigo: os clubes que têm técnico. Pede semente. */
+  humanClubIds?: string[];
 }
 
 export type { PlayerRole };

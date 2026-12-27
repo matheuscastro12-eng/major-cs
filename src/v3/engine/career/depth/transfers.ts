@@ -13,7 +13,7 @@ import type { HltvTrust, TaleCode, TaleWords } from '../../hltv/tale.ts';
 import { absDay, DAYS_PER_WEEK, firstDayOf } from '../diary.ts';
 import { transferAskK } from '../market.ts';
 import { tellDeal } from '../news.ts';
-import { absWeek, benchOf, book, getUserClub, lineupStrength, pushInbox, rngFor, rungOf, startersOf, toFreeAgent, updateClub, weekOfYear } from '../shared.ts';
+import { absWeek, benchOf, book, getUserClub, lineupStrength, pushInbox, rungOf, startersOf, toFreeAgent, updateClub, weekOfYear, isHuman, worldRng } from '../shared.ts';
 import type { FmCareerState } from '../types.ts';
 import { joinRival, moveToRival } from './deals.ts';
 import { SHELF_PRICE, shelfOf } from './shelf.ts';
@@ -80,7 +80,7 @@ function leadsFor(state: FmCareerState, buyer: RealClub, busy: Set<string>, rng:
     - (region === buyer.region ? 0 : 5) - (p.age >= 30 ? 2 : 0) + rng() * 4;
   const leads: Lead[] = [];
   for (const seller of state.clubs) {
-    if (seller.id === buyer.id || seller.id === state.userClubId || busy.has(seller.id)) continue;
+    if (seller.id === buyer.id || isHuman(state, seller.id) || busy.has(seller.id)) continue;
     for (const target of seller.players) {
       if (target.loan || !fits(target)) continue;
       const shelf = shelfOf(state, target);
@@ -103,7 +103,7 @@ function leadsFor(state: FmCareerState, buyer: RealClub, busy: Set<string>, rng:
 const WATCHED = { top: 50, near: 12, pull: 6 };
 /** Abre um rumor: o clube com mais fome no sorteio vai atrás do melhor negócio que cabe no bolso. Quem segue vivo num evento fica de fora. */
 function openMove(state: FmCareerState, topic: string, closed: Set<string>): FmCareerState {
-  const rng = rngFor(state, topic);
+  const rng = worldRng(state, topic);
   const { moves } = getDepth(state);
   const live = moves.filter((m) => m.status === 'RUMOR');
   const busy = new Set([...closed, ...live.flatMap((m) => [m.fromClubId, m.toClubId])]);
@@ -111,16 +111,17 @@ function openMove(state: FmCareerState, topic: string, closed: Set<string>): FmC
   const fresh = new Set(moves.filter((m) => m.status === 'FECHADO' && now - m.dueAbsWeek < SETTLE_WEEKS).flatMap((m) => (m.back ? [m.playerId, m.outId] : [m.playerId])));
   const wanted = new Set([...live.map((m) => m.playerId), ...fresh]);
   const refused = new Set(moves.filter((m) => m.cold && now - m.dueAbsWeek < SETTLE_WEEKS).map((m) => `${m.playerId}>${m.toClubId}`));
-  const { vrsRank } = getUserClub(state);
-  const isWatched = (c: RealClub) => c.vrsRank <= WATCHED.top || Math.abs(c.vrsRank - vrsRank) <= WATCHED.near;
-  const hungry = state.clubs.filter((c) => c.id !== state.userClubId && !busy.has(c.id) && !fresh.has(weakLink(c).id))
+  const ranks = state.clubs.filter((c) => isHuman(state, c.id)).map((c) => c.vrsRank);
+  const isWatched = (c: RealClub) => c.vrsRank <= WATCHED.top || ranks.some((rank) => Math.abs(c.vrsRank - rank) <= WATCHED.near);
+  const hungry = state.clubs.filter((c) => !isHuman(state, c.id) && !busy.has(c.id) && !fresh.has(weakLink(c).id))
     .map((c) => ({ c, hunger: lineupStrength(c) - weakLink(c).overall + (onLosingRun(c) ? 4 : 0) + (isWatched(c) ? WATCHED.pull : 0) + rng() * 8 })).sort((a, b) => b.hunger - a.hunger);
   for (const { c } of hungry.slice(0, 12)) {
     const lead = leadsFor(state, c, busy, rng).find((l) => !wanted.has(l.target.id) && !refused.has(`${l.target.id}>${c.id}`) && l.score > MIN_GAIN);
     if (!lead) continue;
     const { buyer, seller, slot, target, priceK, back, reason } = lead;
     const move: MarketMove = {
-      id: `mov-${state.nextSerial}`, playerId: target.id, playerNick: target.nick, fromClubId: seller?.id ?? FREE_AGENT_CLUB_ID, fromName: seller?.name ?? 'Agente livre',
+      // Na sala cada mesa tem a sua numeração, e o mesmo negócio precisa do mesmo nome nas duas.
+      id: state.humanClubIds ? `mov-s${now}-${topic}` : `mov-${state.nextSerial}`, playerId: target.id, playerNick: target.nick, fromClubId: seller?.id ?? FREE_AGENT_CLUB_ID, fromName: seller?.name ?? 'Agente livre',
       toClubId: buyer.id, toName: buyer.name, priceK, outId: slot.id, outNick: slot.nick, back, reason,
       openedAbsWeek: now, dueAbsWeek: now + (getMarketWindow(state.week).phase === 'RETA_FINAL' || rng() < 0.5 ? 1 : 2), status: 'RUMOR',
     };
@@ -136,7 +137,7 @@ export function openRivalMove(state: FmCareerState, player: RealPlayer, buyer: R
   if (!seller || rumorFor(state, player.id)) return state;
   const now = absWeek(state);
   const move: MarketMove = {
-    id: `mov-${state.nextSerial}`, playerId: player.id, playerNick: player.nick, fromClubId: seller.id, fromName: seller.name, toClubId: buyer.id, toName: buyer.name, priceK,
+    id: state.humanClubIds ? `mov-${state.userClubId}-${state.nextSerial}` : `mov-${state.nextSerial}`, playerId: player.id, playerNick: player.nick, fromClubId: seller.id, fromName: seller.name, toClubId: buyer.id, toName: buyer.name, priceK,
     outId: slot.id, outNick: slot.nick, back: player.isStarter && !benchOf(seller).some((p) => player.overall - p.overall <= MAX_LOSS), reason: 'REFORCO', openedAbsWeek: now, dueAbsWeek: now + 1, status: 'RUMOR',
     // Já pôs a proposta na mesa, e o portal contou: daqui para a frente é acertar ou perder para nós.
     firm: true, told: 2,
@@ -154,10 +155,10 @@ export function openWorldRumors(state: FmCareerState): FmCareerState {
     const [seller, buyer] = [from, to].map((id) => state.clubs.find((c) => c.id === id));
     const target = seller?.players.find((p) => p.id === playerId);
     const slot = buyer && target && startersOf(buyer).find((p) => p.role === target.role);
-    if (!seller || !buyer || !target || !slot || slot.overall > target.overall || [from, to].includes(state.userClubId)) return [];
+    if (!seller || !buyer || !target || !slot || slot.overall > target.overall || isHuman(state, from) || isHuman(state, to)) return [];
     const terms = termsOf(seller, slot, target, () => 1);
     return terms ? [{
-      id: `mov-${playerId}-${hashSeed(`${state.matchSalt ?? ''}-${state.userClubId}-${playerId}`)}`, playerId, playerNick: target.nick, fromClubId: from, fromName: seller.name, toClubId: to, toName: buyer.name,
+      id: `mov-${playerId}-${hashSeed(`${state.matchSalt ?? ''}-${state.humanClubIds ? 'mundo' : state.userClubId}-${playerId}`)}`, playerId, playerNick: target.nick, fromClubId: from, fromName: seller.name, toClubId: to, toName: buyer.name,
       ...terms, outId: slot.id, outNick: slot.nick, reason: 'DEGRAU', openedAbsWeek: now, dueAbsWeek: now + 1 + (i % 2), status: 'RUMOR', told: 1,
     }] : [];
   });
@@ -425,7 +426,7 @@ export function advanceMarket(before: FmCareerState): FmCareerState {
   const done = getDepth(next).moves.filter((m) => m.status === 'FECHADO' && due.some((d) => d.id === m.id));
   const [sure, extra] = RATE[getMarketWindow(next.week).phase];
   const quiet = !getDepth(next).moves.some((m) => (m.status === 'FECHADO' && m.dueAbsWeek > now - QUIET_WEEKS) || m.status === 'RUMOR');
-  const count = Math.max(quiet ? 1 : 0, sure + Number(rngFor(next, 'mercado')() < extra));
+  const count = Math.max(quiet ? 1 : 0, sure + Number(worldRng(next, 'mercado')() < extra));
   const known = new Set(getDepth(next).moves.map((m) => m.id));
   for (let i = 0; i < count; i++) next = openMove(next, `mercado-${i}`, closed);
   const fresh = getDepth(next).moves.filter((m) => !known.has(m.id));

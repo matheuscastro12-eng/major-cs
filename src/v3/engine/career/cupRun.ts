@@ -5,11 +5,11 @@ import type { MapId } from '../../types.ts';
 import { ACTIVE_DUTY_MAPS } from '../../data/maps.ts';
 import { reportLine, simulateStatLines } from '../hltv/hltvEngine.ts';
 import type { HltvBoard, HltvStatLine } from '../hltv/hltvEngine.ts';
-import { weekResults } from './competition.ts';
+import { weekResults, isOurGame } from './competition.ts';
 import type { WeekResult } from './competition.ts';
 import { championOf, finalOf, loserOf } from './formats.ts';
 import { withKills } from './scoreboard.ts';
-import { rngFor, startersOf } from './shared.ts';
+import { startersOf, worldRng } from './shared.ts';
 import type { FmCareerState, FmCompetition, FmCupBest, FmCupRow, FmCupRun, FmNode } from './types.ts';
 
 /** Campeonatos com números guardados, e quantos deles com todos os jogadores do evento. O resto fica com o clube e os primeiros. */
@@ -59,7 +59,7 @@ type Pair = { id: string; slots: FmNode['slots']; won: [number, number]; /** O p
 
 /** Um jogo entre rivais, mapa a mapa. Só depende da semana e do jogo: quem perguntar duas vezes lê o mesmo. */
 function rivalMaps(state: FmCareerState, { id, slots, won, score }: Pair, played?: HltvStatLine[]): RivalMap[] {
-  const rng = rngFor(state, `numeros-${id}`);
+  const rng = worldRng(state, `numeros-${id}`);
   const fives = slots.map((slot) => startersOf(state.clubs.find((c) => c.id === slot)!));
   const ours = new Set(fives[0].map((p) => p.id));
   // Quem fecha a série vence o último mapa; os do outro lado caem em qualquer um antes dele.
@@ -100,7 +100,7 @@ export const looseBoard = (state: FmCareerState, id: string, slots: [string, str
 /** O placar de um jogo entre rivais: o guardado ou, na semana que ainda corre, o que vai ser guardado. */
 export function boardOf(state: FmCareerState, id: string): HltvBoard | null {
   const kept = state.hltv.boards?.find((b) => b.id === id);
-  const game = kept ? undefined : weekResults(state).find(({ node }) => node.id === id && node.origin === 'SUMMARY');
+  const game = kept ? undefined : weekResults(state).find(({ node }) => node.id === id && !isOurGame(state, node));
   return kept ?? (game ? nodeBoard(state, game) : null);
 }
 
@@ -123,7 +123,7 @@ export function fileCupWeek(state: FmCareerState, only?: string): FmCareerState 
     if (!run || run.done) continue;
     const rows = { ...run.rows };
     for (const game of games) {
-      if (game.node.origin !== 'SUMMARY') continue;
+      if (isOurGame(state, game.node)) continue;
       const sheets = new Map(state.clubs.filter((c) => game.node.slots.includes(c.id)).flatMap((c) => c.players.map((p) => [p.id, { nick: p.nick, clubId: c.id }] as const)));
       for (const l of nodeLines(state, game)) addLine(rows, sheets.get(l.playerId)!, l);
     }
