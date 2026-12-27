@@ -11,13 +11,22 @@ import { X } from 'lucide-react';
 import type { AccountsList } from '../../state/adminAccounts';
 import { money } from './api';
 import { num, sum } from './labels';
+import { Delta, Roll, Spark } from './motion';
 /** Uma faixa de números. `main` é o que a faixa quer dizer. */
 export function Stats({
   label,
   stats,
 }: {
   label: string;
-  stats: { name: string; value: string; sub: string; main?: boolean }[];
+  stats: {
+    name: string;
+    value: string;
+    sub: string;
+    main?: boolean;
+    /** o mesmo número antes, para dizer quanto mudou */
+    versus?: [now: number, before: number];
+    spark?: number[];
+  }[];
 }) {
   return (
     <section
@@ -28,8 +37,13 @@ export function Stats({
       {stats.map((s) => (
         <div key={s.name} className={s.main ? 'crm-achievement' : undefined}>
           <small>{s.name}</small>
-          <strong>{s.value}</strong>
-          <small>{s.sub}</small>
+          <strong>
+            <Roll>{s.value}</Roll>
+          </strong>
+          <small>
+            {s.versus && <Delta now={s.versus[0]} before={s.versus[1]} />} {s.sub}
+          </small>
+          {s.spark && <Spark values={s.spark} />}
         </div>
       ))}
     </section>
@@ -92,6 +106,7 @@ export function Chart({
           ))}
         </div>
         <svg
+          key={days.length}
           viewBox={`0 0 ${last} ${top}`}
           preserveAspectRatio="none"
           role="img"
@@ -188,9 +203,20 @@ export function Bars({
           {r.name}
           {r.sub && <small>{r.sub}</small>}
         </span>
-        <b>{r.shown ?? num(r.value)}</b>
+        <b>
+          <Roll>{r.shown ?? num(r.value)}</Roll>
+        </b>
       </div>
-      <progress aria-label={r.name} value={r.value} max={max || 1} />
+      <div
+        className="crm-bar"
+        role="meter"
+        aria-label={r.name}
+        aria-valuemin={0}
+        aria-valuemax={max || 1}
+        aria-valuenow={r.value}
+      >
+        <i style={{ '--p': r.value / (max || 1) } as CSSProperties} />
+      </div>
     </div>
   ));
 }

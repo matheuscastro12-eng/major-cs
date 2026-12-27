@@ -4,7 +4,7 @@ import type {
   Order,
   OrderFilter,
 } from '../../state/adminAccounts';
-import { date, loading, money, useApi, useLoad } from './api';
+import { date, loading, money, useApi, useList } from './api';
 import { CrmAccountDrawer } from './CrmAccountDrawer';
 import {
   count,
@@ -46,31 +46,6 @@ function todo(o: Order) {
       duplicate: `A pessoa já tinha pago este item em outro pedido, e nada foi liberado por este. Devolva ${money(o.cents)} ${find}.`,
       value_mismatch: `Entrou um valor diferente do pedido, e nada foi liberado. Veja quanto a pessoa pagou e devolva ${find}.`,
     }[o.status] ?? 'Situação desconhecida.'
-  );
-}
-/** Dinheiro que entrou e não liberou nada. */
-export function Unsettled({
-  finance,
-  label,
-  go,
-}: {
-  finance: FinanceData;
-  label: string;
-  go: () => void;
-}) {
-  const n = finance.coins.attention?.length ?? 0;
-  if (!n) return null;
-  return (
-    <section className="crm-row notice">
-      <span>
-        <b>Pagamentos para resolver</b>
-        <br />
-        {n === 1
-          ? '1 pedido foi pago e não liberou nada. Fica fora da receita.'
-          : `${num(n)} pedidos foram pagos e não liberaram nada. Ficam fora da receita.`}
-      </span>
-      <button onClick={go}>{label}</button>
-    </section>
   );
 }
 function OrderDrawer({
@@ -203,45 +178,39 @@ function Breakdown({ coins: c }: { coins: FinanceData['coins'] }) {
     </div>
   );
 }
-export function CrmOrders() {
+export function CrmOrders({
+  start,
+  finance: f,
+  version,
+  changed,
+}: {
+  /** filtro com que a aba abre */
+  start?: string;
+  finance?: FinanceData;
+  version: number;
+  changed: () => void;
+}) {
   const api = useApi(),
     [query, search] = useState(''),
-    [filter, set] = useState<OrderFilter>('todos'),
+    [filter, set] = useState<OrderFilter>(
+      start && start in filters ? (start as OrderFilter) : 'todos',
+    ),
     [page, jump] = useState(1),
     [order, open] = useState<Order>(),
-    [email, person] = useState(''),
-    [v, refresh] = useState(0);
-  const f = useLoad(
-      useCallback(() => {
-        void v;
-        return api.getFinance(api.password());
-      }, [api, v]),
-    ),
-    list = useLoad(
-      useCallback(() => {
-        void v;
-        return api.listOrders(api.password(), {
-          query,
-          filter,
-          page,
-          pageSize: 20,
-        });
-      }, [api, query, filter, page, v]),
-    );
+    [email, person] = useState('');
+  const { data: list, busy } = useList(
+    useCallback(() => {
+      void version;
+      return api.listOrders(api.password(), { query, filter, page, pageSize: 20 });
+    }, [api, query, filter, page, version]),
+  );
   const pick = (next: OrderFilter) => {
     set(next);
     jump(1);
   };
   return (
     <>
-      {f ? (
-        <>
-          <Unsettled finance={f} label="Ver quais" go={() => pick('resolver')} />
-          <Totals coins={f.coins} />
-        </>
-      ) : (
-        <p>{loading(f)}</p>
-      )}
+      {f && <Totals coins={f.coins} />}
       <div className="crm-tools">
         <Search
           placeholder="Buscar e-mail, nick ou referência"
@@ -263,7 +232,7 @@ export function CrmOrders() {
         </div>
       </div>
       {list ? (
-        <section className="crm-table">
+        <section className={'crm-table' + (busy ? ' busy' : '')}>
           <div className="crm-grid">
             <b>Pessoa</b>
             <b>Produto</b>
@@ -313,7 +282,7 @@ export function CrmOrders() {
             person('');
             open(undefined);
           }}
-          changed={() => refresh((x) => x + 1)}
+          changed={changed}
         />
       )}
     </>

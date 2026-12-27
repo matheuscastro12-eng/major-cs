@@ -5,10 +5,9 @@ import type {
   AccountIssue,
   AccountSort,
 } from '../../state/adminAccounts';
-import { loading, useApi, useLoad } from './api';
+import { loading, useApi, useList } from './api';
 import { CrmAccountDrawer } from './CrmAccountDrawer';
-import { Overview } from './CrmRevenue';
-import { count, methodName, num, status } from './labels';
+import { count, methodName, num, relative, status } from './labels';
 import { Pager, Search } from './parts';
 const filters = {
   todos: 'Todos',
@@ -23,6 +22,11 @@ const filters = {
   sem_metodo: 'Sem método',
   inconsistente: 'Inconsistentes',
 };
+/** Quem são, e o que falta acertar. */
+const FILTERS: [string, AccountFilter[]][] = [
+  ['Quem', ['todos', 'premium', 'pos_lancamento', 'fundador', 'gratuito', 'pendente', 'admin']],
+  ['A revisar', ['sem_conta', 'inconsistente', 'sem_metodo', 'sem_nick']],
+];
 const sorts = {
   created_at: 'Mais recentes',
   last_active: 'Última atividade',
@@ -31,17 +35,6 @@ const sorts = {
   status: 'Status',
   founder_no: 'Fundador #',
 };
-function relative(s: string | null) {
-  if (!s) return 'Sem atividade';
-  const m = Math.max(0, Math.floor((Date.now() - Date.parse(s)) / 60000));
-  return m < 1
-    ? 'Agora'
-    : m < 60
-      ? 'Há ' + m + ' min'
-      : m < 1440
-        ? 'Há ' + Math.floor(m / 60) + ' h'
-        : 'Há ' + Math.floor(m / 1440) + ' d';
-}
 /** Vermelho só para o que o filtro Inconsistentes conta; o resto é aviso. */
 function Integrity({ issues }: { issues: AccountIssue[] }) {
   const errors = issues.filter((i) => i.severity === 'erro').length;
@@ -52,27 +45,31 @@ function Integrity({ issues }: { issues: AccountIssue[] }) {
   return <span className="good">OK</span>;
 }
 export function CrmAccounts({
-  overview,
-  diagnose,
+  start,
+  version,
   drawer,
   close,
 }: {
-  overview: boolean;
-  diagnose: () => void;
+  /** filtro com que a aba abre */
+  start?: string;
+  version: number;
   drawer: boolean;
   close: () => void;
 }) {
   const api = useApi(),
     [query, search] = useState(''),
-    [filter, set] = useState<AccountFilter>('todos'),
+    [filter, set] = useState<AccountFilter>(
+      start && start in filters ? (start as AccountFilter) : 'todos',
+    ),
     [sort, order] = useState<AccountSort>('created_at'),
     [desc, reverse] = useState(true),
     [page, jump] = useState(1),
     [email, open] = useState(''),
     [v, refresh] = useState(0);
-  const data = useLoad(
+  const { data, busy } = useList(
     useCallback(() => {
       void v;
+      void version;
       return api.listAccounts(api.password(), {
         query,
         filter,
@@ -81,7 +78,7 @@ export function CrmAccounts({
         page,
         pageSize: 20,
       });
-    }, [api, query, filter, sort, desc, page, v]),
+    }, [api, query, filter, sort, desc, page, v, version]),
   );
   const selected = email || (drawer ? data?.accounts[0]?.email : '');
   async function grant() {
@@ -99,14 +96,6 @@ export function CrmAccounts({
   }
   return (
     <>
-      {overview ? (
-        data ? (
-          <Overview data={data} diagnose={diagnose} />
-        ) : (
-          loading(data)
-        )
-      ) : (
-        <>
           <div className="crm-tools">
             <Search
               placeholder="Buscar e-mail ou nick"
@@ -143,22 +132,26 @@ export function CrmAccounts({
               Conceder acesso
             </button>
           </div>
-          <div className="crm-tools filters">
-            {(Object.keys(filters) as AccountFilter[]).map((f) => (
-              <button
-                key={f}
-                className={filter === f ? 'on' : ''}
-                onClick={() => {
-                  set(f);
-                  jump(1);
-                }}
-              >
-                {filters[f]} <b>{data ? num(data.facets[f]) : '…'}</b>
-              </button>
-            ))}
-          </div>
+          {FILTERS.map(([group, ids]) => (
+            <div key={group} className="crm-tools filters" role="group" aria-label={group}>
+              <small>{group}</small>
+              {ids.map((f) => (
+                <button
+                  key={f}
+                  aria-pressed={filter === f}
+                  className={filter === f ? 'on' : ''}
+                  onClick={() => {
+                    set(f);
+                    jump(1);
+                  }}
+                >
+                  {filters[f]} <b>{data ? num(data.facets[f]) : '…'}</b>
+                </button>
+              ))}
+            </div>
+          ))}
           {data ? (
-            <section className="crm-table">
+            <section className={'crm-table' + (busy ? ' busy' : '')}>
               <div className="crm-grid">
                 <b>Conta</b>
                 <b>Plano / Status</b>
@@ -200,8 +193,6 @@ export function CrmAccounts({
           ) : (
             loading(data)
           )}
-        </>
-      )}
       {selected && (
         <CrmAccountDrawer
           email={selected}
