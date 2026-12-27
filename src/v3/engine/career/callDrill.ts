@@ -2,12 +2,13 @@
 // tempo apaga. A partida leva o domínio em board.drills, e lá ele decide quem ouve e quando sai (engine/callObey.ts).
 import type { CallRecord, LiveQuickCall, Side } from '../../types.ts';
 import { DRILL_KEYS, DRILLED_CALLS, drillKey, isBookCall } from '../callBook.ts';
-import { obeyOdds } from '../callObey.ts';
+import { CALLER_PACE, obeyOdds } from '../callObey.ts';
 import { ATTR } from '../career.ts';
 import { callHearing } from './chem/chem.ts';
 import { getStaffAttributes, getWeeklySchedule } from './depth/staff.ts';
 import { getDepth, hash01, pct, round1, withDepth } from './depth/state.ts';
 import type { TrainingBlock } from './depth/types.ts';
+import { livingMoraleShift } from './living.ts';
 import { getUserClub, startersOf } from './shared.ts';
 import type { FmCareerState, FmWorkday } from './types.ts';
 
@@ -69,11 +70,13 @@ export interface CallForecast { delay: number; miss: number }
 export function forecast(state: FmCareerState, level: number): CallForecast {
   const team = startersOf(getUserClub(state));
   const igl = team.find((p) => p.role === 'IGL');
+  // Em campo a moral é a do time, com o que a vida fora do jogo soma.
+  const morale = Math.min(100, Math.max(0, team.reduce((sum, p) => sum + p.morale, 0) / Math.max(1, team.length) + livingMoraleShift(state)));
   const best = Math.max(...team.map((p) => p.overall));
-  const odds = team.map((p) => obeyOdds(
+  const odds = team.map((p) => { const o = obeyOdds(
     { comms: p.attributes[ATTR.COMUNICACAO], mental: p.attributes[ATTR.MENTAL], tilt: 0, star: p !== igl && p.overall === best, bond: callHearing(state, p.id) },
-    { drill: level, igl: igl?.attributes[ATTR.COMUNICACAO] ?? 35, morale: p.morale, pressure: 0 },
-  ));
+    { drill: level, igl: igl?.attributes[ATTR.COMUNICACAO] ?? 35, morale, pressure: 0 },
+  ); return p === igl ? { ...o, delay: o.delay * CALLER_PACE, deaf: 0 } : o; });
   return {
     delay: round1(odds.reduce((s, o) => s + o.delay, 0) / Math.max(1, odds.length)),
     miss: Math.round(100 * (1 - odds.reduce((all, o) => all * (1 - o.deaf) * (1 - o.stubborn), 1))),

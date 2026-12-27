@@ -1,6 +1,7 @@
 // Noite de jogos: a memória com a cara do elenco. Regra pura: mesma semente, mesma mesa.
 import { makeRng } from '../../../../../engine/rng.ts';
 import { hashSeed } from '../../../career.ts';
+import { grade } from './grade.ts';
 import type { GameResult, GameSetup } from './types.ts';
 
 /** O que completa a mesa quando faltam rostos. */
@@ -82,7 +83,7 @@ export function score(game: MemoryGame, run: MemoryRun, seconds: number): GameRe
   const cold = Object.entries(run.mixed).filter(([k, n]) => isGuest(k) && n >= 2).sort((a, b) => b[1] - a[1]).slice(0, 1).map(([k]) => k);
   const stars = run.first.filter(isGuest).slice(0, 2);
   return {
-    score: 0.35 + 0.65 * Math.min(1, raw), ...(stars.length && { stars }), ...(cold.length && { cold }),
+    score: grade(raw, [2.9, 1.8, 1.4][game.level]), ...(stars.length && { stars }), ...(cold.length && { cold }),
     story: isDone(game, run) ? { key: 'offgame.jogos.story.done', params: { misses: run.slips, streak: run.best } } : { key: 'offgame.jogos.story.time', params: { found: run.found.length, pairs: game.pairs } },
   };
 }

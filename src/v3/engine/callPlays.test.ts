@@ -2,6 +2,8 @@
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
+import { callsView } from '../components/callsView.ts';
+import { playsOf } from '../data/plays.ts';
 import type { CallRecord, LiveMatchState, MapId, MapMeta, PlayerRole, Side } from '../types.ts';
 import { bookBlocker, bookChoices, BOOK_CALLS, CALL_BOOK, DRILL_KEYS } from './callBook.ts';
 import { heatOf, obeyOdds } from './callObey.ts';
@@ -40,6 +42,9 @@ const nextRound = (m: LiveMatchState, meta: MapMeta): LiveMatchState => {
   while (m.round === round && !m.finished) m = tickLiveMatch(m, 0.5, meta);
   return m;
 };
+
+/** O round mudou neste mesmo passo? */
+const fresh = (m: LiveMatchState): boolean => m.c4State === 'planted' && m.c4TimerSec > 39.5;
 
 describe('chamada do livro em campo', () => {
   it('qualquer uma, em qualquer mapa e hora: ninguém recebe caminho que não existe, e o round acaba', () => {
@@ -89,6 +94,83 @@ describe('chamada do livro em campo', () => {
     }
     expect(sent).toBeGreaterThan(8);
     expect(there / sent).toBeGreaterThan(0.6);
+  }, 60_000);
+
+  it('ordem que ainda não saiu morre com a chamada: ninguém larga o round de agora por ela', () => {
+    let lost = 0;
+    for (const mapId of ['de_mirage', 'de_nuke'] as const) for (let seed = 1; seed <= 24; seed++) {
+      const meta = metaOf(mapId), side: Side = seed % 4 ? 'CT' : 'TR', call = side === 'TR' ? 'ROTACIONAR' : (['CRUZADO', 'ROTACIONAR', 'CEDER', 'CACAR_ECO'] as const)[seed % 4];
+      const m = play(start(mapId, seed, 0), meta, (x) => x.roundElapsedSec > 12 + (seed % 5) * 9);
+      if (m.roundPhase === 'ended') continue;
+      const wide = side === 'CT' && seed % 2 ? (m.targetSite === 'A' ? 'B' : 'A') : 'A';
+      play(applyLiveQuickCall(m, side, call, side === 'CT' ? wide : undefined), meta, undefined, (x) => {
+        const c = openCall(x, side);
+        if (!c || x.roundPhase === 'ended') return;
+        lost += c.orders.filter((o) => o.lost).length;
+        const over = c.doneAt !== undefined || (x.c4State === 'planted' && !c.planted) || (side === 'CT' && x.ctRotated && c.site !== null && c.site !== x.targetSite);
+        // O passo em que o round vira ainda não passou pelas chamadas.
+        if (over && x.roundElapsedSec - c.at > 1 && !fresh(x)) expect(c.orders.some((o) => o.way), `${mapId} ${seed} ${c.call}`).toBe(false);
+      });
+    }
+    expect(lost).toBeGreaterThan(0);
+  });
+
+  it('rodar no primeiro barulho não tira ninguém do posto antes dele, e depois manda quem sobra no outro bomb', () => {
+    const meta = staged('de_mirage');
+    let [quiet, sent] = [0, 0];
+    for (let seed = 1; seed <= 6 && !(quiet && sent); seed++) {
+      const m = applyLiveQuickCall(play(start('de_mirage', seed, 90), meta, (x) => x.roundElapsedSec > 5), 'CT', 'ROTACAO_CEDO');
+      if (!openCall(m, 'CT')!.stage) { quiet++; expect(openCall(m, 'CT')!.orders.every((o) => o.duty === 'HOLD')).toBe(true); }
+      if (!openCall(m, 'CT')!.stage) expect(callLines(m, openCall(m, 'CT')!).map((l) => l.key)).toContain('live.callNoise');
+      const over = play(m, meta);
+      const going = openCall(over, 'CT')!.orders.filter((o) => o.duty === 'GO');
+      expect(going.length).toBeLessThanOrEqual(2);
+      sent += going.length;
+    }
+    expect(quiet).toBeGreaterThan(0);
+    expect(sent).toBeGreaterThan(0);
+  }, 60_000);
+
+  it('no online só aparecem as quatro de sempre; contra a máquina, o livro inteiro', () => {
+    const m = { ...play(start('de_mirage', 4), metaOf('de_mirage'), (x) => x.roundElapsedSec > 10), userSide: 'CT' as const };
+    expect(callsView(m, false, true, false)).toMatchObject({ more: 0, book: null });
+    expect(callsView(m, false, true).book!.length).toBeGreaterThan(5);
+  });
+
+  it('com a defesa já rodada, a chamada que não faria nada não sai', () => {
+    const m = { ...play(start('de_mirage', 4), metaOf('de_mirage'), (x) => x.roundElapsedSec > 10), ctRotated: true, targetSite: 'A' as const };
+    expect(bookBlocker(m, 'CT', 'ROTACAO_CEDO')).toBe('TIME');
+    expect(bookBlocker(m, 'CT', 'CRUZADO', 'B')).toBe('TIME');
+    expect(bookBlocker(m, 'CT', 'CRUZADO', 'A')).toBeNull();
+    expect(bookBlocker({ ...m, ctRotated: false }, 'CT', 'ROTACAO_CEDO')).toBeNull();
+  });
+
+  it('cruzar a mira não puxa quem está trocando tiro', () => {
+    const m = play(start('de_mirage', 6, 100), metaOf('de_mirage'), (x) => x.roundElapsedSec > 12);
+    const [tr, ct] = (['TR', 'CT'] as const).map((side) => m.units.findIndex((u) => u.side === side && u.alive));
+    for (const site of ['A', 'B'] as const) {
+      const after = applyLiveQuickCall({ ...m, contacts: [{ ...(m.contacts?.[0] ?? {}), tr, ct }] as never }, 'CT', 'CRUZADO', site);
+      expect(openCall(after, 'CT')!.orders.find((o) => o.unitId === m.units[ct].id)!.duty).toBe('HOLD');
+    }
+  });
+
+  it('jogada torta do técnico, chamadas soltas e o save reaberto no meio do round: a partida segue igual e acaba', () => {
+    const meta = staged('de_mirage'), gist = (m: LiveMatchState) => JSON.stringify([m.rngState, m.roundLog, m.calls, m.units.map((u) => [u.hp, u.targetLandmark, u.route]), m.sim?.bots.map((b) => [b.x, b.y, b.z])]);
+    const own = playsOf('de_mirage', 'TR').slice(0, 2).map((p, k) => {
+      const ways = Object.values(p.men), men = k ? ways.map(() => ways[0]) : ways.map((way) => way.slice(0, 1)).reverse();
+      return { ...p, id: `own-t${k}`, men: Object.fromEntries(Object.keys(p.men).map((role, i) => [role, men[i]])) as typeof p.men };
+    });
+    let m: LiveMatchState = { ...start('de_mirage', 9, 20), board: { plays: own.map(({ id }) => ({ id, mastery: 'RAW' as const })), own, drills: drills(20) } as never };
+    for (let r = 0; r < 3; r++) {
+      const side: Side = r % 2 ? 'CT' : 'TR';
+      m = play(m, meta, (x) => x.roundElapsedSec > 6 + r * 12);
+      const [pick] = m.roundPhase === 'ended' ? [] : bookChoices(m, side).filter((c) => !bookBlocker(m, side, c.call, c.site)).slice(r);
+      if (pick) m = applyLiveQuickCall(m, side, pick.call, pick.site);
+      const [on, again] = [m, JSON.parse(JSON.stringify(m)) as LiveMatchState].map((x) => nextRound(play(x, meta), meta));
+      expect(gist(again)).toBe(gist(on));
+      // No meio do mapa a jogada some do quadro.
+      m = r === 1 ? { ...on, board: { ...on.board!, own: [] } } : on;
+    }
   }, 60_000);
 
   it('chamar com o treino da carreira não muda nada em quem não chama', () => {

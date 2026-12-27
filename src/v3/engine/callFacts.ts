@@ -3,7 +3,7 @@ import type { BookCall, LiveMatchState, LiveUnit, Side } from '../types.ts';
 import { bookBlocker, bookSuits, CALL_BOOK } from './callBook.ts';
 import type { CallOption, CallText } from './callStory.ts';
 import { habitSite, knowsHabit } from './habits.ts';
-import { callTarget, DEFUSE_SECONDS, FAKE_CHANCE, FAKE_CHANCE_EARLY, HOLD_SECONDS, KEEP_PRICE, LATE_ROUND_SECONDS, metresTo, PLANT_SECONDS, RUN_SPEED, siteLandmark, TRAP_CHANCE, WEAPONS } from './liveMatch.ts';
+import { allIn, callTarget, DEFUSE_SECONDS, FAKE_CHANCE, FAKE_CHANCE_EARLY, HOLD_SECONDS, KEEP_PRICE, LATE_ROUND_SECONDS, metresTo, PLANT_SECONDS, RUN_SPEED, siteLandmark, TRAP_CHANCE, WEAPONS } from './liveMatch.ts';
 import { near, posted } from './roundRead.ts';
 
 /** good: vale a pena agora. bad: não dá, ou custa caro. edge: dá, no limite. */
@@ -109,6 +109,7 @@ function plantedFact(m: LiveMatchState, side: Side, { call }: CallOption): CallF
  * há nada a dizer que a tela já não diga.
  */
 export function callFact(m: LiveMatchState, side: Side, option: CallOption): CallFact | null {
+  if (option.call === 'SAVE' && allIn(m, side)) return fact('bad', 'live.fact.allIn');
   if (option.call === 'SAVE') return saveNow(m, side) ? fact('good', 'live.fact.saveNow') : null;
   if (m.c4State === 'planted') return plantedFact(m, side, option);
   return side === 'TR' ? attackFact(m, option) : defendFact(m, option);

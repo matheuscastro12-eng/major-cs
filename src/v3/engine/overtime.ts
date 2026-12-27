@@ -25,6 +25,9 @@ export const isMapPoint = (a: number, b: number): boolean => a !== b && Math.max
 export const opensHalf = (round: number): boolean =>
   round === HALFTIME_AFTER_ROUND + 1 || (round > REGULATION_ROUNDS && (round - REGULATION_ROUNDS - 1) % OVERTIME_HALF === 0);
 
+/** Perdeu este, acabou o mapa ou a metade: a arma guardada não chega ao round seguinte, então é tudo ou nada. */
+export const isLastChance = (round: number, mine: number, theirs: number): boolean => opensHalf(round + 1) || theirs + 1 >= roundsToWin(mine, theirs);
+
 /** Trocas de lado feitas até este round. A prorrogação começa do lado em que o tempo normal acabou e troca no meio. */
 export const swapsBy = (round: number): number =>
   Number(round > HALFTIME_AFTER_ROUND) + (round > REGULATION_ROUNDS ? Math.floor((round - REGULATION_ROUNDS + 2) / (OVERTIME_HALF * 2)) : 0);

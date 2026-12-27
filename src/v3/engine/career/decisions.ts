@@ -6,7 +6,7 @@ import { deskPending, endsThisWeek, hasNames, syncDesk } from './depth/desk.ts';
 import { lineLock, openLineDeal } from './depth/lineDeal.ts';
 import { makePlayerPromise } from './depth/lockerRoom.ts';
 import { refuseSale, sellPlayer } from './depth/selling.ts';
-import { canScrimAgainst, getWeeklySchedule, grantRest, pendingBlock, restDuty, setTrainingBlock, TRAINING_BLOCKS } from './depth/staff.ts';
+import { canScrimAgainst, getWeeklySchedule, grantRest, pendingBlock, restDuty, swapToday, TRAINING_BLOCKS } from './depth/staff.ts';
 import { getDepth } from './depth/state.ts';
 import { openTables } from './depth/table.ts';
 import { deskLock, ourMajorLock, tableLock, talkLock } from './depth/window.ts';
@@ -428,11 +428,11 @@ export function resolveDecision(state: FmCareerState, id: string, choice: Decisi
     case 'PROMISE': return done(makePlayerPromise(state, d.ref.kind === 'MORALE' ? d.ref.playerId : '', 'TITULAR_FIXO'), 'PROMISED');
     case 'KEEP': return done(state, 'KEPT');
     case 'CONFIRM': return done(state, d.ref.kind === 'REST' ? 'WORKED' : 'CONFIRMED');
-    case 'REST': return done(d.ref.kind === 'TRAINING' ? setTrainingBlock(state, d.ref.block, { kind: 'DESCANSO' }) : grantRest(state), d.ref.kind === 'REST' ? 'REST_GRANTED' : 'RESTED');
+    case 'REST': return done(d.ref.kind === 'TRAINING' ? swapToday(state, d.ref.block, { kind: 'DESCANSO' }) : grantRest(state), d.ref.kind === 'REST' ? 'REST_GRANTED' : 'RESTED');
     case 'INTERNAL': {
       if (d.ref.kind !== 'TRAINING') return same('UNAVAILABLE');
       const block = getWeeklySchedule(state).blocks[d.ref.block];
-      return done(setTrainingBlock(state, d.ref.block, { kind: 'SCRIM', mapId: block.mapId ?? state.selectedMapId }), 'INTERNAL');
+      return done(swapToday(state, d.ref.block, { kind: 'SCRIM', mapId: block.mapId ?? state.selectedMapId }), 'INTERNAL');
     }
     case 'LET_GO': return done(state, 'LET_GO');
     case 'HOLD': return done(state, 'HELD');

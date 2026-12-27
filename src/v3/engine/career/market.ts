@@ -304,6 +304,8 @@ export function hireOrUpgradeStaff(state: FmCareerState, role: StaffRole): FmCar
 // ─── Base ────────────────────────────────────────────────────────────────────
 
 export const SCOUTING_COST_K = 8;
+/** Moral que voltar ao academy custa. */
+export const BACK_TOLL = 10;
 export const MAX_MISSIONS = 2;
 
 /** Prospectos da região que ninguém revelou nem contratou neste save. */
@@ -366,14 +368,17 @@ export function promoteAcademyProspect(state: FmCareerState, prospectId: string)
   const club = getUserClub(state);
   if (!prospect || club.players.length >= MAX_ROSTER || state.depth?.academyLoans.some((l) => l.prospectId === prospectId)) return state;
   if (deskLock(state) && !needsCover(state)) return state;
+  // Só a primeira subida anima de vez: descer e subir de novo devolve o que a descida tirou.
+  const up = state.academies?.desk?.kids[prospectId]?.up;
   const next = addToRoster({ ...state, academy: state.academy.filter((p) => p.id !== prospectId) }, {
-    ...prospect, contractMonths: 24, morale: 90,
+    ...prospect, contractMonths: 24, morale: up ? Math.min(90, prospect.morale + BACK_TOLL) : 90,
     buyoutK: marketBuyoutK(prospect.overall, prospect.potential, 24, prospect.salaryK),
   });
   // Cria da base vale pelo que mostrar em campo: subir e vender no dia seguinte não rende.
   const { ties, academyFocus } = getDepth(next);
   const promoted = withDepth(next, {
-    ties: { ...ties, [prospect.id]: { paidK: SCOUTING_COST_K, absWeek: absWeek(state) } },
+    // Quem foi comprado segue com o preço pago e a parte prometida ao clube de onde veio.
+    ties: { ...ties, [prospect.id]: ties[prospect.id] ?? { paidK: SCOUTING_COST_K, absWeek: absWeek(state) } },
     academyFocus: academyFocus?.prospectId === prospect.id ? undefined : academyFocus,
   });
   return syncRebuild(pushNews(syncFinances(noteGrad(promoted, prospect)), {

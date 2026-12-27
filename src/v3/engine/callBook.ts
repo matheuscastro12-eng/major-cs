@@ -52,6 +52,8 @@ export function bookBlocker(m: LiveMatchState, side: Side, call: BookCall, site?
   if (call === 'MEIO' && !hasMid(m.mapId)) return 'MAP';
   if (call === 'SPLIT' && site && splitDoors(m.mapId, site).length < 2) return 'MAP';
   if (call === 'DOBRAR_AWP' && !team.some((u) => u.weapon === 'AWP')) return 'AWP';
+  // A defesa já rodou: não há mais o que adiantar, nem quem segure o outro bomb.
+  if (m.ctRotated && (call === 'ROTACAO_CEDO' || call === 'DOBRAR_AWP' || ((call === 'CRUZADO' || call === 'CEDER') && site && site !== m.targetSite))) return 'TIME';
   if (['MEIO', 'PICK', 'LURK', 'SPLIT'].includes(call) && (m.roundPhase !== 'setup' || m.roundClockSec < LATE_ROUND_SECONDS + 10)) return 'TIME';
   if (['AVANCO', 'INFO', 'CACAR_ECO'].includes(call) && (m.roundPhase !== 'setup' || m.roundClockSec < 25)) return 'TIME';
   return null;

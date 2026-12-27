@@ -3,15 +3,16 @@
 import { makeRng, shuffle } from '../../../../../engine/rng.ts';
 import type { Rng } from '../../../../../engine/rng.ts';
 import { hashSeed } from '../../../career.ts';
+import { grade } from './grade.ts';
 import type { GameResult, GameSetup } from './types.ts';
 
 export const LIMIT = 60;
 /** Trancas até a saída. */
 export const DOORS = 3;
-export const ERROR_COST = 3;
-export const HINT_COST = 6;
+export const ERROR_COST = 2;
+export const HINT_COST = 5;
 /** Sobrou isto no relógio: a melhor nota. */
-const SWIFT = 20;
+const SWIFT = 30;
 
 export const COLORS = ['red', 'blue', 'yellow', 'green', 'white', 'purple'] as const;
 export type Color = (typeof COLORS)[number];
@@ -216,12 +217,12 @@ export function create(setup: GameSetup): Escape {
 export function score(room: Escape, run: EscapeRun): GameResult {
   const guests = room.setup.guests, nick = (id: string | undefined) => guests.find((g) => g.id === id)?.nick ?? '';
   const doors = Math.min(DOORS, run.solved.length), out = doors === DOORS;
-  const quality = (doors / DOORS) * 0.62 + (out ? 0.38 * Math.min(1, Math.max(0, run.left) / SWIFT) : 0);
+  const quality = (doors / DOORS) * 0.5 + (out ? 0.5 * Math.min(1, Math.max(0, run.left) / SWIFT) : 0);
   const stars = [...new Set(run.solved.map((s) => s.by))].filter((id) => id && id !== run.stuck), last = run.solved.at(-1)?.by, seconds = Math.max(1, Math.round(run.left));
   const story: GameResult['story'] = out
     ? run.left <= 6 ? { key: 'offgame.escape.story.wire', params: { nick: nick(last), n: seconds } }
       : !run.errors && !run.hints ? { key: 'offgame.escape.story.clean', params: { n: seconds } }
       : { key: 'offgame.escape.story.out', params: { nick: nick(last), n: seconds } }
     : doors ? { key: 'offgame.escape.story.stuck', params: { nick: nick(run.stuck ?? last), n: doors } } : { key: 'offgame.escape.story.none' };
-  return { score: 0.35 + 0.65 * quality, stars, cold: !out && run.stuck ? [run.stuck] : [], story };
+  return { score: grade(quality, 1), stars, cold: !out && run.stuck ? [run.stuck] : [], story };
 }

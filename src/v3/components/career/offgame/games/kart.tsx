@@ -7,6 +7,7 @@ import { useI18n } from "../../../../i18n";
 import type { TranslationKey, TranslationParams } from "../../../../i18n";
 import { calm } from "../../../motion/tokens";
 import { PlayerJerseyPortrait } from "../../../PlayerJerseyPortrait";
+import { isHeld, useEnded } from "../kitText";
 import "./kart.css";
 
 const MINE = "#83bbff";
@@ -246,11 +247,11 @@ function motor() {
     osc.connect(cut); low.connect(cut); cut.connect(gain).connect(ctx.destination);
     osc.start(); low.start();
     return {
-      set(v: number, boost: boolean) {
+      set(v: number, boost: boolean, quiet = false) {
         const f = 46 + v * 4.6 + (boost ? 34 : 0), at = ctx.currentTime;
         osc.frequency.setTargetAtTime(f, at, 0.06); low.frequency.setTargetAtTime(f / 2, at, 0.06);
         cut.frequency.setTargetAtTime(boost ? 1100 : 420, at, 0.08);
-        gain.gain.setTargetAtTime(audio.isMuted() ? 0 : 0.045 * audio.getVolume(), at, 0.1);
+        gain.gain.setTargetAtTime(quiet || audio.isMuted() ? 0 : 0.045 * audio.getVolume(), at, 0.1);
       },
       stop: () => void ctx.close().catch(() => undefined),
     };
@@ -262,7 +263,7 @@ function motor() {
 type Tone = "good" | "bad" | "plain";
 interface Hud { place: number; lap: number; lights: number }
 
-export default function Kart({ setup, done }: GameProps) {
+export default function Kart({ setup, ended, done }: GameProps) {
   const { t } = useI18n(),
     say = (key: string, params?: TranslationParams) => t(`offgame.kart.${key}` as TranslationKey, params);
   const fresh = useMemo(() => G.create(setup), [setup]), field = fresh.karts.length;
@@ -310,7 +311,7 @@ export default function Kart({ setup, done }: GameProps) {
     };
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame);
-      const dt = Math.min(0.08, (now - last) / 1000);
+      const dt = isHeld() ? 0 : Math.min(0.08, (now - last) / 1000);
       last = now;
       look.clock += dt;
       if (live.current.phase === "play" && !over) {
@@ -338,7 +339,7 @@ export default function Kart({ setup, done }: GameProps) {
           if (race.over) { over = look.clock; break; }
         }
         look.mix = debt / G.STEP;
-        sound?.set(race.karts[0].v + (race.t < 0 ? 5 : 0), race.karts[0].boost > 0);
+        sound?.set(race.karts[0].v + (race.t < 0 ? 5 : 0), race.karts[0].boost > 0, isHeld());
         const { charge } = race.karts[0];
         if (fill.current) fill.current.style.transform = `scaleX(${charge.toFixed(3)})`;
         if (charge >= 1 !== wasReady) setReady((wasReady = charge >= 1));
@@ -347,7 +348,7 @@ export default function Kart({ setup, done }: GameProps) {
         look.prev = race.karts.map((k) => ({ s: k.s, x: k.x }));
         look.mix = 1;
         for (const k of race.karts) { k.s += k.v * dt; k.boost = 0; k.x += (Math.max(-0.8, Math.min(0.8, k.x)) - k.x) * dt * 3; }
-        sound?.set(race.karts[0].v * 0.8, false);
+        sound?.set(race.karts[0].v * 0.8, false, isHeld());
         if (look.clock - over > 1.1) { sound?.stop(); sound = null; setEnd({ result: G.score(race), order: G.standings(race), race }); setPhase("end"); }
       }
       look.shake = Math.max(0, look.shake - dt * 2.6);
@@ -366,6 +367,8 @@ export default function Kart({ setup, done }: GameProps) {
     if (phase === "play") stage.current?.focus({ preventScroll: true });
     if (phase === "end") close.current?.focus({ preventScroll: true });
   }, [phase]);
+
+  useEnded(end?.result, ended);
 
   const key = (e: KeyboardEvent, down: boolean) => {
     if (phase !== "play") return;
@@ -459,7 +462,7 @@ export default function Kart({ setup, done }: GameProps) {
               {end.result.story && <p>{t(end.result.story.key as TranslationKey, end.result.story.params)}</p>}
               <dl><div><dt>{say("passes")}</dt><dd>{end.race.passes}</dd></div><div><dt>{say("turbos")}</dt><dd>{end.race.turbos}</dd></div><div><dt>{say("shoves")}</dt><dd>{shoves}</dd></div></dl>
             </div>
-            <button type="button" className="og-kart-go" ref={close} onClick={() => done(end.result)}>{say("close")}</button>
+            <button type="button" className="og-kart-go" ref={close} onClick={() => done()}>{say("close")}</button>
           </>
         )}
       </div>

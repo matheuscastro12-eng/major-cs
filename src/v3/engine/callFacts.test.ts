@@ -4,7 +4,7 @@ import { MAP_UNIT_POSITIONS } from '../data/maps.ts';
 import { callFact, gunsWorth, retakeSpare } from './callFacts.ts';
 import type { CallOption } from './callStory.ts';
 import { callOptions } from './callStory.ts';
-import { createLiveMatchFromLineups } from './liveMatch.ts';
+import { applyLiveQuickCall, createLiveMatchFromLineups } from './liveMatch.ts';
 import { readRound } from './roundRead.ts';
 
 const ROLES: PlayerRole[] = ['IGL', 'AWP', 'ENTRY', 'LURKER', 'ANCHOR'];
@@ -90,6 +90,12 @@ describe('de CT', () => {
     expect([tone(4, 2, 'B'), tone(3, 3, 'A'), tone(2, 3, 'A'), tone(3, 3, 'B'), tone(2, 4, 'A'), tone(1, 3, 'A')]).toEqual(['good', 'edge', 'edge', 'bad', 'bad', 'bad']);
     expect(said(planted(38, true, 3, 3), 'CT', 'SAVE')).toBeNull();
     expect(said(planted(38, true, 2, 4), 'CT', 'SAVE')).toEqual({ tone: 'good', key: 'live.fact.saveNow' });
+    // No último da metade ou no match point deles a arma não passa: guardar deixa de ser opção, e a ordem não sai.
+    for (const last of [{ round: 12 }, { round: 18, scoreCT: 5, scoreTR: 12 }]) {
+      const m = { ...planted(38, true, 2, 4), ...last };
+      expect(said(m, 'CT', 'SAVE')).toEqual({ tone: 'bad', key: 'live.fact.allIn' });
+      expect(applyLiveQuickCall(m, 'CT', 'SAVE')).toBe(m);
+    }
     // Ninguém deles vivo: não há quem enganar.
     expect(said(planted(38, true, 2, 0), 'CT', 'FAKE')).toBeNull();
   });

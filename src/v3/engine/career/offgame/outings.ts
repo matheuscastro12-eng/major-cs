@@ -70,6 +70,10 @@ export function planOuting(state: FmCareerState, what: OutingId, ids: string[], 
 }
 export const dropOuting = (state: FmCareerState, what: OutingId): FmCareerState =>
   withChem(state, { plans: chemOf(state).plans.filter((p) => p.what !== what || p.absWeek !== absWeek(state)) });
+const cleared = (state: FmCareerState, plan: OutingPlan) => withChem(state, { plans: chemOf(state).plans.filter((p) => p.what !== plan.what || p.absWeek !== plan.absWeek) });
+/** Por que a noite marcada não vai acontecer: alguém saiu do elenco, ou o dinheiro acabou. null: está de pé. */
+export const planBlock = (state: FmCareerState, plan: OutingPlan): OutingBlock | null =>
+  outingSpec(plan.what) ? outingBlock(cleared(state, plan), plan.what, guestsOf(state, plan.ids).map((p) => p.id), plan.day) : null;
 /** Marcada para hoje e ainda por fazer. */
 export const outingToday = (state: FmCareerState): OutingPlan | undefined => ofWeek(state).plans.find((p) => p.day === getDiary(state).day);
 export const setOutingAuto = (state: FmCareerState, on: boolean): FmCareerState => {
@@ -142,14 +146,13 @@ const POSTS = ['data.chem.post.1', 'data.chem.post.2', 'data.chem.post.3'] as co
 /** Faz a atividade marcada. `result` null: a comissão tocou. */
 export function runOuting(input: FmCareerState, plan: OutingPlan, result: GameResult | null): FmCareerState {
   const spec = outingSpec(plan.what), guests = guestsOf(input, plan.ids);
-  const cleared = withChem(input, { plans: chemOf(input).plans.filter((p) => p.what !== plan.what || p.absWeek !== plan.absWeek) });
-  // Alguém saiu do elenco, ou o dinheiro acabou: a noite não acontece.
-  if (!spec || guests.length < spec.min || outingBlock(cleared, plan.what, guests.map((p) => p.id), plan.day)) return cleared;
+  const free = cleared(input, plan);
+  if (!spec || planBlock(input, plan)) return free;
   const settled: OutingPlan = { ...plan, ids: guests.map((p) => p.id) };
-  const score = clamp(result?.score ?? STAFF_SCORE, 0, 1), toll = outingToll(cleared, plan.what, guests.length, plan.day), pairs = pairsOf(guests);
-  const twist = drawTwist(cleared, settled, guests), chemistry = groupGain(cleared, settled.ids, score, !!result);
-  let state = book(cleared, `Atividade do elenco: ${ptBR[`chem.out.${plan.what}`]}`, -toll.costK, 'FOLHA');
-  for (const [a, b] of pairs) state = growPairs(state, [a.id, b.id], pairGain(cleared, settled, a, b, score, result ?? {}));
+  const score = clamp(result?.score ?? STAFF_SCORE, 0, 1), toll = outingToll(free, plan.what, guests.length, plan.day), pairs = pairsOf(guests);
+  const twist = drawTwist(free, settled, guests), chemistry = groupGain(free, settled.ids, score, !!result);
+  let state = book(free, `Atividade do elenco: ${ptBR[`chem.out.${plan.what}`]}`, -toll.costK, 'FOLHA');
+  for (const [a, b] of pairs) state = growPairs(state, [a.id, b.id], pairGain(free, settled, a, b, score, result ?? {}));
   if (chemistry) state = shiftChemistry(state, chemistry, 'ATIVIDADE', plan.what);
   if (twist?.pair) state = shiftChemistry(growPairs(state, twist.pair, TWIST_TOLL.row), -1, 'TRETA', guests.filter((p) => twist.pair!.includes(p.id)).map((p) => p.nick).join(' × '));
   const tired = toll.fatigue + (twist?.code === 'ATRASO' ? TWIST_TOLL.late : 0);
@@ -161,20 +164,20 @@ export function runOuting(input: FmCareerState, plan: OutingPlan, result: GameRe
   if (spec.bond) state = shiftBonds(state, Object.fromEntries(settled.ids.map((id) => [id, spec.bond!])));
   if (spec.language) {
     const { languageAdaptation } = getDepth(state);
-    const pupils = guests.filter((p) => getLanguageAdaptation(cleared, p) < 100);
-    state = withDepth(state, { languageAdaptation: { ...languageAdaptation, ...Object.fromEntries(pupils.map((p) => [p.id, round1(pct(getLanguageAdaptation(cleared, p) + spec.language! * workOf(score) / 0.9))])) } });
+    const pupils = guests.filter((p) => getLanguageAdaptation(free, p) < 100);
+    state = withDepth(state, { languageAdaptation: { ...languageAdaptation, ...Object.fromEntries(pupils.map((p) => [p.id, round1(pct(getLanguageAdaptation(free, p) + spec.language! * workOf(score) / 0.9))])) } });
   }
   if (twist?.code === 'VAZOU') state = { ...state, hltv: shiftFans(state.hltv, TWIST_TOLL.leakFans) };
   if (twist?.code === 'VAZOU') {
-    const rng = rngFor(cleared, `saida-post-${plan.what}`);
+    const rng = rngFor(free, `saida-post-${plan.what}`);
     const text = ptBR[POSTS[Math.floor(rng() * POSTS.length)]].replace('{club}', getUserClub(state).name);
     state = { ...state, immersion: { ...state.immersion, phone: postFan(state.immersion.phone, state, text, rng) } };
   }
-  const learned = learn(cleared, settled, guests, score, !!result);
+  const learned = learn(free, settled, guests, score, !!result);
   const { known, nights } = chemOf(state);
   const night: OutingNight = {
     ...settled, score: result ? round1(score * 100) / 100 : null, chemistry, learned,
-    pairs: pairs.map(([a, b]) => [pairKey(a.id, b.id), Math.round(affinityOf(cleared, a, b)), Math.round(affinityOf(state, a, b))]), ...(twist && { twist }), ...(result?.story && { story: result.story }),
+    pairs: pairs.map(([a, b]) => [pairKey(a.id, b.id), Math.round(affinityOf(free, a, b)), Math.round(affinityOf(state, a, b))]), ...(twist && { twist }), ...(result?.story && { story: result.story }),
   };
   const now = { ...known };
   for (const x of learned) now[x.id] = [...(now[x.id] ?? []), x.what];

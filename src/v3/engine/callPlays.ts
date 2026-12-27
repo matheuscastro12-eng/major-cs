@@ -1,10 +1,10 @@
 // O que cada chamada do livro faz em campo: quem vai aonde na saída, e o que muda enquanto o round anda.
 import type { CallDuty, CallOrder, CallRecord, LiveMatchState, LiveUnit, MapId, Side, UtilityId } from '../types.ts';
 import { isBookCall } from './callBook.ts';
-import { drillOf } from './callObey.ts';
+import { drillOf, obey } from './callObey.ts';
 import { noteCall, openCall } from './calls.ts';
 import {
-  aimAt, alive, assignPlanRoutes, doorTo, findPath, inContact, LATE_ROUND_SECONDS, metresTo, nearestPlan, nearestSite, nodeOf, pathMetres, RUN_SPEED, setRoute, siteLandmark, trSpots, zoneOf,
+  aimAt, alive, assignPlanRoutes, doorTo, findPath, inContact, LATE_ROUND_SECONDS, metresTo, nearestPlan, nearestSite, nodeOf, pathMetres, reinforce, RUN_SPEED, setRoute, siteLandmark, trSpots, zoneOf,
 } from './liveMatch.ts';
 import { OPENER_METRES } from './roleplay.ts';
 import { ctHolds, postplantHolds } from './tactics/demoPlaybooks.ts';
@@ -29,6 +29,8 @@ const HUNT = { every: 6, legs: 3 };
 /** Do meio tomado até a chamada acabar, e o lurk esperando a defesa rodar. */
 const MID_HELD_SEC = 9;
 const LURK_WAIT_SEC = 6;
+/** O primeiro barulho: quantos deles, até onde do bomb, e por quanto tempo a notícia vale. */
+const NOISE = { men: 2, metres: 34, sec: 5 };
 /** Rival que já conhece a chamada responde a partir daqui, e quanto demora. */
 export const KNOWN_HEAT = 0.6;
 const READ_SEC = 3;
@@ -118,6 +120,20 @@ function sally(m: LiveMatchState, record: CallRecord, team: LiveUnit[], send: Se
   if (mate) send([mate], 'GO', goal!.hops.length > 1 ? goal!.hops.slice(0, -1) : [back]);
   for (const o of record.orders) o.back = o.unitId === star.id ? back : mateBack;
   m.openerId = star.id;
+}
+
+/** O bomb em que a defesa sabe, de ver ou de ouvir, que tem gente chegando. */
+function heardAt(m: LiveMatchState): Site | null {
+  const { sim } = m;
+  if (!sim) return null;
+  const known = m.units.filter((u, i) => { const k = sim.know.CT[i]; return u.alive && u.side === 'TR' && !!k && sim.t - k.t < NOISE.sec; });
+  const [a, b] = SITES.map((s) => known.filter((u) => metresTo(m, u, siteLandmark(m.mapId, s)) < NOISE.metres).length);
+  return Math.max(a, b) < NOISE.men || a === b ? null : a > b ? 'A' : 'B';
+}
+/** Quem sai para o barulho: os dois mais perto que estão fora dele. Um fica no outro bomb. */
+function toNoise(m: LiveMatchState, team: LiveUnit[], site: Site): LiveUnit[] {
+  const away = team.filter((u) => nearestSite(m, u) !== site), [anchor] = nearestTo(m, away, siteLandmark(m.mapId, other(site)));
+  return nearestTo(m, away.filter((u) => u !== anchor && !inContact(m, u)), siteLandmark(m.mapId, site)).slice(0, 2);
 }
 
 /** A saída da chamada. `record` ainda é só nosso: as ordens entram nele por `send`. */
@@ -212,16 +228,21 @@ export function launchBook(m: LiveMatchState, record: CallRecord, team: LiveUnit
       }
       return stay(rest());
     case 'ROTACAO_CEDO': {
-      // Um fica em cada bomb. O resto já espera no meio do caminho.
-      const anchors = SITES.map((s) => nearestTo(m, team, siteLandmark(m.mapId, s))[0]);
-      const between = ctHolds(m.mapId, 'M').map((h) => h.k).sort((a, b) => pathMetres(m.mapId, a, 'CTSpawn') - pathMetres(m.mapId, b, 'CTSpawn'))[0] ?? 'CTSpawn';
-      const free = nearestTo(m, team.filter((u) => !anchors.includes(u) && !inContact(m, u)), between).slice(0, 2);
-      free.forEach((u, i) => send([u], 'POST', [i ? 'CTSpawn' : between]));
+      // O barulho que já se ouviu é o primeiro: não espera outro.
+      // Até lá ninguém larga o posto: tirar dois de lugar antes da hora abre os dois bombs.
+      const loud = heardAt(m);
+      if (loud) {
+        record.stage = 1;
+        reinforce(m, loud, toNoise(m, team, loud), (u, to) => send([u], 'GO', [to]));
+      }
       return stay(rest());
     }
     case 'CRUZADO': {
       const [a, b] = crossPosts(m, site, ctHolds(m.mapId, site).map((h) => [h.k, h.share] as const), team);
-      const [one] = nearestTo(m, team, a ?? bomb), [two] = nearestTo(m, team.filter((u) => u !== one), b ?? bomb);
+      // Quem já troca tiro fica na briga dele: mudar de canto depois dela seria no meio da entrada.
+      const pool = team.filter((u) => !inContact(m, u));
+      const [one] = nearestTo(m, pool, a ?? bomb), [two] = nearestTo(m, pool.filter((u) => u !== one), b ?? bomb);
+      if (!one) return stay(rest());
       if (a) send([one], 'POST', [a]);
       if (b && two) send([two], 'POST', [b]);
       return stay(rest());
@@ -298,9 +319,20 @@ export function runCalls(m: LiveMatchState): void {
   for (const side of ['TR', 'CT'] as const) {
     const call = openCall(m, side);
     if (!call || call.dropped) continue;
-    if (call.orders.some((o) => o.way)) startOrders(m, call);
+    if (isStale(m, call)) lapse(m, call);
+    else if (call.orders.some((o) => o.way)) startOrders(m, call);
     if (live(m, side)) advance(m, live(m, side)!);
   }
+}
+
+/** O round já é outro: a C4 caiu no chão depois da chamada, ou a defesa rodou para o bomb que ela não era. */
+const isStale = (m: LiveMatchState, call: CallRecord): boolean => call.call !== 'SAVE'
+  && ((m.c4State === 'planted' && !call.planted) || (call.side === 'CT' && m.ctRotated && !!call.site && call.site !== m.targetSite));
+
+/** Quem ainda não tinha saído não sai mais: a ordem velha tiraria ele de onde o round precisa dele agora. */
+function lapse(m: LiveMatchState, call: CallRecord, change: Partial<CallRecord> = {}): void {
+  const orders = call.orders.map(({ way, ...o }) => (way ? { ...o, lost: true as const } : o));
+  if (change.doneAt !== undefined || call.orders.some((o) => o.way)) noteCall(m, call.id, { orders, ...change });
 }
 
 function startOrders(m: LiveMatchState, call: CallRecord): void {
@@ -322,7 +354,7 @@ function advance(m: LiveMatchState, call: CallRecord): void {
   const unit = (id?: string) => m.units.find((u) => u.id === id && u.alive);
   const men = (duty?: CallDuty) => call.orders.filter((o) => !duty || o.duty === duty).flatMap((o) => unit(o.unitId) ?? []);
   const next = (to = stage + 1) => noteCall(m, call.id, { stage: to, stageAt: now });
-  const done = () => noteCall(m, call.id, { doneAt: now });
+  const done = () => lapse(m, call, { doneAt: now });
   /** Nova ordem no meio da chamada: quem ainda não ouviu a primeira recebe esta no lugar dela, e quem teimou segue na dele. */
   const move = (units: LiveUnit[], way: (u: LiveUnit) => string[]) => {
     const orders = call.orders.map((o) => {
@@ -356,7 +388,9 @@ function advance(m: LiveMatchState, call: CallRecord): void {
       const traded = kills.some((k) => k.killerId === call.star || k.killerId === call.mate);
       if (!stage && call.star && (traded || !star || since > SALLY_SEC)) {
         const back = new Map(call.orders.map((o) => [o.unitId, o.back]));
-        move([star, mate].filter((u) => u !== undefined && !u.route.includes(back.get(u.id) ?? '')) as LiveUnit[], (u) => [back.get(u.id) ?? nodeOf(u)]);
+        // Quem a rotação ou a execução já mandou para o bomb segue para lá.
+        const called = m.ctRotated || m.roundPhase === 'execute' ? siteLandmark(m.mapId, m.targetSite) : null;
+        move([star, mate].filter((u) => u !== undefined && !u.route.includes(back.get(u.id) ?? '') && u.route.at(-1) !== called) as LiveUnit[], (u) => [back.get(u.id) ?? nodeOf(u)]);
         if (m.openerId === call.star) m.openerId = null;
         return next();
       }
@@ -404,9 +438,17 @@ function advance(m: LiveMatchState, call: CallRecord): void {
         if (m.ctRotated) done(); else if (!stage) next();
       }
       return;
-    case 'ROTACAO_CEDO':
+    case 'ROTACAO_CEDO': {
+      if (m.ctRotated) return done();
+      const loud = stage ? null : heardAt(m);
+      if (!loud) return;
+      // Sair agora também é obedecer: quem ensaiou arranca antes.
+      const sent = new Map<string, Partial<CallOrder>>();
+      reinforce(m, loud, toNoise(m, men(), loud), (u, to) => { const heard = obey(m, u, call.call, call.id, false); sent.set(u.id, { ...heard, duty: 'GO', to, ...(heard.mood !== 'STUBBORN' && { way: [to] }) }); });
+      return noteCall(m, call.id, { orders: call.orders.map((o) => ({ ...o, ...sent.get(o.unitId) })), stage: 1, stageAt: now });
+    }
     case 'CRUZADO':
-      if (m.ctRotated && (call.call === 'ROTACAO_CEDO' || m.targetSite !== call.site)) done();
+      if (m.ctRotated && m.targetSite !== call.site) done();
       return;
     case 'DOBRAR_AWP': {
       if (!star || m.ctRotated) return done();

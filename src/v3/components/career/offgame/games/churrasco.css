@@ -56,7 +56,7 @@
 @container (width < 620px) {
   .og-churrasco .og-churrasco-guests li > :is(button, div) { grid-template-rows: 52px 20px 46px; padding: 12px 2px 8px; }
   .og-churrasco-face .portrait { width: 52px; }
-  .og-churrasco-guests b { font-size: 17px; line-height: 20px; }
+  .og-churrasco-guests b { font-size: min(17px, 4.2cqi); line-height: 20px; }
   .og-churrasco-order { flex-direction: column; gap: 3px; font-size: 12px; line-height: 14px; }
   /* Sem espaço para o nome: fica a estrela, e o texto segue para o leitor de tela. */
   .og-churrasco-star { top: 4px; right: 4px; translate: none; width: 24px; height: 24px; padding: 0; overflow: hidden; }

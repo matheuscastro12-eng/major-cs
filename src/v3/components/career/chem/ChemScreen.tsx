@@ -56,7 +56,7 @@ export default function ChemScreen({ s, set }: Props) {
       <Outings key={`${what}-${ids?.join()}`} s={s} set={set} first={what} guests={ids} play={play} />
       <Nights s={s} />
     </div>
-    {game && <OutingDialog s={s} set={set} plan={game} close={() => play(null)} />}
+    {game && <OutingDialog s={s} set={set} plan={game} close={() => { play(null); requestAnimationFrame(() => (document.getElementById("chem-nights") ?? document.querySelector<HTMLElement>(".ch h1"))?.focus()); }} />}
     </>
   );
 }
@@ -108,7 +108,7 @@ function PairCard({ s, pair: p, send }: { s: F.FmCareerState; pair: F.PairRead; 
         {p.good.map((w) => <li key={w} data-tone="up">{t(`chem.pair.${w}`, { weeks: p.weeks })}</li>)}
         {p.bad.map((w) => <li key={w} data-tone="down">{t(`chem.pair.${w}`, { weeks: p.weeks })}</li>)}
       </ul>
-      <p>{t("chem.effect", { trade: signedDecimal(p.tradeKillBonus, 1), flash: signedDecimal(p.flashAssistBonus, 1) })}{p.trades > 0 && ` ${t("chem.trades", { count: p.trades })}`}</p>
+      <p>{t("chem.effect", { trade: signedDecimal(p.tradeKillBonus, 1), flash: signedDecimal(F.getTeamworkBonus(s).flashAssistBonus, 1) })}{p.trades > 0 && ` ${t("chem.trades", { count: p.trades })}`}</p>
       <p className="ch-tip">{t(`chem.tip.${p.tip.do}`)}</p>
       {advice && <button type="button" className="fm-outline" onClick={() => send(advice, [p.aId, p.bId])}>{t("chem.tipGo", { what: outName(advice) })}</button>}
     </div>
@@ -131,13 +131,13 @@ function Outings({ s, set, first, guests, play }: Props & { first: F.OutingId | 
       </div>
       {plans.length > 0 && (
         <ul className="ch-booked">
-          {plans.map((p) => (
+          {plans.map((p) => { const halt = F.planBlock(s, p); return (
             <li key={p.what}>
               <b>{outName(p.what)}</b><span>{dayFull(p.day)}</span>
-              {p.day === today && hasGame(p.what) ? <button type="button" className="fm-cta" onClick={() => play(p)}>{t("chem.plan.play")}</button> : <small>{t(hasGame(p.what) ? "chem.plan.later" : "chem.plan.staffDoes")}</small>}
+              {halt ? <small role="status">{t(`chem.block.${halt}`)}</small> : p.day === today && hasGame(p.what) ? <button type="button" className="fm-cta" {...once(() => play(p))}>{t("chem.plan.play")}</button> : <small>{t(hasGame(p.what) ? "chem.plan.later" : "chem.plan.staffDoes")}</small>}
               <button type="button" className="fm-outline" onClick={() => set(F.dropOuting(s, p.what))}>{t("chem.plan.drop")}</button>
             </li>
-          ))}
+          ); })}
         </ul>
       )}
       <div className="ch-plan">
@@ -202,7 +202,7 @@ function Nights({ s }: { s: F.FmCareerState }) {
   if (!nights.length) return null;
   return (
     <section className="ch-nights">
-      <h2>{t("chem.nights")}</h2>
+      <h2 id="chem-nights" tabIndex={-1}>{t("chem.nights")}</h2>
       <ol>{nights.map((n) => <Night key={`${n.absWeek}-${n.what}`} n={n} nick={nick} />)}</ol>
     </section>
   );

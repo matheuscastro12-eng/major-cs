@@ -409,6 +409,8 @@ export interface CallOrder {
   mood?: CallMood;
   starts?: number;
   way?: string[];
+  /** Não chegou a sair: o round mudou antes. */
+  lost?: true;
   /** Para onde ele volta quando a saída acaba. */
   back?: string;
 }

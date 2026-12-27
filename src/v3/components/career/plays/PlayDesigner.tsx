@@ -6,7 +6,7 @@ import type { Play, PlayKind, PlayTempo } from "../../../data/plays";
 import type { RealClub } from "../../../data/realTeams";
 import type { PlayThrow } from "../../../data/playThrows";
 import * as F from "../../../engine/career/fmCareer";
-import { blankPlay, fitPlay, hoursOf, NADE_KINDS, NADE_LIMIT, NADE_PRICE, NAME_SIZE, needsSite, nextSpots, SIDE_KINDS, studyPlay, walks, WAY_LIMIT } from "../../../engine/playDesign";
+import { blankPlay, fitPlay, hoursOf, NADE_KINDS, NADE_LIMIT, NADE_PRICE, NAME_SIZE, needsSite, nextSpots, OWN_LIMIT, SIDE_KINDS, studyPlay, walks, WAY_LIMIT } from "../../../engine/playDesign";
 import { masteryOf } from "../../../engine/plays";
 import { td, tk, useI18n } from "../../../i18n";
 import type { MapId, PlayerRole, Side, UtilityId } from "../../../types";
@@ -105,11 +105,13 @@ export default function PlayDesigner({ s, w, design: { start, base }, onSave, on
 
   // ─── Mexer ─────────────────────────────────────────────────────────────────
   const change = (part: Partial<Play>) => {
+      ask(null);
       refuse("");
       play(0);
       keep((all) => [...all, fitPlay({ ...all[all.length - 1], ...part })]);
     },
     undo = () => {
+      ask(null);
       refuse("");
       play(0);
       keep((all) => (all.length > 1 ? all.slice(0, -1) : all));
@@ -176,7 +178,9 @@ export default function PlayDesigner({ s, w, design: { start, base }, onSave, on
   // ─── Guardar ───────────────────────────────────────────────────────────────
   // A conferência das granadas pode ainda estar rodando: o pedido espera por ela, e uma que não cabe cancela.
   const checking = ready && known === undefined,
-    saving = asked === drawn && !study.blocked;
+    // Trocar de mapa ou de lado no editor pode cair num que já está cheio.
+    packed = !(base.edit && isOwnPlay(base.edit)) && F.designsLeft(s, mapId, side) <= 0,
+    saving = asked === drawn && !study.blocked && !packed;
   useEffect(() => {
     if (saving && !checking && trial) onSave(trial.next, trial.id);
   }, [saving, checking, trial, onSave]);
@@ -317,7 +321,8 @@ export default function PlayDesigner({ s, w, design: { start, base }, onSave, on
             {known === null && <p>{t("design.unchecked")}</p>}
             <p>{t("design.enters", { level: Math.round(level) })} · {t(MASTERY[masteryOf(level)])}</p>
           </div>
-          <button type="button" className="fm-cta" disabled={study.blocked || saving} onClick={() => ask(drawn)}>{t(study.blocked ? "design.fix" : saving ? "design.checking" : "design.save")}</button>
+          {packed && <p className="pd-note" role="status">{t("design.limit", { max: OWN_LIMIT })}</p>}
+          <button type="button" className="fm-cta" disabled={study.blocked || packed || saving} onClick={() => ask(drawn)}>{t(study.blocked ? "design.fix" : saving ? "design.checking" : "design.save")}</button>
         </div>
       </div>
     </section>

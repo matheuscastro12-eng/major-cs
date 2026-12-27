@@ -27,4 +27,10 @@ export interface GameResult {
   /** Fato curto do que aconteceu: chave de texto e dados. */
   story?: { key: string; params?: Record<string, string | number> };
 }
-export interface GameProps { setup: GameSetup; done: (result: GameResult) => void }
+export interface GameProps {
+  setup: GameSetup;
+  /** O resultado está na tela: já vale. Pode ser chamada de novo com o mesmo. */
+  ended: (result: GameResult) => void;
+  /** Volta para a carreira. */
+  done: () => void;
+}

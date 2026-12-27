@@ -1,4 +1,4 @@
-import { HALFTIME_AFTER_ROUND, isMapOver, isMapPoint, opensHalf, OVERTIME_HALF, OVERTIME_MONEY, REGULATION_ROUNDS, roundsToWin, swapsBy } from './overtime.ts';
+import { HALFTIME_AFTER_ROUND, isLastChance, isMapOver, isMapPoint, opensHalf, OVERTIME_HALF, OVERTIME_MONEY, REGULATION_ROUNDS, roundsToWin, swapsBy } from './overtime.ts';
 import { makeRng, pick, weightedIndex } from '../../engine/rng.ts';
 import type { Rng } from '../../engine/rng.ts';
 import { findPlan, MAP_LANES, MAP_TACTICAL_PLANS, MAP_UNIT_POSITIONS, STAGE_LANES } from '../data/maps.ts';
@@ -780,10 +780,13 @@ function regroupAfterKill(m: LiveMatchState, meta: MapMeta, rng: Rng): void {
   }
 }
 
+/** Não há round seguinte para levar a arma: ninguém deste lado guarda. */
+export const allIn = (m: LiveMatchState, side: Side): boolean => isLastChance(m.round, ...(side === 'TR' ? [m.scoreTR, m.scoreCT] as const : [m.scoreCT, m.scoreTR] as const));
+
 /** Um ou dois TRs contra três a mais, sem estar em cima do bomb: guarda a arma em vez de entrar para morrer. */
 function saveLostRound(m: LiveMatchState): void {
   const team = alive(m, 'TR');
-  if (m.trSaving || callInForce(m, 'TR') || !team.length || team.length + 3 > alive(m, 'CT').length) return;
+  if (m.trSaving || callInForce(m, 'TR') || allIn(m, 'TR') || !team.length || team.length + 3 > alive(m, 'CT').length) return;
   const site = siteLandmark(m.mapId, m.targetSite);
   const worth = team.some((u) => WEAPONS[u.weapon].price >= 1700);
   if (!worth || team.some((u) => metresTo(m, u, site) < UTILITY_M || inContact(m, u))) return;
@@ -1149,6 +1152,7 @@ function hideout(m: LiveMatchState): string {
 
 /** Retomada que não vale: dois a menos, ou o último sem kit contra mais de um. Com arma cara na mão, ele leva para o round seguinte. */
 function hopelessRetake(m: LiveMatchState): boolean {
+  if (allIn(m, 'CT')) return false;
   const [ct, tr] = [alive(m, 'CT'), alive(m, 'TR').length];
   if (ct.length + 2 <= tr) return true;
   return ct.length === 1 && tr === 2 && !ct[0].hasKit && WEAPONS[ct[0].weapon].price >= 1700;
@@ -1341,6 +1345,7 @@ export function callTarget(m: LiveMatchState, side: Side, call: LiveQuickCall, w
  */
 export function applyLiveQuickCall(match: LiveMatchState, side: Side, call: LiveQuickCall, wanted?: 'A' | 'B'): LiveMatchState {
   if (match.finished || match.roundPhase === 'ended' || !alive(match, side).length) return match;
+  if (call === 'SAVE' && allIn(match, side)) return match;
   if (isBookCall(call) && (bookBlocker(match, side, call, wanted) || (CALL_BOOK[call].sites && !wanted))) return match;
   const m = cloneMatch(match);
   makeCall(m, side, call, wanted);
@@ -1364,6 +1369,9 @@ function makeCall(m: LiveMatchState, side: Side, call: LiveQuickCall, wanted?: '
   m.quickCall = { side, call };
   // A chamada é para o time inteiro: ninguém fica cumprindo o que era só dele.
   if (!own && side === m.userSide && m.guides) m.guides = m.guides.map((g) => (g.over ? g : { ...g, over: 'KEPT' }));
+  // Quem saía para brigar pela chamada anterior já não é quem abre o round.
+  const last = openCall(m, side);
+  if (last?.star && last.star === m.openerId) m.openerId = null;
   m.calls = [...(m.calls ?? []), record];
   // Trocar de bomb ou salvar é largar a jogada. Segurar só adia.
   if (!own && call !== 'SEGURAR_BOMB') dropPlay(m, side);
@@ -1539,7 +1547,7 @@ function dropPlay(m: LiveMatchState, side: Side): void {
 }
 
 /** Cada CT que chega para fechar o bomb pega um callout que as demos seguram e ninguém cobre: juntos no mesmo canto caem na mesma granada. */
-function reinforce(m: LiveMatchState, site: 'A' | 'B', units: LiveUnit[], send: (u: LiveUnit, to: string) => void): void {
+export function reinforce(m: LiveMatchState, site: 'A' | 'B', units: LiveUnit[], send: (u: LiveUnit, to: string) => void): void {
   const center = siteLandmark(m.mapId, site);
   const posts = m.sim ? ctHolds(m.mapId, site).filter((h) => h.share >= 0.08).sort((a, b) => b.share - a.share).map((h) => h.k) : [];
   const held = new Set(alive(m, 'CT').filter((u) => !units.includes(u)).map((u) => u.route.at(-1) ?? nodeOf(u)));
@@ -2715,6 +2723,8 @@ function updateDefuse(m: LiveMatchState, dt: number, meta: MapMeta, rng: Rng): v
   const spare = (u: LiveUnit) => defuseSpare(m, u, site, meta);
   if (m.retakeAtC4Sec === null && team.every((u) => spare(u) < -0.3)) {
     drop();
+    // Sem round seguinte ele não vai embora: segue para cima de quem sobrou, até ter de fugir da explosão.
+    if (allIn(m, 'CT')) return;
     const hide = hideout(m);
     for (const u of team) if (nodeOf(u) !== hide && !u.route.includes(hide)) setRoute(u, m.mapId, [hide]);
     return;

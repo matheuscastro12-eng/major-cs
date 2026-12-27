@@ -31,6 +31,8 @@ export function obeyOdds({ comms, mental, tilt, star, bond = 0 }: Listener, { dr
 
 /** Segundos a mais de quem não ouviu na primeira e recebe de novo. */
 const AGAIN_SEC = 6;
+/** Quem puxa a chamada já sabe dela: sai nesta parte do tempo, e não tem como não ouvir. */
+export const CALLER_PACE = 0.4;
 /** Atraso a partir do qual a tela diz que ele está atrasado. */
 const LATE_SEC = 3;
 const NOISE = { ALTA: 3, MAXIMA: 6 } as const;
@@ -47,8 +49,7 @@ export function obey(m: LiveMatchState, u: LiveUnit, call: LiveQuickCall, key: s
   );
   const now = m.roundElapsedSec;
   if (roll('teima') < odds.stubborn) return { mood: 'STUBBORN', starts: now };
-  // Quem puxa a chamada já sabe dela.
-  const delay = odds.delay * (0.6 + roll('tempo') * 0.8) * (u === igl ? 0.4 : 1);
+  const delay = odds.delay * (0.6 + roll('tempo') * 0.8) * (u === igl ? CALLER_PACE : 1);
   if (fighting) return { mood: 'DUEL', starts: now + delay };
   if (u !== igl && roll('ouvido') < odds.deaf) return { mood: 'DEAF', starts: now + delay + AGAIN_SEC };
   return { mood: delay >= LATE_SEC ? 'LATE' : 'NOW', starts: now + delay };

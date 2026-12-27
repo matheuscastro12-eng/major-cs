@@ -13,7 +13,7 @@ import { absWeek, benchOf, clubById, drawKey, getUserClub, lineupStrength, mean,
 import type { FmCareerState } from '../types.ts';
 import { playOf } from '../depth/ownPlays.ts';
 import { callDrills, learnCalls } from '../callDrill.ts';
-import { closeDate, scrimDates } from './room.ts';
+import { closeDate, scrimDates, soundSetup } from './room.ts';
 import { tierOf } from './groups.ts';
 import { repsOf, simulateScrim, spotsOf } from './sim.ts';
 import type { ScrimInput, ScrimSim } from './sim.ts';
@@ -60,8 +60,8 @@ export function scrimOf(state: FmCareerState, day: number): { input: ScrimInput;
   const opponent = block?.scrim && block.opponentId ? clubById(state, block.opponentId) : undefined;
   if (!opponent) return null;
   const mapId = block.mapId ?? state.selectedMapId;
-  const input = scrimInput(state, day, mapId, opponent, block.scrim);
-  return { input, sim: simulateScrim(input), opponent, mapId, setup: block.scrim! };
+  const setup = soundSetup(state, mapId, block.scrim!), input = scrimInput(state, day, mapId, opponent, setup);
+  return { input, sim: simulateScrim(input), opponent, mapId, setup };
 }
 
 /** O número do que se treinou, para mostrar antes e depois. */
@@ -103,7 +103,7 @@ function learnAim(state: FmCareerState, mapId: MapId, setup: ScrimSetup, total: 
 
 /** Joga contra outro time. O placar não vale ranking: fica o que se aprendeu, e o que cada um viu do outro. */
 export function playAgainst(state: FmCareerState, day: number, mapId: MapId, opponent: RealClub, block: TrainingBlock): FmCareerState {
-  const setup = block.scrim ?? USUAL;
+  const setup = block.scrim ? soundSetup(state, mapId, block.scrim) : USUAL;
   const input = scrimInput(state, day, mapId, opponent, setup);
   const { start, rounds, score, lines } = simulateScrim(input);
   // Adversário forte ensina mais.
