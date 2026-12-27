@@ -39,7 +39,9 @@ import { cardSticker, utHome } from "./components/ut/adapters";
 import { utPageName } from "./components/ut/pages";
 import type { UtDone } from "./components/ut/UtReceipt";
 import type { LiveLife } from "./components/LiveMatchScreen";
+import { wakeInvite } from "../state/invite";
 import { makeRoom } from "../state/saveSpace";
+import { noteVisit } from "../state/support";
 import AccountDialog from "./components/account/AccountDialog";
 import AccountDoor from "./components/account/AccountDoor";
 import { settleCard, useCard } from "./components/account/card";
@@ -48,6 +50,7 @@ import { played, useFunnel } from "./components/account/funnel";
 import { useGate } from "./components/account/gate";
 import GateStop from "./components/account/GateStop";
 import SaveChoice from "./components/account/SaveChoice";
+import InvitePage from "./components/invite/InvitePage";
 import SaveNotice from "./components/account/SaveNotice";
 import { cloud, touched } from "./components/account/cloud";
 import { careerSlot } from "./components/account/names";
@@ -229,6 +232,10 @@ function Game() {
   useSaves({ desk, p, s, u, profile, solo, ut, playing: broadcasting });
   useFunnel({ mode, solo: s, ut: u, match: broadcasting ? match : null });
   useEffect(() => void settleCard(), []);
+  useEffect(() => {
+    wakeInvite();
+    noteVisit();
+  }, []);
   const gate = useGate({ mode, tab: tab === "partida" && !match ? "" : tab, manager: f, solo: s }),
     cards = cardsOf(careers, f, s, u),
     entering = mode === "entrar",
@@ -236,7 +243,7 @@ function Game() {
     carded = useCard((c) => c.from),
     [stop, stopAt] = useState(() => carded ?? "#hub");
   // O cartaz do site não é um lugar do jogo, e a central por onde a volta do cartão passa também não conta.
-  if (!entering && hash && !carded && stop !== hash) stopAt(hash);
+  if (!entering && mode !== "convite" && hash && !carded && stop !== hash) stopAt(hash);
   const door = <AccountDoor here={entering} />;
   function finish(m: LiveMatchState, plan = false) {
     const lines = computeHltvPostMatchSummary(m).players.filter(
@@ -451,6 +458,8 @@ function Game() {
         <EnterPage tab={tab} back={stop} cards={cards} nick={p.nick === P.createProfile().nick ? "" : p.nick} />
       ) : gate ? (
         <GateStop at={gate} cards={cards} career={f} />
+      ) : mode === "convite" ? (
+        <InvitePage back={stop} cards={cards} />
       ) : mode === "hub" ? (
         <Hub p={p} fm={f} solo={s} ut={u} />
       ) : mode === "perfil" ? (

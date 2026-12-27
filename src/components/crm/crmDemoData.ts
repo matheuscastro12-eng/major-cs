@@ -413,6 +413,16 @@ export const demoApi: typeof live = {
       },
     };
   },
+  async getReferrals() {
+    return {
+      off: false,
+      reviewAt: 5,
+      codes: [
+        { code: 'a-7k2m9q', email: 'exemplo1@teste.com', invited: 9, paid: 6, gifts: 1, rewardedAt: null, reviewAt: '2026-12-20T12:00:00Z' },
+        { code: 'a-3hx8vn', email: 'exemplo2@teste.com', invited: 3, paid: 2, gifts: 0, rewardedAt: '2026-12-18T12:00:00Z', reviewAt: null },
+      ],
+    };
+  },
   async getRankingIntegrity() {
     return {
       byStatus: [],

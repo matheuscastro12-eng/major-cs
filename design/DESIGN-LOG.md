@@ -68,3 +68,9 @@
 - Corrigido na revisão: linhas e molduras herdadas dentro da lista, régua das semanas em pontos soltos, preço que não aparecia quando se chegava direto na tela, "Sem limite" encostado no número ao lado e números da temporada sobre a foto.
 - `/unslop` não foi rodado como passo à parte: a linguagem visual não mudou.
 - Não testado: celular e leitor de tela reais.
+
+## 26/12/2026: Convite de amigos, card de campeão e apoio no X (modo autônomo)
+- Direção: pedido do Matheus. Tokens, fontes, componentes e temas por sede continuam os mesmos; não houve novas direções nem mockups.
+- Trava da segunda temporada: comprar continua sendo a ação principal. "Ou chame 2 amigos" vem abaixo, separado por uma linha, com contagem "0 de 2", duas barras e o link da pessoa. O mesmo painel serve à tela `#convite` e a Sua conta.
+- Card de campeão: 1600×900, foto da arena em corte diagonal, troféu do circuito, clube, evento, temporada e o link. Sai no tema da tela, claro ou escuro, e aparece pronto no passo do título.
+- Apoio no X: faixa dentro da Visão Geral, só depois de zebra ou semifinal vencida. Nunca abre por cima, nunca aparece no título (ali o pedido é o card), em derrota, na partida ou na trava. Diz que não dá prêmio.

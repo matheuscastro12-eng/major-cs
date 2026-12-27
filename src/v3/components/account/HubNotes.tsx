@@ -50,6 +50,7 @@ export default function HubNotes({ has }: { /** Há algum save desta versão nes
         <p className="hub-note">
           <span>{t("account.onlyHere")}</span>
           <a className="second" href="#entrar/criar" onClick={() => setCheckoutSrc("v3-hub")}>{t("account.keep")}</a>
+          <a className="second" href="#convite">{t("invite.open")}</a>
         </p>
       )}
     </>

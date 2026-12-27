@@ -14,6 +14,7 @@ import { useEffect } from 'react';
 import { create } from 'zustand';
 import { ct } from './career-i18n';
 import { CloudError, pullSave } from './cloudWire';
+import { invitedBy } from './inviteLink';
 import { setPriceCents } from './price';
 
 const TOKEN_KEY = 'rtm-acct-token-v1';
@@ -61,6 +62,8 @@ async function post(body: Record<string, unknown>, timeoutMs = 0): Promise<Recor
   if (data && typeof data === 'object' && 'priceCents' in data) setPriceCents((data as Record<string, unknown>).priceCents);
   return data as Record<string, unknown>;
 }
+/** Para o que mora fora daqui e fala com o mesmo endereço (state/invite.ts). Recusa vira AccountError. */
+export { post as askAccount };
 const toAcct = (d: Record<string, unknown>): Account => ({ email: String(d.email ?? ''), nick: String(d.nick ?? ''), paid: !!d.paid, founder: !!d.founder, founderNo: d.founderNo != null ? Number(d.founderNo) : null, admin: !!d.admin, ...(d.needsPassword ? { needsPassword: true } : {}) });
 
 // Só um 401 prova que o token morreu. Qualquer outra falha (0 = rede, 429,
@@ -177,7 +180,7 @@ export async function fetchAdminKey(): Promise<string | null> {
 
 export async function signup(email: string, password: string, nick: string): Promise<Account> {
   // Refazer o cadastro que ainda não foi pago: o token guardado prova que é a mesma pessoa.
-  const d = await post({ action: 'signup', email, password, nick, token: getToken() ?? undefined, origin: window.location.origin, attr: { ...sessionAttribution(), offerVariant: offerVariant() } });
+  const d = await post({ action: 'signup', email, password, nick, token: getToken() ?? undefined, origin: window.location.origin, invite: invitedBy(), attr: { ...sessionAttribution(), offerVariant: offerVariant() } });
   setToken(String(d.token));
   const a = toAcct(d); setAccount(a); return a;
 }
@@ -207,7 +210,7 @@ export function hasSetupKey(email: string): boolean { return readSetup()?.email 
 
 export async function emailSignup(email: string): Promise<Account> {
   const em = email.trim().toLowerCase();
-  const d = await post({ action: 'emailSignup', email: em, setupKey: setupKeyFor(em), origin: window.location.origin, attr: { ...sessionAttribution(), offerVariant: offerVariant() } });
+  const d = await post({ action: 'emailSignup', email: em, setupKey: setupKeyFor(em), origin: window.location.origin, invite: invitedBy(), attr: { ...sessionAttribution(), offerVariant: offerVariant() } });
   setToken(String(d.token));
   const a = toAcct(d); setAccount(a); return a;
 }
@@ -241,7 +244,7 @@ export async function claim(cs: string): Promise<boolean> {
 }
 export async function beginCheckout(): Promise<string | null> {
   const token = getToken(); if (!token) throw new Error(ct('Faça login antes de pagar.'));
-  const d = await post({ action: 'checkout', token, origin: window.location.origin });
+  const d = await post({ action: 'checkout', token, origin: window.location.origin, invite: invitedBy() });
   if (d.paid) return null;
   if (typeof d.url !== 'string' || !d.url) throw new Error(ct('Checkout indisponível. Tente de novo.'));
   return d.url;
@@ -256,7 +259,7 @@ export interface PixCharge {
 }
 export async function beginPix(): Promise<PixCharge | null> {
   const token = getToken(); if (!token) throw new Error(ct('Faça login antes de pagar.'));
-  const d = await post({ action: 'pix', token });
+  const d = await post({ action: 'pix', token, invite: invitedBy() });
   if (d.paid) return null;
   return {
     qrCodeImage: (d.qrCodeImage as string) ?? null,

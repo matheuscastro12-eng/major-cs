@@ -40,6 +40,8 @@ const FUNNEL_TYPES = new Set([
   'game_start', 'game_end',
   // Pix confirmado na tela (polling viu a conta paga): fecha o funil do QR
   'pix_confirmed',
+  // indicação e pedido de apoio no X: no máximo um punhado por pessoa
+  'invite_link', 'support_view', 'support_click', 'support_done', 'support_later',
 ]);
 // Marcos que valem 1x por sessão do navegador (sessionStorage, então F5 não
 // repete): a chave inclui a superfície quando houver. Volume esperado: ≤ 5

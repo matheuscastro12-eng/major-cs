@@ -7,6 +7,7 @@ import { keptSaves } from "../../../state/saveKept";
 import type { KeptSave } from "../../../state/saveKept";
 import { tk, useI18n } from "../../i18n";
 import { Icon } from "../CsIcons";
+import InviteSection from "../invite/InviteSection";
 import LanguageSelector from "../LanguageSelector";
 import { afterExit } from "../motion/afterExit";
 import { watchSpot } from "../motion/over";
@@ -155,6 +156,7 @@ function Sheet({ asked, account, cards, renamed }: { asked: number; account: Acc
           <p>{facts?.createdAt ? t("account.since", { date: day(facts.createdAt, "long") }) : t("account.forLife")}</p>
         </div>
         <Saves cards={cards} />
+        <InviteSection />
         {(old || facts?.saves.some((x) => isOldSlot(x.slot))) && (
           <section>
             <h3>{t("account.oldTitle")}</h3>

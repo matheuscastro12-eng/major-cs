@@ -31,7 +31,8 @@ const read = (src: string) =>
     img.onerror = () => done(null);
     img.src = src;
   });
-const load = async (src?: string) => (src?.startsWith("/") ? read(src) : null);
+/** Só arquivo do próprio site: de fora, o navegador proíbe salvar a imagem. */
+export const loadPicture = async (src?: string) => (src?.startsWith("/") ? read(src) : null);
 
 /** O retrato desenhado como arquivo. O escudo e a sigla do peito ficam de fora: dentro de uma imagem o navegador não busca arquivo nem a fonte do site. */
 export const portraitFile = (svg: string) =>
@@ -44,7 +45,7 @@ export const portraitFile = (svg: string) =>
 export async function drawMatchCard(d: CardData): Promise<Blob> {
   const face = getComputedStyle(document.querySelector(".rtm") ?? document.body).getPropertyValue("--font-display").trim() || "sans-serif",
     font = (px: number, weight = 800) => `${weight} ${px}px ${face}`;
-  const [picture, map, ...crests] = await Promise.all([d.photo, d.mapImage, ...d.crests.map((club) => club?.logoUrl)].map(load));
+  const [picture, map, ...crests] = await Promise.all([d.photo, d.mapImage, ...d.crests.map((club) => club?.logoUrl)].map(loadPicture));
   const photo = picture ?? (d.avatar ? await read(portraitFile(d.avatar.outerHTML)) : null);
   await Promise.all([600, 800].map((weight) => document.fonts.load(font(80, weight), d.word + d.headline).catch(() => [])));
   const canvas = document.createElement("canvas");
