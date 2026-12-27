@@ -299,21 +299,17 @@ describe('som', () => {
     expect([...store.values()]).toEqual(['0']);
   });
 
-  it('com áudio, todo som agenda valores válidos', () => {
-    const values: number[] = [];
-    const param = () => ({ value: 0, setValueAtTime: (v: number, t: number) => values.push(v, t), exponentialRampToValueAtTime: (v: number, t: number) => values.push(v, t), setTargetAtTime: () => undefined });
-    const node = (): Record<string, unknown> => ({ gain: param(), frequency: param(), Q: param(), start: (t: number) => values.push(t), stop: (t: number) => values.push(t), connect: (to: unknown) => to });
-    const created = vi.fn();
+  it('com áudio e sem gravação carregada, abre um contexto só e fica em silêncio', () => {
+    const param = () => ({ value: 0, setTargetAtTime: () => undefined });
+    const node = () => ({ gain: param(), frequency: param(), Q: param(), connect: (to: unknown) => to });
+    const created = vi.fn(), voiced = vi.fn();
     vi.stubGlobal('AudioContext', class {
       currentTime = 1; sampleRate = 100; state = 'running'; destination = {};
       constructor() { created(); }
-      createOscillator = node; createGain = node; createBiquadFilter = node; createBufferSource = node;
-      createBuffer = () => ({ getChannelData: () => new Float32Array(200) });
+      createGain = node; createBiquadFilter = node; createOscillator = voiced; createBufferSource = voiced;
     });
     playAll();
     expect(created).toHaveBeenCalledTimes(1);
-    expect(values.length).toBeGreaterThan(80);
-    // Rampa exponencial não aceita zero.
-    expect(values.every((v) => Number.isFinite(v) && v > 0)).toBe(true);
+    expect(voiced).not.toHaveBeenCalled();
   });
 });

@@ -336,6 +336,8 @@ const catalog: Catalog = {
   "live.somEChat": "Дыбыс және чат",
   "live.ligarSom": "Дыбысты қосу",
   "live.volume": "Дыбыс деңгейі {volume}%",
+  "live.volumeInterface": "Интерфейс {volume}%",
+  "live.volumePartida": "Матч {volume}%",
   "live.chatDaTorcida": "Жанкүйерлер чаты: {value}",
   "live.vozDoCaster": "Кастер дауысы: {value}",
   "live.sairDoReplay": "Реплейден шығу",

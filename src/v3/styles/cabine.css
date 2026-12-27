@@ -7396,6 +7396,8 @@ header .venuePicker span {
 
 @media (max-width: 700px) {
   .gotv-menu { position: static; }
+  /* Com uma decisão aberta em cima da barra, o menu a cobre em vez de começar acima dela e sair pelo topo da tela. */
+  .gotv-menu > div:not([data-coach]) { bottom: 62px; }
 
   /* A barra tem 220 px, e o painel precisa da tela: fica centrado nela, com a margem do resto do celular. */
   .gotv .gotv-menu > div[data-coach] { right: auto; left: 50%; width: min(420px, 100vw - 16px); max-height: calc(100dvh - 164px); translate: -50%; }
