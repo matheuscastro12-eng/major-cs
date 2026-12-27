@@ -5,7 +5,7 @@
 .story-phone > * { flex: none; }
 .story-wait { min-height: 560px; }
 .phone-tabs { display: flex; gap: 8px; margin: 14px 0 6px; }
-.phone-tabs button { flex: 1; display: flex; justify-content: center; align-items: center; gap: 8px; min-height: 44px; border-radius: 12px; }
+.phone-tabs button { flex: 1 1 auto; display: flex; justify-content: center; align-items: center; gap: 6px; min-height: 44px; padding: 0 8px; border-radius: 12px; font-size: 14px; white-space: nowrap; }
 .phone-list { list-style: none; margin: 0 -8px 12px; padding: 0; max-height: 460px; overflow-y: auto; scrollbar-width: thin; }
 .phone-list li { padding: 0; border: 0; background: none; }
 .phone-list button { position: relative; display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; column-gap: 12px; width: 100%; min-height: 60px; padding: 10px 8px; border: 0; border-radius: 10px; background: none; color: var(--white); text-align: start; align-items: center; text-transform: none; letter-spacing: 0; }
@@ -38,6 +38,8 @@
 .dial-keys { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .dial-keys button { display: grid; justify-items: center; gap: 6px; min-height: 76px; margin: 0; border-radius: 16px; font: 700 15px/20px var(--sans); text-transform: none; letter-spacing: 0; }
 .dial-later { width: 100%; min-height: 44px; margin-top: 12px; border-radius: 12px; text-transform: none; letter-spacing: 0; }
+.dial:not([data-ringing]) { padding-bottom: 14px; }
+.story-phone > .dial-later { margin: 0 0 16px; }
 .dial-talk { display: grid; padding: 14px 0; }
 .dial-talk .bubble { margin: 0 0 8px; }
 .dial-turn { display: grid; }
@@ -45,6 +47,27 @@
 .dial .choices { display: grid; gap: 8px; margin-top: auto; padding-bottom: 16px; }
 .story-phone .choices button, .net .choices button { display: block; width: 100%; min-height: 44px; margin: 0; padding: 10px 14px; border-radius: 12px; font: 600 15px/20px var(--sans); text-align: start; text-transform: none; letter-spacing: 0; }
 .story-phone .choices .fm-effects, .net .choices .fm-effects { display: flex; margin-top: 6px; }
+.dial-why { display: grid; gap: 8px; margin: 12px 0 0; padding: 12px 14px; border-radius: 12px; background: var(--wash); }
+.dial-why > div { display: grid; }
+.dial-why dt { color: var(--gray); font: 500 13px/18px var(--sans); text-transform: none; letter-spacing: 0; }
+.dial-why dd { margin: 0; color: var(--white); font: 600 15px/20px var(--sans); overflow-wrap: anywhere; }
+.dial[data-ringing] .dial-why { margin: 0; }
+.dial-said { justify-self: end; margin-bottom: 4px; color: var(--gray); font: 500 13px/18px var(--sans); text-transform: none; letter-spacing: 0; }
+.dial-pact { margin: 0 0 10px; color: var(--gray); font: 400 14px/20px var(--sans); }
+.dial-pact b, .pact b { color: var(--white); font-weight: 600; }
+.pact { display: grid; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); color: var(--gray); font: 400 14px/20px var(--sans); }
+.pact-end { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; color: var(--gray); font: 400 13px/18px var(--sans); }
+.story-phone .choices .pact .fm-effects { margin-top: 0; }
+.dial-see { display: inline-flex; align-self: center; align-items: center; min-height: 44px; font: 600 14px/20px var(--sans); text-decoration: underline; text-underline-offset: 3px; }
+.phone-pacts { list-style: none; margin: 0 0 12px; padding: 0; max-height: 460px; overflow-y: auto; scrollbar-width: thin; }
+.phone-pacts li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; align-items: start; padding: 12px 0; border: 0; border-bottom: 1px solid var(--line); background: none; }
+.phone-pacts li > * { grid-column: 1 / 3; }
+.phone-pacts li > b { grid-column: 1; font: 600 15px/20px var(--sans); overflow-wrap: anywhere; }
+.phone-pacts li > .pact-mark { grid-column: 2; font: 600 13px/20px var(--sans); color: var(--gray); }
+.phone-pacts li > .pact-mark[data-status="CUMPRIDA"] { color: var(--positive); }
+.phone-pacts li > .pact-mark[data-status="QUEBRADA"] { color: var(--negative); }
+.phone-pacts li > small { color: var(--gray); font: 400 13px/18px var(--sans); text-transform: none; letter-spacing: 0; }
+.phone-pacts .dial-see { justify-self: start; }
 
 .net { list-style: none; margin: 14px 0 0; padding: 0; border-inline-start: 2px solid var(--line); }
 .net > li { position: relative; padding: 8px 0 8px 58px; border: 0; background: none; font: 400 14px/20px var(--sans); }
