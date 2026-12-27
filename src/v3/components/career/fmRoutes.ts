@@ -2,7 +2,6 @@
 import * as F from "../../engine/career/fmCareer";
 import type { FmStop } from "../../engine/career/fmCareer";
 import { MAP_IDS } from "../../data/maps";
-import { playById } from "../../data/plays";
 import { SEASON_CALENDAR } from "../../data/tournaments";
 import { go } from "../motion/screen";
 
@@ -201,7 +200,7 @@ export function itemMissing(s: F.FmCareerState, r: FmRoute): boolean {
     case "sala":
       return sub !== RIVAL && !has(s.comms);
     case "tatica":
-      return !(MAP_IDS as string[]).includes(sub) || (item.includes("-") && playById(item)?.mapId !== sub);
+      return !(MAP_IDS as string[]).includes(sub) || (item.includes("-") && F.playOf(s, item)?.mapId !== sub);
     case "calendario":
       return !(Number(sub) >= 1 && Number(sub) <= SEASON_CALENDAR.length);
     case "hltv":

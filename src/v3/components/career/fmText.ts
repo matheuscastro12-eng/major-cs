@@ -2,7 +2,7 @@
 import { formatNumber, t, td, tk } from "../../i18n";
 import type { TranslationKey } from "../../i18n";
 import * as F from "../../engine/career/fmCareer";
-import { playName } from "../../engine/plays";
+import { playTitle } from "./plays/playTitle";
 import type { DecisionChoice, FmStop } from "../../engine/career/fmCareer";
 import type { DecisionRef, FmDecision, FmDiaryNote, InboxMessage } from "../../engine/career/types";
 import { MAJOR_FIELD, SEASON_CALENDAR, SEASON_WEEKS } from "../../data/tournaments";
@@ -305,9 +305,9 @@ export function boardFixText(s: F.FmCareerState, topic: MatchTopic, mapId: MapId
   const fix = F.boardFix(s, topic, mapId);
   if (!fix) return "";
   if (fix.antiEco) return `${td(F.ANTI_ECO_PROTOCOLS[fix.antiEco])} · ${signed(fix.pp)} ${t("prep.when.ANTI_ECO")}`;
-  const play = t(playName(fix.play!));
+  const play = playTitle(fix.play!, F.ownPlays(s));
   return [
-    fix.out ? t("playbook.swap", { play, out: t(playName(fix.out)) }) : play, t("playbook.level", { from: fix.from, to: fix.to }), `${signed(fix.pp)} ${t("prep.when.PLAY")}`,
+    fix.out ? t("playbook.swap", { play, out: playTitle(fix.out, F.ownPlays(s)) }) : play, t("playbook.level", { from: fix.from, to: fix.to }), `${signed(fix.pp)} ${t("prep.when.PLAY")}`,
   ].join(" · ");
 }
 
@@ -431,8 +431,8 @@ const GAIN: Record<Exclude<F.BlockGain["of"], "MAP" | "PLAY">, TranslationKey> =
   SKILL: "training.skill", FANS: "press.torcida", MORALE: "career.moral", FATIGUE: "roster.fadiga",
 };
 /** O nome da medida e o quanto ela andou: "Rush B" e "71 → 74". Atributo é só o que somou. */
-export const gainText = ({ of, from, to, mapId, playId }: F.BlockGain): { name: string; value: string; bad: boolean } => ({
-  name: of === "PLAY" ? t(playName(playId!)) : of === "MAP" ? mapName(mapId!) : t(GAIN[of]),
+export const gainText = (s: F.FmCareerState, { of, from, to, mapId, playId }: F.BlockGain): { name: string; value: string; bad: boolean } => ({
+  name: of === "PLAY" ? playTitle(playId!, F.ownPlays(s)) : of === "MAP" ? mapName(mapId!) : t(GAIN[of]),
   value: of === "SKILL" ? signed(to - from) : `${from} → ${to}`,
   bad: of === "FATIGUE" ? to > from : to < from,
 });
@@ -504,7 +504,7 @@ export function noteText(s: F.FmCareerState, n: FmDiaryNote): string {
         week = s.diary?.weekTraining,
         [gain] = (week && Math.floor(n.at / F.DAYS_PER_WEEK) === week.weekAbs - 1 && week.gains?.[(n.at % F.DAYS_PER_WEEK) as F.FmWorkday]) || [];
       if (!gain) return line;
-      const { name, value } = gainText(gain);
+      const { name, value } = gainText(s, gain);
       return `${line} · ${name} ${value}`;
     }
   }

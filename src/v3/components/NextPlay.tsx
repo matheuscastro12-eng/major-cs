@@ -3,11 +3,11 @@ import { PLAY_ROLES } from "../data/plays";
 import type { Play } from "../data/plays";
 import type { NextPlays } from "../engine/nextPlay";
 import { MASTERY_NAME } from "../engine/playRead";
-import { playName } from "../engine/plays";
 import { formatNumber, td, useI18n } from "../i18n";
 import type { BoardPlay, PlayMastery } from "../types";
 import { PledgeLine } from "./CallsPanel";
 import type { Pledge } from "./CallsPanel";
+import { playTitle } from "./career/plays/playTitle";
 import { forksOf, shiftOf, stopsOf, throwsOf, wayOf } from "./career/plays/ways";
 import type { Point, Way } from "./career/plays/ways";
 import { BOUNDS } from "./career/radarFloors";
@@ -17,14 +17,14 @@ import { KEYS, ownSpots } from "./nextPlayView";
 import "./nextPlay.css";
 
 /** A jogada do próximo round, no lugar das chamadas: o que cada uma vale agora e o que pesa nela. Sem escolha, o IGL decide. */
-export function NextPlay({ view, pledge, onPick }: { view: NextPlays; pledge?: Pledge; onPick: (id: string | null) => void }) {
+export function NextPlay({ view, own, pledge, onPick }: { view: NextPlays; own?: readonly Play[]; pledge?: Pledge; onPick: (id: string | null) => void }) {
   const { t } = useI18n(),
     { side, shut, picked, record: [won, lost], last } = view,
     // O bomb em que eles esperavam já está no motivo do round que acabou.
     news = view.news?.key === "live.nextPlay.news.waited" && last && !last.won ? null : view.news,
     options = [
       { id: null, name: view.board ? td(view.board) : t("coach.buyAuto"), why: t(view.board ? "live.nextPlay.board" : "live.nextPlay.average"), tone: undefined, pp: view.igl, mastery: null },
-      ...view.rows.map((r) => ({ id: r.id, name: t(playName(r.id)), why: t(r.fact.key, r.fact.params), tone: r.fact.tone, pp: r.pp, mastery: r.mastery })),
+      ...view.rows.map((r) => ({ id: r.id, name: playTitle(r.id, own), why: t(r.fact.key, r.fact.params), tone: r.fact.tone, pp: r.pp, mastery: r.mastery })),
     ];
   return (
     <>
@@ -60,7 +60,7 @@ export function NextPlay({ view, pledge, onPick }: { view: NextPlays; pledge?: P
       {last && (
         <p className="gotv-nextplay-last" data-tone={last.tone} role="status">
           <small>{t(last.picked ? "live.run.mine" : "live.run.igl")}{last.mastery && ` · ${t(MASTERY_NAME[last.mastery])}`}</small>
-          <strong>{glue(t(playName(last.id)))}</strong>
+          <strong>{glue(playTitle(last.id, own))}</strong>
           <b>{t(last.head.key, last.head.params)}</b>
           {last.lines.length > 0 && <span>{last.lines.map((l) => glue(t(l.key, l.params))).join(", ")}</span>}
         </p>
@@ -121,7 +121,7 @@ export function PlayAhead({ play, spots, box, floor }: {
 /** Quanto o nome da jogada fica na tela, em ms: o mesmo de uma chamada. */
 const SHOUT_MS = 2800;
 /** Quem escolheu a jogada a vê sair: o nome dela, grande, no começo do round. Na eco, a frase diz que ela espera. */
-export function OwnPlay({ id, side, mastery, held }: { id: string; side: "TR" | "CT"; mastery?: PlayMastery; held: boolean }) {
+export function OwnPlay({ id, own, side, mastery, held }: { id: string; own?: readonly Play[]; side: "TR" | "CT"; mastery?: PlayMastery; held: boolean }) {
   const { t } = useI18n(),
     [gone, leave] = useState(false);
   useEffect(() => {
@@ -132,7 +132,7 @@ export function OwnPlay({ id, side, mastery, held }: { id: string; side: "TR" | 
   return (
     <p className={`gotv-shout ${side}`} role="status">
       <small>{t("live.nextPlay.yours")}{mastery && ` · ${t(MASTERY_NAME[mastery])}`}</small>
-      <strong>{t(held ? "live.nextPlay.held" : playName(id))}</strong>
+      <strong>{held ? t("live.nextPlay.held") : playTitle(id, own)}</strong>
     </p>
   );
 }

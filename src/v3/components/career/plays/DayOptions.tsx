@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import * as F from "../../../engine/career/fmCareer";
-import { playName } from "../../../engine/plays";
+import { playTitle } from "./playTitle";
 import { td, useI18n } from "../../../i18n";
 import type { MapId } from "../../../types";
 import { Icon } from "../../CsIcons";
@@ -55,7 +55,7 @@ export default function DayOptions({ s, set, day, map }: { s: F.FmCareerState; s
         {plays.map(({ playId, next, lesson, gain }) => (
           <button key={playId} type="button" className="pl-option" aria-pressed={playId === current} onClick={() => set(put(next))}>
             <span>
-              {t(playName(playId))}
+              {playTitle(playId, F.ownPlays(s))}
               {lesson && <small>{t("playbook.level", { from: lesson.from, to: lesson.to })}</small>}
             </span>
             {figure(gain)}

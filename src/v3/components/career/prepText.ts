@@ -3,6 +3,7 @@ import { formatDecimal, formatNumber, t, td } from "../../i18n";
 import type { TranslationKey } from "../../i18n";
 import { SEASON_WEEKS } from "../../data/tournaments";
 import * as F from "../../engine/career/fmCareer";
+import { isOwnPlay } from "../../data/plays";
 import { playName } from "../../engine/plays";
 import type { PrepCard, PrepWhen } from "../../types";
 import { dayFull } from "./fmText";
@@ -50,4 +51,4 @@ export const tenths = (n: number): string => (Math.round(n * 10) === 0 ? "0" : (
 export const points = (n: number): string => (n < 0 ? "−" : "+") + formatNumber(Math.abs(Math.round(n)));
 
 export const cardName = ({ label, source, play }: Pick<PrepCard, "label"> & Partial<Pick<PrepCard, "source" | "play">>): string =>
-  play ? t(playName(play)) : source === "STYLE" ? t("prep.pace", { style: td(label) }) : td(label);
+  play ? (isOwnPlay(play) ? label : t(playName(play))) : source === "STYLE" ? t("prep.pace", { style: td(label) }) : td(label);

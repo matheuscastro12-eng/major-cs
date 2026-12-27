@@ -3,7 +3,7 @@ import type { Play } from "../../../data/plays";
 import { currentVetoAction } from "../../../engine/career";
 import * as F from "../../../engine/career/fmCareer";
 import { edgeLine } from "../../../engine/playRead";
-import { playName } from "../../../engine/plays";
+import { playTitle } from "./playTitle";
 import { t, td, tk } from "../../../i18n";
 import type { TranslationKey } from "../../../i18n";
 import type { PlayMastery } from "../../../types";
@@ -27,7 +27,7 @@ export const vetoTurn = ({ veto, liveMatch }: F.FmCareerState, { opponent, playe
   (opponent && !veto.completed && !liveMatch && !played ? currentVetoAction(veto) : null);
 
 /** O treino de um dia como a agenda o escreve: a jogada pelo nome, o resto pelo tipo. */
-export const trainingName = ({ kind }: F.TrainingBlock, lesson?: F.PlayLesson): string => (lesson ? t(playName(lesson.playId)) : td(F.TRAINING_BLOCKS[kind].label));
+export const trainingName = (s: F.FmCareerState, { kind }: F.TrainingBlock, lesson?: F.PlayLesson): string => (lesson ? playTitle(lesson.playId, F.ownPlays(s)) : td(F.TRAINING_BLOCKS[kind].label));
 
 /** O nome do plano contra o favorito, como a página do jogo o chama. */
 export const planName = ({ path, star, mapId }: F.PlanWeek): string =>
@@ -61,6 +61,8 @@ export function reasonText(s: F.FmCareerState, p: F.PlayOn, r: F.PlayReason): st
     case "HABIT":
     case "STYLE":
       return first(edgeText({ of: r.of, habit: r.habit, style: r.style, pp: r.pp }));
+    case "DESIGN":
+      return t("design.why");
     case "FRESH":
       return t(r.pp > 0.3 ? "plays.why.fresh" : r.pp < -0.3 ? "plays.why.known" : "plays.why.seen");
     case "REPEAT":

@@ -7,6 +7,7 @@ import { MAP_THEMES } from "../engine/render3d/mapThemes";
 import type { MatchStoryline, StoryRound } from "../engine/matchStory";
 import { HIGHLIGHT_WEIGHT } from "../engine/liveMatch";
 import type { KillLine } from "../engine/hltv/hltvEngine";
+import type { Play } from "../data/plays";
 import { mapDisplayName } from "../engine/simulation";
 import { formatNumber, td, useI18n } from "../i18n";
 import type { PlanFacts } from "../engine/planRead";
@@ -51,6 +52,8 @@ export interface FinaleMatch {
   tallies?: TopicTallies | null;
   /** O que cada jogada do livro fez. Vazio fora da carreira. */
   plays?: PlayRow[];
+  /** As jogadas do técnico que foram para esta partida: a linha delas leva o nome que ele deu. */
+  own?: readonly Play[];
   /** No que o plano contra o favorito deu, e a chance que havia. */
   plan?: PlanFacts | null;
   odds?: MatchOdds;
@@ -272,7 +275,7 @@ export default function MatchFinale({ m, clips = [], onReplay, onDone, doneLabel
               ))}
             </div>
           </div>
-        ) : view === "PLAYS" ? <PlayRecap rows={m.plays!} /> : (
+        ) : view === "PLAYS" ? <PlayRecap rows={m.plays!} own={m.own} /> : (
           <>
             <ChanceChart story={story} upTo={at} />
             <StoryNotes story={story} tags={[sides[0].tag, sides[1].tag]}>

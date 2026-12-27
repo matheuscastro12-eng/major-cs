@@ -1,10 +1,9 @@
 // O nome de cada endereço da carreira, para o botão que leva de volta a ele.
 import type { TranslationKey } from "../../i18n";
 import { t, td, tk } from "../../i18n";
-import { playById } from "../../data/plays";
 import * as F from "../../engine/career/fmCareer";
 import { getFmDesk } from "../../engine/career/pressDesk";
-import { playName } from "../../engine/plays";
+import { playTitle } from "./plays/playTitle";
 import { portalName, portalNameAt } from "../portal/portalName";
 import { arrivalStep, BASE_SUB, cupStepOf, fmHref, parseFmHash, RIVAL } from "./fmRoutes";
 import type { PageId } from "./fmRoutes";
@@ -48,7 +47,7 @@ export function pageName(s: F.FmCareerState, hash: string): string {
     const mail = s.inbox.find((m) => m.id === sub);
     if (mail) return mailSubject(s, mail);
   }
-  if (page === "tatica" && playById(item)) return t(playName(item));
+  if (page === "tatica" && F.playOf(s, item)) return playTitle(item, F.ownPlays(s));
   if (page === "diretoria" && sub === BASE_SUB) return t("sede.title");
   if (page === "staff" && sub) return t("tactics.treinoDaSemana");
   if (page === "sala" && sub === RIVAL) return F.getNextFmOpponent(s)?.name ?? t(PAGE_NAME.sala);

@@ -42,7 +42,7 @@ import { prepRows } from "./prepRows";
 import { benchCalls, openCall } from "../engine/calls";
 import { heldPlay, nextPlays } from "../engine/nextPlay";
 import { playRows } from "../engine/playRead";
-import { playById } from "../data/plays";
+import { playIn } from "../engine/plays";
 import { callTag } from "../engine/callStory";
 import CoachDecisionScene from "./CoachDecisionScene";
 import MomentScene from "./MomentScene";
@@ -743,7 +743,7 @@ export default function Live({
       [online, live.round, live.roundPhase, live.finished, live.coach?.play, live.activePlanId, live.board, live.plan, live.prep],
     ),
     choosing = fast || entering || (replay && !climax.encore) ? null : upNext,
-    marked = choosing?.picked ? { play: playById(choosing.picked)!, spots: live.board?.plays?.find((p) => p.id === choosing.picked)?.spots } : null;
+    marked = choosing?.picked ? { play: playIn(live, choosing.picked)!, spots: live.board?.plays?.find((p) => p.id === choosing.picked)?.spots } : null;
   const waits = online ? null : heldPlay(live),
     own = waits ?? (live.play?.picked ? live.play.id : null),
     called = benchCalls(live),
@@ -1151,7 +1151,7 @@ export default function Live({
       {choosing && (
         <Frozen
           deps={[t, choosing, called, life?.pledge?.nick, life?.pledge?.limit]}
-          render={() => <NextPlay view={choosing} pledge={life?.pledge && { ...life.pledge, used: called }} onPick={(id) => act.current.pick(id)} />}
+          render={() => <NextPlay view={choosing} own={live.board?.own} pledge={life?.pledge && { ...life.pledge, used: called }} onPick={(id) => act.current.pick(id)} />}
         />
       )}
       {!choosing && !m.finished && !replay && (
@@ -1163,7 +1163,7 @@ export default function Live({
         />
       )}
       {!replay && !fast && !entering && <CallShout m={live} call={openCall(live, live.userSide)} />}
-      {!replay && !fast && own && live.roundPhase !== "ended" && live.roundElapsedSec < OWN_PLAY_SEC && !openCall(live, live.userSide) && <OwnPlay key={live.round} id={own} mastery={live.play?.mastery ?? live.board?.plays?.find((p) => p.id === own)?.mastery} side={live.userSide} held={own === waits} />}
+      {!replay && !fast && own && live.roundPhase !== "ended" && live.roundElapsedSec < OWN_PLAY_SEC && !openCall(live, live.userSide) && <OwnPlay key={live.round} id={own} own={live.board?.own} mastery={live.play?.mastery ?? live.board?.plays?.find((p) => p.id === own)?.mastery} side={live.userSide} held={own === waits} />}
       {!online && !m.finished && !replay && <NextRound m={live} busy={!!fast || entering} onNext={() => startSkip("ROUND")} />}
       {!online && !m.finished && !replay && <SimulateRest busy={!!fast || entering} onGo={() => startSkip("END")} />}
       {climax.encore && (
@@ -1521,7 +1521,7 @@ export default function Live({
             lines: result.players.map((l) => ({ id: l.id, nick: l.nick, mine: l.team === "USER", rating: l.rating, adr: l.adr, kast: l.kast, impact: l.impact, board: { kills: l.kills, assists: l.assists, deaths: l.deaths, hs: l.hsPercent } })),
             mvpId: m.solo?.playerId ?? result.mvp.id,
             ...(m.solo && solo && { you: { best: result.mvp.id === m.solo.playerId, duel: S.getSoloDuel(solo, m, result) } }),
-            tallies: tallyRounds(m.roundLog), plays: playRows(m.roundLog),
+            tallies: tallyRounds(m.roundLog), plays: playRows(m.roundLog), own: m.board?.own,
             plan: livePlanFacts(m, result.players), odds: m.odds,
             // Em série, a zebra só se fecha no último mapa: quem conta é o resultado da carreira.
             ...(!series && zebraSize(m.odds, story.won) > 0 && { zebra: m.odds!.without }),
