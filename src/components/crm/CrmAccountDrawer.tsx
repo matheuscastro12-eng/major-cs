@@ -251,7 +251,7 @@ export function CrmAccountDrawer({
           {a.kind === 'conta' && !a.paid && (
             <small>Fundador e Admin precisam de Premium.</small>
           )}
-          {(a.kind === 'conta' || a.pendingAt) && (
+          {(a.kind === 'conta' || a.kind === 'pago_sem_conta' || a.pendingAt) && (
             <form
               className="crm-tools"
               onSubmit={(e) => {
