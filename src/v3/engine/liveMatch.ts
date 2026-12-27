@@ -1111,6 +1111,10 @@ function runPlay(m: LiveMatchState): void {
   }
 }
 
+/** Metros que fazem um posto do pós-plant perder dois terços do interesse de quem está longe dele, e até onde alguém anda por um. */
+const HOLD_REACH_M = 90;
+const HOLD_WALK_M = 60;
+
 /** Depois do plant, metade do TR fica no bomb e o resto cruza a mira das entradas. `turn` muda quem fica onde. */
 function holdSite(m: LiveMatchState, site: 'A' | 'B', turn = 0): void {
   const center = siteLandmark(m.mapId, site);
@@ -1120,15 +1124,19 @@ function holdSite(m: LiveMatchState, site: 'A' | 'B', turn = 0): void {
   const team = alive(m, 'TR');
   const holds = m.sim ? postplantHolds(m.mapId, site) : null;
   if (holds) {
-    // Pelas demos: cada um vai para o callout que ainda falta cobrir, sem atravessar o mapa por ele.
+    // Pelas demos: primeiro os lugares que faltam cobrir, depois quem está mais perto de cada um. Escolhendo cada um o seu, os do bomb ficavam todos nele.
     const count = new Map<string, number>();
-    [...team].sort((a, b) => metresTo(m, a, center) - metresTo(m, b, center)).forEach((u, i) => {
+    const free = [...team];
+    for (let i = 0; free.length; i++) {
+      const walk = (name: string) => Math.min(...free.map((u) => metresTo(m, u, name)));
       const worth = ([name, share]: readonly [string, number], k: number) =>
-        (share / (1 + 1.8 * (count.get(name) ?? 0))) * Math.exp(-metresTo(m, u, name) / 28) * (0.7 + 0.12 * ((i * 3 + k * 2 + turn) % 6));
+        (share / (1 + 1.8 * (count.get(name) ?? 0))) * (walk(name) > HOLD_WALK_M ? 0.01 : 1) * Math.exp(-walk(name) / HOLD_REACH_M) * (0.7 + 0.12 * ((i * 3 + k * 2 + turn) % 6));
       const [to] = holds.reduce((a, b) => (worth(b, holds.indexOf(b)) > worth(a, holds.indexOf(a)) ? b : a));
       count.set(to, (count.get(to) ?? 0) + 1);
+      const u = free.reduce((a, b) => (metresTo(m, b, to) < metresTo(m, a, to) ? b : a));
+      free.splice(free.indexOf(u), 1);
       if ((u.route.at(-1) ?? nodeOf(u)) !== to) setRoute(u, m.mapId, [to]);
-    });
+    }
     return;
   }
   // Quem já está perto da bomba é quem fica nela.
@@ -2562,8 +2570,8 @@ const ENGINE_POINTS_PER_LOGIT = 43.6;
  * quem decide é só o terreno, a arma e a mão.
  */
 export const ENGINE_SIDE: Record<MapId, { hold: number; retake: number }> = {
-  de_mirage: { hold: 0.55, retake: -1.17 }, de_inferno: { hold: 0.22, retake: -0.38 }, de_dust2: { hold: 0.28, retake: -0.75 }, de_ancient: { hold: 0.34, retake: -0.72 },
-  de_anubis: { hold: 0.33, retake: -0.7 }, de_nuke: { hold: 0.42, retake: -1.26 }, de_train: { hold: 0.2, retake: -0.15 },
+  de_mirage: { hold: 0.51, retake: -1.17 }, de_inferno: { hold: 0.18, retake: -0.38 }, de_dust2: { hold: 0.24, retake: -0.75 }, de_ancient: { hold: 0.3, retake: -0.72 },
+  de_anubis: { hold: 0.29, retake: -0.7 }, de_nuke: { hold: 0.38, retake: -1.26 }, de_train: { hold: 0.16, retake: -0.15 },
 };
 
 /** O que a jogada do round já entrega em campo com os cinco no lugar certo, em logit por duelo. Não depende do treino dela. */
@@ -2593,6 +2601,8 @@ function runEngine(m: LiveMatchState, meta: MapMeta, waiting: LiveUnit[], rng: R
   const hooks: MatchHooks = {
     sharpness: (unit, foe) => sharpness(m, unit, foe),
     kill: (killer, victim, headshot, smoke, assist, flash, nade) => kill(m, killer, victim, headshot, smoke, rng, { assist, flash, nade }),
+    // Ordem do banco, save e caminho ensaiado mandam mais que a companhia.
+    packs: (unit) => !callInForce(m, 'TR') && !isSaving(m, 'TR') && (livePlay(m, 'TR')?.kind ?? 'DEFAULT') === 'DEFAULT' && !isLurking(m, unit),
     bold: (unit) => guideNow(m, unit) === 'AVANCA' || opensAngles(m, unit),
     pickup: () => { if (m.roundPhase === 'execute' && !isSaving(m, 'TR')) sendCarrierToSite(m); },
   };

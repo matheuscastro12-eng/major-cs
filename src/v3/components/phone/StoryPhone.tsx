@@ -3,12 +3,16 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import * as F from "../../engine/career/fmCareer";
 import type { PhoneCall, StoryFacts, StoryFx } from "../../engine/career/fmCareer";
+import { wordsNow } from "../../engine/career/phone/phone";
+import type { PhoneWord } from "../../engine/career/phone/types";
 import { formatMoneyK, formatNumber, td, useI18n } from "../../i18n";
 import { fillPhone, phoneLine, usePhoneText } from "../../i18n/phone";
 import type { PhoneText } from "../../i18n/phone";
 import { Chat } from "../BackstageOverlays";
 import { Icon } from "../CsIcons";
+import { fmHref } from "../career/fmRoutes";
 import { mapName } from "../career/fmWeek";
+import { pageName } from "../career/pageName";
 import type { PortalLife } from "../portal/worlds";
 import { partnerLogo } from "../../data/partners";
 import { playerPhoto, staffPhoto } from "../../data/playerPhotos";
@@ -25,10 +29,38 @@ function useSay(s: F.FmCareerState) {
   const { locale } = useI18n(),
     us = F.getUserClub(s).name;
   return (text: string, f: StoryFacts = {}, more: Record<string, string | number> = {}) =>
-    fillPhone(locale, text, { ...f, us, them: f.rival, event: td(f.event), map: f.map && mapName(f.map), ...more });
+    fillPhone(locale, text, { ...f, us, them: f.rival, event: td(f.event), map: f.map && mapName(f.map), cash: f.cashK === undefined ? undefined : formatMoneyK(f.cashK), pay: f.payK === undefined ? undefined : formatMoneyK(f.payK),
+      pledge: f.pledge && td(F.PROMISE_CATALOG[f.pledge].label), ...more });
 }
+type Say = ReturnType<typeof useSay>;
 
-function Fx({ T, fx, facts, next, risk, none }: { T: PhoneText; fx: StoryFx; facts?: StoryFacts; next?: boolean; risk?: number; none?: boolean }) {
+const weekOf = (absWeek: number) => ((absWeek - 1) % 26) + 1;
+/** O fato que fez a pessoa ligar. Ligação de save antigo, sem o fato guardado, fica sem a linha. */
+function whyOf(T: PhoneText, say: Say, call: PhoneCall): string | null {
+  if (call.back) return call.script.endsWith("_cumpriu") ? T.ui.whyKept : T.ui.whyBroke;
+  if (call.end !== undefined || /_[ab]$/.test(call.script)) return T.ui.whyArc;
+  const line = (T.why as Record<string, string>)[call.script],
+    said = line && say(line, call.facts);
+  return said && !/\{\w+\}/.test(said) ? said : null;
+}
+/** A condição que o jogo vai conferir. */
+const termOf = (T: PhoneText, say: Say, w: PhoneWord) =>
+  say(T.word[w.pledge ? (w.pledge as "FOLGA") : w.kind === "META" || w.kind === "VITORIAS" ? (w.n === 1 ? "META1" : "META") : (w.kind as "DUELO")], w.facts, { n: w.n ?? 0, ...(w.kind === "CAIXA" && { cash: formatMoneyK(w.n ?? 0) }) });
+/** Onde a conta desta pessoa aparece no jogo. */
+const SEEN: Partial<Record<PhoneCall["who"], string>> = { PRES: "diretoria", PATRO: "diretoria", JOG: "vestiario", AGENTE: "elenco", JORN: "hltv", TORC: "hltv", RIV: "hltv" };
+function SeeIn({ s, T, say, who, onGo }: { s: F.FmCareerState; T: PhoneText; say: Say; who: PhoneCall["who"]; onGo?: () => void }) {
+  const page = SEEN[who];
+  return page ? <a className="dial-see" href={fmHref(page)} onClick={onGo}>{say(T.ui.seeIn, {}, { place: pageName(s, fmHref(page)) })}</a> : null;
+}
+/** Os dois finais de um combinado, antes de escolher e enquanto ele corre. */
+const Ends = ({ T, w }: { T: PhoneText; w: PhoneWord }) => (
+  <>
+    <span className="pact-end">{T.ui.kept} <Fx T={T} fx={w.win} facts={w.facts} none /></span>
+    <span className="pact-end">{T.ui.broke} <Fx T={T} fx={w.lose} facts={w.facts} none /></span>
+  </>
+);
+
+function Fx({ T, fx, facts, next, risk, breaks, none }: { T: PhoneText; fx: StoryFx; facts?: StoryFacts; next?: boolean; risk?: number; breaks?: boolean; none?: boolean }) {
   const { locale } = useI18n(),
     nick = facts?.nick ?? "",
     rows: [string, number | undefined, number][] = [
@@ -43,16 +75,18 @@ function Fx({ T, fx, facts, next, risk, none }: { T: PhoneText; fx: StoryFx; fac
           {label} {by! > 0 ? "+" : "−"}{label === T.ui.money ? formatMoneyK(Math.abs(by!)) : Math.abs(by!)}
         </span>
       ))}
+      {!!fx.field && <span data-tone={fx.field > 0 ? "up" : "down"}>{T.ui.field} {fx.field > 0 ? "+" : "−"}{formatNumber(Math.abs(fx.field))} pp</span>}
+      {breaks && <span data-tone="down">{T.ui.breaks}</span>}
       {!!risk && <span data-tone="down">{fillPhone(locale, T.ui.risk, { pct: risk })}</span>}
       {next && <span data-tone="flat">{T.ui.next}</span>}
-      {none && !tags.length && !risk && !next && T.ui.nothing}
+      {none && !tags.length && !fx.field && !breaks && !risk && !next && T.ui.nothing}
     </span>
   );
 }
 
-const callerOf = (T: PhoneText, say: ReturnType<typeof useSay>, call: PhoneCall) => (call.name ? td(call.name) : say(T.ui.rivalCoach, call.facts));
+const callerOf = (T: PhoneText, say: Say, call: PhoneCall) => (call.name ? td(call.name) : say(T.ui.rivalCoach, call.facts));
 const initials = (name: string) => name.replace(/[@("“]/g, "").split(/\s+/).slice(0, 2).map((x) => [...x][0] ?? "").join("");
-const openerOf = (T: PhoneText, say: ReturnType<typeof useSay>, call: PhoneCall) => (call.end !== undefined ? say(T.e[call.script as "lan"][call.end], call.facts) : say(T.s[call.script][call.v], call.facts));
+const openerOf = (T: PhoneText, say: Say, call: PhoneCall) => (call.end !== undefined ? say(T.e[call.script as "lan"][call.end], call.facts) : say(T.s[call.script][call.v], call.facts));
 
 /** Quem liga: a marca, o jogador, o técnico rival. Sem retrato, as iniciais. */
 function Face({ call, name }: { call: PhoneCall; name: string }) {
@@ -83,6 +117,16 @@ export function CallScreen({ s, set, T, call, later }: Career & { T: PhoneText; 
   useEffect(() => {
     if (steps) end.current?.scrollIntoView({ block: "nearest" });
   }, [steps]);
+  const why = whyOf(T, say, call),
+    stake = say(T.stake[call.who], call.facts),
+    choices = F.callChoices(s, call.id),
+    given = F.storyOf(s).words?.find((w) => w.id === call.id);
+  const facts = why && (
+    <dl className="dial-why">
+      <div><dt>{T.ui.why}</dt><dd>{why}</dd></div>
+      {(call.status === "TOCANDO" || choices.length > 0) && !/\{\w+\}/.test(stake) && <div><dt>{T.ui.stake}</dt><dd>{stake}</dd></div>}
+    </dl>
+  );
   const head = (
     <div className="dial-head">
       <Face call={call} name={name} />
@@ -95,6 +139,7 @@ export function CallScreen({ s, set, T, call, later }: Career & { T: PhoneText; 
       <div className="dial" data-ringing>
         <p className="dial-state">{call.again !== undefined ? T.ui.again : T.ui.incoming}</p>
         {head}
+        {facts}
         <p className="dial-cost">{T.ui.ifMissed} <Fx T={T} fx={F.missCost(s, call)} facts={call.facts} none /></p>
         <div className="dial-keys">
           <button className="dial-no" onClick={() => set(F.declineCall(s, call.id))}><Icon name="Fechar" size={22} />{T.ui.decline}</button>
@@ -103,15 +148,22 @@ export function CallScreen({ s, set, T, call, later }: Career & { T: PhoneText; 
         {later && <button className="dial-later" onClick={later}>{T.ui.later}</button>}
       </div>
     );
-  const choices = F.callChoices(s, call.id),
-    lost = call.status === "PERDIDA" || call.status === "RECUSADA";
+  const lost = call.status === "PERDIDA" || call.status === "RECUSADA";
   return (
     <div className="dial">
       {head}
       {call.status === "ABERTA" && call.wrote === undefined && <p className="dial-state"><Clock /></p>}
       {call.cost && <p className="dial-cost">{T.ui.missed} <Fx T={T} fx={call.cost} facts={call.facts} none /></p>}
+      {!lost && facts}
       {!lost && (
         <div className="dial-talk" role="log">
+          {call.back && (
+            <div className="dial-turn">
+              <small className="dial-said">{say(T.ui.said, {}, { week: call.back.week })}</small>
+              <p className="bubble mineSide" data-old>{say(T.s[call.back.script][F.lineAt(call.back.choice).mine], call.facts)}</p>
+              <span className="dial-moved"><Fx T={T} fx={call.back.moved} facts={call.facts} /></span>
+            </div>
+          )}
           {call.wrote !== undefined ? <p className="bubble">{T.wrote[call.wrote]}</p> : call.again !== undefined && call.again >= 0 && <p className="bubble">{T.back[call.again]}</p>}
           <p className="bubble">{openerOf(T, say, call)}</p>
           {call.path.map((choice, i) => {
@@ -121,6 +173,7 @@ export function CallScreen({ s, set, T, call, later }: Career & { T: PhoneText; 
                 <p className="bubble mineSide">{say(lines[at.mine], call.facts)}</p>
                 <span className="dial-moved"><Fx T={T} fx={call.moved[i] ?? {}} facts={call.facts} none /></span>
                 <p className="bubble">{say(lines[at.theirs], call.facts)}</p>
+                {given?.choice === choice && <p className="dial-pact"><b>{T.ui[given.status]}</b> {termOf(T, say, given)}, {say(T.ui.until, {}, { week: weekOf(given.until) })}</p>}
               </div>
             );
           })}
@@ -133,12 +186,21 @@ export function CallScreen({ s, set, T, call, later }: Career & { T: PhoneText; 
           {choices.map((c) => (
             <button key={c.choice} onClick={() => set(F.replyCall(s, call.id, c.choice))}>
               {say(lines[F.lineAt(c.choice).mine], call.facts)}
-              <Fx T={T} fx={c.fx} facts={call.facts} next={c.next} none />
+              <Fx T={T} fx={c.fx} facts={call.facts} next={c.next} none={!c.word} />
+              {c.word && (
+                <span className="pact">
+                  <span><b>{T.ui.pact}</b> {termOf(T, say, c.word)}, {say(T.ui.until, {}, { week: weekOf(c.word.until) })}</span>
+                  <Ends T={T} w={c.word} />
+                </span>
+              )}
             </button>
           ))}
         </div>
       ) : (
-        <p className="dial-state">{call.status === "VENCIDA" ? T.ui.noAnswer : call.end !== undefined ? T.ui.end : lost ? T.ui.missed : call.wrote === undefined ? T.ui.ended : null}</p>
+        <>
+          {!lost && steps > 0 && <SeeIn s={s} T={T} say={say} who={call.who} onGo={later} />}
+          <p className="dial-state">{call.status === "VENCIDA" ? T.ui.noAnswer : call.end !== undefined ? T.ui.end : lost ? T.ui.missed : call.wrote === undefined ? T.ui.ended : null}</p>
+        </>
       )}
     </div>
   );
@@ -183,7 +245,7 @@ export function PostThread({ s, set, T, post, focus }: Career & { T: PhoneText; 
                       <button key={o.tone} data-tone-of={o.tone} onClick={() => { pick(null); set(F.replyNet(s, post.id, i, o.tone)); }}>
                         <small>{T.ui[o.tone]}</small>
                         {phoneLine(T, `a.${o.tone}_${side === "F" ? "F" : "H"}`, o.line)}
-                        <Fx T={T} fx={o.fx} facts={thread.facts} risk={o.riskPct} none />
+                        <Fx T={T} fx={o.fx} facts={thread.facts} risk={o.riskPct} breaks={o.breaks} none />
                       </button>
                     ))}
                     <small className="net-ignore">{T.ui.ignore}</small>
@@ -223,6 +285,28 @@ export const Device = ({ label, children }: { label: string; children: ReactNode
   </section>
 );
 
+/** O que ficou combinado, com quem, até quando e como está. */
+function Pacts({ s, T }: { s: F.FmCareerState; T: PhoneText }) {
+  const say = useSay(s);
+  return (
+    <ul className="phone-pacts">
+      {wordsNow(s).map(({ word: w, now }) => {
+        const open = now.status === "ABERTA",
+          count = open && now.got !== undefined && (w.kind === "CAIXA" ? formatMoneyK(now.got) : w.n && w.n > 1 ? say(T.ui.got, {}, { got: Math.min(now.got, w.n), n: w.n }) : null);
+        return (
+          <li key={w.id} data-status={now.status}>
+            <b>{termOf(T, say, w)}</b>
+            <span className="pact-mark" data-status={now.status}>{T.ui[now.status]}</span>
+            <small>{w.name ? td(w.name) : say(T.ui.rivalCoach, w.facts)} · {say(T.ui.until, {}, { week: weekOf(now.until) })}{count && ` · ${count}`}</small>
+            {open ? <Ends T={T} w={w} /> : <Fx T={T} fx={w.moved ?? {}} facts={w.facts} />}
+            <SeeIn s={s} T={T} say={say} who={w.who} />
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 interface Row { id: string; name: string; role: string; line: string; day: number; waits: boolean; call?: PhoneCall }
 
 export default function StoryPhone({ life, s, set, focusId }: Career & { life: PortalLife; focusId?: string }) {
@@ -231,7 +315,7 @@ export default function StoryPhone({ life, s, set, focusId }: Career & { life: P
     say = useSay(s),
     phone = s.immersion.phone,
     story = F.storyOf(s),
-    [tab, turn] = useState<"chats" | "calls">(focusId?.startsWith("c") ? "calls" : "chats"),
+    [tab, turn] = useState<"chats" | "calls" | "pacts">(focusId?.startsWith("c") ? "calls" : "chats"),
     [picked, open] = useState<string | null>(focusId && !focusId.startsWith("x-") ? focusId : null);
   const rows = useMemo((): Record<"chats" | "calls", Row[]> => {
     if (!T) return { chats: [], calls: [] };
@@ -248,7 +332,8 @@ export default function StoryPhone({ life, s, set, focusId }: Career & { life: P
   if (!T) return <div className="story-wait" aria-busy="true" />;
   const call = picked?.startsWith("c") ? story.calls.find((c) => `c${c.id}` === picked) : undefined,
     message = phone.messages.find((m) => m.id === picked),
-    list = rows[tab];
+    words = story.words ?? [],
+    list = tab === "pacts" ? [] : rows[tab];
   return (
     <div className="split backstage">
       <Device label={t("backstage.mensagens")}>
@@ -265,8 +350,9 @@ export default function StoryPhone({ life, s, set, focusId }: Career & { life: P
                   {T.ui[x]}{rows[x].some((r) => r.waits) && <span className="fm-count">{rows[x].filter((r) => r.waits).length}</span>}
                 </button>
               ))}
+              {words.length > 0 && <button aria-pressed={tab === "pacts"} className={tab === "pacts" ? "on" : ""} onClick={() => turn("pacts")}>{T.ui.agreed}</button>}
             </div>
-            <ul className="phone-list">
+            {tab === "pacts" ? <Pacts s={s} T={T} /> : <ul className="phone-list">
               {list.map((r) => (
                 <li key={r.id}>
                   <button data-waits={r.waits || undefined} onClick={() => { open(r.id); if (!r.call && r.waits) life.readPhone(r.id); }}>
@@ -278,7 +364,7 @@ export default function StoryPhone({ life, s, set, focusId }: Career & { life: P
                 </li>
               ))}
               {!list.length && <li className="phone-none">{tab === "calls" ? T.ui.noCalls : T.ui.list}</li>}
-            </ul>
+            </ul>}
             <label className="phone-quiet">
               <input type="checkbox" checked={!!story.quiet} onChange={(e) => set(F.setQuiet(s, e.target.checked))} />
               <span><b>{T.ui.quiet}</b><small>{T.ui.quietNote}</small></span>

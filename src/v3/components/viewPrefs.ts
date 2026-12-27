@@ -12,6 +12,7 @@ const GRAPHICS_KEY = "rtm-v3-live-graphics";
 const TAB_KEY = "rtm-v3-match-tab";
 const VETO_KEY = "rtm-v3-own-veto";
 const ENCORE_KEY = "rtm-v3-live-replay";
+const ASKS_KEY = "rtm-v3-live-moments";
 const FELL_KEY = "rtm-v3-live-fell";
 const KEYS_KEY = "rtm-v3-call-keys";
 const HEAVY_KEY = "rtm-v3-live-heavy";
@@ -52,6 +53,10 @@ export const screenOf = (matchId: string): MatchScreen => (read(FLAT_KEY, "sessi
 /** true = o lance que decide um round nosso passa de novo, visto de fora. */
 export const readEncore = () => read(ENCORE_KEY) !== "off";
 export const saveEncore = (on: boolean) => write(ENCORE_KEY, on ? "on" : "off");
+
+/** true = o jogo pergunta ao técnico quando algo muda no round. É o padrão. */
+export const readMoments = () => read(ASKS_KEY) !== "off";
+export const saveMoments = (on: boolean) => write(ASKS_KEY, on ? "on" : "off");
 
 /** true = a tabela da partida abre como o placar do TAB. */
 export const readTab = () => read(TAB_KEY) === "on";

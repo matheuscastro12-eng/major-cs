@@ -134,7 +134,8 @@ export interface BoardAdvance {
   opensAbsWeek: number;
 }
 
-const winsPerWeek = (state: FmCareerState): number => {
+/** O ritmo do time: vitórias por semana nas últimas semanas. */
+export const winsPerWeek = (state: FmCareerState): number => {
   const now = absWeek(state);
   if (now - PACE_WEEKS < 1) return USUAL_WINS[getUserClub(state).tier];
   return state.matchHistory.filter((m) => m.result === 'V' && absWeek(m) >= now - PACE_WEEKS && absWeek(m) < now).length / PACE_WEEKS;

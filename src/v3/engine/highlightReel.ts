@@ -1,5 +1,6 @@
 import type { LiveMatchState } from '../types.ts';
 import { openCall } from './calls.ts';
+import { askOpen, MOMENT_SECONDS } from './roundDecision.ts';
 import { climaxOf, NINJA_SECONDS } from './climax.ts';
 import type { Climax } from './climax.ts';
 import { isPistolRound } from './liveMatch.ts';
@@ -11,10 +12,10 @@ import { isMapPoint } from './overtime.ts';
  */
 export const REEL_STEP = 0.1;
 
-type Beat = 'start' | 'kill' | 'utility' | 'plant' | 'defuse' | 'end' | 'call' | 'turn';
+type Beat = 'start' | 'kill' | 'utility' | 'plant' | 'defuse' | 'end' | 'call' | 'turn' | 'ask';
 /** Segundos de tela antes e depois de cada lance. O começo do round diz o plano; o fim diz por que acabou assim. */
-const LEAD: Record<Beat, number> = { start: 0, kill: 3.6, utility: 2, plant: 1.4, defuse: 1.2, end: 1.6, call: 0, turn: 1.2 };
-const TAIL: Record<Beat, number> = { start: 2.6, kill: 1.4, utility: 4, plant: 1.2, defuse: 0.8, end: 3.2, call: 5, turn: 2.6 };
+const LEAD: Record<Beat, number> = { start: 0, kill: 3.6, utility: 2, plant: 1.4, defuse: 1.2, end: 1.6, call: 0, turn: 1.2, ask: 0 };
+const TAIL: Record<Beat, number> = { start: 2.6, kill: 1.4, utility: 4, plant: 1.2, defuse: 0.8, end: 3.2, call: 5, turn: 2.6, ask: MOMENT_SECONDS };
 
 /**
  * Quanto do round merece tela. Se todo round vira momento grande, nenhum é: a maioria passa em dois trechos, e o que
@@ -61,6 +62,8 @@ export function reelWindows(states: readonly LiveMatchState[]): [number, number]
   const called = (m: LiveMatchState) => openCall(m, m.userSide);
   const opens = states[0].roundPhase !== 'ended';
   if (opens && called(states[0])?.at === states[0].roundElapsedSec) found.push({ at: 0, kind: 'call' });
+  // Com a pergunta aberta o jogo não pula: a pessoa está vendo o que decide.
+  if (askOpen(states[0])) found.push({ at: 0, kind: 'ask' });
   for (let i = 1; i < states.length; i++) {
     const [a, b] = [states[i - 1], states[i]];
     if (a.round !== b.round) break;
@@ -95,7 +98,7 @@ export function reelWindows(states: readonly LiveMatchState[]): [number, number]
   // Sempre entram: o começo, o que a pessoa mandou fazer, e o desfecho com o último abate. O rolo que parou no meio
   // termina no instante da decisão, com o que levou até ali.
   const always = [
-    ...(opens ? [{ at: 0, kind: 'start' as const }] : []), ...all('call'), ...all('turn'), ...kills.slice(-1),
+    ...(opens ? [{ at: 0, kind: 'start' as const }] : []), ...all('call'), ...all('ask'), ...all('turn'), ...kills.slice(-1),
     // A pessoa mexeu em algo no intervalo: o desfecho continua na tela.
     ...(!opens ? [{ at: 0, kind: 'end' as const }] : ended ? all('end') : [{ at: states.length - 1, kind: 'end' as const }]),
   ];

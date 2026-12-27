@@ -145,6 +145,8 @@ export interface Bot extends Body {
   /** Até quando vai abrir o ângulo de um companheiro em briga, e a chance de ele ir. */
   aid?: number;
   help?: number;
+  /** Ficou sozinho: até quando vai ao encontro do companheiro mais perto. */
+  joining?: number;
   /** Falta um triz para plantar ou desarmar: não solta nem tomando tiro. */
   stick: boolean;
   /** O fogo o pegou e ele está correndo para fora. */

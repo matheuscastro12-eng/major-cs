@@ -32,7 +32,11 @@ export default function MatchDialog({
     [key] = useState(w.context.fixture?.key ?? ""),
     [matchId, watch] = useState<string | null>(null);
   useEffect(() => {
+    const leave = () => sheet.current?.close();
     if (!sheet.current?.open) sheet.current?.showModal();
+    // O Voltar do navegador leva a outra tela: a janela não pode ficar na frente dela.
+    addEventListener("hashchange", leave);
+    return () => removeEventListener("hashchange", leave);
   }, []);
   const run = () => {
     if (ask === "REST") {
@@ -53,7 +57,14 @@ export default function MatchDialog({
   const m = s.matchHistory[0];
   if (matchId && m?.id === matchId && s.quickMatch?.matchId === matchId)
     return (
-      <dialog ref={sheet} className="sheet fm-watch" aria-labelledby="fm-sim-title" onClose={afterExit(close)}>
+      <dialog
+        ref={sheet}
+        className="sheet fm-watch"
+        aria-labelledby="fm-sim-title"
+        onClose={afterExit(close)}
+        // Qualquer link do resultado, e não só os do rodapé. Quem troca a tela é a raiz da página, sem avisar por "hashchange".
+        onClick={(e) => { if ((e.target as Element).closest('a[href^="#"]')) sheet.current?.close(); }}
+      >
         <FmQuickMatch s={s} m={m} report={s.quickMatch} close={() => sheet.current?.close()} />
       </dialog>
     );

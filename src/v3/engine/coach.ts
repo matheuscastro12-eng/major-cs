@@ -96,15 +96,15 @@ export const COACH_CHOICES: Record<CoachDecisionKind, { assistant: CoachChoice; 
     assistant: 'FECHAR',
     options: [
       ['FECHAR', { pp: 3, rounds: 2 }],
-      ['PRESSAO', { style: 'AGRESSIVO', pp: 8, rounds: 2, risk: 0.35, backfire: -4 }],
-      ['ACALMAR', { tilt: 'CALMA', morale: 4 }],
+      ['PRESSAO', { style: 'AGRESSIVO', pp: 7, rounds: 2, risk: 0.35, backfire: -4 }],
+      ['ACALMAR', { tilt: 'CALMA', morale: 4, pp: 2, rounds: 2 }],
     ],
   },
   ESTRELA: {
     assistant: 'CONVERSAR',
     options: [
-      ['CONVERSAR', { star: 'CALMA' }],
-      ['PROTEGER', { star: 'PROTEGE', pp: 2, rounds: 3 }],
+      ['CONVERSAR', { star: 'CALMA', morale: 1 }],
+      ['PROTEGER', { star: 'PROTEGE', pp: 1, rounds: 3 }],
       ['CONFIAR', { morale: 3 }],
     ],
   },
