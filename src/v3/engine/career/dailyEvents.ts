@@ -2,6 +2,7 @@
 import { getCalendarWeek } from '../../data/tournaments.ts';
 import { openComingOffer, rollIncomingSale } from './depth/deals.ts';
 import { endsThisWeek } from './depth/desk.ts';
+import { advanceLines, rollLines } from './depth/lineDeal.ts';
 import { CLASSIC_HEAT, rivalryHeat } from './depth/press.ts';
 import { rollListedSale } from './depth/selling.ts';
 import { getDepth } from './depth/state.ts';
@@ -58,11 +59,12 @@ export function enterDay(state: FmCareerState): FmCareerState {
   const today = absDay(state);
   if (getDiary(state).enteredThrough >= today) return state;
   // A proposta combinada numa conversa chega mesmo em dia cheio: foi o que a resposta disse.
-  let next = openFirstPress(writeReminders(openCalendarStops(openComingOffer(advanceNews(syncRebuild(advanceTables(syncDecisions(withDiary(state, { enteredThrough: today })))))))));
+  let next = openFirstPress(writeReminders(openCalendarStops(openComingOffer(advanceNews(syncRebuild(advanceLines(advanceTables(syncDecisions(withDiary(state, { enteredThrough: today }))))))))));
   // Com vagas abertas ninguém pergunta por quem acabou de assinar, e ainda não há vestiário para ter história.
   if (getDiary(next).day < MATCH_DAY && !isBuilding(next) && !getAdvanceStops(next).length) {
     next = rollListedSale(next);
     if (!getAdvanceStops(next).length) next = rollIncomingSale(next);
+    if (!getAdvanceStops(next).length) next = rollLines(next);
     if (!getAdvanceStops(next).length) next = tellStory(next);
   }
   // O celular por último: ele só toca em dia que não pede outra decisão.

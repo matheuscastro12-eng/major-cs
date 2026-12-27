@@ -13,6 +13,7 @@ import FmCalendarScreen from "./career/FmCalendarScreen";
 import FmDecisionFocus from "./career/FmDecisionFocus";
 import FmInboxScreen from "./career/FmInboxScreen";
 import Assembly from "./career/assembly/Assembly";
+import { LineShortcut } from "./career/deal/LineShortcut";
 import FmOverviewScreen from "./career/FmOverviewScreen";
 import FmPreMatchScreen from "./career/FmPreMatchScreen";
 import FmResultScreen from "./career/FmResultScreen";
@@ -303,7 +304,7 @@ function FmShell({
             halted={adv.view.halt === "STOP"}
           />
         ) : F.isBuilding(s) ? (
-          <Assembly s={s} set={set} world={world} />
+          <Assembly s={s} set={set} world={world} shortcut={<LineShortcut s={s} />} />
         ) : (
           <FmOverviewScreen s={s} set={set} w={w} world={world} saved={saveStatus === "SAVED"} />
         )}

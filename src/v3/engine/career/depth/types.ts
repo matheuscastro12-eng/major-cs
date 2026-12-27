@@ -685,6 +685,68 @@ export interface FirstDay {
 
 // ─── Estado ──────────────────────────────────────────────────────────────────
 
+// ─── A line inteira ──────────────────────────────────────────────────────────
+
+/** O que se oferece ao clube pelo pacote. As parcelas caem uma por mês. */
+export interface LineTerms { cashK: number; laterK: number; swapIds: string[]; /** O assistente deles vem junto. */ coach: boolean }
+/** O que acontece com quem já estava no nosso elenco. */
+export type SquadFate = 'FICA' | 'VENDE' | 'RESCINDE';
+export type LineSeatCode = 'OFERTA' | 'ABERTURA' | 'TOPOU' | 'PEDE' | 'FINAL' | 'NAO_QUER' | 'CANSOU' | 'AMIGO' | 'FORA' | 'SAIU';
+export interface LineSeat {
+  playerId: string;
+  nick: string;
+  status: 'FALTA' | 'TOPOU' | 'NAO';
+  /** O que oferecemos por último ou, com ele de acordo, o que vale. */
+  terms: PlayerTerms | null;
+  counter: PlayerTerms | null;
+  round: number;
+  heat?: TableHeat;
+  code: LineSeatCode;
+}
+export type LineTurnCode = 'OFERTA' | 'CONTRA' | 'ULTIMA' | 'FECHOU' | 'CHAMOU' | 'RIVAL' | 'VAZOU' | 'SUBIU' | 'FIRME';
+export interface LineTurn { at: number; by: 'NOS' | 'ELES'; code: LineTurnCode; heat?: TableHeat; terms?: LineTerms; name?: string; valueK?: number }
+export type LineStatus = 'ABERTA' | 'ASSINADA' | 'SAIMOS' | 'ESFRIOU' | 'PERDIDA' | 'RIVAL';
+/** Conversa por um time inteiro, ou pelo núcleo dele. */
+export interface LineDeal {
+  id: string;
+  /** VENDA: a line é a nossa e quem oferece é o outro clube. */
+  side: 'COMPRA' | 'VENDA';
+  origin: 'NOSSA' | 'CRISE' | 'RELAMPAGO' | 'DELES';
+  clubId: string;
+  clubName: string;
+  playerIds: string[];
+  /** O que cada um pesa no preço do pacote, em mil. */
+  parts: Record<string, number>;
+  reasons: LineReason[];
+  stage: 'CLUBE' | 'JOGADORES';
+  status: LineStatus;
+  temper: DealTemper;
+  /** O menor pacote que o clube aceita. Na venda, o que o comprador paga por cima do time dele. */
+  limitK: number;
+  askK: number;
+  patience: number;
+  round: number;
+  terms: LineTerms;
+  counter: LineTerms | null;
+  seats: LineSeat[];
+  captainId?: string;
+  /** Só fecham juntos. */
+  duo?: [string, string];
+  fates: Record<string, SquadFate>;
+  rival?: { clubId: string; name: string; bidK: number };
+  openedDay: number;
+  dueDay: number;
+  heldSince?: number;
+  leaked?: true;
+  turns: LineTurn[];
+  /** Quantos vieram, depois da assinatura. */
+  came?: number;
+  closedDay?: number;
+}
+export type LineReasonCode =
+  | 'QUIMICA' | 'CAIXA' | 'FASE_RUIM' | 'FASE_BOA' | 'CONTRATOS' | 'TOPO' | 'RIVALIDADE' | 'ORCAMENTO' | 'REMONTAR' | 'JANELA' | 'MEMORIA_BOA' | 'MEMORIA_RUIM' | 'CRISE' | 'RELAMPAGO';
+export interface LineReason { code: LineReasonCode; pct: number }
+
 export interface FmDepthState {
   /** Só quem foi observado. Os outros têm o conhecimento de base: leia com getPlayerKnowledge. */
   knowledge: Record<string, number>;
@@ -750,6 +812,8 @@ export interface FmDepthState {
   paidMajorKey: string | null;
   /** Ausente em save que ainda não passou pela análise do elenco. */
   firstDay?: FirstDay;
+  /** Mais recente primeiro. Ausente em quem nunca conversou por uma line inteira. */
+  lineDeals?: LineDeal[];
 
   /** Mais recente primeiro. */
   press: PressConference[];

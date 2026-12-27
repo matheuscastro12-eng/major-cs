@@ -10,7 +10,9 @@ import { formatMoneyK } from '../../career.ts';
 import { shiftFans } from '../../hltv/hltvEngine.ts';
 import { postFan } from '../../immersion/backstagePhone.ts';
 import { closeGoal, createBoardroom, goalBaseK, GOAL_LIMIT } from '../board.ts';
+import { cameTogether, lineOrigin } from '../depth/lineDeal.ts';
 import { getDepth, hash01, withDepth } from '../depth/state.ts';
+import { startingChemistry } from '../depth/teamBond.ts';
 import { tell } from '../news.ts';
 import { absWeek, clubById, ensureFiveStarters, getUserClub, isBuilding, mean, pushInbox, rngFor, shiftBoard, startersOf, syncFinances, updateClub, weekOfYear } from '../shared.ts';
 import type { ComebackMark, FmCareerState, FmFounder, FmRebuild, SponsorGoal } from '../types.ts';
@@ -29,8 +31,13 @@ const NEW_RANK = 80;
 
 type Temper = ComebackTemper | 'NOVA';
 const temperOf = (org: DormantOrg | undefined): Temper => org?.temper ?? 'NOVA';
-/** A posição que o conselho quer ver em duas temporadas. */
-export const askedRank = (rebuild: FmRebuild): number => { const org = dormantOrg(rebuild.orgId); return org ? COMEBACK[org.temper].rank : NEW_RANK; };
+const raised = (rank: number) => Math.round(rank * 0.6 / 5) * 5;
+/** A posição que o conselho quer ver em duas temporadas. Se os donos pagaram parte da line, ela sobe. */
+export const askedRank = (rebuild: FmRebuild, backed = !!rebuild.backedK): number => {
+  const org = dormantOrg(rebuild.orgId);
+  const rank = org ? COMEBACK[org.temper].rank : NEW_RANK;
+  return backed ? raised(rank) : rank;
+};
 
 // ─── Textos ──────────────────────────────────────────────────────────────────
 
@@ -174,14 +181,6 @@ function tellTables(input: FmCareerState): FmCareerState {
   return state;
 }
 
-const PAIR = { mates: 4, nation: 2, cap: 66, base: 48 };
-/** Quem já jogou junto ou fala a mesma língua se entende antes. */
-function firstChemistry(players: readonly RealPlayer[]): number {
-  let sum = PAIR.base;
-  players.forEach((a, i) => players.slice(i + 1).forEach((b) => { sum += wereMates(a.id, b.id) ? PAIR.mates : a.nationality === b.nationality ? PAIR.nation : 0; }));
-  return Math.min(PAIR.cap, sum);
-}
-
 /** O quinto assinou: há time. O conselho troca o pedido, o treino abre e o clube volta a poder se inscrever. */
 function finish(input: FmCareerState, rushed: boolean): FmCareerState {
   const club = getUserClub(input);
@@ -191,7 +190,7 @@ function finish(input: FmCareerState, rushed: boolean): FmCareerState {
     delete open.building;
     return { ...open, players: c.players.map((p) => ({ ...p, isStarter: five.has(p.id) })) };
   });
-  state = { ...state, chemistry: firstChemistry(club.players), rebuild: { ...state.rebuild!, done: absWeek(state) } };
+  state = { ...state, chemistry: startingChemistry(club.players, (a, b) => wereMates(a.id, b.id) || cameTogether(state, a.id, b.id)), rebuild: { ...state.rebuild!, done: absWeek(state) } };
   const line = state.boardroom.goals.find((g) => g.kind === 'LINHA' && g.status === 'ATIVA');
   if (line) state = closeGoal(state, { ...line, progress: LINE_SIZE }, club.players.filter((p) => isRushed(club, p)).length <= YOUTH_ALLOWED);
   const rank = askedRank(state.rebuild!);
@@ -214,7 +213,7 @@ function tellFounder(input: FmCareerState, player: RealPlayer, founder: FmFounde
   const last = count >= LINE_SIZE;
   const big = player.overall >= BIG_NAME && !signed.some((f) => f.id !== player.id && f.overall >= BIG_NAME);
   const rank = askedRank(input.rebuild!);
-  const home = !getDepth(input).arrivals.some((a) => a.playerId === player.id);
+  const home = !founder.from && !getDepth(input).arrivals.some((a) => a.playerId === player.id);
   let state = publish(input, telling(input, `assina.${Math.min(count, LINE_SIZE)}`, words), [
     last ? orgText('cinco', { a: names(club.players) }) : gapLine(input),
     home ? orgText('daBase', { a: player.nick }) : tieLine(signed.filter((f) => f.id !== player.id), player, founder.from),
@@ -228,7 +227,7 @@ function tellFounder(input: FmCareerState, player: RealPlayer, founder: FmFounde
 
 const founderOf = (state: FmCareerState, p: RealPlayer): FmFounder => {
   const from = getDepth(state).arrivals.find((a) => a.playerId === p.id);
-  return { id: p.id, nick: p.nick, nation: p.nationality, overall: p.overall, from: from && from.kind !== 'LIVRE' ? from.fromName : null, week: absWeek(state) };
+  return { id: p.id, nick: p.nick, nation: p.nationality, overall: p.overall, from: lineOrigin(state, p.id) ?? (from && from.kind !== 'LIVRE' ? from.fromName : null), week: absWeek(state) };
 };
 
 /**
@@ -244,8 +243,14 @@ export function syncRebuild(input: FmCareerState): FmCareerState {
   const fresh = here.filter((p) => !kept.some(isFounderOf(p)));
   if (kept.length !== state.rebuild!.signed.length) state = { ...state, rebuild: { ...state.rebuild!, signed: kept } };
   if (fresh.length || here.some((p) => !p.isStarter)) state = updateClub(state, state.userClubId, (c) => ({ ...c, players: c.players.map((p) => ({ ...p, isStarter: true })) }));
+  // Quem veio num pacote já virou notícia na compra: entra todo mundo de uma vez.
+  const pack = fresh.filter((p) => lineOrigin(state, p.id));
+  if (pack.length) {
+    state = { ...state, rebuild: { ...state.rebuild!, signed: [...state.rebuild!.signed, ...pack.map((p) => founderOf(state, p))] } };
+    if (state.rebuild!.signed.length >= LINE_SIZE) state = fan(state, 'cinco', { a: names(here) });
+  }
   // Um por um, para a notícia de cada nome contar quem já estava lá.
-  for (const p of fresh) {
+  for (const p of fresh.filter((x) => !pack.includes(x))) {
     const founder = founderOf(state, p);
     const signed = [...state.rebuild!.signed, founder];
     const shown = { ...state, rebuild: { ...state.rebuild!, signed } };

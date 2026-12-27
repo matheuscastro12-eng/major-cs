@@ -109,8 +109,11 @@ export function findPlayer(state: FmCareerState, playerId: string): { player: Re
 
 /** Com quem o clube do usuário está conversando, ou testando: ninguém some, se aposenta nem é solto no meio disso. */
 export function inTalks(state: FmCareerState): Set<string> {
-  const { tables, trials } = getDepth(state);
-  return new Set([...tables.filter((t) => t.status === 'ABERTA' || t.status === 'ACORDO' || t.status === 'LIGAM'), ...trials].map((x) => x.playerId));
+  const { tables, trials, lineDeals = [] } = getDepth(state);
+  return new Set([
+    ...[...tables.filter((t) => t.status === 'ABERTA' || t.status === 'ACORDO' || t.status === 'LIGAM'), ...trials].map((x) => x.playerId),
+    ...lineDeals.filter((d) => d.status === 'ABERTA').flatMap((d) => d.playerIds),
+  ]);
 }
 
 export const isMapId = (id: unknown): id is MapId => MAP_IDS.includes(id as MapId);

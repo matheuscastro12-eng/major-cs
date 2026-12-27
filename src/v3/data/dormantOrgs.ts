@@ -19,13 +19,15 @@ export interface ComebackTerms {
   board: number;
   /** Posição que a diretoria pede em duas temporadas. */
   rank: number;
+  /** O máximo que os donos põem do bolso para trazer uma line inteira. */
+  backK: number;
   debt?: { monthK: number; months: number };
 }
 export const COMEBACK: Record<ComebackTemper, ComebackTerms> = {
-  GIGANTE: { cashK: 1500, sponsorK: 104, fans: 72, board: 52, rank: 40 },
-  SAUDADE: { cashK: 640, sponsorK: 62, fans: 80, board: 62, rank: 60 },
-  DIVIDA: { cashK: 760, sponsorK: 66, fans: 60, board: 58, rank: 60, debt: { monthK: 18, months: 12 } },
-  PROJETO: { cashK: 280, sponsorK: 40, fans: 48, board: 72, rank: 75 },
+  GIGANTE: { cashK: 1500, sponsorK: 104, fans: 72, board: 52, rank: 40, backK: 1300 },
+  SAUDADE: { cashK: 640, sponsorK: 62, fans: 80, board: 62, rank: 60, backK: 600 },
+  DIVIDA: { cashK: 760, sponsorK: 66, fans: 60, board: 58, rank: 60, backK: 400, debt: { monthK: 18, months: 12 } },
+  PROJETO: { cashK: 280, sponsorK: 40, fans: 48, board: 72, rank: 75, backK: 350 },
 };
 
 export interface DormantOrg {

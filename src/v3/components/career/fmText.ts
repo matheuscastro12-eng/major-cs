@@ -85,6 +85,7 @@ const waitingFor = (s: F.FmCareerState, letterId: string): string[] => {
 /** A folga prometida que a parada cobra. */
 const owedRest = (s: F.FmCareerState, id: string) => F.getDepth(s).promises.find((p) => p.id === id);
 const owedNick = (s: F.FmCareerState, id: string) => owedRest(s, id)?.playerNick ?? "—";
+const lineClub = (s: F.FmCareerState, id: string) => F.findLineDeal(s, id)?.clubName ?? "—";
 const scrimTag = (s: F.FmCareerState, block: number) =>
   tagOf(s, F.getWeeklySchedule(s).blocks[block]?.opponentId ?? "");
 
@@ -115,6 +116,8 @@ export function stopLabel(s: F.FmCareerState, stop: Pick<FmStop, "kind" | "ref">
       return t("fm.stop.trial", { nick: trialNick(s, ref.sourceId) });
     case "TABLE":
       return t("fm.stop.table", { nick: tableNick(s, ref.sourceId) });
+    case "LINE":
+      return t("fm.stop.line", { club: lineClub(s, ref.sourceId) });
     case "MARKET":
       return t("fm.stop.market");
     case "COMMS":
@@ -174,6 +177,8 @@ export function refTitle(s: F.FmCareerState, ref: DecisionRef): string {
         ? t("fm.event.tableBack", { nick: table.playerNick })
         : t("fm.event.table", { nick: tableNick(s, ref.sourceId) });
     }
+    case "LINE":
+      return t(F.findLineDeal(s, ref.sourceId)?.side === "VENDA" ? "fm.event.lineOurs" : "fm.event.line", { club: lineClub(s, ref.sourceId) });
     case "MARKET":
       return t(s.inbox.find((m) => m.id === ref.sourceId)?.desk?.event ? "fm.event.market" : "fm.event.marketOne");
     case "COMMS":
@@ -242,6 +247,8 @@ export function stopDetail(s: F.FmCareerState, stop: Pick<FmStop, "kind" | "ref"
       return t("fm.detail.trial");
     case "TABLE":
       return t("fm.detail.table");
+    case "LINE":
+      return t("fm.detail.line");
     case "MARKET":
       return t("fm.detail.market", { names: waitingFor(s, ref.sourceId).map((id) => nickOf(s, id)).join(", ") });
     case "COMMS":
@@ -357,7 +364,7 @@ export function choiceLabel(s: F.FmCareerState, ref: DecisionRef, choice: Decisi
 }
 
 /** Assuntos que se respondem na própria página, e não na barra que parou o tempo: ali a única saída é seguir sem responder. */
-const ANSWERED_BELOW: DecisionRef["kind"][] = ["MAIL", "COMMS", "PHONE", "INTERVIEW", "TRIAL", "TABLE"];
+const ANSWERED_BELOW: DecisionRef["kind"][] = ["MAIL", "COMMS", "PHONE", "INTERVIEW", "TRIAL", "TABLE", "LINE"];
 export const isWayOut = (ref: DecisionRef, choice: DecisionChoice) => choice === "SKIP" && ANSWERED_BELOW.includes(ref.kind);
 
 /** O que a escolha custa, em letra menor. Só onde o rótulo não diz tudo. */
