@@ -49,6 +49,11 @@ export const SCRIPTS = {
   vazador: ['CLUBE', 'b1 p1', 'h2 p1', 'p-2 b-1'],
   vazador_a: ['CLUBE', 'm1 p1', 'b1 m-1', 'p-1 b-1'],
   vazador_b: ['CLUBE', 'h3 p1', 'm3 b-1', 'p-1 h-1'],
+  // Depois de comprar ou vender uma line inteira.
+  pres_line: ['PRES', 'b2 p3', 'm2 b-1', 'b-2 h2'],
+  riv_line: ['RIV', 'r-4 p-1', 'h3 r5', 'h2 r2 f1'],
+  jog_line: ['JOG', 'o4 l3 p1', 'b1 o-2', 'o-5 l-5 p-1'],
+  torc_line: ['TORC', 'f4 p2', 'b1 f-2', 'f-4 h1'],
   lan: ['AMI', 'f2 p1', 'f1', 'p-1 f-1'],
   lan_a: ['AMI', 'f3 m1 $-1', 'f2 $-1', 'p-1'],
   lan_b: ['AMI', 'f1 p-1', 'f2 p1', 'h1 f-1'],

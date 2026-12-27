@@ -3,6 +3,7 @@ import { getActiveTournamentForWeek, SEASON_CALENDAR } from '../../data/tourname
 import { cutLine } from './balance.ts';
 import { closeSaleOffer, endSaleTalk, isPaused, saleBlocker } from './depth/deals.ts';
 import { deskPending, endsThisWeek, hasNames, syncDesk } from './depth/desk.ts';
+import { lineLock, openLineDeal } from './depth/lineDeal.ts';
 import { makePlayerPromise } from './depth/lockerRoom.ts';
 import { refuseSale, sellPlayer } from './depth/selling.ts';
 import { canScrimAgainst, getWeeklySchedule, grantRest, pendingBlock, restDuty, setTrainingBlock, TRAINING_BLOCKS } from './depth/staff.ts';
@@ -98,6 +99,7 @@ function isHeld(state: FmCareerState, ref: DecisionRef): boolean {
   switch (ref.kind) {
     case 'SALE': return !!(ourMajorLock(state, ref.playerId) ?? deskLock(state) ?? deskLock(state, ref.buyerId));
     case 'TABLE': return openTables(state).some((t) => t.id === ref.sourceId && tableLock(state, t));
+    case 'LINE': { const deal = openLineDeal(state); return deal?.id === ref.sourceId && !!lineLock(state, deal); }
     case 'WAR': return getDepth(state).biddingWars.some((w) => w.id === ref.sourceId && talkLock(state, 'COMPRA', w.sellerClubId));
     case 'TRIAL':
     case 'CONTRACT': return !!deskLock(state);
@@ -121,6 +123,7 @@ function stillStands(state: FmCareerState, ref: DecisionRef): boolean {
     case 'WAR': return getDepth(state).biddingWars.some((w) => w.id === ref.sourceId && w.status === 'ABERTA');
     case 'TRIAL': return getDepth(state).trials.some((t) => t.id === ref.sourceId && t.status === 'CONCLUIDO');
     case 'TABLE': return openTables(state).some((t) => t.id === ref.sourceId);
+    case 'LINE': return openLineDeal(state)?.id === ref.sourceId;
     case 'MARKET': return !deskLock(state) && state.inbox.some((m) => m.id === ref.sourceId && m.desk && hasNames(deskPending(state, m.desk)));
     case 'REST': return missedRest(state)?.promise.id === ref.sourceId;
     case 'WEEK':
@@ -141,7 +144,7 @@ const isMandatory = (d: FmDecision): boolean => {
 };
 /** O domingo primeiro olha o jogo, depois o mercado. */
 const PRIORITY: Record<DecisionRef['kind'], 3 | 4 | 6 | 7> = {
-  SEASON: 3, SALE: 3, MORALE: 3, CUT: 4, DRAW: 4, TRAINING: 4, REST: 4, CONTRACT: 4, WAR: 4, TABLE: 4, REVIEW: 6, WEEK: 6, COMMS: 6, PHONE: 6, INTERVIEW: 6, BOARD: 6, TRIAL: 6, MAIL: 6, MARKET: 7,
+  SEASON: 3, SALE: 3, MORALE: 3, CUT: 4, DRAW: 4, TRAINING: 4, REST: 4, CONTRACT: 4, WAR: 4, TABLE: 4, LINE: 4, REVIEW: 6, WEEK: 6, COMMS: 6, PHONE: 6, INTERVIEW: 6, BOARD: 6, TRIAL: 6, MAIL: 6, MARKET: 7,
 };
 const byCode = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -260,6 +263,8 @@ export function openCalendarStops(state: FmCareerState): FmCareerState {
   }
   // Último dia de uma conversa aberta: responder, assinar ou deixar esfriar.
   for (const table of openTables(state).filter((t) => t.kind !== 'VENDA' && t.dueDay === absDay(state))) next = lastDay(next, { kind: 'TABLE', sourceId: table.id });
+  const line = openLineDeal(state);
+  if (line?.dueDay === absDay(state)) next = lastDay(next, { kind: 'LINE', sourceId: line.id });
   if (state.boardroom.ultimatum?.startedAbsWeek === now) {
     const ref: DecisionRef = { kind: 'BOARD', startedAbsWeek: now };
     if (!wasShown(next, ref)) next = openDecision(next, ref);

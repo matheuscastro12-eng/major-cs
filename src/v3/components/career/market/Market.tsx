@@ -7,9 +7,11 @@ import type { RegionId } from "../../../data/realTeams";
 import { countryName } from "../../../i18n/country";
 import { RoleBadgeIcon } from "../../CsIcons";
 import ClubLink from "../../ClubLink";
-import Portrait from "../../PlayerJerseyPortrait";
+import Portrait, { Logo } from "../../PlayerJerseyPortrait";
 import { useKept, useMore } from "../../portal/lists";
 import { blockText, ppRange, willText } from "../deal/dealText";
+import { LineShortcut } from "../deal/LineShortcut";
+import { lineSay } from "../deal/lineText";
 import { sit } from "../deal/sit";
 import { Deals } from "../Deals";
 import { DeskNames, DeskStrip, LaterButton } from "../Desk";
@@ -67,6 +69,7 @@ export default function Market({ s, set, focusId = "" }: Props & { focusId?: str
         </div>
       )}
       <Finder s={s} set={set} />
+      <LineShortcut s={s} />
       <div className="mkt-pair">
         <Feed s={s} set={set} />
         <Arrivals s={s} />
@@ -100,15 +103,25 @@ function More({ s, set, focusId }: Props & { focusId: string }) {
 function Waiting({ s, set, contracts }: Props & { contracts: string[] }) {
   const { t } = useI18n();
   const talks = F.openTables(s).filter((x) => x.heldSince === undefined),
+    line = F.openLineDeal(s),
     sale = F.pendingSale(s),
     fresh = sale && !talks.some((x) => x.decisionId === sale.id) ? sale : null,
     seller = fresh && F.getUserClub(s).players.find((p) => p.id === fresh.ref.playerId);
-  if (!talks.length && !seller && !contracts.length) return null;
+  if (!talks.length && !line && !seller && !contracts.length) return null;
   return (
     <div className="mkt-block">
       <h2>{t("mkt.open")}</h2>
-      {(talks.length > 0 || seller) && (
+      {(talks.length > 0 || line || seller) && (
         <ul className="mkt-talks">
+          {line && (
+            <li>
+              <span className="mkt-line-crest"><Logo id={line.clubId} clubs={s.clubs} /></span>
+              <span>
+                <a href={fmHref("mercado", line.id)}>{t(line.side === "VENDA" ? "line.titleOurs" : "line.title", { club: line.clubName })}</a>
+                <small>{line.stage === "JOGADORES" ? t("line.count", { n: line.seats.filter((x) => x.status === "TOPOU").length, total: line.seats.length }) : lineSay(line)}{line.heldSince === undefined && ` · ${t("mesa.due", { day: dayFull(line.dueDay) })}`}</small>
+              </span>
+            </li>
+          )}
           {talks.map((x) => (
             <li key={x.id}>
               <Portrait nick={x.playerNick} playerId={x.playerId} displayClubId={F.findPlayer(s, x.playerId)?.player.clubId ?? s.userClubId} clubs={s.clubs} size="sm" />

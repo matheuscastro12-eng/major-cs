@@ -216,7 +216,7 @@ export type BoardWeight = 'POSICAO' | 'VITORIAS' | 'CAIXA';
 
 /** Uma linha da conta da confiança: a avaliação do mês, o corte do Major, o mês fechado no vermelho, a meta de patrocínio, o que se disse pelo celular e o pedido do ano. */
 export interface BoardNote {
-  kind: 'MES' | 'VAGA' | 'CORTE' | 'VERMELHO' | 'CEDO' | 'META' | 'META_NAO' | 'CELULAR' | Exclude<YearVerdict, 'CORRE'>;
+  kind: 'MES' | 'VAGA' | 'CORTE' | 'VERMELHO' | 'CEDO' | 'META' | 'META_NAO' | 'CELULAR' | 'LINE' | Exclude<YearVerdict, 'CORRE'>;
   abs: number;
   /** Quanto a confiança andou de verdade: no teto e no chão ela anda menos do que a conta manda. */
   delta: number;
@@ -617,7 +617,7 @@ export type DecisionRef =
   | { kind: 'DRAW'; tournamentId: string; opponentId: string }
   | { kind: 'TRAINING'; block: FmWorkday; cause: 'SCRIM' | 'FATIGUE' }
   /** REST: a folga prometida que a agenda da semana não dá. */
-  | { kind: 'MAIL' | 'COMMS' | 'PHONE' | 'INTERVIEW' | 'WAR' | 'TRIAL' | 'TABLE' | 'REST'; sourceId: string }
+  | { kind: 'MAIL' | 'COMMS' | 'PHONE' | 'INTERVIEW' | 'WAR' | 'TRIAL' | 'TABLE' | 'LINE' | 'REST'; sourceId: string }
   /** A mesa abriu com gente esperando. A carta traz os nomes. */
   | { kind: 'MARKET'; sourceId: string }
   /** Páginas para ler: a semana sem problema a atacar (partida), o corte do Major (edição) e o ano que acabou (temporada). */
