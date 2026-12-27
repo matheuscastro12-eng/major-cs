@@ -1,11 +1,13 @@
 // No Hub, onde os saves moram: quem ainda não tem conta vê que eles estão só ali, e quem jogou a versão anterior sabe o que
 // houve com os saves dela.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAccount } from "../../../state/account";
 import { trackPaywallCta, trackPaywallView } from "../../../state/track";
 import { useI18n } from "../../i18n";
 import { useOffer, usePriceTag } from "./offer";
 import { oldSavesHere } from "./oldSaves";
+import { brl, inviteSeen, inviteSupport, readSupportNote, useSupportView } from "./support";
+import { openSupport } from "./ui";
 import { Was } from "./Price";
 import "./account.css";
 
@@ -24,7 +26,13 @@ export default function HubNotes({ has }: { /** Há algum save desta versão nes
     up = useOffer((o) => o.up),
     price = usePriceTag(),
     [old, tell] = useState(news),
-    alone = has && !!up && ready && !account?.paid;
+    alone = has && !!up && ready && !account?.paid,
+    note = useRef<HTMLParagraphElement>(null),
+    [read, hide] = useState(readSupportNote),
+    // Só para quem já é vitalício e joga. Um aviso por vez: o dos saves antigos vem antes.
+    cents = has && ready && !old && !read ? inviteSupport(account) : 0,
+    enough = () => { hide(true); inviteSeen(); };
+  useSupportView("hub", note, !!cents);
   useEffect(() => {
     if (alone) trackPaywallView("v3-hub");
   }, [alone]);
@@ -46,6 +54,13 @@ export default function HubNotes({ has }: { /** Há algum save desta versão nes
           >
             {t("account.gotIt")}
           </button>
+        </p>
+      )}
+      {!!cents && (
+        <p ref={note} className="hub-note">
+          <span>{t("supporter.hub", { price: brl(cents) })}</span>
+          <button className="second" aria-haspopup="dialog" onClick={() => { enough(); openSupport("hub"); }}>{t("supporter.see")}</button>
+          <button className="second" onClick={enough}>{t("supporter.hide")}</button>
         </p>
       )}
       {alone && (

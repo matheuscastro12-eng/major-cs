@@ -2,6 +2,11 @@
 import type { Account } from "../../../state/account";
 import { useI18n } from "../../i18n";
 
+export function SupporterMark() {
+  const { t } = useI18n();
+  return <span className="seal-plus"><span>{t("supporter.badge")}</span></span>;
+}
+
 export default function Seal({ of, big }: { of: Pick<Account, "founder" | "founderNo">; big?: boolean }) {
   const { t } = useI18n(),
     n = of.founder && of.founderNo;

@@ -295,12 +295,45 @@
   font: 500 15px/22px var(--sans);
 }
 
+/* Quem já é vitalício: o aviso das vagas cheias e o apoio mensal, opcional. */
+.saves-side {
+  display: grid;
+  gap: 20px;
+}
+.saves-side:empty {
+  display: none;
+}
+.fm-shell .saves-side > .saves-support {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  width: 280px;
+}
+.fm-shell .saves-support > h2 {
+  font: 700 22px/26px var(--display);
+}
+.saves-support > p {
+  margin: 0;
+  color: var(--gray);
+  font: 500 15px/22px var(--sans);
+}
+.saves-support b {
+  color: var(--text);
+  font-weight: 600;
+}
+.fm-shell .saves-support .fm-choice {
+  min-height: 44px;
+  padding-inline: 14px;
+  font: var(--control);
+}
+
 @media (width < 1180px) {
   .arr-body > .saves-body {
     grid-template-columns: minmax(0, 1fr);
   }
   .fm-shell .saves-body > .saves-plan,
-  .saves-full {
+  .saves-full,
+  .fm-shell .saves-side > .saves-support {
     width: min(480px, 100%);
   }
 }

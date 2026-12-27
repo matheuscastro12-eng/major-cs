@@ -5,6 +5,7 @@ import { formatNumber, useI18n } from "../../../i18n";
 import { trackPaywallCta, trackPaywallView } from "../../../../state/track";
 import { askOffer, useOffer } from "../../account/offer";
 import { PLANS, usePlan } from "../../account/plan";
+import SupporterCard from "../../account/SupporterCard";
 import { Cost, PromoNote } from "../../account/Price";
 import "./saves.css";
 
@@ -21,7 +22,13 @@ export default function PlanPanel({ used }: { used: number }) {
   useEffect(() => {
     if (up && !paid) trackPaywallView("v3-carreiras");
   }, [up, paid]);
-  if (paid) return full ? <p className="saves-full" role="status">{t("saves.full", { limit: saves })}</p> : null;
+  if (paid)
+    return (
+      <div className="saves-side">
+        {full && <p className="saves-full" role="status">{t("saves.full", { limit: saves })}</p>}
+        <SupporterCard />
+      </div>
+    );
   return (
     <section className="saves-plan" aria-labelledby="saves-plan">
       <h2 id="saves-plan">{t(full ? "saves.planFull" : "saves.planTitle")}</h2>

@@ -47,6 +47,8 @@ async function safeCheckoutUrl(email: string, origin: unknown): Promise<string |
   try { return legacyCheckoutUrl(email); } catch (e) { console.error('[checkout]', e instanceof Error ? e.message : e); return null; }
 }
 import { loadAccountSummary } from '../server/account-summary.js';
+import { stopSupporter, supporterAction, supporterOf, supporterOffer, SUPPORTER_ACTIONS } from '../server/supporter.js';
+import type { Supporter } from '../server/supporter.js';
 import { nickProblem, nickTaken, normalizeNick } from '../server/nick.js';
 import { emailSignupDecision, isSetupHash, makeSetupHash, setupKeyMatches, setupKeyValid } from '../server/setup-password.js';
 import { clientIp, LOGIN_RATE, rateLimitHit, respondLimited, type RateRule, type RateSql } from '../server/rate-limit.js';
@@ -175,6 +177,7 @@ const RATE = {
   invite: { ip: [60, 60] },
   inviteNew: { ip: [10, 3600], email: [5, 3600] },
   inviteGift: { ip: [20, 3600], email: [20, 3600] },
+  supporter: { ip: [60, 3600], email: [30, 3600] },
 } as const;
 // reconciliação com o Stripe (list de 100 sessões com expand) no máx. 1x a cada
 // 2 min por e-mail: o 'me' de um cadastro pendente não vira flood na API do Stripe.
@@ -271,7 +274,7 @@ export default async function handler(
     if (!accounts.length) { res.status(404).json({ error: 'Conta não encontrada.' }); return; }
 
     if (action === 'export') {
-      const [saves, ranking, seasons, payments, invites] = await Promise.all([
+      const [saves, ranking, seasons, payments, invites, supporter] = await Promise.all([
         // light: só a lista. A resposta não pode passar de 4,5 MB, e o jogo novo busca o texto de um save por vez.
         body.light === true
           ? sql`SELECT slot, updated_at FROM rtm_saves WHERE email=${em} ORDER BY slot`
@@ -280,6 +283,7 @@ export default async function handler(
         sql`SELECT season, nick, mmr, division, place FROM rtm_season_archive WHERE email=${em} ORDER BY season DESC`,
         sql`SELECT session_id, created_at FROM rtm_payment_sessions WHERE email=${em} ORDER BY created_at DESC`,
         exportReferrals(sql, em),
+        supporterOf(sql, em),
       ]);
       res.status(200).json({
         exportedAt: new Date().toISOString(),
@@ -296,6 +300,7 @@ export default async function handler(
         seasonHistory: seasons,
         paymentReferences: payments,
         invites,
+        supporter,
         note: 'O hash da senha não integra a exportação por segurança. Dados mantidos diretamente pelo Stripe devem ser solicitados ao processador.',
       });
       return;
@@ -303,6 +308,12 @@ export default async function handler(
 
     if (!password || !verifyPw(password, String(accounts[0].pass_hash))) {
       res.status(403).json({ error: 'Senha incorreta. A conta não foi excluída.' });
+      return;
+    }
+    // antes de a conta sumir: depois dela, ninguém teria por onde cancelar o apoio mensal
+    try { await stopSupporter(sql, stripeClient, em); } catch (error) {
+      console.error('supporter_stop_failed', error instanceof Error ? error.message : error);
+      res.status(502).json({ error: 'Não consegui cancelar o apoio mensal no Stripe. A conta não foi excluída. Tente de novo.' });
       return;
     }
     await eraseAccount(sql, em);
@@ -345,9 +356,9 @@ export default async function handler(
     await assignFounderNumbers(sql, FOUNDER_LIMIT);
     founderAuditAt = Date.now();
   };
-  const founderOf = async (em: string): Promise<{ founder: boolean; founderNo: number | null; admin: boolean }> => {
-    const r = await sql`SELECT is_founder, founder_no, is_admin FROM rtm_accounts WHERE email=${em}`;
-    return { founder: Boolean(r[0]?.is_founder), founderNo: r[0]?.founder_no != null ? Number(r[0].founder_no) : null, admin: Boolean(r[0]?.is_admin) };
+  const founderOf = async (em: string): Promise<{ founder: boolean; founderNo: number | null; admin: boolean; supporter: Supporter | null; supporterOffer: number }> => {
+    const [r, supporter] = await Promise.all([sql`SELECT is_founder, founder_no, is_admin FROM rtm_accounts WHERE email=${em}`, supporterOf(sql, em)]);
+    return { supporter, supporterOffer: supporterOffer(), founder: Boolean(r[0]?.is_founder), founderNo: r[0]?.founder_no != null ? Number(r[0].founder_no) : null, admin: Boolean(r[0]?.is_admin) };
   };
   const ensureReference = async (em: string): Promise<void> => {
     await sql`UPDATE rtm_accounts SET stripe_ref=${accountReference(em)} WHERE email=${em} AND stripe_ref IS DISTINCT FROM ${accountReference(em)}`;
@@ -656,6 +667,22 @@ export default async function handler(
     } catch (e) {
       if (!referralsOff(e)) throw e;
       res.status(200).json({ off: true }); // desligada não é erro: não suja o console de quem joga
+    }
+    return;
+  }
+
+  // Apoio mensal opcional de quem já é vitalício: assinar, cancelar, voltar atrás, pagar a fatura e conferir.
+  // Regras em server/supporter.ts. Nada aqui dá nem tira acesso.
+  if (SUPPORTER_ACTIONS.includes(action)) {
+    const em = await verifyToken(String(body.token ?? ''));
+    if (!em) { res.status(401).json({ error: 'Sessão inválida.' }); return; }
+    if (await limited('supporter', em)) return;
+    try {
+      const r = await supporterAction(sql, stripeClient(), action, em, body.origin);
+      res.status(r.status).json(r.body);
+    } catch (error) {
+      console.error('supporter_failed', action, error instanceof Error ? error.message : error);
+      res.status(502).json({ error: 'Não consegui falar com o Stripe agora.' });
     }
     return;
   }

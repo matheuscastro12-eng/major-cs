@@ -46,6 +46,7 @@ import { noteVisit } from "../state/support";
 import AccountDialog from "./components/account/AccountDialog";
 import AccountDoor from "./components/account/AccountDoor";
 import { settleCard, useCard } from "./components/account/card";
+import { settleSupport } from "./components/account/support";
 import EnterPage from "./components/account/EnterPage";
 import { played, useFunnel } from "./components/account/funnel";
 import { useGate } from "./components/account/gate";
@@ -242,6 +243,7 @@ function Game() {
   useSaves({ desk, p, s, u, profile, solo, ut, playing: broadcasting });
   useFunnel({ mode, tab, career: f, solo: s, ut: u, match: broadcasting ? match : null });
   useEffect(() => void settleCard(), []);
+  useEffect(() => void settleSupport(), []);
   useEffect(() => {
     wakeInvite();
     noteVisit();

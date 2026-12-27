@@ -71,6 +71,9 @@ const ALLOWED_TYPES = new Set([
   'checkout_blocked', // {src, reason} — clicou em pagar com o cadastro incompleto
   // pedido voluntário de apoio no X: {moment}. Sem prêmio; mede só se o pedido incomoda
   'support_view', 'support_click', 'support_done', 'support_later',
+  // apoio mensal de quem já é vitalício: {src: 'hub'|'conta'|'saves'}. view 1x por sessão e superfície; start = o checkout abriu;
+  // cancel = pediu para cancelar. O mês pago é o purchase_done do webhook, product 'supporter'
+  'supporter_view', 'supporter_click', 'supporter_start', 'supporter_cancel',
   // indicação: criou o próprio link. {src}
   'invite_link',
   'pix_confirmed',    // {src, from, secondsOpen, where} — o polling viu a conta paga com o QR na tela

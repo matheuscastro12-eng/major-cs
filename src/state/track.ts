@@ -46,11 +46,13 @@ const FUNNEL_TYPES = new Set([
   'paywall_cta_clicked', 'checkout_view', 'checkout_form_abandon', 'pix_charge_created',
   'career_hub_opened', 'first_match_started', 'first_match_finished', 'week_2_reached',
   'invite_link', 'support_view', 'support_click', 'support_done', 'support_later',
+  // apoio mensal de quem já é vitalício
+  'supporter_view', 'supporter_click', 'supporter_start', 'supporter_cancel',
 ]);
 // Marcos que valem 1x por sessão do navegador (sessionStorage, então F5 não
 // repete): a chave inclui a superfície quando houver. Volume esperado: ≤ 5
 // eventos por sessão, todos com o compute do Neon já acordado pela visita.
-const ONCE_PER_SESSION = new Set(['major_sg_view', 'major_vitrine_click', 'major_pickem_submit', 'major_sg_campaign_done']);
+const ONCE_PER_SESSION = new Set(['major_sg_view', 'major_vitrine_click', 'major_pickem_submit', 'major_sg_campaign_done', 'supporter_view']);
 const ONCE_KEY = 'rtm-once';
 const memoryOnce = new Set<string>();
 

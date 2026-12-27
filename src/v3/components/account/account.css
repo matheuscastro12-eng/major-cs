@@ -6,6 +6,16 @@
 .seal[data-big] { padding: 8px 34px 8px 30px; clip-path: polygon(20px 0, 100% 0, calc(100% - 20px) 100%, 0 100%); font: 700 22px/40px var(--display); }
 .seal[data-big] b { font: 800 italic 44px/40px var(--display); }
 
+/* Quem apoia todo mês: a mesma inclinação do selo, só no contorno. O selo cheio continua sendo o da conta. */
+.seal-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 4px; }
+.seal-plus { display: inline-block; margin-inline: 6px; padding: 2px 12px; border: 2px solid var(--lamp); transform: skewX(-19deg); color: var(--white); font: 700 15px/22px var(--display); white-space: nowrap; }
+.seal-plus > span { display: block; transform: skewX(19deg); }
+/* A inclinação avança metade da altura para fora da caixa: a margem a traz de volta ao alinhamento. */
+.seal-row .seal-plus { margin: 0 10px; padding: 6px 18px; font-size: 20px; line-height: 40px; }
+/* O nome nunca quebra por causa do selo: sem espaço ao lado, ele desce. */
+.identity strong:has(.seal-plus) { flex-wrap: wrap; }
+.identity .seal-plus { flex: none; }
+
 /* Porta */
 .rtm .door { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 0; padding: 0 14px; border: 1px solid var(--line); border-radius: 2px; background: none; color: var(--white); font: 600 13px/18px var(--sans); white-space: nowrap; }
 .rtm .door:is(:hover, [aria-current]) { border-color: var(--orange); color: var(--orange); }
@@ -180,6 +190,11 @@ dialog.sheet.acct { width: min(720px, 100vw - 24px); padding: 0; }
 .acct-erase .enter-acts { grid-auto-flow: column; justify-content: start; }
 .rtm .acct .acct-end, .rtm .acct .acct-end:hover:enabled { min-height: 44px; margin: 0; padding: 8px 18px; border: 0; background: #c4322a; color: #fff; font: 600 15px/20px var(--sans); }
 
+/* O apoio mensal, opcional */
+.acct-support-go, .acct-support-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; }
+.acct-support-go b { font: 700 26px/30px var(--display); }
+.rtm .acct-support-ask p { flex: 1 1 100%; margin: 0; font: 500 15px/22px var(--sans); }
+
 /* Dois saves */
 dialog.sheet.acct.choice { width: min(860px, 100vw - 24px); }
 .rtm .choice h2 { padding-inline-end: 48px; font: 800 36px/38px var(--display); }
@@ -220,6 +235,7 @@ dialog.sheet.acct.choice { width: min(860px, 100vw - 24px); }
   /* Fundador vai até o 500: três dígitos e a palavra mais longa cabem sem encostar no botão de fechar. */
   .seal[data-big] { gap: 5px; padding: 7px 22px 7px 20px; clip-path: polygon(16px 0, 100% 0, calc(100% - 16px) 100%, 0 100%); font: 700 15px/36px var(--display); }
   .seal[data-big] b { font: 800 italic 36px/36px var(--display); }
+  .seal-row .seal-plus { margin-inline: 8px; padding: 4px 12px; font-size: 17px; line-height: 34px; }
   .acct-saves .save-face { flex-basis: 100%; }
   .acct-saves li > p { flex: 1 1 0; }
   .acct-paid li { grid-template-columns: minmax(0, 1fr) auto; }

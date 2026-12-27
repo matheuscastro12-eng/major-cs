@@ -14,7 +14,8 @@ export type Doing =
   | "password"
   | "nick"
   | "delete"
-  | "export";
+  | "export"
+  | "support";
 export type FieldName = "email" | "password" | "code" | "nick";
 export interface Trouble {
   text: TranslationKey;
@@ -39,6 +40,7 @@ const OFFLINE: Trouble = { text: tk("account.offline") },
     nick: { 400: { text: tk("account.badNick"), field: "nick" }, 401: { text: tk("account.ended"), way: "enter" }, 409: { text: tk("account.takenNick"), field: "nick" }, 429: { text: tk("account.nickLimit"), field: "nick" } },
     delete: { 401: { text: tk("account.ended"), way: "enter" }, 403: { text: tk("account.wrongPassword"), field: "password" } },
     export: { 401: { text: tk("account.ended"), way: "enter" } },
+    support: { 401: { text: tk("account.ended"), way: "enter" } },
   };
 
 export function troubleOf(doing: Doing, error: unknown): Trouble {
