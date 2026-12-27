@@ -70,6 +70,10 @@ dl.cup-stakes { grid-template-columns: max-content minmax(0, 1fr); }
 .cup-stakes p b[data-status="CHAMPION"] { color: var(--tr); }
 .cup-next-go { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); font: var(--control); white-space: nowrap; }
 .cup-next-go:hover { text-decoration: underline; text-underline-offset: 3px; }
+/* A estreia: o único comando grande da Visão Geral de quem acabou de chegar. */
+.cup-debut { display: flex; grid-column: 1 / -1; align-items: center; gap: 8px 20px; margin-top: 8px; padding-top: 10px; border-top: 1px solid var(--line); }
+.fm-shell .cup-debut .fm-cta { flex: none; width: 320px; }
+.cup-debut p { color: var(--muted); font: 500 14px/20px var(--sans); }
 .fm-shell .fm-overview .fm-cup-cut { margin: 10px 0 0; }
 .fm-shell .fm-ov-cup > section { margin: 0; padding: 0; border: 0; border-radius: 0; background: none; }
 .fm-shell .fm-ov-cup > section + section { margin-top: 24px; }
@@ -251,6 +255,8 @@ a:is(.cup-duel, .cup-game)[data-mine]:hover { background: var(--selected); text-
   .cup-group > span { margin-inline-start: 0; }
 }
 @container fm-work (width < 720px) {
+  .cup-debut { flex-direction: column; align-items: stretch; }
+  .fm-shell .cup-debut .fm-cta { width: 100%; }
   .fm-overview { --cup-bleed: 12px; }
   /* Mapa e formato na linha deles: no dia do jogo o caminho ao lado sai, e o cartão não encolhe. */
   .cup-next-when > span:last-child { flex-basis: 100%; }

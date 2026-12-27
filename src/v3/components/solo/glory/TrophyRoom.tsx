@@ -82,10 +82,10 @@ export default function TrophyRoom({ s }: { s: S.SoloCareerState }) {
             {plates.map((a) => (
               <li key={a.season}>
                 <span className="rg-brass" data-top={a.rank === 1 || undefined}><b>#{a.rank}</b></span>
-                <div className="rg-plate"><b>HLTV Top 20</b><span>{t("app.temporada")} {a.season}</span></div>
+                <div className="rg-plate"><b>DRAFT5 Top 20</b><span>{t("app.temporada")} {a.season}</span></div>
               </li>
             ))}
-            {!plates.length && <li><span className="rg-brass" data-ghost aria-hidden="true"><b>#</b></span><div className="rg-plate"><b>HLTV Top 20</b></div></li>}
+            {!plates.length && <li><span className="rg-brass" data-ghost aria-hidden="true"><b>#</b></span><div className="rg-plate"><b>DRAFT5 Top 20</b></div></li>}
           </ul>
         </Row>
       </div>

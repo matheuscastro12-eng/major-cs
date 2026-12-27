@@ -290,6 +290,8 @@ export function td(text: string): string;
 export function td(text: string | null | undefined): string | undefined;
 export function td(text: string | null | undefined): string | undefined {
   if (!text) return text ?? undefined;
+  // O portal do jogo passou a ser a DRAFT5 em 27/12/2026. Carreira de antes guarda o nome antigo no texto.
+  if (text.includes("HLTV")) text = text.replaceAll("HLTV", "DRAFT5");
   if (memoLocale !== current || memo.size > 2000) {
     memo.clear();
     memoLocale = current;

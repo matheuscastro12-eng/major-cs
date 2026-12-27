@@ -229,7 +229,7 @@ export function createBackstagePhone(ctx: PhoneContext): BackstagePhone {
   phone = post(phone, ctx, 'IMPRENSA', `Começa a caminhada de ${ctx.protagonist}. Quem já está no trem?`, rng);
   phone = post(phone, ctx, 'TORCIDA', `Eu só peço uma coisa a ${ctx.protagonist}: não me faz torcer para pistol.`, rng);
   phone = dm(phone, ctx, {
-    from: 'AMIGO', senderName: 'Bia (lan do bairro)', body: 'Vi teu nome na HLTV e gritei no ônibus. Não esquece da gente quando chegar lá.',
+    from: 'AMIGO', senderName: 'Bia (lan do bairro)', body: 'Vi teu nome na DRAFT5 e gritei no ônibus. Não esquece da gente quando chegar lá.',
     replies: [reply('abraco', 'Vocês vão de convidados no Major', [3, -2, 1], 'Já tem gente escolhendo a camisa.'), reply('correria', 'Correria aqui, depois te ligo', [-1, -4, 0], 'Ela entendeu. Mais ou menos.')],
   });
   const [fact] = ctx.facts.filter(isForAgent);

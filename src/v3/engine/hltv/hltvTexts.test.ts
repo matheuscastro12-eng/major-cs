@@ -164,7 +164,7 @@ function filmTexts(): Set<string> {
 }
 
 /** Nome próprio não se traduz: assinatura, veículo e o nick que abre o filme. */
-const NAMES = ['Lia Sandoval', 'Tomás Brandt', 'Ivo Marchetti', 'Nora Kessler', 'HLTV', 'Dust2 Brasil', 'faísca'];
+const NAMES = ['Lia Sandoval', 'Tomás Brandt', 'Ivo Marchetti', 'Nora Kessler', 'DRAFT5', 'Dust2 Brasil', 'faísca'];
 
 describe('textos do portal e do celular', () => {
   const before = getLocale();

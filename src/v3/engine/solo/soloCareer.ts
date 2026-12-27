@@ -1470,10 +1470,10 @@ function closeSeason(state: SoloCareerState): SoloCareerState {
   const { user, eligible } = computeHltvRace(state);
   let next = state;
   if (eligible && user.rank <= 20) {
-    next = addAward(next, { kind: 'HLTV_TOP20', label: `HLTV Top 20 • #${user.rank}`, rank: user.rank });
+    next = addAward(next, { kind: 'HLTV_TOP20', label: `DRAFT5 Top 20 • #${user.rank}`, rank: user.rank });
     next = applyEffects(next, { hype: 30 - user.rank, xp: 400 + (21 - user.rank) * 40, followers: (21 - user.rank) * 4000 });
     next = pushNews(tellTop20(next, user.rank, user.rating), {
-      category: 'Circuito', title: `HLTV Top 20: ${state.player.nick} é o #${user.rank} do mundo`,
+      category: 'Circuito', title: `DRAFT5 Top 20: ${state.player.nick} é o #${user.rank} do mundo`,
       body: `Rating ${decimalText(user.rating)} na temporada ${state.season}.`,
     });
   }

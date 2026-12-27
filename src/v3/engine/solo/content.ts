@@ -273,7 +273,7 @@ export const SOLO_LADDER: SoloLadderStep[] = [
   { id: 'tier-2', label: 'Jogar num clube Tier 2', hint: `Rating alto em ${SCOUTED_MAPS[2]} partidas oficiais abre a porta.`, xp: 250, done: (s) => (tierOf(s) ?? 3) <= 2 },
   { id: 'tier-1', label: 'Jogar num clube Tier 1', hint: `A elite quer ${SCOUTED_MAPS[1]} partidas oficiais e alguém que decida jogo grande.`, xp: 400, done: (s) => tierOf(s) === 1 },
   { id: 'major', label: 'Disputar um Major', hint: 'Esteja no top 32 no corte do ranking.', xp: 400, done: (s) => s.history.some((h) => h.fixture.tournamentKind === 'MAJOR') },
-  { id: 'top20', label: 'Entrar no Top 20 da HLTV', hint: 'Rating, impacto e títulos em LAN até o fim da temporada.', xp: 600, done: (s) => s.awards.some((a) => a.kind === 'HLTV_TOP20') },
+  { id: 'top20', label: 'Entrar no Top 20 da DRAFT5', hint: 'Rating, impacto e títulos em LAN até o fim da temporada.', xp: 600, done: (s) => s.awards.some((a) => a.kind === 'HLTV_TOP20') },
   { id: 'major-campeao', label: 'Ser campeão do Major', hint: 'Vença os playoffs.', xp: 800, done: (s) => s.awards.some((a) => a.kind === 'TROFEU' && a.label.startsWith('Major')) },
   { id: 'numero-1', label: 'Ser o número 1 do mundo', hint: 'Um ano inteiro acima de todos.', xp: 1500, done: (s) => s.awards.some((a) => a.kind === 'HLTV_TOP20' && a.rank === 1) },
 ];

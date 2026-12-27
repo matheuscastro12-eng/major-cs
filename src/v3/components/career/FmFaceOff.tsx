@@ -46,7 +46,7 @@ export default function FmFaceOff({ s, w }: { s: F.FmCareerState; w: FmWeek }) {
                   <b data-lead={foe.overall > p.overall || undefined} aria-label={t("fm.pre.overallOf", { nick: foe.nick })}>{foe.overall}</b>
                   <span className="fm-face-who">
                     <strong>{foe.nick}</strong>
-                    <small>{F.formerOf(s, foe.id) ? t("story.former") : `HLTV ${decimal(foe.stats.rating, 2)}`}</small>
+                    <small>{F.formerOf(s, foe.id) ? t("story.former") : `DRAFT5 ${decimal(foe.stats.rating, 2)}`}</small>
                   </span>
                   <Portrait nick={foe.nick} playerId={foe.id} displayClubId={rival.id} clubs={s.clubs} size="sm" />
                 </>
