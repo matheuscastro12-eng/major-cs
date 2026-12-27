@@ -12,7 +12,7 @@ import type { RealClub } from "../data/realTeams";
 export function Logo({ id, clubs }: { id: string; clubs?: RealClub[] }) {
   const c = useClubs(clubs)(id),
     // Save de antes de o escudo entrar no jogo traz o clube sem ele.
-    logo = c?.logoUrl ?? getClubById(id)?.logoUrl;
+    logo = c?.crest ? undefined : (c?.logoUrl ?? getClubById(id)?.logoUrl);
   if (c && logo) return <img className="crest" data-light={LIGHT_LOGO.test(logo) || undefined} src={logo} alt={c.tag} />;
   return c ? <ClubCrest club={c} /> : <b>{id.slice(0, 3).toUpperCase()}</b>;
 }

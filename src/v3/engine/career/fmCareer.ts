@@ -47,6 +47,7 @@ import type { CoreFmCareer, RivalPairing } from './living.ts';
 import { closeCompetitions, competitionIdOf, currentFixtureNode, majorInvites, prepareCompetition, recordCompetitionMatch, weekResults } from './competition.ts';
 import type { FixtureNode } from './competition.ts';
 import { fileCupMap, fileCupWeek } from './cupRun.ts';
+import { noteHistory } from './history.ts';
 import { placeOf, winsNeeded } from './formats.ts';
 import { tellNewJob, tellShelf } from './news.ts';
 import { currentStint, jobOffers } from './job.ts';
@@ -202,6 +203,10 @@ export { choicesAfter, lineAt } from './phone/scripts.ts';
 export type { NetComment, NetThread, NetTone, PhoneCall, PhoneStory, StoryFacts, StoryFx } from './phone/types.ts';
 export { competitionIdOf, currentCompetitionId, currentFixtureNode, fixturePoints, fixtureStakes, getCompetitionView, isMajorId, majorIdOf, majorInvites } from './competition.ts';
 export type { FixtureNode, FmCampaignStatus, FmCompetitionView, FmStageView } from './competition.ts';
+export { historyOf, wonIt } from './history.ts';
+export type { FmHistory, FmVeteran } from './history.ts';
+export { dressClub, ownLogo, undressClub } from './identity.ts';
+export type { ClubDress } from './identity.ts';
 export { cupLine, cupRunOf, cupWaits, leadersOf, seeCup } from './cupRun.ts';
 export type { CupLine, CupStat } from './cupRun.ts';
 export { FORMATS, isSwissNode, loserOf, placeOf, prizeShare, SWISS_ROUNDS, swissTable, winsNeeded } from './formats.ts';
@@ -363,6 +368,7 @@ export function takeJob(state: FmCareerState, clubId: string): FmCareerState {
     meta: state.meta, hltv: { ...state.hltv, interviews: [], fanSupport: 50, lastResults: state.hltv.lastResults.map((r) => ({ ...r, mine: undefined })) },
     job: { since: absWeek(state), fromRank: club.vrsRank },
     past: [currentStint(state), ...(state.past ?? [])],
+    ...(state.history && { history: state.history }),
   };
   const { shelf, moves, knowledge, bondLog } = getDepth(state);
   const former = rememberPlayers(state, getUserClub(state).players, old.name);
@@ -799,7 +805,7 @@ function recordMap(input: FmCareerState, tournament: Tournament, opponent: RealC
   const morale = Math.round((starterMorale(next) - (series.moraleFrom ?? moraleBefore)) * 10) / 10;
   next = { ...next, matchHistory: next.matchHistory.map((m) => (m.id === id ? { ...m, ...(board && { board }), ...(fans && { fans }), ...(morale && { morale }) } : m)) };
   // A final do clube encerra o evento: os números dos outros jogos entram já, e o balanço abre com a taça.
-  if (edition && edition.phase === 'CLOSED') next = fileCupWeek(next, edition.id);
+  if (edition && edition.phase === 'CLOSED') next = noteHistory(fileCupWeek(next, edition.id));
   next = settleDuels(syncDecisions(addNote(next, { code: next.matchHistory[0].result === 'V' ? 'MATCH_WON' : 'MATCH_LOST', refId: id })));
   return following ? openFixture({ ...next, nextOpponentId: following.opponentId }) : endSundayCup(openPostMatchStory(next));
 }

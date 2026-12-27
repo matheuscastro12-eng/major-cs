@@ -264,6 +264,6 @@ export function rankClubs(clubs: RealClub[]): RealClub[] {
 
 /** Clube real no formato que a partida ao vivo e os componentes de escudo já usam. */
 export function toClubInfo(club: RealClub): ClubInfo {
-  const { id, name, tag, region, vrsRank, vrsPoints, form, primaryColor, secondaryColor, accentColor, mapWinrates } = club;
-  return { id, name, tag, region, vrsRank, vrsPoints, form, primaryColor, secondaryColor, accentColor, mapWinrates };
+  const { id, name, tag, region, vrsRank, vrsPoints, form, primaryColor, secondaryColor, accentColor, crest, mapWinrates } = club;
+  return { id, name, tag, region, vrsRank, vrsPoints, form, primaryColor, secondaryColor, accentColor, ...(crest && { crest }), mapWinrates };
 }

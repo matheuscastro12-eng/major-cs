@@ -9,6 +9,7 @@ import bo3Json from '../../data/bo3-2026.json' with { type: 'json' };
 import { makeRng } from '../../engine/rng.ts';
 import type { Rng } from '../../engine/rng.ts';
 import type { FormResult, MapId, PlayerAttributes, PlayerRole, PlayerStats } from '../types.ts';
+import type { CrestLook } from './crest.ts';
 import circuitJson from './circuit.json' with { type: 'json' };
 import { CIRCUIT_CLUBS } from './circuitClubs.ts';
 import type { CircuitClub } from './circuitClubs.ts';
@@ -75,6 +76,8 @@ export interface RealClub {
   primaryColor: string;
   secondaryColor: string;
   accentColor: string;
+  /** O escudo que a pessoa desenhou para o clube dela. Com ele, o arquivo não entra. */
+  crest?: CrestLook;
   vrsRank: number;
   vrsPoints: number;
   balanceK: number;

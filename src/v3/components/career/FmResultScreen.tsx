@@ -5,6 +5,7 @@ import { VENUE_THEMES } from "../../data/tournaments";
 import { useState } from "react";
 import FmQuickMatch, { MatchBoard, MatchEffects, MatchLinks } from "./FmQuickMatch";
 import FmDuel, { MapScene } from "./FmDuel";
+import OfferCard from "../account/OfferCard";
 import MatchCauses from "../MatchCauses";
 import { WorkVerdict } from "./FmWorkPlan";
 import PlanVerdict from "../PlanVerdict";
@@ -79,6 +80,7 @@ export default function FmResultScreen({ s, id }: { s: F.FmCareerState; id: stri
         <MatchLinks s={s} m={m} />
       </section>
       )}
+      {s.matchHistory[0]?.id === m.id && <OfferCard s={s} src="v3-resultado" />}
     </div>
   );
 }

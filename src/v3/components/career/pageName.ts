@@ -25,6 +25,8 @@ export const PAGE_NAME: Record<PageId, TranslationKey> = {
   academy: tk("academy.title"),
   diretoria: tk("career.diretoriaFinancas"),
   hltv: tk("career.hltvTorneios"),
+  clube: tk("look.title"),
+  historia: tk("hist.title"),
 };
 
 export function pageName(s: F.FmCareerState, hash: string): string {

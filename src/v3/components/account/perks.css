@@ -1,0 +1,54 @@
+/* O que a conta dá: a lista nas telas de compra e o convite dentro de cada benefício. */
+.gives { display: grid; gap: 14px; margin: 20px 0; padding: 0; list-style: none; }
+.gives li { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 14px; }
+.gives li > span { padding-top: 2px; color: var(--accent); }
+.rtm .gives p { margin: 0; color: var(--muted); font: 400 15px/22px var(--sans); }
+.gives b { display: block; color: var(--text); font: 600 16px/24px var(--sans); }
+.gives[data-short] { gap: 8px; margin: 12px 0 16px; }
+.perk-offer { display: grid; gap: 12px; }
+.fm-shell .perk-offer p { max-width: 60ch; margin: 0; color: var(--gray); font: 400 15px/22px var(--sans); }
+.fm-shell .perk-offer .fm-cta { justify-self: start; width: auto; justify-content: center; padding-inline: 24px; text-align: center; }
+.fm-shell .perk-offer .perk-price { font: 500 14px/20px var(--sans); }
+.perk-price b { margin-inline-end: 4px; color: var(--white); font: 800 28px/32px var(--display); }
+.perk-price[data-wait] { visibility: hidden; }
+@container fm-work (width < 560px) {
+  .fm-shell .perk-offer .fm-cta { justify-self: stretch; }
+}
+
+/* O convite dentro da carreira: um card na página e uma placa no pé do menu. */
+.offer-free { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; color: var(--white); font: 600 14px/20px var(--sans); }
+.offer-free > span { display: flex; gap: 4px; }
+.offer-free i { width: 18px; height: 6px; border-radius: 2px; background: color-mix(in srgb, var(--white) 22%, transparent); }
+.offer-free i[data-done] { background: var(--accent); }
+.fm-shell .offer-card { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 12px 28px; align-items: center; margin: 12px 0 20px; padding: 16px 20px; border: 0; border-radius: 6px; background: var(--wash); }
+.fm-shell .offer-card h2 { margin: 0 0 4px; color: var(--white); font: 700 24px/28px var(--display); }
+.fm-shell .offer-card p { max-width: 68ch; margin: 6px 0 0; color: var(--gray); font: 400 15px/22px var(--sans); }
+.fm-shell .offer-card .perk-price { margin: 0; font: 500 14px/20px var(--sans); }
+.offer-card .perk-price b { display: block; }
+.offer-acts { display: grid; justify-items: center; }
+.fm-shell .offer-acts .fm-cta { width: auto; justify-content: center; padding-inline: 24px; text-align: center; }
+.fm-shell .offer-acts .fm-textlink { min-height: 44px; }
+.offer-plate { display: grid; gap: 6px; margin: 4px 12px 0; padding: 10px 12px 8px; border-radius: 6px; background: var(--wash); }
+.offer-plate:hover { background: var(--raised); }
+.offer-plate i { flex: 1; }
+.offer-plate .offer-free { display: flex; }
+.offer-plate .offer-free > span { flex: 1; }
+.offer-go { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 10px; color: var(--accent); font: 600 14px/20px var(--sans); }
+.offer-go strong { color: var(--white); font: 800 20px/24px var(--display); }
+@container fm-work (width < 860px) {
+  .fm-shell .offer-card { grid-template-columns: minmax(0, 1fr); padding: 16px; }
+  .offer-card .perk-price b { display: inline; }
+  .offer-acts { justify-items: stretch; text-align: center; }
+}
+
+/* As carreiras salvas, à vista no menu. */
+.fm-saves { display: grid; grid-template-columns: minmax(0, 1fr) auto; border-bottom: 1px solid var(--line); }
+.fm-saves a { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 12px 6px 16px; color: var(--white); font: 600 14px/18px var(--sans); }
+.fm-saves a + a { padding-inline: 12px; border-inline-start: 1px solid var(--line); color: var(--accent); }
+.fm-saves a:hover, .fm-saves a[aria-current] { background: var(--wash); }
+@media (768px <= width < 1100px) {
+  .fm-sidebar .offer-plate { display: none; }
+  .fm-sidebar .fm-saves { grid-template-columns: 1fr; }
+  .fm-sidebar .fm-saves a { justify-content: center; padding: 0; }
+  .fm-sidebar .fm-saves a > span, .fm-sidebar .fm-saves a + a { display: none; }
+}

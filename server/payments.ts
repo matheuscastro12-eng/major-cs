@@ -247,7 +247,7 @@ export async function accountCheckoutUrl(email: string, origin?: unknown): Promi
       price_data: {
         currency: 'brl',
         unit_amount: accountPriceCents(),
-        product_data: { name: 'Road to Major · Conta vitalícia', description: 'Save na nuvem + ranking, pagamento único' },
+        product_data: { name: 'Road to Major · Conta vitalícia', description: 'Campeonatos sem limite, 5 carreiras salvas e história completa, pagamento único' },
       },
     }],
     metadata: { kind: ACCOUNT_CHECKOUT_KIND, email: em },

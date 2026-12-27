@@ -27,6 +27,7 @@ import type { PageId } from "./career/fmRoutes";
 import CareerView from "./career/CareerView";
 import { PAGE_NAME, pageName } from "./career/pageName";
 import SavesScreen from "./career/saves/SavesScreen";
+import { OfferPlate } from "./account/OfferCard";
 import type { CareerDesk } from "./career/careerDesk";
 import type { ManagerSave, SaveStatus } from "./career/managerSave";
 import FmVetoStage from "./career/FmVetoStage";
@@ -54,6 +55,8 @@ import AcademyScreen from "./career/academy/AcademyScreen";
 import RosterScreen from "./RosterScreen";
 /** O celular e as falas dele baixam depois da tela. */
 const Scrims = lazy(() => import("./career/scrim/Scrims"));
+const ClubLook = lazy(() => import("./career/club/ClubLook"));
+const HistoryScreen = lazy(() => import("./career/history/HistoryScreen"));
 const PhoneRise = lazy(() => import("./phone/PhoneRise"));
 type Props = {
   /** Todas as carreiras do aparelho, e a troca de uma para outra. */
@@ -118,6 +121,8 @@ const NAV: { title?: string; items: NavItem[] }[] = [
       { id: "mercado", icon: "Mercado" },
       { id: "olheiros", icon: "Olheiro" },
       { id: "diretoria", icon: "Caixa" },
+      { id: "clube", icon: "Escudo" },
+      { id: "historia", icon: "Livro" },
     ],
   },
   {
@@ -296,6 +301,10 @@ function FmShell({
           <FmCalendarScreen key={sub} s={s} set={set} focusWeek={Number(sub) || null} />
         ) : page === "diretoria" ? (
           sub === BASE_SUB ? <BaseScreen s={s} set={set} place={item} /> : <BoardFinancePanel s={s} set={set} />
+        ) : page === "clube" ? (
+          <Suspense fallback={null}><ClubLook key={s.userClubId} s={s} set={set} /></Suspense>
+        ) : page === "historia" ? (
+          <Suspense fallback={null}><HistoryScreen s={s} /></Suspense>
         ) : page === "sala" ? (
           <DemoRoomPanel s={s} set={set} focusId={sub} />
         ) : page === "mercado" ? (
@@ -426,8 +435,6 @@ function SideNav({
           {account}
           <a href="#hltv/noticias">{t("app.hltvVivo")}</a>
           <a href="#hltv/hall">{t("app.hallDaFama")}</a>
-          <a href={SAVES}>{t("saves.menu")}</a>
-          <a href="#carreira/novo">{t("career.novoSave")}</a>
         </div>
       </details>
       <div className="fm-club" style={{ ["--club" as string]: c.primaryColor, ["--letters" as string]: c.name.length }}>
@@ -470,6 +477,10 @@ function SideNav({
               : undefined
           }
         />
+      </div>
+      <div className="fm-saves">
+        <a href={SAVES} aria-label={t("saves.menu")} title={t("saves.menu")}><Icon name="NovoSave" size={18} /><span>{t("saves.menu")}</span></a>
+        <a href="#carreira/novo" aria-label={t("saves.new")} title={t("saves.new")}><Icon name="Mais" size={18} /></a>
       </div>
       <nav className="fm-nav" aria-label={t("career.secoesDoManager")}>
         {NAV.map((group, g) => (
@@ -519,6 +530,7 @@ function SideNav({
         ))}
       </nav>
       <div className="fm-tools">
+        <OfferPlate s={s} />
         {(controls || profile) && (
           <div className="fm-tool-row">
             {controls}

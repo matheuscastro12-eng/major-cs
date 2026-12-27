@@ -4,7 +4,7 @@
  * Cada clube tem quatro escolhas: o formato, a partição do campo, a figura, tirada do nome dele, e o tom. O menor uso tem 18 px, por
  * isso não há linha fina. É desenho do jogo: não imita a marca verdadeira de ninguém.
  */
-export interface CrestClub { id?: string; tag: string; primaryColor: string; secondaryColor: string; accentColor: string }
+export interface CrestClub { id?: string; tag: string; primaryColor: string; secondaryColor: string; accentColor: string; /** O que a pessoa desenhou para o clube dela. Vence o da lista. */ crest?: CrestLook }
 
 export interface CrestLayer {
   d: string;
@@ -182,6 +182,15 @@ export type CrestFigure = keyof typeof FIGURES;
 type Tone = 'cheio' | 'escuro';
 /** Sem figura, o escudo leva a sigla. */
 type Look = readonly [CrestShape, CrestPart, CrestFigure | null, Tone];
+/** As mesmas quatro escolhas, com nome: é o que o save guarda. */
+export interface CrestLook { shape: CrestShape; part: CrestPart; figure: CrestFigure | null; tone: Tone }
+export const CREST_SHAPES = Object.keys(SHAPES) as CrestShape[];
+export const CREST_PARTS = Object.keys(PARTS) as CrestPart[];
+export const CREST_FIGURES = Object.keys(FIGURES) as CrestFigure[];
+export const CREST_TONES: readonly Tone[] = ['cheio', 'escuro'];
+/** O save pode ter vindo de outra versão, ou mexido à mão: escolha que não existe não derruba a tela. */
+const known = (l: CrestLook | undefined): Look | null =>
+  l && l.shape in SHAPES && l.part in PARTS && (l.figure === null || l.figure in FIGURES) ? [l.shape, l.part, l.shape === 'solto' ? (l.figure ?? 'estrela') : l.figure, l.tone] : null;
 
 const LOOKS: Record<string, Look | undefined> = {
   '100thieves': ['quadro', 'banda', null, 'cheio'], eternalfire: ['escudo', 'liso', 'chama', 'cheio'], luminosity: ['roda', 'liso', 'sol', 'escuro'],
@@ -253,11 +262,18 @@ const PLAIN: Look[] = [
 ];
 const plainLook = (tag: string) => PLAIN[[...tag].reduce((s, c) => (s * 31 + c.charCodeAt(0)) >>> 0, 7) % PLAIN.length];
 
+const lookOf = (club: CrestClub): Look => known(club.crest) ?? LOOKS[club.id ?? ''] ?? plainLook(club.tag);
+/** De onde o editor começa: o desenho que o clube tem hoje. */
+export function crestLook(club: CrestClub): CrestLook {
+  const [shape, part, figure, tone] = lookOf(club);
+  return { shape, part, figure, tone };
+}
+
 /** Quem tem escudo escolhido à mão, para o teste cobrar a lista inteira. */
 export const drawnCrests = (): string[] => Object.keys(LOOKS);
 
 export function crestArt(club: CrestClub): CrestArt {
-  const [form, part, figure, tone] = LOOKS[club.id ?? ''] ?? plainLook(club.tag);
+  const [form, part, figure, tone] = lookOf(club);
   const [shape, x, y, scale] = SHAPES[form];
   const main = sure(club.primaryColor, '#7c8794'), dark = sure(club.secondaryColor, '#0b0e14'), second = sure(club.accentColor, WHITE);
   const own = second.toLowerCase() === WHITE ? [] : [second];

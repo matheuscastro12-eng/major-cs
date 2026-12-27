@@ -224,7 +224,7 @@ ${section('O dia do jogo', `<p>Você faz o veto entre ${ACTIVE_DUTY_MAPS.length}
 <dl class="terms">\n${ACTIVE_DUTY_MAPS.map((m) => `<div><dt>${m.displayName}</dt><dd>${esc(m.description)}</dd></div>`).join('\n')}\n</dl>`)}
 ${section('A temporada', `<p>Ganhar rende pontos no ranking, e o ranking abre campeonatos maiores. Os ${MAJOR_FIELD} primeiros são convidados para cada Major: ${list(majors.map((c) => link(c.path, c.name)))}. Quem está fora sobe pela base ou por um qualificatório.</p>
 <p class="more"><a href="/campeonatos">Ver os ${CUPS.length} campeonatos e o calendário</a></p>`)}
-${section('Grátis para começar', `<p>Os 3 primeiros campeonatos são grátis e sem conta, e a carreira fica salva no seu navegador. Depois deles, o jogo pede a conta vitalícia: um pagamento só, sem mensalidade, com até cinco carreiras salvas e save na nuvem. Ele avisa antes, e a sua carreira continua guardada.</p>
+${section('Grátis para começar', `<p>Os 3 primeiros campeonatos são grátis e sem conta, e a carreira fica salva no seu navegador. Depois deles, o jogo pede a conta vitalícia: um pagamento só, sem mensalidade, com até cinco carreiras salvas, save na nuvem, cores do seu clube e a história completa da carreira. Ele avisa antes, e a sua carreira continua guardada.</p>
 <p class="more"><a href="/termos">Ler os termos</a></p>`)}
 ${section('Clubes daqui', `${clubRows(ours)}\n<p class="more"><a href="/times">Ver os ${CLUBS.length} times</a></p>`, { note: 'Os mais bem colocados do Brasil e da América do Sul no começo do jogo.' })}`,
   }
