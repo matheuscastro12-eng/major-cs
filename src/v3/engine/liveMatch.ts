@@ -1364,6 +1364,9 @@ function makeCall(m: LiveMatchState, side: Side, call: LiveQuickCall, wanted?: '
   m.quickCall = { side, call };
   // A chamada é para o time inteiro: ninguém fica cumprindo o que era só dele.
   if (!own && side === m.userSide && m.guides) m.guides = m.guides.map((g) => (g.over ? g : { ...g, over: 'KEPT' }));
+  // Quem saía para brigar pela chamada anterior já não é quem abre o round.
+  const last = openCall(m, side);
+  if (last?.star && last.star === m.openerId) m.openerId = null;
   m.calls = [...(m.calls ?? []), record];
   // Trocar de bomb ou salvar é largar a jogada. Segurar só adia.
   if (!own && call !== 'SEGURAR_BOMB') dropPlay(m, side);
@@ -1539,7 +1542,7 @@ function dropPlay(m: LiveMatchState, side: Side): void {
 }
 
 /** Cada CT que chega para fechar o bomb pega um callout que as demos seguram e ninguém cobre: juntos no mesmo canto caem na mesma granada. */
-function reinforce(m: LiveMatchState, site: 'A' | 'B', units: LiveUnit[], send: (u: LiveUnit, to: string) => void): void {
+export function reinforce(m: LiveMatchState, site: 'A' | 'B', units: LiveUnit[], send: (u: LiveUnit, to: string) => void): void {
   const center = siteLandmark(m.mapId, site);
   const posts = m.sim ? ctHolds(m.mapId, site).filter((h) => h.share >= 0.08).sort((a, b) => b.share - a.share).map((h) => h.k) : [];
   const held = new Set(alive(m, 'CT').filter((u) => !units.includes(u)).map((u) => u.route.at(-1) ?? nodeOf(u)));

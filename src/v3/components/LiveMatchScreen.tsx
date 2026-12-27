@@ -873,7 +873,7 @@ export default function Live({
       root.current?.querySelector<HTMLDetailsElement>(".gotv-menu[open]");
     const onKey = (e: KeyboardEvent) => {
       const letter = e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && !(e.target instanceof HTMLElement && e.target.closest("input,select,textarea")) ? e.key.toUpperCase() : "";
-      if (letter === "X") {
+      if (letter === "X" && !document.querySelector("dialog[open]")) {
         setXray((v) => !v);
         return;
       }

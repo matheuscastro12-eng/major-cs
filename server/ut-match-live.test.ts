@@ -155,6 +155,12 @@ describe('a partida ao vivo', () => {
     expect((await ct.next('ERROR')).code).toBe('BAD_MESSAGE');
     ct.send({ type: 'QUICK_CALL', call: 'ROTACIONAR', wanted: 'B' });
     expect(await ct.next('QUICK_CALL_ACK')).toEqual({ type: 'QUICK_CALL_ACK', call: 'ROTACIONAR', round: 1, site: 'B' });
+    // O livro da carreira não vale contra gente.
+    for (const call of ['CRUZADO', 'ROTACAO_CEDO', 'EXECUTAR']) {
+      const from = ct.log.length;
+      ct.send({ type: 'QUICK_CALL', call, wanted: 'A' });
+      expect((await ct.next('ERROR', () => true, from)).code).toBe('BAD_MESSAGE');
+    }
     const called = await live(ct, (m) => !!m.match.calls?.length);
     expect(called.match.calls![0]).toMatchObject({ side: 'CT', call: 'ROTACIONAR', site: 'B', won: null });
     expect(called.match.calls![0].orders.length).toBeGreaterThan(0);
