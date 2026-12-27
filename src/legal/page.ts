@@ -8,6 +8,7 @@ const PAGES: Record<LegalKind, { link: string; title: string; description: strin
   refund: { link: 'Reembolso', title: 'Política de reembolso', description: 'Política de reembolso do Road to Major.' },
 }
 export const LEGAL_KINDS = Object.keys(PAGES) as LegalKind[]
+export const LEGAL_LINKS: Record<LegalKind, string> = { terms: PAGES.terms.link, privacy: PAGES.privacy.link, refund: PAGES.refund.link }
 
 /** O tema escolhido no jogo, antes do primeiro quadro. */
 export const LEGAL_SCRIPT = `try { if (JSON.parse(localStorage.getItem("rtm-v3-profile")).colorMode === "light") document.documentElement.dataset.colorMode = "light" } catch { /* sem perfil salvo: escuro */ }`

@@ -6,9 +6,8 @@ import { keepsOwnPhoto, shirtClub, shirtPhoto } from "./jersey";
 import { useOwn } from "./ownFace";
 import { useClubs } from "./saveClubs";
 import { getClubById } from "../data/realTeams";
+import { LIGHT_LOGO } from "../data/crest";
 import type { RealClub } from "../data/realTeams";
-/** Escudos brancos: num quadro claro eles somem, então o quadro escurece. */
-const LIGHT_LOGO = /\/(astral|b8|bbl|bestia|bountyhunters|brute|eyeballers|fluxo|hotu|lag|lilmix|omega|phantom|pure|regain|runeeaters|saw|state|voca|walczaki|org-(?:evilgeniuses|north|sprout|titan))\./;
 /** clubs traz os clubes do save: é onde vive a org própria. Clube sem escudo ganha o desenhado com as cores dele. */
 export function Logo({ id, clubs }: { id: string; clubs?: RealClub[] }) {
   const c = useClubs(clubs)(id),

@@ -38,6 +38,9 @@ const ALLOWED_TYPES = new Set([
   // funil da DEMO do Road to Pro (iter47): {step: 'open'|'created'|'week', week?}
   // — o denominador que faltava pra medir a conversão da demo grátis
   'rtp_demo',
+  // Carreira: {step: 'created'|'week', far, paid} — até que semana a pessoa joga; far = semanas corridas desde a criação do
+  // calendário (27 = semana 1 da segunda temporada). Só em marcos, no máximo uma dúzia por temporada
+  'career_step',
   // [U02] funil do Ultimate: {step, mode?, won?, product_kind?, src?, method?, orderId?} — marcos por sessão, sem evento por round
   'ult_funnel',
   // Medição do Modo Major e da ativação (out/2026). Sem dado pessoal: só sid,

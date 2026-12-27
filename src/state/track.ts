@@ -41,6 +41,7 @@ const FUNNEL_TYPES = new Set([
   // Pix confirmado na tela (polling viu a conta paga): fecha o funil do QR
   'pix_confirmed',
   // indicação e pedido de apoio no X: no máximo um punhado por pessoa
+  'career_step',
   'invite_link', 'support_view', 'support_click', 'support_done', 'support_later',
 ]);
 // Marcos que valem 1x por sessão do navegador (sessionStorage, então F5 não
@@ -350,6 +351,12 @@ export function trackRtpDemo(step: RtpDemoStep, week?: number): void {
   if (seenPaywalls.has(key)) return; // re-render/StrictMode não duplica
   seenPaywalls.add(key);
   track('rtp_demo', week === undefined ? { step } : { step, week });
+}
+
+/** Carreira: a pessoa criou uma (far 0) ou chegou a um marco. O painel usa o ponto mais longe de cada navegador. */
+export function trackCareerStep(far: number, paid: boolean): void {
+  if (seenOnce(`career_step_${far}`)) return;
+  track('career_step', { step: far ? 'week' : 'created', far, paid });
 }
 
 // [U02] FUNIL DO ULTIMATE — eventos de MARCO, um tipo só ('ult_funnel') com

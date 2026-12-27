@@ -4,6 +4,7 @@ import { stageArt, VENUE_THEMES } from "../../../data/tournaments";
 import { td, useI18n } from "../../../i18n";
 import * as F from "../../../engine/career/fmCareer";
 import type { FmCompetitionView } from "../../../engine/career/fmCareer";
+import KeepRun from "../../account/KeepRun";
 import ClubLink from "../../ClubLink";
 import { Logo } from "../../PlayerJerseyPortrait";
 import { mapsOf } from "../bracket";
@@ -77,6 +78,7 @@ export default function PathStep({ s, v }: { s: F.FmCareerState; v: FmCompetitio
           {steps.map((x, i) => <Series key={x.key} s={s} x={x} last={i === steps.length - 1} />)}
         </ol>
         {title && <ShareTitle s={s} v={v} />}
+        {(title || v.tournament.kind === "MAJOR") && <KeepRun club={club.name} moment={title ? "titulo" : "major"} />}
       </div>
       <dl className="arr-facts">
         <Fact label={t("balanco.series")} note={t("balanco.emMapas", { record: `${won}–${lost}` })}>{run ? `${run.wins}–${run.series - run.wins}` : "—"}</Fact>

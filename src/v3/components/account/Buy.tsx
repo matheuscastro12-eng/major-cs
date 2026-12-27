@@ -7,7 +7,8 @@ import { setCheckoutSrc, trackCheckoutBlocked, trackCheckoutError, trackCheckout
 import { useI18n } from "../../i18n";
 import Field from "./Field";
 import { leaveForCard } from "./card";
-import { askSeats, useOffer, usePriceTag } from "./offer";
+import { PLANS } from "./plan";
+import { useOffer, usePriceTag } from "./offer";
 import PixPay from "./PixPay";
 import type { Bill } from "./PixPay";
 import { EMAIL, SUPPORT } from "./trouble";
@@ -41,7 +42,7 @@ export default function Buy({ email, back, write, method, settling }: {
   const { t, locale } = useI18n(),
     { account } = useAccount(),
     price = usePriceTag(),
-    { up, seats } = useOffer(),
+    { up } = useOffer(),
     form = useRef<HTMLFormElement>(null),
     carded = useRef(false),
     [bill, open] = useState<Bill | null>(null),
@@ -53,7 +54,6 @@ export default function Buy({ email, back, write, method, settling }: {
     // O primeiro lugar que trouxe a pessoa até aqui vence.
     setCheckoutSrc("v3-conta");
     if (!up) return;
-    void askSeats().catch(() => {});
     trackPaywallView("v3-conta");
   }, [up]);
 
@@ -137,11 +137,10 @@ export default function Buy({ email, back, write, method, settling }: {
   return (
     <>
       <Title key="buy">{t("account.keepTitle")}</Title>
-      <p>{t("account.gives")}</p>
+      <p>{t("saves.gateGives", { limit: PLANS.paid.saves })}</p>
       <p className="enter-price" data-wait={!price || undefined}>
         <b>{price || "0"}</b> {t("account.once")}
       </p>
-      {seats > 0 && <p>{t("account.seats", { count: seats })}</p>}
       <form ref={form} noValidate onSubmit={submit}>
         <Field
           label={t("account.email")}

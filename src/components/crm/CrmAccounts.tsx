@@ -15,6 +15,7 @@ const filters = {
   premium: 'Premium',
   gratuito: 'Gratuitas',
   fundador: 'Fundadores',
+  pos_lancamento: 'Pós-lançamento',
   admin: 'Admins',
   pendente: 'Pendentes',
   sem_conta: 'Pagos s/ conta',

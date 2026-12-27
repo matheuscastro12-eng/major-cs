@@ -191,16 +191,22 @@ export function buildPeople(snap: CrmSnapshot, now = Date.now()): Person[] {
 
 // ------------------------------------------------------------------ filtros
 
-export const CRM_FILTERS = ['todos', 'premium', 'gratuito', 'fundador', 'admin', 'pendente', 'sem_conta', 'sem_nick', 'sem_metodo', 'inconsistente'] as const;
+export const CRM_FILTERS = ['todos', 'premium', 'gratuito', 'fundador', 'pos_lancamento', 'admin', 'pendente', 'sem_conta', 'sem_nick', 'sem_metodo', 'inconsistente'] as const;
 export type CrmFilter = (typeof CRM_FILTERS)[number];
 const FILTER_ALIASES: Record<string, CrmFilter> = { all: 'todos', paid: 'premium', pago: 'premium', free: 'gratuito', gratis: 'gratuito', founder: 'fundador', pending: 'pendente' };
 
 const isAccount = (p: Person) => p.kind === 'conta';
+/** A versão nova entrou no ar neste instante. É daqui que sai o contador de quem comprou depois dela. */
+export const LAUNCH_AT = '2026-12-27T14:08:35.000Z';
+/** Pagou depois do lançamento. Acesso dado pelo painel não é compra. */
+const boughtAfterLaunch = (p: Person) => p.method !== null && p.method !== 'admin' && p.paidAt !== null && p.paidAt >= LAUNCH_AT;
+
 export const FILTER_TESTS: Record<CrmFilter, (p: Person) => boolean> = {
   todos: isAccount,
   premium: (p) => isAccount(p) && p.paid,
   gratuito: (p) => isAccount(p) && !p.paid,
   fundador: (p) => isAccount(p) && p.isFounder,
+  pos_lancamento: boughtAfterLaunch,
   admin: (p) => isAccount(p) && p.isAdmin,
   pendente: (p) => p.kind === 'pendente',
   sem_conta: (p) => p.kind === 'pago_sem_conta',
@@ -351,6 +357,17 @@ export function lifetimeSales(people: Person[], priceCents: number, confirmed: C
     if (same >= 0) estimated.splice(same, 1);
   }
   return [...confirmed.map(({ day, method, cents }) => ({ day, method, cents, confirmed: true })), ...left.filter((s) => s.confirmed), ...estimated];
+}
+
+/** Quem comprou a vitalícia depois do lançamento e quanto entrou: o valor gravado pelo webhook, ou o preço de hoje quando não
+ *  há registro. Quem comprou e já excluiu a conta entra também; dele só se sabe o dia, então conta do dia seguinte em diante. */
+export function salesAfterLaunch(people: Person[], priceCents: number, confirmed: ConfirmedSale[] = [], gone: ErasedSale[] = []): { compras: number; cents: number } {
+  const value = new Map(confirmed.map((c) => [c.ck, c.cents]));
+  const list = [
+    ...people.filter(boughtAfterLaunch).map((p) => p.charges.map((ck) => value.get(ck)).find((c) => c !== undefined) ?? priceCents),
+    ...gone.filter((g) => g.day !== null && g.day > spDay(LAUNCH_AT)).map((g) => value.get(g.ck) ?? g.cents ?? priceCents),
+  ];
+  return { compras: list.length, cents: list.reduce((s, c) => s + c, 0) };
 }
 
 export function salesByMethod(sales: LifetimeSale[]): { method: string; n: number; cents: number }[] {
@@ -621,7 +638,7 @@ export async function setAdmin(sql: CrmSql, email: string, value: boolean): Prom
 }
 
 /** dá ou tira o selo de Fundador. O número dado é da conta pra sempre. */
-export async function setFounder(sql: CrmSql, email: string, value: boolean, actor: string, limit: number): Promise<ActionResult> {
+export async function setFounder(sql: CrmSql, email: string, value: boolean, actor: string): Promise<ActionResult> {
   const known = await sql`SELECT email, paid FROM rtm_accounts WHERE email=${email}`;
   if (!known.length) return fail(404, 'Conta não encontrada.');
   if (!value) {
@@ -637,9 +654,9 @@ export async function setFounder(sql: CrmSql, email: string, value: boolean, act
     sql`SELECT pg_advisory_xact_lock(hashtext('rtm_founder_no'))`, // a mesma trava do assignFounderNumbers
     sql`WITH top AS (SELECT COALESCE(MAX(founder_no), 0) AS n FROM rtm_accounts)
         UPDATE rtm_accounts a SET is_founder=true, founder_no=COALESCE(a.founder_no, top.n + 1) FROM top
-        WHERE a.email=${email} AND a.paid AND (a.founder_no IS NOT NULL OR top.n < ${limit}) RETURNING a.founder_no`,
+        WHERE a.email=${email} AND a.paid RETURNING a.founder_no`,
   ]);
-  if (!rows.length) return fail(409, `As ${limit} vagas de Fundador já foram usadas.`);
+  if (!rows.length) return fail(409, 'Só conta Premium pode ser Fundador.');
   await sql`UPDATE rtm_access_overrides SET founder_removed_at=NULL, actor=${actor}, updated_at=now() WHERE email=${email}`;
   return { ok: true, email, isFounder: true, founderNo: Number(rows[0].founder_no) };
 }
