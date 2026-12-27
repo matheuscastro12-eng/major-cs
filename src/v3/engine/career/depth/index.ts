@@ -5,6 +5,7 @@ import type { Tournament } from '../../../data/tournaments.ts';
 import { ageGrowthFactor, getUserClub, mean, rngFor, startersOf, updateUserPlayers } from '../shared.ts';
 import type { FmCareerState, FmMatchRecord } from '../types.ts';
 import { rustCalls } from '../callDrill.ts';
+import { openAcademyWeek } from '../academy/week.ts';
 import { advanceDeals, payMajorBonuses, payPrizeShares, settleBenchCuts } from './deals.ts';
 import { advanceLockerRoom, evaluatePromisesWeekly, getLanguageAdaptation, growPairs, languagePenalty } from './lockerRoom.ts';
 import { advanceGrowPlans } from './growPlan.ts';
@@ -93,6 +94,6 @@ export function openDepthWeek(state: FmCareerState, isNewMonth: boolean): FmCare
   let next = markChemWeek(state);
   next = payGoalBonuses(payMajorBonuses(applyTravel(refreshStaffMarket(closeAntiStrat(next, 'EXPIRADO')))));
   if (isNewMonth) next = settleBenchCuts(next);
-  next = openScrimWeek(openStoryWeek(next));
+  next = openScrimWeek(openAcademyWeek(openStoryWeek(next)));
   return sendPreMatchPress(next, getActiveTournamentForWeek(next), next.clubs.find((c) => c.id === next.nextOpponentId) ?? null);
 }

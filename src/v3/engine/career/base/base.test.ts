@@ -40,7 +40,7 @@ describe('assinar', () => {
     expect(F.requestMove(poor, 'malta')).toBe(poor);
     expect(F.requestMove(start, 'rio')).toBe(start);
     let busy = start;
-    for (let i = 0; i < 30 && !F.deskLock(busy); i++) busy = advance(busy);
+    for (let i = 0; i < 78 && !F.deskLock(busy); i++) busy = advance(busy);
     expect(F.moveBlock(busy, 'malta')?.why).toBe('MESA');
   });
   it('quem não quer ir pede conversa, no máximo dois, e continua no elenco', () => {

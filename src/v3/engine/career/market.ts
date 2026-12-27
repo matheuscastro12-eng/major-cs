@@ -1,4 +1,5 @@
 // Contratos, transferências, comissão e base.
+import { noteGrad } from './academy/trade.ts';
 import { ACADEMY_PROSPECTS_POOL, marketBuyoutK, marketSalaryK } from '../../data/realTeams.ts';
 import type { RealClub, RealPlayer, RegionId } from '../../data/realTeams.ts';
 import { clamp, formatMoneyK } from '../career.ts';
@@ -375,7 +376,7 @@ export function promoteAcademyProspect(state: FmCareerState, prospectId: string)
     ties: { ...ties, [prospect.id]: { paidK: SCOUTING_COST_K, absWeek: absWeek(state) } },
     academyFocus: academyFocus?.prospectId === prospect.id ? undefined : academyFocus,
   });
-  return syncRebuild(pushNews(syncFinances(promoted), {
+  return syncRebuild(pushNews(syncFinances(noteGrad(promoted, prospect)), {
     category: 'Equipe', title: `${prospect.nick} sobe da base`,
     body: `${prospect.role} de ${prospect.age} anos, potencial ${prospect.potential}. Contrato de 24 meses.`,
   }));

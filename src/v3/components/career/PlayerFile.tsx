@@ -59,7 +59,7 @@ export default function PlayerFile({ s, set, id }: Props & { id: string }) {
         <div>
           <h2 tabIndex={-1} data-fm-focus>{p.nick}</h2>
           {p.name && <p>{p.name}</p>}
-          <small>{t("roster.anos2", { nationality: p.nationality, age: ageText(p), value: mine ? club.tag : t("roster.academia") })}</small>
+          <small>{t("roster.anos2", { nationality: p.nationality, age: ageText(p), value: mine ? club.tag : t("academy.title") })}</small>
           <span className="fm-role" data-role={p.role}>
             <RoleBadgeIcon role={p.role} /> {td(ROLE[p.role])}
             {p.role === "ANCHOR" && (" " + t("roster.ancoraNaDefesa"))}
@@ -93,10 +93,11 @@ export default function PlayerFile({ s, set, id }: Props & { id: string }) {
       <div className="fm-file-sides">
         <div>
           <section>
-            <h3>{t("roster.lugar")} <small>{t(!mine ? "roster.academia" : p.isStarter ? "solo.titular" : "solo.reserva")}</small></h3>
+            <h3>{t("roster.lugar")} <small>{t(!mine ? "academy.title" : p.isStarter ? "solo.titular" : "solo.reserva")}</small></h3>
             {mine
               ? <Place s={s} p={p} go={(x) => { say({ key: "roster.trocou", nick: x.up.nick, nick2: x.down.nick }); set(x.next); }} />
               : <Promote s={s} p={p} go={(next) => { say({ key: "roster.subiu", nick: p.nick, nick2: "" }); set(next); }} />}
+            {mine && <SendBack s={s} set={set} p={mine} />}
             <p role="status" className="fm-file-said">{said && t(said.key, { nick: said.nick, nick2: said.nick2 })}</p>
           </section>
           {mine && <WithYou s={s} id={p.id} />}
@@ -172,6 +173,19 @@ function Place({ s, p, go }: { s: F.FmCareerState; p: RealPlayer; go: (x: Lineup
       {/* O segundo clique do mesmo gesto desfaria a troca, com outra perda de química. */}
       <button onClick={(e) => e.detail < 2 && go(x)}>{t("roster.colocar", { nick: x.up.nick, nick2: x.down.nick })}</button>
       {x.gap && <p className="fm-note">{t("roster.semFuncao", { role: td(ROLE[x.gap]) })}</p>}
+    </>
+  );
+}
+
+/** Cria da casa que subiu cedo pode voltar a jogar no academy. */
+function SendBack({ s, set, p }: { s: F.FmCareerState; set: Props["set"]; p: RealPlayer }) {
+  const { t } = useI18n(),
+    block = F.backBlocker(s, p.id);
+  if (block === "AGE" || block === "LOANED") return null;
+  return (
+    <>
+      <button disabled={!!block} onClick={() => set(F.sendToAcademy(s, p.id))}>{t("academy.back")}</button>
+      <small className="fm-note">{block === "CLOSED" || block === "MAJOR" ? deskLine(s) : block ? t(`academy.back.${block}`) : t("academy.back.hint")}</small>
     </>
   );
 }

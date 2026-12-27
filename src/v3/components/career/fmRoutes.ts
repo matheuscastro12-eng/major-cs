@@ -7,7 +7,7 @@ import { go } from "../motion/screen";
 
 export const PAGE_IDS = [
   "hub", "inbox", "elenco", "tatica", "treinos", "calendario", "hltv", "olheiros",
-  "vestiario", "staff", "mercado", "sala", "diretoria",
+  "vestiario", "staff", "mercado", "sala", "diretoria", "academy",
 ] as const;
 export type PageId = (typeof PAGE_IDS)[number];
 /** Telas internas: têm endereço, mas não linha no menu. */

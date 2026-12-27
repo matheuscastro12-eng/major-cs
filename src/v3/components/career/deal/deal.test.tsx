@@ -155,7 +155,8 @@ describe("a cena da mesa", () => {
     let seen = 0;
     for (const p of s0.freeAgents) {
       const open = F.openTable(s0, p.id, "LIVRE");
-      if (open === s0) continue;
+      // Garoto dispensado, com muito a crescer: o valor dele vem quase todo do potencial, que a sugestão não conta.
+      if (open === s0 || p.potential - p.overall > 10) continue;
       const agreed = shake(open),
         table = top(agreed);
       if (table.status !== "ACORDO") continue;

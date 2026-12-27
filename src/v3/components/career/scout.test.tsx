@@ -5,8 +5,8 @@ import { advance, career, quiet } from "../../engine/career/depth/testKit";
 import * as F from "../../engine/career/fmCareer";
 import { getLocale, LOCALES, setLocale, td } from "../../i18n";
 import { moneyK } from "./fmWeek";
-import { Academy } from "./market/Market";
-import MarketPanel from "./MarketPanel";
+import AcademyScreen from "./academy/AcademyScreen";
+import PlayerFile from "./PlayerFile";
 import { orderText } from "./scoutText";
 
 vi.stubGlobal("innerWidth", 1280);
@@ -35,14 +35,13 @@ it("cada resposta mostra a conta antes do clique", () => {
   expect(orderText(focused, focusOrder)).toBe(`A comissão já trabalha com ${kid.nick}. Faltam 8 sem.`);
 });
 
-it("o mercado mostra o andamento e, sem trabalho em curso, a oferta de cada nome", () => {
-  // O bloco da base fica dobrado no fim do Mercado e só é montado para quem abre.
-  expect(renderToStaticMarkup(<MarketPanel s={report} set={() => {}} focusId="" />)).toContain('<details class="mkt-more">');
-  const page = (s: F.FmCareerState) => renderToStaticMarkup(<Academy s={s} set={() => {}} />);
-  expect(page(report)).toContain(orderText(report, focusOrder, true));
-  const half = page(advance(quiet(focused), 4));
+it("a ficha mostra a oferta e, com trabalho em curso, o andamento dele aparece também no academy", () => {
+  const file = (s: F.FmCareerState) => renderToStaticMarkup(<PlayerFile s={s} set={() => {}} id={kid.id} />);
+  expect(file(report)).toContain(orderText(report, focusOrder));
+  const later = advance(quiet(focused), 4), half = file(later);
+  expect(renderToStaticMarkup(<AcademyScreen s={later} set={() => {}} />)).toContain("faltam 4 sem.");
   expect(half).toContain(`Trabalho individual: overall ${kid.overall + F.focusDone(F.focusGain(kid), 4)} de ${kid.overall + F.focusGain(kid)}, faltam 4 sem.`);
-  expect(half).not.toContain(">Priorizar<");
+  expect(half).not.toContain(">Dar trabalho individual<");
 });
 
 it.each(LOCALES.filter((l) => l.code !== "pt-BR" && l.code !== "pt-PT").map((l) => l.code))("em %s, nenhuma frase da base fica em português", (code) => {

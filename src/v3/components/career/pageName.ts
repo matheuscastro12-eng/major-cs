@@ -22,6 +22,7 @@ export const PAGE_NAME: Record<PageId, TranslationKey> = {
   staff: tk("career.comissaoEAgenda"),
   mercado: tk("career.mercado"),
   olheiros: tk("career.olheiros"),
+  academy: tk("academy.title"),
   diretoria: tk("career.diretoriaFinancas"),
   hltv: tk("career.hltvTorneios"),
 };
