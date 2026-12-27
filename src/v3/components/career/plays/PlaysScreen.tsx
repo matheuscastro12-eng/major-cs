@@ -106,14 +106,14 @@ export default function PlaysScreen({ s, set, w, initialMap, initialPane = "" }:
           </p>
         )}
         <WeekTotal s={s} />
-        {can ? (
+        {!design && (can ? (
           <p className="pl-handed" role="status">
             {before!.said}
             <button type="button" className="fm-textlink" onClick={() => set(before!.from)}>{t("tactics.desfazer")}</button>
           </p>
         ) : (
           <button type="button" disabled={usual} onClick={hand}>{t(usual ? "plays.assistant.on" : "coach.leave")}</button>
-        )}
+        ))}
       </div>
       {design ? <PlayDesigner s={s} w={w} design={design} onSave={saved} onLeave={() => open(null)} /> : <>
       <MapStrip s={s} set={set} w={w} map={map} view={travel} />

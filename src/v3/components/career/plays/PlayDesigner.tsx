@@ -3,6 +3,7 @@ import type { KeyboardEvent } from "react";
 import { MAP_IDS } from "../../../data/maps";
 import { isOwnPlay, PLAY_ROLES, playSpots } from "../../../data/plays";
 import type { Play, PlayKind, PlayTempo } from "../../../data/plays";
+import type { RealClub } from "../../../data/realTeams";
 import type { PlayThrow } from "../../../data/playThrows";
 import * as F from "../../../engine/career/fmCareer";
 import { blankPlay, fitPlay, hoursOf, NADE_KINDS, NADE_LIMIT, NADE_PRICE, NAME_SIZE, needsSite, nextSpots, SIDE_KINDS, studyPlay, walks, WAY_LIMIT } from "../../../engine/playDesign";
@@ -37,6 +38,15 @@ const TEMPOS: readonly PlayTempo[] = ["fast", "mid", "late"];
 const REST_MS = 500;
 type Tool = "WAY" | UtilityId;
 
+/** O desenho com nome e granadas, o que o assistente acha dele e quanto ele valeria no livro. */
+function worthOf(s: F.FmCareerState, drawn: Play, name: string, throws: Play["throws"], base: F.DesignBase, rival: RealClub | null) {
+  const full: Play = { ...drawn, name, ...(throws && { throws }) },
+    next = F.saveDesign(s, full, base),
+    id = base.edit && isOwnPlay(base.edit) ? base.edit : F.nextDesignId(s, full.mapId),
+    on = next === s ? undefined : F.playsAgainst(next, rival, full.mapId).find((p) => p.play.id === id);
+  return { full, study: studyPlay(full), level: F.designLevel(s, drawn, base), trial: on ? { next, id, on } : null };
+}
+
 /** O editor de jogada: o time no radar, passo a passo, com o assistente medindo cada mudança. */
 export default function PlayDesigner({ s, w, design: { start, base }, onSave, onLeave }: {
   s: F.FmCareerState;
@@ -59,7 +69,8 @@ export default function PlayDesigner({ s, w, design: { start, base }, onSave, on
     drawn = past[past.length - 1],
     { mapId, side, kind, men, nades } = drawn,
     source = base.edit ?? base.copy ?? "",
-    club = F.getUserClub(s);
+    club = F.getUserClub(s),
+    rival = w.opponent ?? null;
   const crew = useMemo(() => {
     const cast = F.playCast(s, { ...drawn, id: source });
     return F.orderedStarters(s).flatMap((p, i): Man[] => {
@@ -75,11 +86,7 @@ export default function PlayDesigner({ s, w, design: { start, base }, onSave, on
     key = nadeKey(drawn),
     ready = PLAY_ROLES.every((r) => men[r].length),
     known = checked?.key === key ? checked.lines : undefined,
-    full = useMemo((): Play => {
-      const lines = checked?.key === key && checked.lines;
-      return { ...drawn, name, ...(lines && { throws: lines }) };
-    }, [drawn, name, checked, key]),
-    study = useMemo(() => studyPlay(full), [full]);
+    { full, study, level, trial } = useMemo(() => worthOf(s, drawn, name, known ?? undefined, base, rival), [s, drawn, name, known, base, rival]);
 
   // ─── Granadas no mapa ──────────────────────────────────────────────────────
   useEffect(() => {
@@ -94,17 +101,7 @@ export default function PlayDesigner({ s, w, design: { start, base }, onSave, on
     };
   }, [ready, known, drawn, key]);
 
-  // ─── O que ela valeria ─────────────────────────────────────────────────────
-  const rival = w.opponent ?? null,
-    level = useMemo(() => F.designLevel(s, drawn, base), [s, drawn, base]),
-    trial = useMemo(() => {
-      if (study.blocked) return null;
-      const next = F.saveDesign(s, full, base),
-        id = base.edit && isOwnPlay(base.edit) ? base.edit : F.nextDesignId(s, mapId),
-        found = next === s ? undefined : F.playsAgainst(next, rival, mapId).find((p) => p.play.id === id);
-      return found ? { next, id, on: found } : null;
-    }, [s, full, base, study.blocked, rival, mapId]),
-    best = useMemo(() => F.orderedStarters(s).reduce((a, b) => (F.jobRating(b, drawn.star) > F.jobRating(a, drawn.star) ? b : a)), [s, drawn.star]);
+  const best = useMemo(() => F.orderedStarters(s).reduce((a, b) => (F.jobRating(b, drawn.star) > F.jobRating(a, drawn.star) ? b : a)), [s, drawn.star]);
 
   // ─── Mexer ─────────────────────────────────────────────────────────────────
   const change = (part: Partial<Play>) => {
@@ -196,7 +193,7 @@ export default function PlayDesigner({ s, w, design: { start, base }, onSave, on
     walkText = (role: PlayerRole) => [...new Set(men[role].map((at) => placeText(mapId, at)))].join(" → ");
   return (
     <section ref={top} className="pd" tabIndex={-1} aria-labelledby="pd-title" onKeyDown={keys}>
-      <header className="pd-head">
+      <div className="pd-head">
         <h2 id="pd-title">{t(base.edit ? "design.title.edit" : base.copy ? "design.title.copy" : "design.title.new")}</h2>
         {blank ? (
           <>
@@ -214,7 +211,7 @@ export default function PlayDesigner({ s, w, design: { start, base }, onSave, on
         </label>
         <button type="button" className="fm-textlink" onClick={onLeave}>{t("design.cancel")}</button>
         {base.edit && !isOwnPlay(base.edit) && <p className="pd-note">{t("design.houseNote")}</p>}
-      </header>
+      </div>
       <div className="pd-stage">
         <div className="pd-form">
           <fieldset>

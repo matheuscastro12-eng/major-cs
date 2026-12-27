@@ -43,7 +43,7 @@ export default function PlayList({ s, set, w, map, side, turn, plays, picked, pi
           <b data-tone={p.pp >= 0.05 ? "good" : p.pp <= -0.05 ? "bad" : undefined}><NumberShift value={p.pp} digits={1} format={tenths} bare /></b>
           {p.inBook && <Fill value={p.level} className={`pl-level pl-${p.mastery}`} />}
           <small>
-            {isOwnPlay(p.play.id) && <i className="pd-mine">{t("design.mine")}</i>}
+            {isOwnPlay(p.play.id) && <span className="pd-mine">{t("design.mine")}</span>}
             {t(MASTERY[p.mastery])} {Math.round(p.level)}
             {edge && <em>{edgeText(edge)}</em>}
           </small>
