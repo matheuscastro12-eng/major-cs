@@ -80,6 +80,12 @@ export function BaseCare({ s, set, p }: Props & { p: AcademyProspect }) {
           <small className="fm-note">{orderText(s, order)}</small>
         </>
       )}
+      {!away && (
+        <div className="fm-choices">
+          <button aria-pressed={F.academyDesk(s).listed.includes(p.id)} onClick={() => set(F.toggleListed(s, p.id))}>{t(F.academyDesk(s).listed.includes(p.id) ? "academy.unlist" : "academy.list")}</button>
+          <button onClick={() => set(F.releaseKid(s, p.id))}>{t("academy.release")}</button>
+        </div>
+      )}
       {!busy && (
         <>
           <LoanForm s={s} set={set} p={p} className="fm-file-loan" />

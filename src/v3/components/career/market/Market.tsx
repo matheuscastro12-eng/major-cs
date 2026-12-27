@@ -3,7 +3,6 @@ import { td, useI18n } from "../../../i18n";
 import type { TranslationKey } from "../../../i18n";
 import * as F from "../../../engine/career/fmCareer";
 import { ageText, PLAYER_ROLES } from "../../../data/realTeams";
-import type { RegionId } from "../../../data/realTeams";
 import { countryName } from "../../../i18n/country";
 import { RoleBadgeIcon } from "../../CsIcons";
 import ClubLink from "../../ClubLink";
@@ -17,14 +16,12 @@ import { fmHref } from "../fmRoutes";
 import { clubOf, dayFull, deskLine } from "../fmText";
 import { decimal, moneyK } from "../fmWeek";
 import { ROLE } from "../roles";
-import { focusText, orderText } from "../scoutText";
 import { feedText, moneyRange, needText, whyText } from "./marketText";
 import { HOUSE, narrowed, OPEN, seek, SORT, sortBy } from "./seek";
 import type { Look, SortKey } from "./seek";
 import "./market.css";
 
 type Props = { s: F.FmCareerState; set: (next: F.FmCareerState) => void };
-const REGIONS: RegionId[] = ["BR/SA", "EU", "CIS", "NA", "ASIA"];
 const PAGE = 12;
 const WINDOW = { ABERTA: "mkt.window.ABERTA", RETA_FINAL: "mkt.window.RETA_FINAL", TRAVADA: "mkt.window.TRAVADA" } as const satisfies Record<F.MarketPhase, TranslationKey>;
 const mid = (r: readonly [number, number]) => (r[0] + r[1]) / 2;
@@ -76,7 +73,7 @@ export default function Market({ s, set, focusId = "" }: Props & { focusId?: str
   );
 }
 
-/** Testes, brigas de preço e a base. Fica fechado até haver o que responder, e só é montado para quem abre: são dezenas de retratos. */
+/** Testes e brigas de preço, e a porta do academy. Fica fechado até haver o que responder, e só é montado para quem abre: são dezenas de retratos. */
 function More({ s, set, focusId }: Props & { focusId: string }) {
   const { t } = useI18n(),
     { trials, biddingWars } = F.getDepth(s),
@@ -89,7 +86,7 @@ function More({ s, set, focusId }: Props & { focusId: string }) {
         <>
           {F.deskLock(s) && <p className="fm-note">{deskLine(s)}</p>}
           <Deals s={s} set={set} focusId={focusId} />
-          <Academy s={s} set={set} />
+          <p><a className="fm-goto" href={fmHref("academy")}>{t("academy.open")}</a></p>
         </>
       )}
     </details>
@@ -339,62 +336,5 @@ function Arrivals({ s }: { s: F.FmCareerState }) {
         ))}
       </ul>
     </div>
-  );
-}
-
-export function Academy({ s, set }: Props) {
-  const { t } = useI18n();
-  const { balanceK: cash, players } = F.getUserClub(s),
-    full = players.length >= F.MAX_ROSTER,
-    focus = F.getDepth(s).academyFocus,
-    /** Um trabalho por vez: com um em curso, os outros nomes não oferecem nada. */
-    canFocus = (id: string) => !focus && !F.getAcademyLoan(s, id);
-  return (
-    <section>
-      <h2>{t("market.academiaSub19")}{" "}<small>{t("market.missaoDeOlheiroK", { scoutingCostK: moneyK(F.SCOUTING_COST_K) })}</small>
-      </h2>
-      <p className="fm-note">{t("market.missaoTraz", F.missionPlan(s))}</p>
-      <div className="flex">
-        {REGIONS.map((r) => {
-          const mission = s.scoutingMissions.find((m) => m.region === r),
-            next = F.launchScoutingMission(s, r);
-          return (
-            <button key={r} disabled={next === s} onClick={() => set(next)}>
-              {r}{" "}
-              {mission ? t("market.voltaEmSem", { weeksLeft: mission.weeksLeft }) : next !== s ? t("market.enviarOlheiro") : cash < F.SCOUTING_COST_K ? t("market.semCaixa") : s.scoutingMissions.length ? t("market.olheirosOcupados") : t("market.jaMapeada")}
-            </button>
-          );
-        })}
-      </div>
-      {!s.academy.length && <p>{t("market.nenhumProspectoReveladoAinda")}</p>}
-      <div className="grid">
-        {s.academy.map((a) => (
-          <div className="flex playerHead" key={a.id}>
-            <Portrait nick={a.nick} displayClubId={s.userClubId} />
-            <div>
-              <strong>{a.nick}</strong>
-              <small>{t("market.anosOvrPotencial", { role: td(ROLE[a.role]), age: a.age, overall: a.overall, potential: a.potential })}</small>
-              {focus?.prospectId === a.id ? <small>{focusText(focus)}</small> : canFocus(a.id) && <small>{orderText(s, { do: "FOCUS", prospectId: a.id }, true)}</small>}
-              <div className="flex">
-                {canFocus(a.id) && (
-                  <button
-                    disabled={!!F.orderBlocker(s, { do: "FOCUS", prospectId: a.id })}
-                    onClick={() => set(F.giveScoutOrder(s, { do: "FOCUS", prospectId: a.id }))}
-                  >
-                    {t("scout.focus")}
-                  </button>
-                )}
-                <button
-                  disabled={F.promoteAcademyProspect(s, a.id) === s}
-                  onClick={() => set(F.promoteAcademyProspect(s, a.id))}
-                >
-                  {full ? t("market.elencoCheio") : t("roster.promover")}
-                </button>
-              </div>
-            </div>
-          </div>
-        ))}
-      </div>
-    </section>
   );
 }

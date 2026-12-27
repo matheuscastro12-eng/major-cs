@@ -46,6 +46,7 @@ import WayBack from "./motion/WayBack";
 import { Logo } from "./PlayerJerseyPortrait";
 import { fmWorld } from "./portal/worlds";
 import type { PortalWorld } from "./portal/worlds";
+import AcademyScreen from "./career/academy/AcademyScreen";
 import RosterScreen from "./RosterScreen";
 /** O celular e as falas dele baixam depois da tela. */
 const PhoneRise = lazy(() => import("./phone/PhoneRise"));
@@ -102,6 +103,7 @@ const NAV: { title?: string; items: NavItem[] }[] = [
       { id: "sala", icon: "Filme" },
       { id: "vestiario", icon: "Camisa" },
       { id: "staff", icon: "Folha" },
+      { id: "academy", icon: "Broto" },
     ],
   },
   {
@@ -268,6 +270,8 @@ function FmShell({
           <FmResultScreen s={s} id={sub} />
         ) : view === "pre-jogo" ? (
           <FmPreMatchScreen s={s} set={set} w={w} fixtureKey={sub} onAsk={onAsk} onVeto={() => raise(".fm-vetoshow", () => openVeto({ next: null }))} covered={!!veto} />
+        ) : page === "academy" ? (
+          <AcademyScreen s={s} set={set} />
         ) : page === "olheiros" ? (
           <ScoutingPanel s={s} set={set} />
         ) : page === "vestiario" ? (
@@ -376,6 +380,7 @@ function SideNav({
         n: s.inbox.filter((m) => !m.read).length,
         label: t("career.mensagensNaoLidas"),
       },
+      academy: { n: F.academyDesk(s).offers.length, label: t("academy.offers") },
       sala: {
         n: s.comms.filter((x) => x.status === "ABERTA").length,
         label: t("career.comunicacoesAbertas"),

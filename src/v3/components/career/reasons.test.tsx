@@ -7,7 +7,6 @@ import { leakComms } from "../../engine/career/depthMechanics";
 import * as F from "../../engine/career/fmCareer";
 import { getLocale, LOCALES, setLocale, t } from "../../i18n";
 import BoardFinancePanel from "./BoardFinancePanel";
-import { Deals } from "./Deals";
 import DemoRoomPanel from "./DemoRoomPanel";
 import FmDecisionFocus from "./FmDecisionFocus";
 import { atStop, fmHref, itemMissing, parseFmHash, stopHref } from "./fmRoutes";
@@ -48,7 +47,7 @@ describe("o botão diz o que rende", () => {
         [t("training.wordSessions", { nick, have: 0, need: duty.promise.target, week: weekOf(duty.promise.deadlineAbsWeek), booked: duty.booked }), <WeekStrip s={sworn} set={noop} map={sworn.selectedMapId} />],
         [t("mkt.trialOn", { week: weekOf(F.absWeek(s0) + F.TRIAL_WEEKS) }), <Dossier s={trial} set={noop} player={target} club={null} />],
         [t(vice.mapId ? "demo.fixMap" : "demo.fixAll", { gain: F.fixGain(vices, vice), map: vice.mapId ? mapName(vice.mapId) : "", fatigue: F.FIX_FATIGUE }), <DemoRoomPanel s={vices} set={noop} />],
-        [t("deals.loanOdds"), <Deals s={s0} set={noop} />],
+        [t("grow.loan"), <PlayerFile s={s0} set={noop} id={s0.academy[0].id} />],
       ];
       for (const [text, page] of pages) {
         const html = read(renderToStaticMarkup(page));
