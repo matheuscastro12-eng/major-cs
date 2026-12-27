@@ -1,0 +1,78 @@
+/* Boliche em duplas: a pista ocupa a cena, a dupla fica em cima e se aproxima com os pontos. */
+.og-boliche { width: 100%; max-width: 1080px; margin-inline: auto; color: var(--text); container-type: inline-size; }
+.og-boliche-stage { position: relative; height: clamp(440px, 62dvh, 580px); overflow: hidden; border-radius: 4px; background: #131b26; color: #f4f7fc; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+.og-boliche[data-on] .og-boliche-stage { touch-action: none; }
+.og-boliche-stage:focus { outline: 0; }
+.og-boliche-stage:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
+.og-boliche-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.og-boliche-pick { position: absolute; inset: auto 0 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 0; padding: 60px 16px 24px; background: linear-gradient(transparent, #0b1017e6 45%); list-style: none; }
+.og-boliche-pick li { flex: 0 1 150px; margin: 0; }
+.og-boliche .og-boliche-pick button { display: grid; justify-items: center; gap: 2px; width: 100%; padding: 12px 6px; border: 2px solid transparent; border-radius: 4px; background: #1b2736; color: #f4f7fc; opacity: 1; }
+.og-boliche .og-boliche-pick button:hover:enabled { background: #26364a; color: #fff; }
+.og-boliche .og-boliche-pick button[aria-pressed="true"] { border-color: var(--c); background: #26364a; box-shadow: none; }
+.og-boliche .portrait { display: block; width: 72px; border-radius: 4px; background: linear-gradient(#5b7090, #31445c); overflow: hidden; }
+.og-boliche-pick b { max-width: 100%; overflow: hidden; font: 700 21px/24px var(--font-display); text-overflow: ellipsis; white-space: nowrap; }
+.og-boliche-pick span:not(.portrait, .portrait *) { color: #d3deeb; font: 600 13px/18px var(--font-ui); }
+.og-boliche-pick span[data-taste="up"] { color: #69dda9; }
+.og-boliche-pick span[data-taste="down"] { color: #ffb3a8; }
+.og-boliche-duo { position: absolute; top: 10px; left: 16px; display: flex; width: 250px; justify-content: center; pointer-events: none; }
+.og-boliche-duo > span { display: grid; justify-items: center; width: 84px; transform: translateX(calc(var(--s) * var(--far) * 38px)); transition: transform 700ms var(--m-both); }
+.og-boliche-duo .portrait { width: 60px; opacity: 0.72; transition: opacity var(--m-move); }
+.og-boliche-duo [data-up] .portrait { opacity: 1; }
+.og-boliche-duo b { max-width: 100%; overflow: hidden; padding: 1px 8px; border-radius: 3px; background: #0b1017d9; color: #d3deeb; font: 700 17px/21px var(--font-display); text-overflow: ellipsis; white-space: nowrap; }
+.og-boliche-duo [data-up] b { background: var(--c); color: #101722; }
+.og-boliche-duo[data-mark] .portrait { animation: og-boliche-bump 620ms var(--m-both); }
+@keyframes og-boliche-bump { 40% { transform: translate(calc(var(--s) * -14px), -10px); } 55% { transform: translate(calc(var(--s) * -4px), 0); } 72% { transform: translate(calc(var(--s) * -11px), -5px); } }
+.og-boliche-card { position: absolute; top: 14px; right: 16px; display: flex; gap: 2px; margin: 0; padding: 0; list-style: none; pointer-events: none; }
+.og-boliche-card li { display: grid; min-width: 54px; margin: 0; padding: 5px 8px 6px; background: #0b1017e0; text-align: center; box-shadow: inset 0 -3px transparent; }
+.og-boliche-card li:first-child { border-radius: 4px 0 0 4px; }
+.og-boliche-card li:last-child { border-radius: 0 4px 4px 0; }
+.og-boliche-card [data-now] { box-shadow: inset 0 -3px #f4be50; }
+.og-boliche-card [data-dare] small { color: #f4be50; }
+.og-boliche-card small { color: #d3deeb; font: 600 13px/16px var(--font-ui); letter-spacing: 0; white-space: pre; }
+.og-boliche-card b { font: 700 24px/26px var(--font-display); }
+.og-boliche-card [data-total] { align-items: center; min-width: 66px; background: #f4f7fc; color: #101c30; }
+.og-boliche-card [data-total] b { font: 800 38px/40px var(--font-display); }
+.og-boliche-drift { position: absolute; top: 90px; right: 16px; display: flex; align-items: center; gap: 8px; margin: 0; padding: 6px 12px; border-radius: 4px; background: #0b1017e0; color: #f4f7fc; font: 600 14px/18px var(--font-ui); pointer-events: none; }
+.og-boliche-drift i { width: 22px; height: 14px; background: #f4be50; clip-path: polygon(0 34%, 56% 34%, 56% 0, 100% 50%, 56% 100%, 56% 66%, 0 66%); }
+.og-boliche-drift i[data-side="left"] { scale: -1 1; }
+.og-boliche .og-boliche-call { position: absolute; inset: 34% 12px auto; margin: 0; color: #fff; font: 800 44px/46px var(--font-display); text-align: center; text-shadow: 0 2px 14px #0b1017, 0 0 3px #0b1017; animation: og-boliche-call 320ms var(--m-out); pointer-events: none; }
+.og-boliche .og-boliche-call[data-big] { color: #ffd37a; font-size: clamp(76px, 14cqi, 132px); line-height: 1; }
+@keyframes og-boliche-call { from { opacity: 0; transform: scale(0.7); } 60% { transform: scale(1.06); } }
+.og-boliche-dare { position: absolute; inset: auto 0 0; display: grid; justify-items: center; padding: 90px 16px 28px; background: linear-gradient(transparent, #0b1017f5 38%); text-align: center; animation: og-boliche-rise var(--m-move) var(--m-out); }
+@keyframes og-boliche-rise { from { opacity: 0; transform: translateY(20px); } }
+.og-boliche .og-boliche-dare h2 { display: block; min-height: 0; margin: 0; padding: 0; border: 0; font: 800 36px/38px var(--font-display); }
+.og-boliche-dare p { margin: 6px 0 18px; color: #d3deeb; font: 500 16px/22px var(--font-ui); }
+.og-boliche-dare > div { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.og-boliche .og-boliche-dare button:not(.og-boliche-go) { min-height: 52px; padding: 0 24px; border: 1px solid #637994; border-radius: 4px; background: #1b2736; color: #f4f7fc; font: 700 20px/24px var(--font-display); }
+.og-boliche-foot { display: flex; align-items: center; justify-content: space-between; gap: 28px; min-height: 84px; padding: 16px 0 0; }
+.og-boliche-foot > div { flex: 1; }
+.og-boliche .og-boliche-foot h2 { display: block; min-height: 0; margin: 0 0 4px; padding: 0; border: 0; font: 800 30px/32px var(--font-display); }
+.og-boliche-foot p { max-width: 68ch; margin: 0 0 4px; color: var(--muted); font: 400 15px/22px var(--font-ui); }
+.og-boliche-foot p b { color: var(--text); font-weight: 600; }
+.og-boliche .og-boliche-go { flex: none; min-height: 52px; padding: 0 24px; border: 0; border-radius: 4px; font: 800 20px/24px var(--font-display); }
+.og-boliche .og-boliche-go, .og-boliche .og-boliche-go:hover:enabled { background: #f4be50; color: #1c1406; }
+.og-boliche .og-boliche-go:hover:enabled { filter: brightness(1.08); }
+.og-boliche-foot ol { flex: none; min-width: 260px; margin: 0; padding: 0; list-style: none; }
+.og-boliche-foot ol li { display: flex; align-items: baseline; justify-content: space-between; gap: 20px; margin: 0; padding: 2px 8px; color: var(--muted); font: 500 15px/22px var(--font-ui); }
+.og-boliche-foot ol b { font: 700 22px/24px var(--font-display); }
+.og-boliche-foot ol [data-ours] { background: var(--raised); color: var(--text); font-weight: 600; box-shadow: inset 3px 0 #f4be50; }
+@container (width < 620px) {
+  .og-boliche-duo { left: 0; width: 184px; }
+  .og-boliche-duo > span { width: 70px; transform: translateX(calc(var(--s) * var(--far) * 20px)); }
+  .og-boliche-duo .portrait { width: 50px; }
+  .og-boliche-card { right: 8px; }
+  .og-boliche-card li { min-width: 38px; padding-inline: 4px; }
+  .og-boliche-card [data-total] { min-width: 48px; }
+  .og-boliche-drift { top: 88px; right: 8px; }
+  .og-boliche-pick { gap: 6px; padding: 60px 8px 12px; }
+  .og-boliche-pick li { flex-basis: calc(33.3% - 6px); }
+  .og-boliche-pick .portrait { width: 60px; }
+  .og-boliche-keys { display: none; }
+  .og-boliche-foot { flex-direction: column; align-items: stretch; gap: 12px; }
+  .og-boliche .og-boliche-dare h2 { font-size: 29px; line-height: 31px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .og-boliche-duo > span { transition: none; }
+  .og-boliche-duo[data-mark] .portrait, .og-boliche .og-boliche-call, .og-boliche-dare { animation: none; }
+}
