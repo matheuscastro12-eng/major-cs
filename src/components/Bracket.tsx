@@ -1,7 +1,6 @@
 import { getTeam } from '../engine/swiss';
 import type { Pairing, Tournament, TTeam } from '../types';
 import { TeamBadge } from './ui';
-import { ct } from '../state/career-i18n';
 
 interface MatchRef {
   pairing: Pairing;
@@ -22,16 +21,16 @@ function isRecord(label: string): boolean {
   return /^\d-\d$/.test(label);
 }
 
-function MatchCell({ t, item, onOpen, onPending }: { t: Tournament; item: MatchRef; onOpen?: (p: Pairing) => void; onPending?: (p: Pairing) => void }) {
+function MatchCell({ t, item, onOpen }: { t: Tournament; item: MatchRef; onOpen?: (p: Pairing) => void }) {
   const a = getTeam(t, item.pairing.a);
   const b = getTeam(t, item.pairing.b);
   const r = item.pairing.result;
-  const clickable = (!!r && !!onOpen) || (!r && item.current && !!onPending);
+  const clickable = !!r && !!onOpen;
   return (
     <div
       className={`hb-match${item.current ? ' current' : ''}${clickable ? ' clickable' : ''}`}
-      onClick={clickable ? () => r ? onOpen?.(item.pairing) : onPending?.(item.pairing) : undefined}
-      title={clickable ? (r ? ct('Ver estatísticas da série') : ct('Jogar esta série')) : undefined}
+      onClick={clickable ? () => onOpen!(item.pairing) : undefined}
+      title={clickable ? 'Ver estatísticas da série' : undefined}
     >
       <MatchTeamRow team={a} score={r?.mapScore[0]} loser={r ? r.winner === 1 : false} />
       <MatchTeamRow team={b} score={r?.mapScore[1]} loser={r ? r.winner === 0 : false} />
@@ -41,7 +40,7 @@ function MatchCell({ t, item, onOpen, onPending }: { t: Tournament; item: MatchR
 
 function MatchTeamRow({ team, score, loser }: { team: TTeam; score?: number; loser: boolean }) {
   return (
-    <div className={`hb-row${loser ? ' loser' : ''}${score !== undefined && !loser ? ' winner' : ''}${team.isUser ? ' is-user' : ''}`}>
+    <div className={`hb-row${loser ? ' loser' : ''}${team.isUser ? ' is-user' : ''}`}>
       <TeamBadge tag={team.tag} colors={team.colors} size={18} logoUrl={team.logoUrl} />
       <span className="hb-tag">{team.tag}</span>
       <span className="hb-score">{score ?? '–'}</span>
@@ -76,7 +75,7 @@ function ResultBox({ t, tone, records, label }: { t: Tournament; tone: 'adv' | '
   );
 }
 
-function SwissBracket({ t, onOpen, onPending }: { t: Tournament; onOpen?: (p: Pairing) => void; onPending?: (p: Pairing) => void }) {
+function SwissBracket({ t, onOpen }: { t: Tournament; onOpen?: (p: Pairing) => void }) {
   const byRecord = new Map<string, MatchRef[]>();
   for (const h of t.history) {
     if (isRecord(h.pairing.label)) {
@@ -108,7 +107,7 @@ function SwissBracket({ t, onOpen, onPending }: { t: Tournament; onOpen?: (p: Pa
                     <div className="hb-row ghost">?</div>
                   </div>
                 ) : (
-                  matches.map((m, i) => <MatchCell key={i} t={t} item={m} onOpen={onOpen} onPending={onPending} />)
+                  matches.map((m, i) => <MatchCell key={i} t={t} item={m} onOpen={onOpen} />)
                 )}
               </div>
             );
@@ -116,23 +115,23 @@ function SwissBracket({ t, onOpen, onPending }: { t: Tournament; onOpen?: (p: Pa
         </div>
       ))}
       <div className="hb-col results">
-        <ResultBox t={t} tone="adv" records={['3-0', '3-1', '3-2']} label={ct('Classificados')} />
-        <ResultBox t={t} tone="elim" records={['0-3', '1-3', '2-3']} label={ct('Eliminados')} />
+        <ResultBox t={t} tone="adv" records={['3-0', '3-1', '3-2']} label="Classificados" />
+        <ResultBox t={t} tone="elim" records={['0-3', '1-3', '2-3']} label="Eliminados" />
       </div>
     </div>
   );
 }
 
-function PlayoffBracket({ t, onOpen, onPending }: { t: Tournament; onOpen?: (p: Pairing) => void; onPending?: (p: Pairing) => void }) {
+function PlayoffBracket({ t, onOpen }: { t: Tournament; onOpen?: (p: Pairing) => void }) {
   const all: MatchRef[] = [
     ...t.history.filter((h) => !isRecord(h.pairing.label)).map((h) => ({ pairing: h.pairing, current: false })),
     ...t.pairings.map((p) => ({ pairing: p, current: true })),
   ];
   const find = (label: string) => all.find((item) => item.pairing.label === label);
   const columns = [
-    { title: ct('Quartas'), labels: ['QF1', 'QF2', 'QF3', 'QF4'] },
-    { title: ct('Semifinal'), labels: ['SF1', 'SF2'] },
-    { title: ct('Final'), labels: ['FINAL'] },
+    { title: 'Quartas', labels: ['QF1', 'QF2', 'QF3', 'QF4'] },
+    { title: 'Semifinal', labels: ['SF1', 'SF2'] },
+    { title: 'Final', labels: ['FINAL'] },
   ];
   const champion = t.championId ? getTeam(t, t.championId) : undefined;
 
@@ -145,7 +144,7 @@ function PlayoffBracket({ t, onOpen, onPending }: { t: Tournament; onOpen?: (p: 
             {col.labels.map((label) => {
               const item = find(label);
               return item ? (
-                <MatchCell key={label} t={t} item={item} onOpen={onOpen} onPending={onPending} />
+                <MatchCell key={label} t={t} item={item} onOpen={onOpen} />
               ) : (
                 <div key={label} className="hb-match empty">
                   <div className="hb-row ghost">?</div>
@@ -157,9 +156,9 @@ function PlayoffBracket({ t, onOpen, onPending }: { t: Tournament; onOpen?: (p: 
         </div>
       ))}
       <div className="hb-col">
-        <div className="hb-reclabel">{ct('Campeão')}</div>
+        <div className="hb-reclabel">Campeão</div>
         <div className="hb-resultbox adv" style={{ minWidth: 130 }}>
-          <div className="hb-resultbox-title">{ct('🏆 Troféu')}</div>
+          <div className="hb-resultbox-title">🏆 Troféu</div>
           {champion ? (
             <div className={`hb-token adv${champion.isUser ? ' is-user' : ''}`} style={{ fontSize: 13 }}>
               <TeamBadge tag={champion.tag} colors={champion.colors} size={24} logoUrl={champion.logoUrl} />
@@ -174,17 +173,17 @@ function PlayoffBracket({ t, onOpen, onPending }: { t: Tournament; onOpen?: (p: 
   );
 }
 
-export function TournamentBracket({ t, onOpen, onPending }: { t: Tournament; onOpen?: (p: Pairing) => void; onPending?: (p: Pairing) => void }) {
+export function TournamentBracket({ t, onOpen }: { t: Tournament; onOpen?: (p: Pairing) => void }) {
   return (
     <div className="panel">
       <div className="panel-head">
-        {t.phase === 'swiss' ? ct('Fase suíça') : ct('Playoffs')}
+        {t.phase === 'swiss' ? 'Fase suíça' : 'Playoffs'}
         <span className="spacer" />
         <span className="muted small" style={{ textTransform: 'none', letterSpacing: 0 }}>
-          {t.phase === 'swiss' ? ct('Clique numa série encerrada para ver as estatísticas') : ct('Mata-mata MD3')}
+          {t.phase === 'swiss' ? 'Clique numa série encerrada para ver as estatísticas' : 'Mata-mata MD3'}
         </span>
       </div>
-      <div className="panel-body">{t.phase === 'swiss' ? <SwissBracket t={t} onOpen={onOpen} onPending={onPending} /> : <PlayoffBracket t={t} onOpen={onOpen} onPending={onPending} />}</div>
+      <div className="panel-body">{t.phase === 'swiss' ? <SwissBracket t={t} onOpen={onOpen} /> : <PlayoffBracket t={t} onOpen={onOpen} />}</div>
     </div>
   );
 }

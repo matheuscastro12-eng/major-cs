@@ -1,0 +1,113 @@
+/* Movimento do jogo: um sistema só. Animação aqui responde a um toque ou conta de onde a coisa veio.
+
+   Quanto dura
+     --m-press  dedo no botão, chave, foco. É o teto do que se usa cem vezes por dia.
+     --m-quick  troca de aba, seleção, aviso. E a saída de qualquer coisa.
+     --m-move   tela de dentro, gaveta, diálogo, linha que muda de lugar, escudo que viaja.
+     --m-count  número e barra indo do valor velho ao novo.
+     --m-scene  palco: carregamento, entrada dos times, resultado. Sempre com um jeito de pular.
+   Que curva
+     --m-out    chega, sai, responde. É a do dia a dia.
+     --m-both   já estava na tela e vai para outro lugar.
+   Quanto anda
+     --m-near   assenta no lugar. --m-side: veio do lado. --m-deep: diálogo, veio de dentro.
+     --m-step   uma parte da tela depois da outra: título, assunto, resto.
+
+   Só transform e opacity. Teclado não anima. Nada segura o clique.
+   Com movimento reduzido as distâncias zeram e sobra a troca de opacidade. */
+:root {
+  --m-press: 120ms;
+  --m-quick: 160ms;
+  --m-move: 240ms;
+  --m-count: 420ms;
+  --m-scene: 700ms;
+  --m-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --m-both: cubic-bezier(0.77, 0, 0.175, 1);
+  --m-near: 8px;
+  --m-side: 20px;
+  --m-deep: 0.975;
+  --m-step: 40ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root { --m-near: 0px; --m-side: 0px; --m-deep: 1; --m-step: 0ms; }
+}
+
+/* Dedo no botão: desce na hora, volta macio. O mesmo gesto em botão, chave, aba e link; quem tem o próprio, fica com ele. */
+html body :where(a, button, select, summary) {
+  transition: background-color var(--m-press), color var(--m-press), border-color var(--m-press), box-shadow var(--m-press), opacity var(--m-press), translate var(--m-press) var(--m-out);
+}
+html body :where(a, button, summary):active { transition-duration: 0s; }
+/* Link solto não desce como botão: apaga um pouco enquanto o dedo está nele. */
+html body :where(a[href], summary):not(.action, .fm-cta, .fm-outline):active { opacity: 0.6; }
+
+/* Trabalhando (motion/painted.ts): passou de 150 ms, um traço corre no pé do botão. É só transform, e anda com o motor
+   ocupado. A lista de idiomas tem o próprio aviso. */
+.rtm button[aria-busy="true"]:not(.langOptions *) { position: relative; cursor: progress; }
+.rtm button[aria-busy="true"]:not(.langOptions *)::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  background: currentColor;
+  animation: m-busy 900ms linear 150ms infinite backwards;
+}
+@keyframes m-busy {
+  from { transform: translateX(-50%) scaleX(0); }
+  50% { transform: scaleX(1); }
+  to { transform: translateX(50%) scaleX(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rtm button[aria-busy="true"]:not(.langOptions *)::after { animation: m-busy-still 1ms 150ms backwards; }
+  @keyframes m-busy-still { from { opacity: 0; } }
+}
+
+/* Peças que viajam entre duas telas: só elas são fotografadas; o resto da página segue viva e clicável por baixo. */
+:root { view-transition-name: none; }
+::view-transition { pointer-events: none; }
+::view-transition-group(*) { animation-duration: var(--m-move); animation-timing-function: var(--m-both); }
+::view-transition-old(*), ::view-transition-new(*) { height: 100%; object-fit: contain; animation-duration: var(--m-move); }
+/* A outra tela não tem a peça: ela some junto com a tela velha, sem fantasma. */
+::view-transition-old(*):only-child { animation: none; opacity: 0; }
+/* Página inteira, ao entrar e sair da partida. */
+::view-transition-old(m-page):only-child { animation: m-page var(--m-move) ease both; opacity: 1; }
+@keyframes m-page { to { opacity: 0; } }
+/* Entrando ou saindo da partida, a peça sem par vai embora junto com a página de que ela faz parte. */
+:root[data-scene]::view-transition-old(*):only-child { animation: m-page var(--m-move) ease both; opacity: 1; }
+
+/* Diálogo: vem de dentro; o menu, da beirada onde mora. Saem pelo mesmo caminho, mais depressa. A tela só
+   esquece o diálogo depois que ele saiu: ver afterExit(). */
+:where(dialog) { position: fixed; inset-block: 0; overflow: auto; }
+dialog:is(.sheet, .theater, .gotv-leave), .utcab > dialog {
+  --from: 0 0;
+  opacity: 0;
+  scale: var(--m-deep);
+  translate: var(--from);
+  transition: opacity var(--m-quick) ease, scale var(--m-quick) var(--m-out), translate var(--m-quick) ease-in;
+}
+dialog.fm-drawer, .utcab > dialog { --from: -100% 0; opacity: 1; scale: 1; }
+dialog:is(.sheet, .theater, .gotv-leave)[open], .utcab > dialog[open] {
+  animation: none;
+  opacity: 1;
+  scale: 1;
+  translate: 0 0;
+  transition-duration: var(--m-move);
+  transition-timing-function: ease, var(--m-out), var(--m-out);
+}
+dialog:is(.sheet, .theater, .gotv-leave)::backdrop, .utcab > dialog::backdrop { opacity: 0; transition: opacity var(--m-quick) ease; }
+dialog:is(.sheet, .theater, .gotv-leave)[open]::backdrop, .utcab > dialog[open]::backdrop { opacity: 1; transition-duration: var(--m-move); }
+@starting-style {
+  dialog:is(.sheet, .theater, .gotv-leave)[open] { opacity: 0; scale: var(--m-deep); translate: var(--from); }
+  dialog.fm-drawer[open], .utcab > dialog[open] { opacity: 1; scale: 1; translate: var(--from); }
+  dialog:is(.sheet, .theater, .gotv-leave)[open]::backdrop, .utcab > dialog[open]::backdrop { opacity: 0; }
+}
+/* Para sair, ele precisa continuar por cima da página até o fim. Onde o navegador não sabe fazer isso, some na hora. */
+@supports (overlay: auto) {
+  dialog:is(.sheet, .theater, .gotv-leave), .utcab > dialog {
+    transition: opacity var(--m-quick) ease, scale var(--m-quick) var(--m-out), translate var(--m-quick) ease-in,
+      overlay var(--m-quick) allow-discrete, display var(--m-quick) allow-discrete;
+  }
+  dialog:is(.sheet, .theater, .gotv-leave)::backdrop, .utcab > dialog::backdrop {
+    transition: opacity var(--m-quick) ease, overlay var(--m-quick) allow-discrete, display var(--m-quick) allow-discrete;
+  }
+  dialog:not([open]) { pointer-events: none; }
+}

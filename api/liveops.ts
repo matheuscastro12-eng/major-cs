@@ -15,10 +15,14 @@ import {
   type SqlTag,
 } from '../server/liveops.js';
 import { mergeWeekendEvent, serverWeekendCatalog } from '../server/weekendEvent.js'; // [URG-2]
-import { requireAdmin } from '../server/admin-auth.js';
-import { readPaywallGate } from '../server/paywall-gate.js';
+import { authorizeAdmin } from '../server/admin-auth.js';
+import { readGates } from '../server/paywall-gate.js';
+import { parseJsonBody } from '../server/http.js';
+import { readSupportTweet } from '../server/support-post.js';
+import { internalError } from '../server/internalError.js';
 import type { RateSql } from '../server/rate-limit.js';
 
+interface Req { method?: string; body?: Record<string, unknown> | string; headers?: Record<string, string | string[] | undefined> }
 interface Res { status: (code: number) => { json: (b: unknown) => void }; setHeader: (k: string, v: string) => void; }
 const clean = (v?: string) => v?.replace(new RegExp('^\\uFEFF'), '').trim();
 
@@ -43,8 +47,15 @@ function clientIp(headers?: Record<string, string | string[] | undefined>): stri
   return value.split(',')[0].trim() || 'unknown';
 }
 
-export default async function handler(
-  req: { method?: string; body?: Record<string, unknown> | string; headers?: Record<string, string | string[] | undefined> },
+export default async function handler(req: Req, res: Res) {
+  try { await route(req, res); } catch (e) {
+    res.setHeader('Cache-Control', 'no-store');
+    internalError(res, 'liveops', e);
+  }
+}
+
+async function route(
+  req: Req,
   res: Res,
 ) {
   const ip = clientIp(req.headers);
@@ -56,10 +67,9 @@ export default async function handler(
 
   let body: Record<string, unknown> = {};
   if (req.method === 'POST') {
-    try { body = typeof req.body === 'string' ? JSON.parse(req.body) : (req.body ?? {}); } catch {
-      res.status(400).json({ error: 'JSON inválido' });
-      return;
-    }
+    const parsed = parseJsonBody(req.body); // null, array e texto quebrado viram 400
+    if (!parsed) { res.status(400).json({ error: 'JSON inválido' }); return; }
+    body = parsed;
   } else if (req.method !== 'GET') {
     res.status(405).json({ error: 'method' });
     return;
@@ -81,19 +91,21 @@ export default async function handler(
     // [URG-2] o evento automático de fim de semana entra aqui quando não há item manual com o mesmo id
     const now = new Date();
     const rows = mergeWeekendEvent(await activeLiveops(sql, now), now, serverWeekendCatalog);
-    // flag do paywall (server/paywall-gate.ts): só SELECT, tolera tabela ausente, padrão OFF
-    const paywallGate = await readPaywallGate(sql as never, clean(process.env.PAYWALL_GATE));
+    // travas de pagamento (server/paywall-gate.ts): só SELECT, tolera tabela ausente, padrão OFF
+    const flags = await readGates(sql as never, { PAYWALL_GATE: clean(process.env.PAYWALL_GATE), CARREIRA_PAYWALL_GATE: clean(process.env.CARREIRA_PAYWALL_GATE) });
     res.setHeader('Cache-Control', 'public, max-age=300');
     res.status(200).json({
-      flags: { paywallGate },
+      flags,
       items: rows.map((r) => ({ id: r.id, kind: r.kind, payload: r.payload, startsAt: r.startsAt, endsAt: r.endsAt })),
+      supportTweet: await readSupportTweet(sql as never),
     });
     return;
   }
 
   // ------------------------------------------------------------------ admin
   res.setHeader('Cache-Control', 'no-store');
-  if (!(await requireAdmin(sql as unknown as RateSql, body, req, res))) return; // O0-16
+  const admin = await authorizeAdmin(sql as unknown as RateSql, body, req, res); // O0-16
+  if (!admin) return;
 
   if (action === 'list') {
     const rows = await listLiveops(sql);
@@ -109,7 +121,7 @@ export default async function handler(
       startsAt: String(body.startsAt ?? ''),
       endsAt: String(body.endsAt ?? ''),
       enabled: body.enabled !== false,
-      createdBy: typeof body.createdBy === 'string' ? body.createdBy : 'admin',
+      createdBy: admin.actor, // quem autenticou, não o que o body diz
     });
     if (!result.ok) { res.status(400).json({ error: result.error, field: result.field }); return; }
     res.status(200).json({ ok: true, item: result.row });

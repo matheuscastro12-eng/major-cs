@@ -4,10 +4,8 @@ import type { PlayerLine, SeriesResult, TTeam } from '../types';
 import { MAP_LABELS } from '../types';
 import { ratingClass, swingFmt } from './statFormat';
 import { Flag, PlayerAvatar, TeamBadge } from './ui';
-import { ct } from '../state/career-i18n';
 
 type SideFilter = 'both' | 't' | 'ct';
-const teamRoster = (team: TTeam) => [...team.players, ...(team.bench ?? [])];
 
 interface Props {
   series: SeriesResult;
@@ -35,7 +33,7 @@ export function Scoreboard({ series, teams }: Props) {
   const potm = useMemo(() => {
     let best: { team: 0 | 1; pid: string; line: PlayerLine; rating: number } | null = null;
     for (const idx of [0, 1] as const) {
-      for (const p of teamRoster(teams[idx])) {
+      for (const p of teams[idx].players) {
         const line = mergeLines(series.maps.map((m) => m.stats[p.id]).filter(Boolean).map((s) => s.both));
         if (line.rounds === 0) continue;
         const rating = computeDisplay(line).rating;
@@ -47,7 +45,7 @@ export function Scoreboard({ series, teams }: Props) {
 
   const renderTeam = (idx: 0 | 1) => {
     const team = teams[idx];
-    const rows = teamRoster(team)
+    const rows = team.players
       .map((p) => { const l = lines.get(p.id); return { p, l, d: computeDisplay(l) }; })
       .sort((a, b) => b.d.rating - a.d.rating);
 
@@ -95,12 +93,12 @@ export function Scoreboard({ series, teams }: Props) {
   return (
     <div className="panel">
       <div className="panel-head">
-        {ct('Estatísticas da partida')}
+        Match stats
         <span className="spacer" />
         <div className="seg">
           {(['both', 't', 'ct'] as SideFilter[]).map((s) => (
-            <button key={s} className={side === s ? 'active' : ''} onClick={() => setSide(s)} title={s === 'both' ? ct('Ambos os lados') : s === 't' ? ct('Terrorista (TR)') : ct('Counter-Terrorist (CT)')}>
-              {s === 'both' ? ct('Ambos') : s === 't' ? 'TR' : 'CT'}
+            <button key={s} className={side === s ? 'active' : ''} onClick={() => setSide(s)} title={s === 'both' ? 'Ambos os lados' : s === 't' ? 'Terrorista (TR)' : 'Counter-Terrorist (CT)'}>
+              {s === 'both' ? 'Ambos' : s === 't' ? 'TR' : 'CT'}
             </button>
           ))}
         </div>
@@ -111,7 +109,7 @@ export function Scoreboard({ series, teams }: Props) {
       <div style={{ padding: '6px 10px', borderBottom: '1px solid var(--border-soft)' }}>
         <div className="tabs">
           <button className={`tab${mapTab === -1 ? ' active' : ''}`} onClick={() => setMapTab(-1)}>
-            {ct('Todos os mapas')}
+            Todos os mapas
           </button>
           {series.maps.map((m, i) => (
             <button key={i} className={`tab${mapTab === i ? ' active' : ''}`} onClick={() => setMapTab(i)}>
@@ -128,13 +126,13 @@ export function Scoreboard({ series, teams }: Props) {
           <table className="stats sb-table">
             <thead>
               <tr>
-                <th style={{ textAlign: 'left' }}>{ct('Jogador')}</th>
-                <th title={ct('Kills - Assistências - Mortes')}>K-A-D</th>
-                <th title={ct('Rounds com 2+ abates (multi-kills)')}>MKs</th>
-                <th title={ct('Kill / Assist / Survive / Trade')}>KAST</th>
-                <th title={ct('Clutches (1vX) vencidos')}>1vsX</th>
-                <th title={ct('Abates (de headshot)')}>K (hs)</th>
-                <th title={ct('Mortes (trocadas)')}>D (t)</th>
+                <th style={{ textAlign: 'left' }}>Jogador</th>
+                <th title="Kills - Assistências - Mortes">K-A-D</th>
+                <th title="Rounds com 2+ abates (multi-kills)">MKs</th>
+                <th title="Kill / Assist / Survive / Trade">KAST</th>
+                <th title="Clutches (1vX) vencidos">1vsX</th>
+                <th title="Abates (de headshot)">K (hs)</th>
+                <th title="Mortes (trocadas)">D (t)</th>
                 <th>ADR</th>
                 <th>Swing</th>
                 <th>Rating<br />3.0</th>
@@ -151,7 +149,7 @@ export function Scoreboard({ series, teams }: Props) {
 
 // destaque da partida: KPR/DPR/KAST/MK/Swing/ADR/Rating em barras vs a média (~1.0)
 function PlayerOfMatch({ team, pid, line }: { team: TTeam; pid: string; line: PlayerLine }) {
-  const p = teamRoster(team).find((x) => x.id === pid);
+  const p = team.players.find((x) => x.id === pid);
   if (!p) return null;
   const r = Math.max(1, line.rounds);
   const d = computeDisplay(line);
@@ -171,7 +169,7 @@ function PlayerOfMatch({ team, pid, line }: { team: TTeam; pid: string; line: Pl
   return (
     <div className="potm">
       <div className="potm-id">
-        <span className="potm-tag">{ct('Destaque da partida')}</span>
+        <span className="potm-tag">Destaque da partida</span>
         <PlayerAvatar nick={p.nick} size={46} />
         <div className="potm-name"><Flag cc={p.country} /> <b>{p.nick}</b></div>
         <div className="muted small">{team.tag} · {p.name}</div>

@@ -1,0 +1,22 @@
+/* O veredito do plano: o número que prova na esquerda, a frase e o que havia antes do jogo na direita. A mesma peça fecha
+   a partida 3D e o resultado da carreira. */
+.plan-verdict { --tone: var(--gray); display: grid; grid-template-columns: minmax(96px, max-content) minmax(0, 1fr); align-items: start; gap: 6px clamp(16px, 2.4vw, 32px); }
+.plan-verdict[data-outcome="WORKED"] { --tone: var(--positive); }
+.plan-verdict:is([data-outcome="FAILED"], [data-outcome="LOWERED"]) { --tone: var(--negative); }
+.rtm .plan-verdict { margin: 0; padding: 14px 0 0; border: 0; border-top: 3px solid var(--tone); border-radius: 0; background: none; }
+.rtm .plan-verdict :is(p, dl, dd, h3) { margin: 0; }
+.plan-proof b { display: block; color: var(--tone); font: 800 56px/50px var(--font-display); font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
+.plan-proof b small { color: var(--gray); font: 700 0.55em/1 var(--font-display); }
+.plan-proof > small { display: block; max-width: 12ch; margin-top: 4px; color: var(--gray); font: 600 13px/17px var(--font-ui); }
+.rtm .plan-verdict h3 { color: var(--white); font: 800 clamp(24px, 2.2vw, 32px)/1.05 var(--font-display); text-transform: none; letter-spacing: 0; }
+.rtm .plan-verdict h3 + p { margin: 4px 0 8px; color: var(--text); font: 500 16px/22px var(--font-ui); }
+.plan-verdict h3 + p span { font-weight: 700; }
+.plan-verdict .tally-pips i[data-on] { background: var(--tone); }
+.plan-verdict dl { display: flex; flex-wrap: wrap; gap: 6px 28px; margin-top: 10px; }
+.rtm .plan-verdict dl { margin-top: 10px; }
+.plan-verdict dt { color: var(--gray); font: 600 13px/18px var(--font-ui); }
+.plan-verdict dd { color: var(--white); font: 800 24px/26px var(--font-display); font-variant-numeric: lining-nums tabular-nums; }
+@media (width < 560px) {
+  .plan-verdict { grid-template-columns: 76px minmax(0, 1fr); }
+  .plan-proof b { font-size: 40px; line-height: 38px; }
+}

@@ -11,7 +11,7 @@
 // Força bruta: cada credencial errada conta em admin-fail:ip:<ip> (compartilhado
 // no Postgres). Estourou, o IP leva 429 ANTES da validação — inclusive com a
 // senha certa, senão o atacante veria o 200 quando acertasse.
-import { adminPasswordMatches, verifyAdminSession } from './auth.js';
+import { adminPasswordMatches, readAdminSession } from './auth.js';
 import { clientIp, rateLimitHit, rateLimitPeek, type RateRule, type RateSql } from './rate-limit.js';
 
 export const ADMIN_FAIL_LIMIT = 10;
@@ -22,7 +22,7 @@ export const ADMIN_IP_WINDOW_SEC = 10 * 60;
 
 export type AdminAuth =
   | { ok: true; actor: string; via: 'session' | 'password' }
-  | { ok: false; status: 401 | 429; retryAfterSec?: number };
+  | { ok: false; status: 401 | 429 | 503; retryAfterSec?: number };
 
 type Headers = Record<string, string | string[] | undefined> | undefined;
 
@@ -38,13 +38,14 @@ export function adminCredential(body: Record<string, unknown> | null | undefined
   return fromBody || headerValue(headers, 'x-admin-key');
 }
 
-async function sessionIsAdmin(sql: RateSql, email: string): Promise<boolean> {
+// null = o banco não respondeu (não dá pra afirmar que a conta perdeu o cargo).
+async function sessionIsAdmin(sql: RateSql, email: string): Promise<boolean | null> {
   try {
     const r = await sql`SELECT is_admin FROM rtm_accounts WHERE email=${email}`;
     return r.length > 0 && Boolean(r[0].is_admin);
   } catch (error) {
     console.error('admin_session_lookup_failed', error instanceof Error ? error.message : error);
-    return false;
+    return null;
   }
 }
 
@@ -58,11 +59,18 @@ export async function checkAdmin(sql: RateSql | null, credential: string, header
   const flood = await rateLimitHit(sql, [ipRule]);
   if (flood.limited) return { ok: false, status: 429, retryAfterSec: flood.retryAfterSec };
 
-  const sessionEmail = verifyAdminSession(credential);
-  if (sessionEmail && sql && (await sessionIsAdmin(sql, sessionEmail))) {
-    return { ok: true, actor: sessionEmail, via: 'session' };
+  // Sem credencial, sessão vencida ou conta que perdeu o cargo: 401, mas NÃO é
+  // força bruta. Contar como falha trancava o próprio admin por 15 min quando o
+  // CRM abria com a sessão de 12h vencida (várias chamadas por tela).
+  if (!credential) return { ok: false, status: 401 };
+  const session = readAdminSession(credential);
+  if (session) {
+    if (session.expired || !sql) return { ok: false, status: 401 };
+    const isAdmin = await sessionIsAdmin(sql, session.email);
+    if (isAdmin === null) return { ok: false, status: 503, retryAfterSec: 5 };
+    return isAdmin ? { ok: true, actor: session.email, via: 'session' } : { ok: false, status: 401 };
   }
-  if (!sessionEmail && adminPasswordMatches(credential)) return { ok: true, actor: 'admin-password', via: 'password' };
+  if (adminPasswordMatches(credential)) return { ok: true, actor: 'admin-password', via: 'password' };
 
   const fail = await rateLimitHit(sql, [failRule]);
   if (fail.limited) return { ok: false, status: 429, retryAfterSec: fail.retryAfterSec };
@@ -71,20 +79,30 @@ export async function checkAdmin(sql: RateSql | null, credential: string, header
 
 // Atalho pras rotas: responde 401/429 no formato que a rota já usava e devolve
 // true quando a credencial passou.
-export async function requireAdmin(
+export async function requireAdmin(...args: Parameters<typeof authorizeAdmin>): Promise<boolean> {
+  return (await authorizeAdmin(...args)) !== null;
+}
+
+// Igual ao requireAdmin, mas devolve QUEM é o admin (pra registrar a autoria).
+export async function authorizeAdmin(
   sql: RateSql | null,
   body: Record<string, unknown> | null | undefined,
   req: { headers?: Headers },
   res: { status: (code: number) => { json: (b: unknown) => void }; setHeader: (k: string, v: string) => void },
   deniedBody: unknown = { ok: false },
-): Promise<boolean> {
+): Promise<{ actor: string; via: 'session' | 'password' } | null> {
   const auth = await checkAdmin(sql, adminCredential(body, req.headers), req.headers);
-  if (auth.ok) return true;
+  if (auth.ok) return { actor: auth.actor, via: auth.via };
   if (auth.status === 429) {
     res.setHeader('Retry-After', String(Math.max(1, auth.retryAfterSec ?? 60)));
     res.status(429).json({ ok: false, error: 'Muitas tentativas de admin. Espere alguns minutos.' });
-    return false;
+    return null;
+  }
+  if (auth.status === 503) {
+    res.setHeader('Retry-After', String(auth.retryAfterSec ?? 5));
+    res.status(503).json({ ok: false, error: 'Banco indisponível agora. Tente de novo em instantes.' });
+    return null;
   }
   res.status(401).json(deniedBody);
-  return false;
+  return null;
 }

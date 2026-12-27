@@ -1,0 +1,10 @@
+/* O nome do clube herda a letra do lugar em que está: só o cursor e o risco dizem que ele abre. */
+a.club-go { color: inherit; font: inherit; letter-spacing: inherit; }
+a.club-go:hover { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+a.club-go:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
+a.club-go[data-crest] { display: inline-grid; }
+a.club-go[data-crest]:hover { filter: brightness(1.12); }
+:where(:has(> b > .club-go[data-row], > strong > .club-go[data-row])) { position: relative; }
+.club-go[data-row]::after { content: ""; position: absolute; inset: 0; }
+/* O cabeçalho do pré-jogo deixa o mouse passar para a maquete; o escudo não. */
+.fm-hero-club .club-go { pointer-events: auto; }

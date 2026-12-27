@@ -1,0 +1,82 @@
+/* A sede: os lugares em cima, a decisão embaixo. Cor, fonte e botão são os da Cabine. */
+.fm-shell .bs h1 { margin: 16px 0 4px; }
+.fm-shell .bs h1:focus { outline: none; }
+.bs .fm-lede { max-width: 90ch; }
+.bs .fm-lede b { color: var(--white); font-weight: 600; }
+.bs-moving { max-width: 90ch; margin: 0 0 16px; padding: 12px 16px; border-radius: 6px; background: var(--wash); color: var(--white); font: 500 15px/22px var(--sans); }
+.bs-note { max-width: 72ch; margin: 0 0 8px; color: var(--gray); font: 400 14px/20px var(--sans); }
+.fm-shell .bs-left { margin-bottom: 20px; }
+.fm-shell .bs-left h2 { margin-bottom: 2px; }
+.bs-left > p { margin: 0 0 8px; color: var(--gray); font: 400 14px/20px var(--sans); }
+
+/* ── Os lugares ───────────────────────────────────────────────────────── */
+.fm-shell .bs-places { display: grid; align-items: stretch; grid-template-columns: repeat(auto-fit, minmax(168px, 1fr)); gap: 12px; margin-bottom: 20px; }
+.fm-shell .bs-places > a { display: grid; align-self: stretch; height: auto; grid-template-columns: minmax(0, 1fr) auto; align-content: end; gap: 0 8px; padding: 0 12px 10px; overflow: hidden; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
+.bs-places > a > img { grid-column: 1 / -1; display: block; width: calc(100% + 24px); max-width: none; height: 92px; margin: 0 -12px 10px; object-fit: cover; }
+.bs-places b { grid-column: 1 / -1; overflow: hidden; color: var(--white); font: 700 22px/26px var(--display); text-overflow: ellipsis; white-space: nowrap; }
+.bs-places small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--gray); font: 400 13px/20px var(--sans); }
+.bs-places span { color: var(--white); font: 600 16px/20px var(--display); white-space: nowrap; }
+.fm-shell .bs-places > a:hover { background: var(--raised); }
+.fm-shell .bs-places > a[aria-current] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.bs-places > a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.fm-shell .bs-places > a > i { display: grid; border-radius: 0; grid-column: 1 / -1; place-items: center; width: calc(100% + 24px); height: 92px; margin: 0 -12px 10px; background: var(--wash); }
+.fm-shell .bs-places i > * { width: 56px; height: 56px; }
+
+/* ── A decisão ────────────────────────────────────────────────────────── */
+.bs-move { padding: 20px; border-radius: 6px; background: var(--panel); }
+.bs-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 440px); gap: 12px 32px; align-items: start; padding-bottom: 18px; border-bottom: 1px solid var(--line); }
+.fm-shell .bs-head h2 { margin: 0; font: 800 40px/42px var(--display); }
+.bs-head p { margin: 4px 0 0; color: var(--gray); font: 400 15px/22px var(--sans); }
+.bs-sign { display: grid; gap: 10px; }
+.bs-sign p { margin: 0; }
+.bs-sign strong { margin-inline-end: 6px; color: var(--white); font: 700 24px/28px var(--display); }
+.bs-sign [role="alert"], .bs-sign .bs-block { color: var(--white); }
+.bs-sign .fm-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
+.bs-sign .fm-actions .fm-cta { flex: 1; }
+.fm-shell .bs-sign .fm-cta:disabled { opacity: .5; cursor: not-allowed; }
+.bs-cols { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 32px; padding-top: 18px; }
+
+.bs-life { width: 100%; border-collapse: collapse; }
+.bs-life thead th { padding: 0 0 6px 16px; color: var(--gray); font: 500 14px/20px var(--sans); text-align: end; }
+.bs-life tbody th { padding: 8px 0; border-top: 1px solid var(--line); color: var(--white); font: 500 15px/20px var(--sans); text-align: start; }
+.bs-life th small { display: block; color: var(--gray); font: 400 13px/18px var(--sans); }
+.bs-life tbody td { padding: 8px 0 8px 16px; border-top: 1px solid var(--line); color: var(--gray); font: 700 22px/26px var(--display); text-align: end; vertical-align: top; white-space: nowrap; }
+.bs-life tbody td:last-child { color: var(--white); }
+.bs-life tbody td[data-tone="up"] { color: var(--positive); }
+.bs-life tbody td[data-tone="down"] { color: var(--negative); }
+
+.bs-events { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0 24px; margin: 8px 0 12px; }
+.bs-events ul { margin: 0; padding: 0; list-style: none; }
+.bs-events li { padding: 5px 0; }
+.bs-events b { display: block; color: var(--white); font: 600 15px/20px var(--sans); }
+.bs-events small { color: var(--gray); font: 400 13px/18px var(--sans); }
+.bs-events [data-shut] b { color: var(--gray); font-weight: 500; }
+.fm-shell .bs-cols h3 { margin: 12px 0 4px; font: 700 20px/24px var(--display); }
+.fm-shell .bs-cols > div:last-child > h3 { margin-top: 0; }
+
+.bs-people { display: grid; margin: 0; padding: 0; list-style: none; }
+.bs-people li { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 6px 0; border-top: 1px solid var(--line); }
+.bs-people .portrait.sm { display: block; width: 36px; border-radius: 4px; overflow: hidden; }
+.bs-people b { display: block; color: var(--white); font: 600 15px/20px var(--sans); }
+.bs-people small { color: var(--gray); font: 400 13px/18px var(--sans); }
+.bs-people em { margin-inline-start: 8px; color: var(--negative); font: 600 13px/18px var(--sans); }
+.bs-people strong { color: var(--white); font: 700 18px/22px var(--display); white-space: nowrap; }
+.bs-left .bs-people { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0 24px; }
+
+.bs-asks { display: grid; gap: 12px; margin: 20px 0 0; }
+.bs-asks dt { color: var(--white); font: 600 15px/20px var(--sans); }
+.bs-asks dd { max-width: 72ch; margin: 2px 0 0; color: var(--gray); font: 400 14px/20px var(--sans); }
+
+@container fm-work (width < 860px) {
+  .bs-head, .bs-cols { grid-template-columns: minmax(0, 1fr); }
+  .bs-cols { gap: 20px; }
+}
+@container fm-work (width < 560px) {
+  .fm-shell .bs-places { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .fm-shell .bs-places > a > :is(img, i) { height: 68px; }
+  .fm-shell .bs-places > a { grid-template-columns: minmax(0, 1fr); }
+  .bs-move { padding: 14px 12px; }
+  .fm-shell .bs-head h2 { font-size: 32px; line-height: 34px; }
+  .bs-life tbody td { font-size: 19px; }
+  .bs-life tbody td, .bs-life thead th { padding-inline-start: 10px; }
+}

@@ -1,5 +1,5 @@
 // Contas (e-mail + senha) + entitlement da conta vitalícia (preço: PIX_PRICE_CENTS).
-// Ações (POST body.action): signup | emailSignup | setPassword | login | me | checkout | claim | export | delete.
+// Ações (POST body.action): signup | emailSignup | setPassword | login | me | summary | checkout | claim | export | delete | invite | inviteGift.
 // - senha: scrypt (node:crypto), guardada como "salt:hash".
 // - token: HMAC-SHA256 stateless ("body.sig", body = email|exp), env APP_SECRET.
 // - checkout: cria uma Checkout Session (preço PIX_PRICE_CENTS) ligada à conta; fallback Payment Link.
@@ -8,6 +8,7 @@ import { neon, type NeonQueryFunction } from '@neondatabase/serverless';
 import { scryptSync, randomBytes, timingSafeEqual } from 'node:crypto';
 import { ADMIN_SESSION_TTL_SEC, accountTokenNeedsRefresh, respondMissingSecret, signAdminSession, verifyAccountToken } from '../server/auth.js';
 import {
+  accessOverridesDdl,
   accountReference,
   assignFounderNumbers,
   checkoutBase,
@@ -23,25 +24,30 @@ import {
   cleanEnv,
   COIN_TIERS,
   findPaidCheckoutForEmail,
+  paidMethodEvidence,
   passTier,
   PASS_PRICE_CENTS,
   retrieveCheckout,
   stripeClient,
   stripeBrlPresentation,
 } from '../server/payments.js';
+import { openSave } from '../server/cloud-save-codec.js';
+import { eraseAccount } from '../server/erase-account.js';
 import { claimPaidOrders } from '../server/paid-credit.js';
 import { ultEconomySchemaQueries, type SqlTag } from '../server/ultimate-economy.js';
 import { mailConfigured, sendMail } from '../server/mail.js';
 import { findReusableCharge, rememberCharge } from '../server/order-settle.js';
+import { exportReferrals, giveAccount, inviteStatus, openInvite, recordReferral, referralsOff, settleDue } from '../server/referrals.js';
 
 // [preço] cobrança de cartão da vitalícia (signup, login e checkout): Checkout
 // Session com PIX_PRICE_CENTS; Stripe ausente ou com erro → Payment Link legado.
 async function safeCheckoutUrl(email: string, origin: unknown): Promise<string> {
   try { return await accountCheckoutUrl(email, origin); } catch { return checkoutUrl(email); }
 }
+import { loadAccountSummary } from '../server/account-summary.js';
 import { nickProblem, nickTaken, normalizeNick } from '../server/nick.js';
 import { emailSignupDecision, isSetupHash, makeSetupHash, setupKeyMatches, setupKeyValid } from '../server/setup-password.js';
-import { clientIp, rateLimitHit, respondLimited, type RateRule, type RateSql } from '../server/rate-limit.js';
+import { clientIp, LOGIN_RATE, rateLimitHit, respondLimited, type RateRule, type RateSql } from '../server/rate-limit.js';
 import { issueAccountToken, raiseSessionFloor, raiseSessionFloorIfPending, sessionEmail, sessionFloorDdl, unknownCredential } from '../server/session.js';
 
 interface Res { status: (code: number) => { json: (b: unknown) => void }; setHeader: (k: string, v: string) => void; }
@@ -59,6 +65,7 @@ function ensureUltSchema(sql: SqlTag): Promise<void> {
   return ultSchemaPromise;
 }
 let founderAuditAt = 0;
+let inviteSweepAt = 0;
 // Cache em memória da contagem pública de Fundadores (prova social). Serve de
 // rate-limit natural: por instância, no máximo 1 query/min mesmo sob rajada;
 // o Cache-Control público (5 min) segura o resto na CDN/navegador.
@@ -84,6 +91,8 @@ async function ensureAccountSchema(sql: AccountSql): Promise<void> {
       // última cobrança pedida pelo cadastro pendente: enquanto ela pode ser paga, outra credencial não toma o cadastro
       sql`ALTER TABLE rtm_pending_signups ADD COLUMN IF NOT EXISTS held_at TIMESTAMPTZ`,
       sessionFloorDdl(sql),
+      sql`CREATE TABLE IF NOT EXISTS rtm_webhook_events (provider TEXT NOT NULL, event_key TEXT NOT NULL, correlation_id TEXT, created_at TIMESTAMPTZ DEFAULT now(), PRIMARY KEY (provider, event_key))`,
+      accessOverridesDdl(sql),
       sql`CREATE TABLE IF NOT EXISTS rtm_saves (email TEXT, slot TEXT, data TEXT, updated_at BIGINT DEFAULT 0, PRIMARY KEY (email, slot))`,
       sql`CREATE TABLE IF NOT EXISTS rtm_ranking (email TEXT PRIMARY KEY, nick TEXT, mmr INT DEFAULT 1000, wins INT DEFAULT 0, losses INT DEFAULT 0, peak INT DEFAULT 1000, updated_at TIMESTAMPTZ DEFAULT now())`,
       sql`CREATE TABLE IF NOT EXISTS rtm_season_archive (season INT, email TEXT, nick TEXT, mmr INT, division TEXT, place INT, PRIMARY KEY (season, email))`,
@@ -144,7 +153,8 @@ function verifyPw(pw: string, stored: string): boolean {
   const orig = Buffer.from(h, 'hex');
   return calc.length === orig.length && timingSafeEqual(calc, orig);
 }
-// token de conta (HMAC com APP_SECRET, 180 dias) — implementação em server/auth.ts.
+// token de conta (HMAC com APP_SECRET, 180 dias) — implementação em server/auth.ts;
+// a marca da credencial e o piso de sessão em server/session.ts.
 // Tiers de coins do Ultimate: COIN_TIERS em server/payments.ts (fonte única,
 // o woovi-webhook usa a mesma tabela).
 
@@ -154,12 +164,15 @@ function verifyPw(pw: string, stored: string): boolean {
 // flood de cadastro e o 'me' que chamava o Stripe em toda request.
 const RATE = {
   signup: { ip: [10, 3600], email: [5, 3600] },
-  login: { ip: [30, 900], email: [10, 900] },
+  login: LOGIN_RATE, // o launcher soma no mesmo contador
   me: { ip: [120, 60] },
   resetRequest: { ip: [10, 3600], email: [5, 3600] },
   resetConfirm: { ip: [30, 3600], email: [10, 3600] },
   setNick: { ip: [20, 3600], email: [5, 86400] },
   setPassword: { ip: [20, 3600], email: [10, 3600] },
+  invite: { ip: [60, 60] },
+  inviteNew: { ip: [10, 3600], email: [5, 3600] },
+  inviteGift: { ip: [20, 3600], email: [20, 3600] },
 } as const;
 // reconciliação com o Stripe (list de 100 sessões com expand) no máx. 1x a cada
 // 2 min por e-mail: o 'me' de um cadastro pendente não vira flood na API do Stripe.
@@ -191,7 +204,8 @@ export default async function handler(
     // o valor do servidor. Aqui responde na hora e com a mesma fonte do checkout.
     if (/[?&]price=1(&|$)/.test(String(req.url ?? ''))) {
       res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=60, stale-while-revalidate=300');
-      res.status(200).json({ priceCents: accountPriceCents() });
+      // accounts: sem banco (link de teste da Vercel) não há conta, e o jogo esconde a porta em vez de provocar um erro.
+      res.status(200).json({ priceCents: accountPriceCents(), accounts: !!cleanEnv(process.env.DATABASE_URL) });
       return;
     }
     const dbUrl = cleanEnv(process.env.DATABASE_URL);
@@ -255,11 +269,15 @@ export default async function handler(
     if (!accounts.length) { res.status(404).json({ error: 'Conta não encontrada.' }); return; }
 
     if (action === 'export') {
-      const [saves, ranking, seasons, payments] = await Promise.all([
-        sql`SELECT slot, data, updated_at FROM rtm_saves WHERE email=${em} ORDER BY slot`,
+      const [saves, ranking, seasons, payments, invites] = await Promise.all([
+        // light: só a lista. A resposta não pode passar de 4,5 MB, e o jogo novo busca o texto de um save por vez.
+        body.light === true
+          ? sql`SELECT slot, updated_at FROM rtm_saves WHERE email=${em} ORDER BY slot`
+          : sql`SELECT slot, data, updated_at FROM rtm_saves WHERE email=${em} ORDER BY slot`,
         sql`SELECT nick, mmr, wins, losses, peak, updated_at FROM rtm_ranking WHERE email=${em}`,
         sql`SELECT season, nick, mmr, division, place FROM rtm_season_archive WHERE email=${em} ORDER BY season DESC`,
         sql`SELECT session_id, created_at FROM rtm_payment_sessions WHERE email=${em} ORDER BY created_at DESC`,
+        exportReferrals(sql, em),
       ]);
       res.status(200).json({
         exportedAt: new Date().toISOString(),
@@ -271,10 +289,11 @@ export default async function handler(
           founderNo: accounts[0].founder_no != null ? Number(accounts[0].founder_no) : null,
           createdAt: accounts[0].created_at,
         },
-        cloudSaves: saves.map((row) => ({ slot: row.slot, data: row.data, updatedAt: Number(row.updated_at ?? 0) })),
+        cloudSaves: saves.map((row) => ({ slot: row.slot, data: typeof row.data === 'string' ? openSave(row.data) : row.data, updatedAt: Number(row.updated_at ?? 0) })),
         ranking: ranking[0] ?? null,
         seasonHistory: seasons,
         paymentReferences: payments,
+        invites,
         note: 'O hash da senha não integra a exportação por segurança. Dados mantidos diretamente pelo Stripe devem ser solicitados ao processador.',
       });
       return;
@@ -284,16 +303,7 @@ export default async function handler(
       res.status(403).json({ error: 'Senha incorreta. A conta não foi excluída.' });
       return;
     }
-    await sql.transaction([
-      sql`DELETE FROM rtm_saves WHERE email=${em}`,
-      sql`DELETE FROM rtm_ranking WHERE email=${em}`,
-      sql`DELETE FROM rtm_season_archive WHERE email=${em}`,
-      sql`DELETE FROM rtm_payment_sessions WHERE email=${em}`,
-      sql`DELETE FROM rtm_paid_emails WHERE email=${em}`,
-      sql`DELETE FROM rtm_pending_signups WHERE email=${em}`,
-      sql`DELETE FROM rtm_session_floor WHERE email=${em}`,
-      sql`DELETE FROM rtm_accounts WHERE email=${em}`,
-    ]);
+    await eraseAccount(sql, em);
     res.status(200).json({ deleted: true });
     return;
   }
@@ -314,7 +324,13 @@ export default async function handler(
       sql`INSERT INTO rtm_accounts (email, nick, pass_hash, paid, stripe_ref)
           SELECT email, nick, COALESCE(${credential}::text, pass_hash), true, ${accountReference(em)} FROM rtm_pending_signups WHERE email=${em}
           ON CONFLICT (email) DO UPDATE SET paid=true`,
-      sql`UPDATE rtm_accounts SET paid=true, stripe_ref=${accountReference(em)}, payment_method=COALESCE(payment_method, 'stripe') WHERE email=${em}`,
+      // com sessão do Stripe o método é cartão (e vence o 'admin' de um grant
+      // antigo, como no webhook). Sem sessão, quem pagou foi achado em
+      // rtm_paid_emails: pode ser Pix ou cortesia, então só grava o que tem prova.
+      sessionId
+        ? sql`UPDATE rtm_accounts SET paid=true, stripe_ref=${accountReference(em)},
+              payment_method=CASE WHEN payment_method IS NULL OR payment_method='admin' THEN 'stripe' ELSE payment_method END WHERE email=${em}`
+        : sql`UPDATE rtm_accounts SET paid=true, stripe_ref=${accountReference(em)}, payment_method=COALESCE(payment_method, ${paidMethodEvidence(sql, em)}) WHERE email=${em}`,
       sql`DELETE FROM rtm_pending_signups WHERE email=${em}`,
     ];
     if (sessionId) stmts.push(sql`INSERT INTO rtm_payment_sessions (session_id, email) VALUES (${sessionId}, ${em}) ON CONFLICT (session_id) DO NOTHING`);
@@ -334,6 +350,11 @@ export default async function handler(
   const ensureReference = async (em: string): Promise<void> => {
     await sql`UPDATE rtm_accounts SET stripe_ref=${accountReference(em)} WHERE email=${em} AND stripe_ref IS DISTINCT FROM ${accountReference(em)}`;
   };
+  // acesso revogado pelo admin (reembolso, fraude): pagamento anterior não conta mais
+  const revokedAtMs = async (em: string): Promise<number> => {
+    const r = await sql`SELECT revoked_at FROM rtm_access_overrides WHERE email=${em} AND revoked_at IS NOT NULL`;
+    return r.length ? new Date(r[0].revoked_at as string).getTime() || 0 : 0;
+  };
   // cobrança pedida pelo cadastro pendente: segura o cadastro enquanto ela pode ser paga
   const holdPending = async (em: string): Promise<void> => {
     await sql`UPDATE rtm_pending_signups SET held_at=now() WHERE email=${em}`;
@@ -344,7 +365,7 @@ export default async function handler(
     if (p.length) { await markPaid(em); return true; }
     if (reconcileStripe && !(await rateLimitHit(rsql, [{ key: `stripe-recon:${em}`, limit: 1, windowSec: STRIPE_RECON_WINDOW_SEC }])).limited) {
       try {
-        const session = await findPaidCheckoutForEmail(stripeClient(), em);
+        const session = await findPaidCheckoutForEmail(stripeClient(), em, await revokedAtMs(em));
         if (session) { await markPaid(em, session.id); return true; }
       } catch (error) {
         console.error('stripe_reconciliation_failed', error instanceof Error ? error.message : error);
@@ -385,7 +406,7 @@ export default async function handler(
       return;
     }
     const passHash = samePerson ? String(pend[0].pass_hash) : hashPw(password);
-    await sql`INSERT INTO rtm_pending_signups (email, nick, pass_hash) VALUES (${email}, ${nick}, ${passHash})
+    await sql`INSERT INTO rtm_pending_signups (email, nick, pass_hash) VALUES (${email}, ${nick || null}, ${passHash})
               ON CONFLICT (email) DO UPDATE SET nick=EXCLUDED.nick, pass_hash=EXCLUDED.pass_hash,
               created_at=CASE WHEN rtm_pending_signups.pass_hash = EXCLUDED.pass_hash THEN rtm_pending_signups.created_at ELSE now() END,
               held_at=CASE WHEN rtm_pending_signups.pass_hash = EXCLUDED.pass_hash THEN rtm_pending_signups.held_at ELSE NULL END`;
@@ -395,6 +416,7 @@ export default async function handler(
         await sql`UPDATE rtm_pending_signups SET ref=${a.ref}, utm_source=${a.utm_source}, utm_medium=${a.utm_medium}, utm_campaign=${a.utm_campaign}, offer_variant=${a.offer_variant} WHERE email=${email}`;
       }
     } catch { /* colunas ainda não migradas: segue sem atribuição */ }
+    await recordReferral(sql, email, body.invite);
     const url = await safeCheckoutUrl(email, body.origin);
     if (url) await holdPending(email);
     res.status(200).json({ token: issueAccountToken(email, passHash), email, nick, paid: false, pending: true, founder: false, founderNo: null, admin: false, url });
@@ -438,6 +460,7 @@ export default async function handler(
         await sql`UPDATE rtm_pending_signups SET ref=${a.ref}, utm_source=${a.utm_source}, utm_medium=${a.utm_medium}, utm_campaign=${a.utm_campaign}, offer_variant=${a.offer_variant} WHERE email=${email}`;
       }
     } catch { /* colunas ainda não migradas: segue sem atribuição */ }
+    await recordReferral(sql, email, body.invite);
     res.status(200).json({ token: issueAccountToken(email, setupHash), email, nick: '', paid: false, pending: true, needsPassword: true, founder: false, founderNo: null, admin: false });
     return;
   }
@@ -468,6 +491,7 @@ export default async function handler(
       ? await sql`UPDATE rtm_accounts SET pass_hash=${newHash}, nick=COALESCE(${nick || null}, nick) WHERE email=${em} AND pass_hash=${String(row[0].pass_hash)} RETURNING email`
       : await sql`UPDATE rtm_pending_signups SET pass_hash=${newHash}, nick=COALESCE(${nick || null}, nick) WHERE email=${em} AND pass_hash=${String(row[0].pass_hash)} RETURNING email`;
     if (!upd.length) { res.status(409).json({ error: 'A senha já foi criada. Entre com ela.' }); return; }
+    // quem acabou de criar a senha segue dentro do jogo com uma sessão nova
     res.status(200).json({ ok: true, nick, token: issueAccountToken(em, newHash) });
     return;
   }
@@ -501,9 +525,11 @@ export default async function handler(
       subject: `Seu código pra trocar a senha: ${code}`,
       text: `Alguém (esperamos que você) pediu pra trocar a senha da sua conta no Road to Major.\n\nSeu código: ${code}\n\nEle vale por 30 minutos. Se não foi você, ignore este e-mail — sua senha continua a mesma.`,
     });
+    // a conta ganha por indicação pode já ter vencido o prazo: sai agora, e o código abaixo chega
+    await inviteStatus(sql, email).catch(() => null);
     // só gera/envia se o e-mail EXISTE (conta ativa ou cadastro pendente) — mas a
     // resposta é idêntica nos dois casos.
-    const known = await sql`SELECT 1 FROM rtm_accounts WHERE email=${email} UNION SELECT 1 FROM rtm_pending_signups WHERE email=${email}`;
+    const known = await sql`SELECT 1 FROM rtm_accounts WHERE email=${email} UNION SELECT 1 FROM rtm_pending_signups WHERE email=${email} UNION SELECT 1 FROM rtm_paid_emails WHERE email=${email}`;
     if (known.length) {
       // throttle: 1 código por minuto (reenvio silencioso — resposta igual).
       const recent = await sql`SELECT 1 FROM rtm_password_resets WHERE email=${email} AND created_at > now() - interval '60 seconds'`;
@@ -552,6 +578,13 @@ export default async function handler(
     await raiseSessionFloor(sql, email);
     await sql`UPDATE rtm_accounts SET pass_hash=${newHash} WHERE email=${email}`;
     await sql`UPDATE rtm_pending_signups SET pass_hash=${newHash} WHERE email=${email}`;
+    // pagou mas a conta nunca nasceu (sem cadastro pendente): o código provou a
+    // posse do e-mail, então a conta nasce aqui. Antes esse pagante ficava preso:
+    // o Pix em 1 passo dizia "já tem conta" e a recuperação não achava ninguém.
+    await sql`INSERT INTO rtm_accounts (email, pass_hash, paid, stripe_ref, payment_method)
+      SELECT p.email, ${newHash}, true, ${accountReference(email)}, ${paidMethodEvidence(sql, email)} FROM rtm_paid_emails p
+      WHERE p.email=${email} AND NOT EXISTS (SELECT 1 FROM rtm_pending_signups s WHERE s.email = p.email)
+      ON CONFLICT (email) DO NOTHING`;
     await sql`DELETE FROM rtm_password_resets WHERE email=${email}`;
     res.status(200).json({ ok: true });
     return;
@@ -582,6 +615,46 @@ export default async function handler(
     // dupla chave: token antigo (reserva) válido → devolve um assinado com a APP_SECRET
     const refreshed = accountTokenNeedsRefresh(String(body.token ?? '')) ? { token: issueAccountToken(em, r[0].pass_hash) } : {};
     res.status(200).json({ email: em, nick: r[0].nick, paid, needsPassword: isSetupHash(r[0].pass_hash), priceCents: accountPriceCents(), ...(await founderOf(em)), ...refreshed });
+    return;
+  }
+
+  // summary: o que a tela "Sua conta" mostra além do que o `me` devolve.
+  if (action === 'summary') {
+    if (await limited('me')) return;
+    const em = await verifyToken(String(body.token ?? ''));
+    if (!em) { res.status(401).json({ error: 'Sessão inválida.' }); return; }
+    const summary = await loadAccountSummary(sql, em);
+    if (!summary) { res.status(401).json({ error: 'Conta não encontrada.' }); return; }
+    res.status(200).json(summary);
+    return;
+  }
+
+  // invite: abre ou lê o link de indicação. inviteGift: dá uma conta de presente.
+  // Regras em server/referrals.ts. Sem a migration, responde off e o jogo esconde o painel.
+  if (action === 'invite' || action === 'inviteGift') {
+    if (await limited('invite')) return;
+    const em = body.token ? await verifyToken(String(body.token)) : null;
+    if (body.token && !em) { res.status(401).json({ error: 'Sessão inválida.' }); return; }
+    // o token de um cadastro que ainda não pagou não prova de quem é o e-mail
+    const owner = em && (await sql`SELECT 1 FROM rtm_accounts WHERE email=${em} AND paid`).length ? em : null;
+    try {
+      if (Date.now() - inviteSweepAt > 10 * 60_000) {
+        inviteSweepAt = Date.now();
+        await settleDue(sql).catch((e) => { if (!referralsOff(e)) console.error('referral_settle_failed', e instanceof Error ? e.message : e); });
+      }
+      if (action === 'inviteGift') {
+        if (!owner) { res.status(401).json({ error: 'Entre na sua conta para dar o presente.' }); return; }
+        if (await limited('inviteGift', owner)) return;
+        const r = await giveAccount(sql, owner, email);
+        res.status(r.status).json(r.body);
+        return;
+      }
+      const r = await openInvite(sql, { account: owner, email, code: body.code, secret: body.secret, tooMany: () => limited('inviteNew') });
+      if (r) res.status(r.status).json(r.body);
+    } catch (e) {
+      if (!referralsOff(e)) throw e;
+      res.status(200).json({ off: true }); // desligada não é erro: não suja o console de quem joga
+    }
     return;
   }
 
@@ -625,6 +698,7 @@ export default async function handler(
       res.status(200).json({ paid: true });
       return;
     }
+    await recordReferral(sql, em, body.invite); // cadastro feito antes de abrir o link do amigo
     await holdPending(em);
     // [preço] sessão dinâmica com PIX_PRICE_CENTS; falha no Stripe → Payment Link legado.
     res.status(200).json({ paid: false, priceCents: accountPriceCents(), url: await safeCheckoutUrl(em, body.origin) });
@@ -641,6 +715,7 @@ export default async function handler(
     const em = await verifyToken(String(body.token ?? ''));
     if (!em) { res.status(401).json({ error: 'Faça login antes de pagar.' }); return; }
     if (await resolvePaid(em, false, true)) { res.status(200).json({ paid: true }); return; }
+    await recordReferral(sql, em, body.invite);
     await holdPending(em);
     const appId = cleanEnv(process.env.OPENPIX_APP_ID);
     if (!appId) { res.status(500).json({ error: 'Pix indisponível: OPENPIX_APP_ID não configurada.' }); return; }
@@ -1008,6 +1083,10 @@ export default async function handler(
       }
       if (!checkoutBelongsToAccount(session, em)) {
         res.status(403).json({ error: 'O pagamento pertence a outra conta.' });
+        return;
+      }
+      if (session.created * 1000 <= await revokedAtMs(em)) {
+        res.status(403).json({ error: 'O acesso deste pagamento foi revogado. Fale com o suporte.' });
         return;
       }
       await markPaid(em, session.id);

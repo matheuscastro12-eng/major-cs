@@ -305,6 +305,7 @@ export async function adminUpsertLiveop(password: string, input: LiveopsUpsertBo
 export async function adminDeleteLiveop(password: string, id: string): Promise<boolean> {
   try {
     const res = await adminPost({ action: 'delete', password, id });
-    return res.ok;
+    const data = (await res.json().catch(() => ({}))) as { removed?: boolean };
+    return res.ok && data.removed !== false;
   } catch { return false; }
 }

@@ -1,0 +1,41 @@
+/* Relato de problema, tela de jogo quebrado e o aviso de alpha na Central. */
+dialog.report { width: min(560px, 100vw - 24px); padding: 0; }
+.report > div { padding: 20px; }
+.report header { position: static; height: auto; padding: 0; border: 0; background: none; white-space: normal; }
+.report header::before { content: none; }
+.report h2 { min-height: 0; margin: 0; padding: 0; border: 0; font: 700 28px/30px var(--display); }
+.report header button { display: grid; place-items: center; flex: none; width: 44px; height: 44px; margin: -8px -8px -8px 0; padding: 0; border: 0; background: none; }
+.report-kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 16px 0; }
+.report-kinds label { display: flex; align-items: center; min-height: 48px; padding: 8px 14px; border: 1px solid var(--control-edge); border-radius: 4px; font: 600 15px/20px var(--sans); cursor: pointer; }
+.report-kinds input { position: absolute; opacity: 0; pointer-events: none; }
+.report-kinds label:has(:checked) { border-color: var(--lamp); background: var(--raised); box-shadow: inset 0 0 0 1px var(--lamp); }
+.report-kinds label:has(:focus-visible) { outline: 3px solid var(--lamp); outline-offset: 2px; }
+.report-words { display: grid; gap: 6px; font: 600 14px/20px var(--sans); }
+.report textarea { box-sizing: border-box; width: 100%; min-height: 88px; padding: 12px; border: 1px solid var(--control-edge); border-radius: 4px; background: var(--bg); color: var(--text); font: 400 16px/24px var(--sans); resize: vertical; }
+.report textarea::placeholder { color: var(--muted); }
+.report .action { width: 100%; min-height: 52px; margin-top: 16px; }
+.report p { margin: 12px 0; color: var(--muted); font: 400 14px/20px var(--sans); }
+.report-more { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.report-more button { min-height: 44px; padding: 8px 12px; font: 600 14px/20px var(--sans); }
+.report details { margin-top: 12px; }
+.report summary { padding: 8px 0; font: 600 14px/20px var(--sans); cursor: pointer; }
+.report pre { max-height: 220px; margin: 0; padding: 12px; overflow: auto; background: var(--bg); font: 400 12px/18px var(--sans); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.crash { --accent: var(--tr); display: grid; place-items: center; }
+.crash main { box-sizing: border-box; width: min(640px, 100%); padding: 24px var(--gutter); }
+.crash h1 { margin: 0; }
+.crash p { margin: 12px 0 24px; color: var(--muted); font: 400 18px/27px var(--sans); }
+.crash main > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.crash button { min-height: 48px; padding: 8px 18px; }
+.crash section { margin-top: 32px; }
+.crash section p { margin: 0 0 12px; font: 400 15px/22px var(--sans); }
+
+.alpha-note { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0 0 16px; font: 400 14px/20px var(--sans); }
+.alpha-note b, .brand small { padding: 3px 7px; border-radius: 3px; background: var(--lamp); color: #080b10; font: 700 13px/16px var(--sans); letter-spacing: 0; text-transform: none; }
+.alpha-note span { flex: 1 1 240px; }
+.alpha-note button { min-height: 44px; padding: 0 14px; }
+.brand small { margin-left: 8px; font-style: normal; font-size: 12px; }
+@media (max-width: 700px) {
+  /* A faixa da Central já diz que é alpha, com o mesmo botão. */
+  .brand small, .rtm header .tool[data-report] { display: none; }
+}

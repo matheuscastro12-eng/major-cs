@@ -28,6 +28,13 @@ export interface RateDecision {
   key?: string;          // a regra que estourou
 }
 
+/** Senha errada no site e no launcher soma no mesmo contador: [tentativas, janela em segundos]. */
+export const LOGIN_RATE = { ip: [30, 900], email: [10, 900] } as const;
+export const loginRules = (ip: string, email: string): RateRule[] => [
+  { key: `login:ip:${ip}`, limit: LOGIN_RATE.ip[0], windowSec: LOGIN_RATE.ip[1] },
+  { key: `login:email:${email}`, limit: LOGIN_RATE.email[0], windowSec: LOGIN_RATE.email[1] },
+];
+
 let schemaReady = false;
 let lastCleanupAt = 0;
 const CLEANUP_MS = 6 * 60 * 60_000;

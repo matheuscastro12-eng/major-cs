@@ -1,0 +1,80 @@
+/* Academy: usa a folha do Mercado (blocos, tabela, filtros). Aqui só o que é dele. */
+.ac .crest { flex: none; width: 24px; height: 24px; object-fit: contain; }
+.ac-name { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.ac-name .crest { width: 52px; height: 52px; }
+.fm-shell .ac h1:focus { outline: none; }
+.ac-name p { color: var(--muted); font: 400 15px/22px var(--sans); }
+.ac .mkt-head dl { flex-wrap: wrap; }
+.ac-num { font: 700 20px/24px var(--display); }
+.ac-on { color: var(--text) !important; font-weight: 600; }
+.ac-line { display: block; }
+.ac-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.fm-shell .ac .fm-choice { width: auto; margin: 0; justify-content: center; }
+.ac-squad .ac-acts { flex-wrap: nowrap; justify-content: flex-end; }
+.fm-shell .ac .fm-choice[aria-pressed="true"] { border-color: var(--accent); background: var(--selected); }
+
+/* O jogo da semana */
+.ac-next { display: flex; align-items: center; gap: 14px; width: 100%; padding: 14px 16px; border-radius: 8px; background: var(--panel); }
+.ac-next .crest { width: 44px; height: 44px; }
+.ac-next > span:not(.portrait) { display: grid; flex: 1; min-width: 0; }
+.ac-next b { font: var(--subtitle); }
+.ac-next > p { display: grid; justify-items: end; }
+.ac-next strong { font: var(--kpi); }
+.ac-games { display: grid; }
+.ac-games > li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: baseline; gap: 12px; padding: 7px 0; border-top: 1px solid var(--line); }
+.ac-games > li > span:first-child { grid-column: 1 / 3; }
+.ac-games > li > b { min-width: 52px; font: 700 17px/22px var(--display); }
+.ac-games [data-won] > span { font-weight: 600; }
+
+/* Tabela da divisão */
+.ac-table { border-collapse: collapse; font: 400 15px/22px var(--sans); }
+.fm-shell .ac-table :is(th, td) { padding: 6px 10px 6px 0; border: 0; border-top: 1px solid var(--line); background: none; color: var(--text); font-weight: 400; text-align: end; }
+.fm-shell .ac-table thead th { border-top: 0; color: var(--muted); font: var(--label); }
+.fm-shell .ac-table :is(th, td):is(:first-child, :nth-child(2)) { text-align: start; }
+.ac-table tbody th > span { display: flex; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+.fm-shell .ac-table tr[aria-current] > * { background: var(--selected); font-weight: 600; }
+.fm-shell .ac-table tr[data-cut] > * { border-bottom: 2px solid var(--control-edge); }
+
+/* Deixar rodar ou investir */
+.ac-pace { display: flex; flex-wrap: wrap; gap: 12px 40px; }
+.ac-pace dt, .ac-pace dd + dd { color: var(--muted); font: var(--label); }
+.ac-pace dt + dd { font: var(--kpi); }
+.ac-pace [data-on] dt + dd { color: var(--positive); }
+
+/* Elenco e garotos de fora */
+.fm-shell .ac-squad td[data-cell="act"] { padding-inline-end: 0; }
+.fm-shell .ac-squad :is(td, .fm-choice) { white-space: normal; }
+.fm-shell .ac-squad td:is(:nth-child(2), :nth-child(4)) { white-space: nowrap; }
+.fm-shell .ac-squad .fm-choice { overflow-wrap: normal; word-break: normal; }
+.ac-hunt > li { flex-wrap: wrap; }
+.ac-hunt .ac-worth { display: grid; grid-template-columns: auto auto; align-items: baseline; justify-content: end; gap: 0 6px; min-width: 170px; text-align: end; }
+.ac-hunt .ac-worth > small:last-child { grid-column: 1 / -1; }
+.ac-hunt > li > .ac-acts { justify-content: flex-end; min-width: 210px; }
+.ac-said { min-height: 22px; color: var(--text); font: 600 15px/22px var(--sans); }
+.ac-bid { display: flex; flex-wrap: wrap; flex-basis: 100%; align-items: end; gap: 12px; padding: 12px 0 8px; }
+.ac-bid label { display: grid; gap: 4px; margin: 0; color: var(--muted); font: var(--label); }
+.fm-shell .ac-bid :is(input, select, button) { min-height: 44px; margin: 0; }
+.fm-shell .ac-bid .fm-cta { width: auto; padding-inline: 20px; }
+
+@container fm-work (width < 860px) {
+  .ac-squad, .ac-squad tbody { display: grid; }
+  .ac-squad thead { display: none; }
+  .ac-squad tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; padding: 12px 0; border-top: 1px solid var(--line); }
+  .fm-shell .ac-squad :is(th, td) { display: block; padding: 0; border: 0; }
+  .fm-shell .ac-squad td:nth-child(n) { white-space: normal; }
+  .ac-squad tr > :is(th, [data-cell="act"]) { grid-column: 1 / -1; }
+  .ac-squad .ac-acts { flex-wrap: wrap; justify-content: flex-start; }
+  .ac-squad td[data-label]::before { content: attr(data-label); display: block; color: var(--muted); font: var(--label); }
+}
+@container fm-work (width < 560px) {
+  .ac .mkt-head { grid-template-columns: minmax(0, 1fr); }
+  .ac .mkt-head dl { grid-area: auto; gap: 12px 24px; }
+  .ac .mkt-feed > li { flex-wrap: wrap; }
+  .ac-hunt .ac-worth { justify-content: start; min-width: 0; text-align: start; }
+  .ac-hunt > li > .ac-acts, .ac .mkt-feed > li > .ac-acts { flex-basis: 100%; justify-content: flex-start; min-width: 0; }
+  .fm-shell .ac .ac-acts .fm-choice { flex: 1 1 auto; }
+  .ac-hunt .ac-worth { flex: none; margin-inline-start: 72px; }
+  .ac .ac-hunt > li > span:not(.portrait) { flex-basis: calc(100% - 90px); }
+  .ac-bid > * { flex: 1 1 100%; }
+  .fm-shell .ac .mkt-roles button { height: auto; min-height: 44px; white-space: normal; overflow-wrap: anywhere; }
+}

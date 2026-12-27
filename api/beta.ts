@@ -77,14 +77,11 @@ export default async function handler(
     // usuário pede acesso pelo nick
     if (action === 'request') {
       if (!key) { res.status(400).json({ error: 'nick obrigatório' }); return; }
-      const existing = await sql`SELECT status FROM beta_requests WHERE nick_key = ${key}`;
-      if (existing.length > 0) {
-        // já existe: não rebaixa um aprovado; mantém o status atual
-        res.status(200).json({ ok: true, status: existing[0].status });
-        return;
-      }
-      await sql`INSERT INTO beta_requests (nick_key, nick) VALUES (${key}, ${nick})`;
-      res.status(200).json({ ok: true, status: 'pending' });
+      // já existe: não rebaixa um aprovado; mantém o status atual. ON CONFLICT
+      // porque dois cliques juntos passavam pelo SELECT e o 2º INSERT dava 500.
+      await sql`INSERT INTO beta_requests (nick_key, nick) VALUES (${key}, ${nick}) ON CONFLICT (nick_key) DO NOTHING`;
+      const row = await sql`SELECT status FROM beta_requests WHERE nick_key = ${key}`;
+      res.status(200).json({ ok: true, status: row[0]?.status ?? 'pending' });
       return;
     }
 
@@ -102,7 +99,9 @@ export default async function handler(
       const rows = await sql`
         SELECT nick, status, created_at, updated_at FROM beta_requests
         ORDER BY (status = 'pending') DESC, updated_at DESC LIMIT 500`;
-      res.status(200).json({ requests: rows });
+      // o LIMIT corta a lista; os totais dizem quantos existem de verdade
+      const counts = await sql`SELECT status, count(*)::int AS n FROM beta_requests GROUP BY status`;
+      res.status(200).json({ requests: rows, counts: Object.fromEntries(counts.map((c) => [String(c.status), Number(c.n)])) });
       return;
     }
 
@@ -110,8 +109,9 @@ export default async function handler(
       if (!(await adminOk())) return;
       const decision = body.decision === 'approve' ? 'approved' : body.decision === 'reject' ? 'rejected' : null;
       if (!key || !decision) { res.status(400).json({ error: 'dados inválidos' }); return; }
-      await sql`
-        UPDATE beta_requests SET status = ${decision}, updated_at = now() WHERE nick_key = ${key}`;
+      const upd = await sql`
+        UPDATE beta_requests SET status = ${decision}, updated_at = now() WHERE nick_key = ${key} RETURNING nick`;
+      if (!upd.length) { res.status(404).json({ error: 'pedido não encontrado' }); return; }
       res.status(200).json({ ok: true, status: decision });
       return;
     }

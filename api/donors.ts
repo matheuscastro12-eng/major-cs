@@ -30,8 +30,9 @@ export default async function handler(
         SELECT name, amount, message, source, created_at
         FROM donors ORDER BY created_at DESC LIMIT 100`;
       const total = await sql`SELECT COALESCE(SUM(amount), 0) AS total, COUNT(*) AS n FROM donors`;
-      res.status(200).json({ donors: rows, total: Number(total[0].total), count: Number(total[0].n) });
+      res.status(200).json({ donors: rows.map((r) => ({ ...r, amount: Number(r.amount) || 0 })), total: Number(total[0].total), count: Number(total[0].n) });
     } catch (e) {
+      res.setHeader('Cache-Control', 'no-store'); // erro não pode ficar 5 min na CDN
       internalError(res, 'donors_get', e);
     }
     return;
@@ -53,7 +54,9 @@ export default async function handler(
       res.status(400).json({ error: 'nome obrigatório' });
       return;
     }
-    const amount = Math.max(0, Math.min(100000, Number(body.amount) || 0));
+    const rawAmount = Number(body.amount ?? 0);
+    if (!Number.isFinite(rawAmount) || rawAmount < 0) { res.status(400).json({ error: 'valor inválido' }); return; }
+    const amount = Math.min(100000, Math.round(rawAmount * 100) / 100);
     const message = String(body.message ?? '').slice(0, 200);
     const source = ['pixgg', 'kofi', 'outro'].includes(String(body.source)) ? String(body.source) : 'pixgg';
     try {

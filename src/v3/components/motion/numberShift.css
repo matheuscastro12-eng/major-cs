@@ -1,0 +1,62 @@
+/* Número que muda. Os algarismos rolam do valor velho ao novo, e a diferença com a causa entra ao lado.
+   Só transform e opacity, no compositor: roda liso mesmo com a tela de trás ainda montando. */
+.shift { white-space: nowrap; }
+.shift[data-on] { position: relative; display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; white-space: normal; }
+.shift[data-on="stay"][data-place="below"] { flex-direction: column; align-items: flex-start; }
+.shift[data-on="float"] { flex-wrap: nowrap; }
+.shift-fig { white-space: nowrap; }
+.shift-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; user-select: none; }
+
+/* O id não existe: só dá força à regra, porque a peça entra em telas que estilizam todo `span` de dentro. */
+:is(#shift, .shift-d) { position: relative; display: inline-block; width: auto; margin: 0; padding: 0; font: inherit; color: inherit; clip-path: inset(0 -0.08em); }
+:is(#shift, .shift-d)[data-whole] { clip-path: inset(0 -6ch); }
+:is(#shift, .shift-d) > span { opacity: 0; font: inherit; }
+:is(#shift, .shift-d)::after {
+  content: attr(data-pass);
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  text-align: center;
+  white-space: pre;
+  transform: translateY(var(--shift-rest));
+  animation: shift-roll var(--m-count, 420ms) var(--m-out, cubic-bezier(0.23, 1, 0.32, 1)) calc(var(--shift-wait) + var(--shift-nth) * 24ms) backwards;
+}
+@keyframes shift-roll { from { transform: translateY(var(--shift-go)); } }
+
+.shift-note {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 6px;
+  color: var(--muted);
+  font: 500 12px/16px var(--font-ui);
+  text-align: start;
+  text-transform: none;
+  letter-spacing: 0;
+  animation: shift-in 200ms var(--m-out, cubic-bezier(0.23, 1, 0.32, 1)) calc(var(--shift-wait) + 140ms) backwards;
+  transition: opacity 180ms ease;
+}
+.shift-note[data-dir="down"] { --shift-off: -5px; }
+.shift-note[data-leaving] { opacity: 0; }
+@keyframes shift-in { from { opacity: 0; transform: translateY(var(--shift-off, 5px)); } }
+/* Mesma etiqueta do efeito previsto (.fm-effects): o que a opção prometeu é o que a conta mostra. */
+.shift-by { flex: none; padding: 2px 6px; border-radius: 4px; background: var(--raised); color: var(--text); font-weight: 700; white-space: nowrap; }
+[data-tone="good"] > .shift-by { background: color-mix(in srgb, var(--positive) 12%, var(--panel)); color: var(--positive); }
+[data-tone="bad"] > .shift-by { background: color-mix(in srgb, var(--negative) 12%, var(--panel)); color: var(--negative); }
+/* Não coube ao lado: a causa desce inteira para a linha de baixo. */
+.shift-why { flex: 0 1 auto; overflow-wrap: break-word; }
+
+/* Sem lugar reservado: flutua ao lado do número e não empurra nada. */
+.shift[data-on="float"] > .shift-note { position: absolute; z-index: 3; flex-wrap: nowrap; width: max-content; pointer-events: none; }
+.shift[data-on="float"][data-place="end"] > .shift-note { inset-block-start: calc(50% - 10px); inset-inline-start: calc(100% + 6px); }
+.shift[data-on="float"][data-place="above"] > .shift-note { inset-block-end: 100%; inset-inline-start: 0; }
+.shift[data-on="float"][data-place="below"] > .shift-note { inset-block-start: 100%; inset-inline-start: 0; }
+.shift[data-on="float"] > .shift-note:has(.shift-why) { padding-inline-end: 8px; border-radius: 4px; background: var(--raised); box-shadow: 0 0 0 1px var(--line); }
+.shift[data-on="float"] .shift-why { flex: none; max-width: 26ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+@media (prefers-reduced-motion: reduce) {
+  :is(#shift, .shift-d)::after { animation: none; }
+  .shift-note { animation-name: shift-fade; }
+}
+@keyframes shift-fade { from { opacity: 0; } }

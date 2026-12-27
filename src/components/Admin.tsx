@@ -536,7 +536,8 @@ function DonorsAdminPanel() {
         body: JSON.stringify({
           password: adminPassword(),
           name: name.trim(),
-          amount: Number(amount.replace(',', '.')) || 0,
+          // "1.000,00" virava NaN e a doação entrava com R$ 0
+          amount: Number(amount.includes(',') ? amount.replace(/\./g, '').replace(',', '.') : amount) || 0,
           message: message.trim(),
           source,
         }),

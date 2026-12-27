@@ -32,7 +32,7 @@ test('varredura: regras do que conta como import de runtime', () => {
 
 test('nenhum import relativo sem .js na cadeia de runtime de api/', () => {
   const { files, violations } = scanApiImportGraph(ROOT);
-  assert.ok(files.includes('api/ranking.ts') && files.includes('src/engine/ultimate/weekendEvent.ts'), 'o grafo precisa alcançar a cadeia do evento de fim de semana');
+  assert.ok(files.includes('api/liveops.ts') && files.includes('src/engine/ultimate/weekendEvent.ts'), 'o grafo precisa alcançar a cadeia do evento de fim de semana');
   assert.deepEqual(violations, [], 'import sem extensão derruba a função na Vercel (ERR_MODULE_NOT_FOUND). Use o sufixo .js.');
 });
 

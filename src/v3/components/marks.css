@@ -1,0 +1,21 @@
+.brand-mark { flex: none; display: inline-grid; place-items: center; width: 84px; height: 40px; padding: 6px 8px; border-radius: 6px; background: #fff; }
+.brand-mark[data-event] { width: 96px; height: 48px; background: #11151c; }
+.brand-mark img { display: block; width: 100%; height: 100%; min-width: 0; min-height: 0; object-fit: contain; }
+.goal-brand { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0 12px; }
+.goal-brand > :only-child { grid-column: 1 / -1; }
+.partners { display: flex; flex-wrap: wrap; gap: 12px 24px; margin: 0; padding: 10px 0 0; list-style: none; }
+.partners li { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.fm-shell .fm-events li:has(> .brand-mark) { grid-template-columns: auto minmax(0, 1fr) minmax(0, auto); }
+.fm-events li > .brand-mark { grid-column: 1; grid-row: 1 / 3; align-self: center; justify-self: start; }
+.fm-events li:has(> .brand-mark) > :is(b, small) { grid-column: 2; }
+.fm-events li:has(> .brand-mark) > span:not(.brand-mark) { grid-column: 3; }
+.dial-face:has(img) { overflow: hidden; background: #fff; }
+.dial-face[data-face="person"] { background: var(--wash); }
+.dial-face img { width: 72%; height: 72%; object-fit: contain; }
+.dial-face[data-face="person"] img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; scale: 1.7; transform-origin: 50% 0; }
+.coach-face { display: inline-block; width: 28px; height: 28px; margin-right: 8px; overflow: hidden; vertical-align: middle; border-radius: 50%; background: #ffffff24; }
+.coach-face img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; scale: 1.8; transform-origin: 50% 0; }
+@media (max-width: 640px) {
+  .brand-mark { width: 64px; height: 32px; padding: 4px 6px; }
+  .brand-mark[data-event] { width: 72px; height: 40px; }
+}

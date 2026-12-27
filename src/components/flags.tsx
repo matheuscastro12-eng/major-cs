@@ -1,6 +1,4 @@
-import { isLiquipediaLogo } from '../data/media';
-import { ct } from '../state/career-i18n';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { coreIdentity, orgCore, MACRO_REGION_LABELS, REGION_LABELS, type CoreId, type MacroRegion, type RegionKey } from '../data/regions';
 import type { TPlayer } from '../types';
 import { Flag } from './ui';
@@ -29,17 +27,10 @@ export function RegionFlagSvg({ region }: { region: RegionKey }) {
         </svg>
       );
     case 'cis':
-      // Bandeira CIS: tricolor russo (branco/azul/vermelho horizontal) — antes
-      // era vermelho com estrela amarela, quase idêntico à bandeira do Vietnã
-      // (user Vitu/Guilherme reportou: 'bandeira do cis é a do vietnã'). CIS
-      // não tem bandeira oficial; no cenário do CS o termo é dominado por
-      // jogadores russos/ucranianos/bielorussos, então o tricolor russo é a
-      // representação visual mais reconhecível.
       return (
         <svg viewBox="0 0 60 40" preserveAspectRatio="xMidYMid slice" className="region-svg">
-          <rect width="60" height="13.33" fill="#ffffff" />
-          <rect y="13.33" width="60" height="13.34" fill="#0039a6" />
-          <rect y="26.67" width="60" height="13.33" fill="#d52b1e" />
+          <rect width="60" height="40" fill="#b01020" />
+          <polygon points={starPoints(30, 20, 12)} fill="#ffd84d" />
         </svg>
       );
     case 'samerica':
@@ -138,7 +129,7 @@ export function OrgFlag({ players, title }: { players: { country: string }[]; ti
   if (core.kind === 'country') return <Flag cc={core.cc} title={title} />;
   if (core.kind === 'region') {
     return (
-      <span className="flag region-mini" title={title ?? ct(MACRO_REGION_LABELS[core.region])}>
+      <span className="flag region-mini" title={title ?? MACRO_REGION_LABELS[core.region]}>
         <MacroRegionFlagSvg region={core.region} />
       </span>
     );
@@ -148,7 +139,7 @@ export function OrgFlag({ players, title }: { players: { country: string }[]; ti
 export function orgFlagLabel(players: { country: string }[]): string {
   const core = orgCore(players.map((p) => p.country));
   if (core.kind === 'country') return core.cc.toUpperCase();
-  if (core.kind === 'region') return ct(MACRO_REGION_LABELS[core.region]);
+  if (core.kind === 'region') return MACRO_REGION_LABELS[core.region];
   return 'Internacional';
 }
 
@@ -180,7 +171,7 @@ export function CoreFlag({ players, className = '' }: { players: { country: stri
 export function coreLabel(players: { country: string }[]): string {
   const core = coreIdentity(players.map((p) => p.country));
   if (core.kind === 'country') return core.cc.toUpperCase();
-  if (core.kind === 'region') return ct(REGION_LABELS[core.region]);
+  if (core.kind === 'region') return REGION_LABELS[core.region];
   return 'Internacional';
 }
 
@@ -208,10 +199,7 @@ export function MatchBanner({
 }) {
   const showScore = scoreA !== undefined && scoreB !== undefined;
   return (
-    // data-theme: o banner tem fundo escuro fixo; com o atributo, as camadas
-    // legadas (--text, --dim…) são recalculadas aqui e o texto não some no tema
-    // claro (index.css: [data-theme='light'] .match-banner)
-    <div className="match-banner" data-theme="dark">
+    <div className="match-banner">
       <div className="mb-side left">
         <div className="mb-flag">
           <CoreFlag players={teamA.players} />
@@ -249,13 +237,13 @@ export function MatchBanner({
   );
 }
 
-function LogoChip({ tag, colors, logoUrl: logoUrlProp }: { tag: string; colors: [string, string]; logoUrl?: string }) {
-  const logoUrl = isLiquipediaLogo(logoUrlProp) ? undefined : logoUrlProp;
-  const [failedUrl, setFailedUrl] = useState('');
-  if (logoUrl && failedUrl !== logoUrl) {
+function LogoChip({ tag, colors, logoUrl }: { tag: string; colors: [string, string]; logoUrl?: string }) {
+  const [err, setErr] = useState(false);
+  useEffect(() => setErr(false), [logoUrl]); // tenta de novo se a URL mudar
+  if (logoUrl && !err) {
     return (
       <span className="mb-logo">
-        <img src={logoUrl} alt={tag} loading="lazy" decoding="async" onError={() => setFailedUrl(logoUrl)} />
+        <img src={logoUrl} alt={tag} onError={() => setErr(true)} />
       </span>
     );
   }

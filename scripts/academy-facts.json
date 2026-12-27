@@ -1,0 +1,36 @@
+{
+ "checked": "2026-12-26",
+ "rule": "Jogador real só entra com 18 anos completos em 26/12/2026, com data de nascimento ou idade em fonte pública. Os outros nomes do elenco ficam de fora, sem lista. Nota, função e teto são estimativas do jogo.",
+ "academies": [
+  {"club": "mouz", "name": "MOUZ NXT", "seen": "2026-12-15", "source": "https://ensigame.com/teams/cs-2/mouz-nxt-nxt", "players": [
+   {"nick": "ay0k", "name": "Maksims Beloglazovs", "country": "LV", "born": "2008-05-06", "role": "ENTRY", "overall": 73, "potential": 87, "source": "https://prosettings.net/players/ay0k/"},
+   {"nick": "Nikodeon", "name": "Nikolai Sørensen", "country": "DK", "born": "2008-11-27", "role": "LURKER", "overall": 72, "potential": 87, "source": "https://prosettings.net/players/nikodeon/"},
+   {"nick": "mixer", "name": "Mikołaj Zhu", "country": "CN", "born": "2008-10-06", "role": "ANCHOR", "overall": 71, "potential": 85, "source": "https://prosettings.net/players/mixer/"}]},
+  {"club": "navi", "name": "NAVI Junior", "seen": "2026-12-23", "source": "https://ensigame.com/teams/cs-2/natus-vincere-junior-na-vi-jr", "players": [
+   {"nick": "MahaR", "name": "Samuel Horáček", "country": "CZ", "born": "2008-07-15", "role": "ENTRY", "overall": 71, "potential": 86, "source": "https://prosettings.net/players/mahar/"},
+   {"nick": "fazery", "name": "David Procházka", "country": "CZ", "born": "2008-06-03", "role": "LURKER", "overall": 72, "potential": 86, "source": "https://prosettings.net/players/fazery/"},
+   {"nick": "kodak", "name": "Nazar Buchma", "country": "UA", "born": "2008-07-03", "role": "ANCHOR", "overall": 71, "potential": 85, "source": "https://prosettings.net/players/kodak/"},
+   {"nick": "skizzyee", "name": "Novica Novkovikj", "country": "MK", "born": "2008-03-22", "role": "IGL", "overall": 71, "potential": 85, "source": "https://prosettings.net/players/skizzyee/"}]},
+  {"club": "faze", "name": "FaZe Up Next", "logo": "FaZe Up Next.png", "seen": "2026-12-22", "source": "https://www.ginx.tv/en/faze-up-next-roster-burmylov", "players": [
+   {"nick": "Burmylov", "name": "Denys Buraga", "country": "UA", "born": "2007-06-20", "role": "AWP", "overall": 72, "potential": 84, "source": "https://prosettings.net/players/burmylov/"},
+   {"nick": "VENO", "name": "Vladimir Stankovic", "country": "RS", "age": 19, "role": "ENTRY", "overall": 71, "potential": 83, "source": "https://www.ginx.tv/en/faze-up-next-roster-burmylov"}]},
+  {"club": "big", "name": "BIG Academy", "seen": "2026-12-19", "source": "https://ensigame.com/teams/cs-2/big-academy-big-a", "players": [
+   {"nick": "prosus", "name": "David Hesse", "country": "DE", "born": "2003-03-11", "role": "ANCHOR", "overall": 71, "potential": 75, "source": "https://prosettings.net/players/prosus/"},
+   {"nick": "Maden", "name": "Pavle Bošković", "country": "ME", "born": "1998-11-12", "role": "LURKER", "overall": 75, "potential": 75, "source": "https://prosettings.net/players/maden/"}]},
+  {"club": "vitality", "name": "Vitality Academy", "logo": "Vitality Academy.png", "seen": "2026-12", "source": "https://community.skin.club"},
+  {"club": "virtuspro", "name": "VP.Prodigy", "seen": "2026-12-26", "source": "https://ensigame.com/teams/cs-2/vpprodigy-vpp"},
+  {"club": "bestia", "name": "BESTIA Academy", "logo": "Bestia Academy.png", "seen": "2026-11-09", "source": "https://ensigame.com/teams/cs-2/bestia-academy-bestia-academy"},
+  {"club": "saw", "name": "SAW Youngsters", "seen": "2026-11-06", "source": "https://ensigame.com/teams/cs-2/saw-youngsters-saw-y"},
+  {"club": "mibr", "name": "MIBR Academy", "seen": "2026-07-11", "source": "https://ensigame.com/teams/cs-2/mibr-academy-mibr-a"},
+  {"club": "spirit", "name": "Spirit Academy", "seen": "2026-02-17", "source": "https://esports.ru/news/team-spirit-predstavili-obnovlennyj-akademicheskij-sostav/"},
+  {"club": "9ine", "name": "9INE Academy", "seen": "2026-11-11", "source": "https://ensigame.com/teams/cs-2/9ine-academy-9ineacd"},
+  {"club": "b8", "name": "B8 Youngsters", "logo": "B8 Youngsters.png", "seen": null, "source": "coleção de escudos do projeto"},
+  {"club": "fut", "name": "FUT Turkuaz", "logo": "FUT Turkuaz.png", "seen": null, "source": "coleção de escudos do projeto"},
+  {"club": "astralis", "name": "Astralis Talent", "logo": "Astralis Talent.png", "seen": "2025-04-26", "source": "https://ensigame.com/teams/cs-2/astralis-talent-at"},
+  {"club": "infinite", "name": "INFINITE Talent", "logo": "INFINITE Talent.png", "seen": null, "source": "coleção de escudos do projeto"},
+  {"club": "k27", "name": "K27 Academy", "logo": "K27 Academy.png", "seen": null, "source": "coleção de escudos do projeto"},
+  {"club": "wbt", "name": "WhiteBIT Team Academy", "logo": "WhiteBIT Team Academy.png", "seen": null, "source": "coleção de escudos do projeto"},
+  {"club": "phantom", "name": "Phantom Academy", "seen": null, "source": "nome citado em notícia de elenco de 2026"},
+  {"club": "innercircle", "name": "Inner Circle Academy", "seen": null, "source": "nome citado em notícia de elenco de 2026"}
+ ]
+}

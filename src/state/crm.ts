@@ -40,7 +40,7 @@ export function clearDirty(): void {
 
 // true quando o usuário tem edições locais ainda não salvas no banco
 export function hasUnsavedEdits(): boolean {
-  return localStorage.getItem(DIRTY_KEY) === '1';
+  try { return localStorage.getItem(DIRTY_KEY) === '1'; } catch { return false; }
 }
 
 // dados salvos por versões antigas podem não ter coach - normaliza
@@ -78,7 +78,13 @@ export function loadDataset(): TeamSeason[] {
 }
 
 export function saveDataset(teams: TeamSeason[]): void {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(teams));
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(teams));
+  } catch {
+    // cota estourada (logos em dataURL) ou sem storage: a edição segue na tela e
+    // pode ser salva no banco. O carimbo de rev não é gravado: o cache é o antigo.
+    return;
+  }
   // carimba o cache com o rev do build atual (controle de "está atualizado?")
   try {
     localStorage.setItem(REV_KEY, BASE_REV);
@@ -88,8 +94,10 @@ export function saveDataset(teams: TeamSeason[]): void {
 }
 
 export function resetDataset(): TeamSeason[] {
-  localStorage.removeItem(STORAGE_KEY);
-  localStorage.removeItem(REMOTE_SYNC_KEY);
+  try {
+    localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(REMOTE_SYNC_KEY);
+  } catch { /* sem storage */ }
   clearDirty();
   return structuredClone(BASE_TEAMS);
 }

@@ -1,0 +1,22 @@
+/* As semanas prontas: nome, quanto vale e quanto cansa. A que mais vale fica no verde. */
+.week-focus { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; margin: 0 0 14px; }
+.fm-shell .week-focus button { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center; align-items: baseline; gap: 2px 8px; min-width: 0; min-height: 64px; margin: 0; padding: 8px 12px; text-align: start; }
+.week-focus span { overflow: hidden; font: 600 14px/20px var(--sans); text-overflow: ellipsis; }
+.week-focus b { font: 800 24px/26px var(--display); font-variant-numeric: lining-nums tabular-nums; }
+.week-focus b[data-top] { color: var(--positive); }
+.fm-shell .week-focus small { grid-column: 1 / -1; padding: 0; background: none; color: var(--gray); font: 500 13px/18px var(--sans); text-transform: none; letter-spacing: 0; }
+
+.week-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 40px; }
+.week-cols .prep-list b { font-size: 28px; line-height: 32px; }
+.week-cols .prep-list li:not(:has(> :is(a, button, div))) { min-height: 58px; padding: 8px 0; }
+.fm-shell .week-drills p.good { margin: 8px 0 0; color: var(--positive); }
+
+@container week (width < 960px) {
+  .week-focus { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@container week (width < 720px) {
+  .week-cols { grid-template-columns: minmax(0, 1fr); }
+}
+@container week (width < 460px) {
+  .week-focus { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

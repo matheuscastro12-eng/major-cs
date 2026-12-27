@@ -1,20 +1,13 @@
 import { useMemo, useRef, useState } from 'react';
 import type { CareerState, PickemState } from '../App';
-import { tournamentTeamRecords } from '../engine/hall';
+import { computeDisplay, mergeLines } from '../engine/match';
 import { formatMoney } from '../engine/ratings';
 import { getTeam } from '../engine/swiss';
 import { downloadShareCard } from '../state/share';
-import { trackShare } from '../state/track';
-import { postOnX } from '../state/shareX';
-import { shareUrl } from '../state/shareLink';
-
-// link do resultado do campeonato com atribuição (?ref=final)
-const FINAL_URL = shareUrl('/', 'final');
+import { track } from '../state/track';
 import type { Tournament, TournamentPool } from '../types';
 import { Flag, PlayerAvatar, TeamBadge } from './ui';
 import { useLang } from '../state/i18n';
-import { getToken } from '../state/account';
-import { ct } from '../state/career-i18n';
 
 interface Props {
   t: Tournament;
@@ -47,8 +40,39 @@ function userCampaign(t: Tournament, tr: Translate): { label: string; placement:
 
 // recordes da campanha do usuário (para o Hall da Fama)
 function userRecords(t: Tournament, pickem: PickemState) {
+  const user = getTeam(t, 'user');
+  let bestRating = 0;
+  let bestRatingPlayer = '';
+  let biggestFrag = 0;
+  let biggestFragPlayer = '';
+  for (const p of user.players) {
+    const lines = [];
+    for (const h of t.history) {
+      const res = h.pairing.result;
+      if (!res) continue;
+      for (const m of res.maps) {
+        const st = m.stats[p.id];
+        if (!st) continue;
+        lines.push(st.both);
+        if (st.both.kills > biggestFrag) {
+          biggestFrag = st.both.kills;
+          biggestFragPlayer = p.nick;
+        }
+      }
+    }
+    if (lines.length > 0) {
+      const r = computeDisplay(mergeLines(lines)).rating;
+      if (r > bestRating) {
+        bestRating = r;
+        bestRatingPlayer = p.nick;
+      }
+    }
+  }
   return {
-    ...tournamentTeamRecords(t),
+    bestRating: Number(bestRating.toFixed(2)),
+    bestRatingPlayer,
+    biggestFrag,
+    biggestFragPlayer,
     pickemScore: pickem.total > 0 ? `${pickem.score}/${pickem.total}` : '',
   };
 }
@@ -60,11 +84,9 @@ export function FinalScreen({ t, career, pickem, pool, onRestart, onStats, onHal
   const user = getTeam(t, 'user');
   const campaign = useMemo(() => userCampaign(t, tr), [t, tr]);
   const [copied, setCopied] = useState(false);
-  const [xHint, setXHint] = useState(false);
-  const [nick, setNick] = useState(() => {
-    try { return localStorage.getItem('major-nick') ?? ''; } catch { return ''; }
-  });
-  const [hallStatus, setHallStatus] = useState<'idle' | 'saving' | 'saved' | 'error' | 'login'>('idle');
+  const [nick, setNick] = useState(() => localStorage.getItem('major-nick') ?? '');
+  const [hallStatus, setHallStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const postedRef = useRef(false);
 
   const mvp = useMemo(() => {
     if (!t.mvpId || !champion) return undefined;
@@ -72,27 +94,20 @@ export function FinalScreen({ t, career, pickem, pool, onRestart, onStats, onHal
   }, [t, champion]);
 
   const hallKey = `major-hall-posted-${user.name}-${career.season}-${campaign.placementCode}-${t.history.length}`;
-  const [postedKey, setPostedKey] = useState('');
-  let storedAsPosted = false;
-  try { storedAsPosted = !!localStorage.getItem(hallKey); } catch { /* storage indisponível */ }
-  const alreadyPosted = postedKey === hallKey || storedAsPosted;
-  const postingRef = useRef(false);
+  const alreadyPosted = postedRef.current || !!localStorage.getItem(hallKey);
 
   // registra no Hall com o nick do jogador (manual, no máximo uma vez por torneio)
   const registerHall = () => {
     const player = nick.trim();
-    if (!player || alreadyPosted || postingRef.current || hallStatus === 'saving') return;
-    // [O0-36] o Hall agora exige conta (1 campanha por conta por temporada).
-    const token = getToken();
-    if (!token) { setHallStatus('login'); return; }
-    postingRef.current = true;
-    try { localStorage.setItem('major-nick', player); } catch { /* storage indisponível */ }
+    if (!player || alreadyPosted || hallStatus === 'saving') return;
+    postedRef.current = true;
+    localStorage.setItem(hallKey, '1');
+    localStorage.setItem('major-nick', player);
     setHallStatus('saving');
     fetch('/api/hall', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        token,
         player,
         teamName: user.name,
         pool,
@@ -105,15 +120,8 @@ export function FinalScreen({ t, career, pickem, pool, onRestart, onStats, onHal
       }),
       signal: AbortSignal.timeout(8000),
     })
-      .then((r) => {
-        if (r.status === 401) { setHallStatus('login'); return; }
-        if (!r.ok) throw new Error(`hall ${r.status}`);
-        try { localStorage.setItem(hallKey, '1'); } catch { /* storage indisponível */ }
-        setPostedKey(hallKey);
-        setHallStatus('saved');
-      })
-      .catch(() => setHallStatus('error'))
-      .finally(() => { postingRef.current = false; });
+      .then((r) => setHallStatus(r.ok ? 'saved' : 'error'))
+      .catch(() => setHallStatus('error'));
   };
 
   const share = async () => {
@@ -124,11 +132,10 @@ export function FinalScreen({ t, career, pickem, pool, onRestart, onStats, onHal
       champion && !isChampion ? `${tr('final.championLabel')}: ${champion.name}` : '',
       mvp ? `${tr('final.tournamentMvp')}: ${mvp.nick}` : '',
       pickem.total > 0 ? `Pick'Em: ${pickem.score}/${pickem.total}` : '',
-      `${tr('final.shareCta')}: ${FINAL_URL}`,
+      `${tr('final.shareCta')}: https://roadtomajor.com.br`,
     ].filter(Boolean);
     try {
       await navigator.clipboard.writeText(lines.join('\n'));
-      trackShare('final', 'copy');
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
@@ -216,7 +223,7 @@ export function FinalScreen({ t, career, pickem, pool, onRestart, onStats, onHal
             <button
               className="btn"
               onClick={() => {
-                trackShare(isChampion ? 'final-champion' : 'final', 'copy');
+                track('share_card', { champion: isChampion });
                 downloadShareCard(t, user, campaign.label, mvp?.nick);
               }}
             >
@@ -225,23 +232,10 @@ export function FinalScreen({ t, career, pickem, pool, onRestart, onStats, onHal
             <button className="btn ghost" onClick={share}>
               {copied ? `✔ ${tr('final.copied')}` : `📋 ${tr('final.copyText')}`}
             </button>
-            <button
-              className="btn ghost"
-              onClick={() => {
-                // intent do X não aceita arquivo: baixa o card e abre o post com o texto pronto
-                try { downloadShareCard(t, user, campaign.label, mvp?.nick); } catch { /* canvas indisponível */ }
-                const head = `${campaign.label.toLowerCase()} com a ${user.name} no road to major${isChampion ? ' 🏆' : ''}`;
-                postOnX(isChampion ? 'final-champion' : 'final', `${head}${mvp ? `\nmvp: ${mvp.nick}` : ''}`, FINAL_URL);
-                setXHint(true);
-              }}
-            >
-              {ct('Postar no X')}
-            </button>
             <button className="btn ghost" onClick={onRestart}>
               {tr('final.newDraft')}
             </button>
           </div>
-          {xHint && <div className="muted small" style={{ textAlign: 'center', marginTop: 6 }}>{ct('Abriu o X: anexa a imagem que baixou 😉')}</div>}
 
           <div className="hall-register">
             {hallStatus === 'saved' ? (
@@ -265,11 +259,6 @@ export function FinalScreen({ t, career, pickem, pool, onRestart, onStats, onHal
                     {hallStatus === 'saving' ? tr('final.registering') : `🏛 ${tr('final.registerHall')}`}
                   </button>
                 </div>
-                {hallStatus === 'login' && (
-                  <div className="muted small" style={{ marginTop: 6 }}>
-                    {ct('Entre na sua conta pra registrar a campanha no Hall da Fama.')}
-                  </div>
-                )}
                 {hallStatus === 'error' && (
                   <div className="neg small" style={{ marginTop: 6 }}>
                     {tr('final.hallUnavailable')}

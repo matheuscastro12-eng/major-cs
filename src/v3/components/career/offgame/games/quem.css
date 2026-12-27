@@ -1,0 +1,33 @@
+/* Lousa em cima, a mesa toda embaixo. */
+.og-quem .og-kit-stage { display: grid; grid-template-rows: minmax(0, 1fr) auto; background: #15352f; }
+.og-quem-board { display: grid; align-content: center; justify-items: center; gap: 10px; padding: 24px 16px 12px; text-align: center; }
+.og-quem-board p, .og-quem-board ol { margin: 0; padding: 0; list-style: none; }
+.og-quem-board .og-quem-cue { max-width: 18ch; font: 800 clamp(34px, 6cqi, 60px)/1 var(--font-display); }
+.og-quem-round { color: #a9d3c8; font: 600 15px/20px var(--font-ui); }
+.og-quem-board li { color: #d6ebe5; font: 700 24px/32px var(--font-display); animation: og-quem-in 260ms var(--m-out); }
+.og-quem-board li:last-child { color: #fff; font: 800 clamp(30px, 5cqi, 48px)/1.08 var(--font-display); }
+.og-quem-board .og-quem-verdict { padding: 6px 16px; border-radius: 4px; background: #f4be50; color: #1c1406; font: 800 22px/28px var(--font-display); }
+.og-quem-board .og-quem-verdict[data-right] { background: #69dda9; color: #06251a; }
+.og-quem-table { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 2px; margin: 0; padding: 0; list-style: none; background: #0c211d; }
+.og-quem-table li { margin: 0; }
+.og-quem .og-quem-table button { display: grid; justify-items: center; align-content: end; width: 100%; height: 100%; min-height: 0; padding: 12px 6px 10px; border: 0; border-radius: 0; background: #1d463e; color: #fff; box-shadow: none; opacity: 1; translate: none; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.og-quem .og-quem-table button:hover { background: #27594f; }
+.og-quem-table button:focus-visible { outline: 3px solid #f4be50; outline-offset: -4px; }
+.og-quem-table .og-kit-face { width: min(100%, 116px); }
+.og-quem-table b { display: flex; align-items: center; justify-content: center; gap: 6px; max-width: 100%; overflow: hidden; font: 700 20px/26px var(--font-display); white-space: nowrap; }
+.og-quem-table [data-out] .og-kit-face { filter: grayscale(1); opacity: .35; }
+.og-quem .og-quem-table button[data-who] { background: #69dda9; color: #06251a; }
+.og-quem .og-quem-table button[data-wrong] { background: #8d2620; }
+.og-quem-table [data-who] kbd { background: #06251a24; }
+@keyframes og-quem-in { from { opacity: 0; transform: translateY(-14px); } }
+@container (width < 620px) {
+  .og-quem-table { grid-template-columns: repeat(min(var(--n), 5), minmax(0, 1fr)); }
+  .og-quem-table[data-many] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .og-quem-table[data-many] .og-kit-face { width: 60px; }
+  .og-quem .og-quem-table button { padding: 8px 2px; }
+  .og-quem-table b { font-size: 16px; line-height: 20px; }
+  .og-quem-table kbd { display: none; }
+  .og-quem-board { gap: 6px; padding: 18px 12px 8px; }
+  .og-quem-board li { font-size: 20px; line-height: 26px; }
+}
+@media (prefers-reduced-motion: reduce) { .og-quem-board li { animation: none; } }

@@ -95,7 +95,11 @@ test('me e save na nuvem: sessão aberta com outra credencial antes do pagamento
     const antiga = issueAccountToken(DONA, HASH_OUTRA);
     assert.equal((await call(account, { action: 'me', token: antiga })).code, 401);
     assert.equal((await call(account, { action: 'export', token: antiga })).code, 401);
+    assert.equal((await call(account, { action: 'summary', token: antiga })).code, 401);
     assert.equal((await call(cloudSave as typeof account, { action: 'pull', token: antiga, slot: 'career' })).code, 401);
+    assert.equal((await call(cloudSave as typeof account, { action: 'pull-many', token: antiga, slots: ['career'] })).code, 401);
+    assert.equal((await call(account, { action: 'invite', token: antiga })).code, 401);
+    assert.equal((await call(account, { action: 'inviteGift', token: antiga, email: 'amiga@exemplo.com' })).code, 401);
     // token sem marca, emitido antes do pagamento, também não vale
     assert.equal((await call(account, { action: 'me', token: signAccountToken(DONA) })).code, 401);
   } finally { uninstall(); }

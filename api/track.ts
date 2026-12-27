@@ -54,6 +54,10 @@ const ALLOWED_TYPES = new Set([
   // tem ~2.1k sessões/28d, signup_start menos de 50). Agora o clique é sempre
   // aceito e mostra o motivo; este evento mede QUAL motivo trava mais gente.
   'checkout_blocked', // {src, reason} — clicou em pagar com o cadastro incompleto
+  // pedido voluntário de apoio no X: {moment}. Sem prêmio; mede só se o pedido incomoda
+  'support_view', 'support_click', 'support_done', 'support_later',
+  // indicação: criou o próprio link. {src}
+  'invite_link',
   'pix_confirmed',    // {src, secondsOpen, where} — o polling viu a conta paga com o QR na tela
 ]);
 

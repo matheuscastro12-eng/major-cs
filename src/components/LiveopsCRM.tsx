@@ -287,6 +287,7 @@ export function LiveopsCRM({ onExit }: { onExit: () => void }) {
                       <option value="promo">{ct('Promo (pacote temático)')}</option>
                       <option value="sbc">{ct('SBC (desafio)')}</option>
                       <option value="notice">{ct('Aviso (banner)')}</option>
+                      <option value="event">{ct('Evento')}</option>
                     </select>
                     {errFor('kind')}
                   </div>
