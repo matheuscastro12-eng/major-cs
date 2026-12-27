@@ -3,8 +3,10 @@ import { callTarget } from "../engine/liveMatch";
 import { callWait, openCall } from "../engine/calls";
 import { callLines, callName, callOptions } from "../engine/callStory";
 import type { CallLine, CallOption, CallText } from "../engine/callStory";
-import { callFact, gunsWorth } from "../engine/callFacts";
+import { bookFact, callFact, gunsWorth } from "../engine/callFacts";
 import type { CallFact } from "../engine/callFacts";
+import { bookBlocker, bookChoices } from "../engine/callBook";
+import type { BookChoice } from "../engine/callBook";
 import { GUIDE_DUTIES, guideBlocker, guideOf, readGuide } from "../engine/guide";
 import type { GuideBlocker } from "../engine/guide";
 
@@ -23,17 +25,23 @@ export interface CallsView {
     ready: boolean;
   })[];
   lines: CallLine[];
+  /** O livro: quantas chamadas a mais dá para pedir agora, e elas, com o painel dele aberto. */
+  more: number;
+  book: (BookChoice & { fact: CallFact | null; ready: boolean })[] | null;
 }
 
-/** O que o painel mostra agora. Plano, para a tela comparar com o quadro anterior. */
-export function callsView(m: LiveMatchState, closed: boolean): CallsView {
+/** O que o painel mostra agora. `open`: o livro está aberto. `live`: contra a máquina; no online só valem as chamadas de sempre. Plano, para a tela comparar com o quadro anterior. */
+export function callsView(m: LiveMatchState, closed: boolean, open = false, live = true): CallsView {
   const side = m.userSide,
     call = openCall(m, side),
     wait = Math.ceil(callWait(m, side)),
     planted = m.c4State === "planted",
     shut = closed || m.finished || m.roundPhase === "ended" || !m.units.some((u) => u.side === side && u.alive);
+  const choices = shut || !live ? [] : bookChoices(m, side);
   return {
     shut,
+    more: choices.length,
+    book: open && choices.length ? choices.map((c) => ({ ...c, fact: bookFact(m, side, c.call, c.site), ready: !wait && !bookBlocker(m, side, c.call, c.site) })) : null,
     wait: shut ? 0 : wait,
     options: callOptions(m, side).map((o) => {
       // Enquanto o time cumpre, o botão guarda o nome da chamada que saiu; depois volta a oferecer a próxima.

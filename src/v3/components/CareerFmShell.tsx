@@ -19,7 +19,7 @@ import FmTournamentScreen from "./career/FmTournamentScreen";
 import Arrival from "./career/arrival/Arrival";
 import Campaign from "./career/campaign/Campaign";
 import Fired from "./career/job/Fired";
-import { arrivalStep, atStop, BASE_SUB, cupStepOf, fmHref, itemMissing, jobStepOf, parseFmHash, PHONE, SAVES, stopHref } from "./career/fmRoutes";
+import { arrivalStep, atStop, BASE_SUB, CALLS_SUB, cupStepOf, fmHref, itemMissing, jobStepOf, parseFmHash, PHONE, SAVES, stopHref } from "./career/fmRoutes";
 import type { PageId } from "./career/fmRoutes";
 import CareerView from "./career/CareerView";
 import { PAGE_NAME, pageName } from "./career/pageName";
@@ -35,6 +35,7 @@ import MarketPanel from "./career/MarketPanel";
 import ClubPicker from "./career/pick/ClubPicker";
 import { fmWeek, moneyK } from "./career/fmWeek";
 import type { FmWeek } from "./career/fmWeek";
+import CallsScreen from "./career/calls/CallsScreen";
 import PlaysScreen from "./career/plays/PlaysScreen";
 import HltvPortalPanel from "./HltvPortalPanel";
 import NumberShift from "./motion/NumberShift";
@@ -276,6 +277,8 @@ function FmShell({
           <StaffSchedulePanel s={s} set={set} />
         ) : page === "elenco" ? (
           <RosterScreen s={s} set={set} />
+        ) : page === "staff" && sub === CALLS_SUB ? (
+          <CallsScreen key={item} s={s} set={set} initial={item} />
         ) : home === "tatica" ? (
           <PlaysScreen key={sub + "/" + item} s={s} set={set} w={w} initialMap={sub} initialPane={page === "staff" ? sub : item} />
         ) : page === "calendario" ? (

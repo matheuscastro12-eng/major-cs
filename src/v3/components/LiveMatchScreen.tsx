@@ -35,6 +35,9 @@ import { useClimax } from "./useClimax";
 import type { Leap } from "./RoundPanel";
 import { readLeap } from "../engine/roundRead";
 import { callsView, guideView } from "./callsView";
+import { actionOf, GUIDE_KEYS, loadKeys } from "./callKeys";
+import { CallKeysDialog } from "./CallKeysDialog";
+import { GUIDE_DUTIES } from "../engine/guide";
 import { roundPts, SPEECHES } from "./coachText";
 import NumberShift from "./motion/NumberShift";
 import { PrepStrip } from "./PrepStrip";
@@ -275,6 +278,10 @@ export default function Live({
   const [pov, watch] = useState(() => B.defaultPov(m));
   /** Quem o painel de orientação está ouvindo, quando a pessoa escolheu. */
   const [guided, guideTo] = useState<string | null>(null);
+  /** O round em que o livro de chamadas está aberto (no seguinte ele começa fechado), as teclas da pessoa, e a tela de trocar elas. */
+  const [booked, bookRound] = useState(0),
+    [keys, setKeys] = useState(loadKeys),
+    [rekeying, rekey] = useState(false);
   const viewport = useRef<ViewportHandle>(null),
     beforeReplay = useRef({ view, pov }),
     caster = useRef(new audio.CasterQueue()),
@@ -747,7 +754,7 @@ export default function Live({
   const waits = online ? null : heldPlay(live),
     own = waits ?? (live.play?.picked ? live.play.id : null),
     called = benchCalls(live),
-    orders = callsView(live, !!replay || entering || (still && !live.paused)),
+    orders = callsView(live, !!replay || entering || (still && !live.paused), booked === live.round, !online && !live.solo),
     tags = m.units.map((u) => {
       const tag = replay ? null : callTag(live, u);
       return tag && { tone: tag.tone, text: t(tag.key, tag.params) };
@@ -756,6 +763,8 @@ export default function Live({
   const badPhoto = (url: string) => breakPhoto((list) => (list.includes(url) ? list : [...list, url])),
     streaks = roundStreaks(m),
     soloNick = m.solo && m.units.find((u) => u.id === m.solo!.playerId)?.nick;
+  const guiding = guideView(live, guided, !!online || !!replay || entering || (still && !live.paused));
+  const openBook = (on: boolean) => bookRound(on ? live.round : 0);
   // Os blocos congelados (Frozen) chamam por aqui: o clique sempre vê a partida de agora.
   const handlers = {
     step,
@@ -793,12 +802,49 @@ export default function Live({
         if (live.paused || E.INTERMISSION_SECONDS - live.intermissionSec >= PICK_AFTER) act.current.pick(id);
         return true;
       }
+      const page = orders.book?.find((x) => x.id === key);
+      if (page) {
+        if (!page.ready) return true;
+        audio.playRadio();
+        openBook(false);
+        set((x) => E.applyLiveQuickCall(x, x.userSide, page.call, page.site));
+        return true;
+      }
       const o = orders.options.find((x) => x.key === key);
       if (!o?.ready) return false;
       audio.playRadio();
       if (online) online.client.quickCall(o.call, o.wanted);
       else set((x) => E.applyLiveQuickCall(x, x.userSide, o.call, o.wanted));
       return true;
+    },
+    // A letra vale pelo que a pessoa escolheu para ela: no livro aberto, só as do livro.
+    press: (letter: string) => {
+      if (choosing) return act.current.call(letter);
+      if (orders.book) {
+        if (letter === keys.MAIN.BOOK && !actionOf(keys, live.userSide, letter)) openBook(false);
+        else act.current.call(actionOf(keys, live.userSide, letter) ?? "");
+        return true;
+      }
+      const id = actionOf(keys, "MAIN", letter);
+      if (!id) return false;
+      if (id === "BOOK") {
+        if (orders.more) openBook(true);
+        return orders.more > 0;
+      }
+      const order = GUIDE_DUTIES.find((d) => GUIDE_KEYS[d] === id);
+      if (!order) return act.current.call(id);
+      if (guiding?.options.find((o) => o.duty === order)?.ready) act.current.guide(guiding.id, order);
+      return !!guiding;
+    },
+    /** O número leva a câmera e a ordem para o mesmo jogador. */
+    number: (index: number) => {
+      const u = live.units[index];
+      if (u?.alive && u.side === live.userSide) guideTo(u.id);
+    },
+    book: openBook,
+    shutBook: () => {
+      if (orders.book) openBook(false);
+      return !!orders.book;
     },
     guide: (id: string, duty: GuideDuty) => {
       audio.playRadio();
@@ -817,7 +863,6 @@ export default function Live({
       );
     },
   };
-  const guiding = guideView(live, guided, !!online || !!replay || entering || (still && !live.paused));
   const act = useRef(handlers);
   useLayoutEffect(() => {
     act.current = handlers;
@@ -834,11 +879,13 @@ export default function Live({
       }
       if (letter && !document.querySelector("dialog[open]")) {
         if (letter === "N") return act.current.next();
-        if (act.current.call(letter)) return;
+        const seat = B.povIndexFromKey(letter);
+        if (seat !== null) return act.current.number(seat);
+        if (act.current.press(letter)) return;
       }
       if (e.key !== "Escape" || document.querySelector("dialog[open]")) return;
       if (fast) return land.current(ahead.current);
-      if (act.current.leaveEncore()) return;
+      if (act.current.leaveEncore() || act.current.shutBook()) return;
       const menu = openMenu();
       if (menu) {
         menu.open = false;
@@ -858,7 +905,7 @@ export default function Live({
       window.removeEventListener("pointerdown", onDown);
     };
   }, [online, teams, fast]);
-  const shownMatch = timeout || moment || offer || decision || fast || asking ? { ...live, paused: true } : live;
+  const shownMatch = timeout || moment || offer || decision || fast || asking || rekeying ? { ...live, paused: true } : live;
   const onAdvance = online
     ? undefined
     : (dt: number, meta: MapMeta) => {
@@ -1156,12 +1203,13 @@ export default function Live({
       )}
       {!choosing && !m.finished && !replay && (
         <Frozen
-          deps={[t, m.userSide, JSON.stringify(orders), JSON.stringify(guiding), called, life?.pledge?.nick, life?.pledge?.limit]}
-          render={() => <CallsPanel view={orders} side={m.userSide} pledge={life?.pledge && { ...life.pledge, used: called }} onCall={(key) => act.current.call(key)}>
-            {guiding && <GuidePanel view={guiding} onPick={guideTo} onGuide={(id, duty) => act.current.guide(id, duty)} />}
+          deps={[t, m.userSide, JSON.stringify(orders), JSON.stringify(guiding), keys, called, life?.pledge?.nick, life?.pledge?.limit]}
+          render={() => <CallsPanel view={orders} side={m.userSide} pledge={life?.pledge && { ...life.pledge, used: called }} keys={keys} onCall={(key) => act.current.call(key)} onBook={(on) => act.current.book(on)} onKeys={() => rekey(true)}>
+            {guiding && <GuidePanel view={guiding} keys={keys.MAIN} onPick={guideTo} onGuide={(id, duty) => act.current.guide(id, duty)} />}
           </CallsPanel>}
         />
       )}
+      {rekeying && <CallKeysDialog keys={keys} onChange={setKeys} onClose={() => rekey(false)} />}
       {!replay && !fast && !entering && <CallShout m={live} call={openCall(live, live.userSide)} />}
       {!replay && !fast && own && live.roundPhase !== "ended" && live.roundElapsedSec < OWN_PLAY_SEC && !openCall(live, live.userSide) && <OwnPlay key={live.round} id={own} mastery={live.play?.mastery ?? live.board?.plays?.find((p) => p.id === own)?.mastery} side={live.userSide} held={own === waits} />}
       {!online && !m.finished && !replay && <NextRound m={live} busy={!!fast || entering} onNext={() => startSkip("ROUND")} />}
@@ -1337,6 +1385,7 @@ export default function Live({
                   {on ? t("live.melhoresMomentos") : t("live.mapaInteiro")}
                 </button>
               ))}
+              <button onClick={() => rekey(true)}>{t("calls.keys")}</button>
               {!online && screen === "3D" && (
                 <button aria-pressed={encores} onClick={() => pickEncores(!encores)}>{t("live.autoReplay")}</button>
               )}

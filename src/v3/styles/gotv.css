@@ -904,3 +904,39 @@
   .gotv .gotv-guide p { order: -1; padding: 1px 8px; font-size: 11px; line-height: 14px; }
   .gotv .gotv-shout { top: 212px; }
 }
+
+/* O livro de chamadas: aberto pela tecla dele, toma o lugar dos botões de sempre. Uma linha por chamada, com a letra dela. */
+.gotv .gotv-orders .gotv-more { color: #aebccd; }
+.gotv-book-head { display: flex; align-items: center; justify-content: space-between; padding-left: 8px; border-radius: 4px; background: rgb(9 12 17 / 0.92); box-shadow: var(--edge); }
+.gotv .gotv-book-head h3 { margin: 0; color: var(--side); font: 700 15px/20px var(--font-display); letter-spacing: 0; text-transform: none; }
+.gotv .gotv-orders .gotv-book-head button { display: grid; grid-template-columns: auto; place-items: center; min-width: 44px; background: none; box-shadow: none; }
+.gotv .gotv-orders .gotv-book-head kbd { width: auto; padding-inline: 5px; }
+.gotv-book-list { display: grid; gap: 3px; margin: 0; padding: 0; list-style: none; }
+.gotv .gotv-book-list > li > button:only-child { width: 100%; }
+.gotv-book-pair { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 3px; padding-left: 8px; border-radius: 4px; background: rgb(9 12 17 / 0.86); box-shadow: var(--edge); color: var(--text); font: 600 13px/16px var(--font-ui); }
+.gotv .gotv-orders .gotv-book-pair button { grid-template-columns: 18px auto; gap: 5px; padding-inline: 5px 7px; background: var(--raised); }
+.gotv .gotv-orders .gotv-book-list small { display: block; color: #aebccd; font: 600 11px/13px var(--font-ui); }
+.gotv .gotv-orders .gotv-book-list small[data-tone="good"] { color: var(--good); }
+.gotv .gotv-orders .gotv-book-list small[data-tone="bad"] { color: var(--bad); }
+.gotv .gotv-book-wait { margin: 0; padding: 5px 9px; border-radius: 4px; background: rgb(9 12 17 / 0.86); color: var(--text); font: 600 12px/16px var(--font-ui); }
+.gotv .gotv-orders .gotv-book-keys { display: block; min-height: 28px; color: #aebccd; }
+.gotv .gotv-orders .gotv-guide button { position: relative; }
+.gotv .gotv-orders .gotv-guide kbd { display: inline-grid; width: 15px; height: 15px; margin-inline-end: 2px; color: var(--text); font-size: 11px; }
+@media (max-width: 700px) {
+  .gotv .gotv-orders .gotv-guide kbd { display: none; }
+  .gotv .gotv-orders.gotv-book { z-index: 6; max-height: calc(100dvh - 180px); overflow-y: auto; }
+  .gotv .gotv-orders .gotv-book-list button { min-height: 44px; }
+  .gotv .gotv-orders .gotv-book-list > li > button:only-child { text-align: start; padding-inline: 8px; }
+  .gotv .gotv-orders .gotv-book-pair button { grid-template-columns: 1fr; min-width: 48px; }
+  .gotv .gotv-orders .gotv-book-head kbd { display: inline-grid; }
+}
+/* Trocar as teclas. */
+.gotv .gotv-leave.gotv-keys { width: min(920px, 100vw - 24px); max-width: none; max-height: calc(100dvh - 32px); overflow-y: auto; }
+.gotv .gotv-keys .gotv-keys-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; align-items: start; margin-bottom: 20px; }
+.gotv .gotv-keys section { display: grid; gap: 3px; margin: 0; padding: 0; border: 0; background: none; }
+.gotv .gotv-keys h3 { margin: 0 0 4px; font: 700 15px/20px var(--font-display); letter-spacing: 0; text-transform: none; }
+.gotv .gotv-leave.gotv-keys section button { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 36px; padding: 4px 6px 4px 10px; text-align: start; font: 500 13px/16px var(--font-ui); }
+.gotv .gotv-keys section span { min-width: 0; }
+.gotv .gotv-keys kbd { flex: none; min-width: 24px; padding: 2px 5px; border-radius: 3px; background: rgb(248 250 255 / 0.14); font: 700 13px/18px var(--font-ui); text-align: center; }
+.gotv .gotv-keys section button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--text); }
+@media (max-width: 700px) { .gotv .gotv-keys .gotv-keys-list { grid-template-columns: minmax(0, 1fr); } .gotv .gotv-leave.gotv-keys section button { min-height: 44px; } }

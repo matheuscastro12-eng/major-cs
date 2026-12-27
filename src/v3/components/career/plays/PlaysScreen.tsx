@@ -7,6 +7,7 @@ import type { MapId, PlayerRole, Side } from "../../../types";
 import { REST } from "../fmRoutes";
 import { mapName } from "../fmWeek";
 import type { FmWeek } from "../fmWeek";
+import TacticTabs from "../calls/TacticTabs";
 import MapStrip from "./MapStrip";
 import PlayDetail from "./PlayDetail";
 import PlayList from "./PlayList";
@@ -74,6 +75,7 @@ export default function PlaysScreen({ s, set, w, initialMap, initialPane = "" }:
     <div className="pl-page">
       <div className="pl-head">
         <h1>{t("career.taticaETreino")}</h1>
+        <TacticTabs on="PLAYS" />
         {rival && (
           <p>
             {t("tactics.proximoVs", { tag: w.club.tag, tag2: rival.tag, mapId: mapName(w.mapId), value: w.mapConfirmed ? t("tactics.confirmada") : t("inbox.prevista") })} · {s.veto.format}
