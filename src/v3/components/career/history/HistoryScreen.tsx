@@ -65,7 +65,7 @@ function Chapter({ s, c, whole }: { s: F.FmCareerState; c: FmChapter; whole: boo
 export default function HistoryScreen({ s }: { s: F.FmCareerState }) {
   const { t } = useI18n(),
     h = F.historyOf(s),
-    { open, price } = usePerk("history"),
+    open = usePerk("history"),
     { best } = h;
   return (
     <div className="hs">
@@ -91,7 +91,7 @@ export default function HistoryScreen({ s }: { s: F.FmCareerState }) {
           {!open ? (
             <>
               <h2>{t("hist.whole")}</h2>
-              <PerkOffer src="v3-historia" text={t("hist.locked")} act={t("saves.buy")} price={price} />
+              <PerkOffer src="v3-historia" text={t("hist.locked")} act={t("saves.buy")} />
             </>
           ) : h.chapters.length > 0 && (
             <>

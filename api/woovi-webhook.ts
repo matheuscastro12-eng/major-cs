@@ -10,10 +10,11 @@ import { expectedOrder, logSettleAttention, settleOrder } from '../server/order-
 import { productOfTier, recordPurchase } from '../server/purchase-event.js';
 import {
   accessOverridesDdl,
+  accountAcceptedCents,
+  accountPixChargedAt,
   accountReference,
   assignFounderNumbers,
   cleanEnv,
-  pixAccountPriceCents,
 } from '../server/payments.js';
 import { isPaidEvent, rtmEmailFromCorrelation, wooviCorrelation, wooviPaidCents, wooviPayerEmail, wooviPaymentKey } from '../server/woovi.js';
 import { raiseSessionFloorIfPending, sessionFloorDdl } from '../server/session.js';
@@ -92,7 +93,8 @@ async function processPaid(sql: NeonQueryFunction<false, false>, body: Record<st
     console.warn('[woovi] Pix pago sem cobrança conhecida, ignorado:', corr || '(sem correlationID)', paid);
     return { handled: false, body: { received: true, processed: false, reason: 'cobrança desconhecida' } };
   }
-  if (!(paid >= pixAccountPriceCents())) {
+  // O preço é o de quando a cobrança foi gerada: o QR vale 24 h, e quem o gerou na promoção pode pagar depois dela.
+  if (!(paid >= accountAcceptedCents(accountPixChargedAt(corr)))) {
     console.error(`[woovi] vitalícia com valor abaixo do preço: ${corr} pagou ${paid} centavos — conferir no CRM`);
     return { handled: true, body: { received: true, processed: false, reason: 'valor abaixo do preço' } };
   }

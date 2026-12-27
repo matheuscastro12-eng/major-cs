@@ -1,10 +1,12 @@
 // O apoio mensal de quem já é vitalício: quem vê o convite, uma vez só no Hub, e a volta do cartão.
 import { useEffect } from "react";
+import type { RefObject } from "react";
 import { askSupporter, refreshAccount } from "../../../state/account";
 import type { Account } from "../../../state/account";
 import { track } from "../../../state/track";
 import { formatCurrency } from "../../i18n";
 import { openSupport, say } from "./ui";
+import { useSeen } from "./useSeen";
 
 /** Quem apoia todo mês, enquanto o mês está pago. */
 export const isSupporter = (of: Pick<Account, "supporter"> | null | undefined): boolean => of?.supporter?.state === "active" || of?.supporter?.state === "ending";
@@ -33,8 +35,9 @@ export function inviteSeen(): void {
   }
 }
 
-/** O convite apareceu: uma vez por visita em cada lugar. */
-export function useSupportView(surface: "hub" | "conta" | "saves", seen: boolean): void {
+/** O convite apareceu mesmo na tela: uma vez por visita em cada lugar. */
+export function useSupportView(surface: "hub" | "conta" | "saves", el: RefObject<HTMLElement | null>, on: boolean): void {
+  const seen = useSeen(el, on);
   useEffect(() => {
     if (seen) track("supporter_view", { surface });
   }, [surface, seen]);

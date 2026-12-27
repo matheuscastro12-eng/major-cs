@@ -6,6 +6,7 @@ import test from 'node:test';
 import account from '../api/account.js';
 import { signAccountToken } from './auth.js';
 import { FakeNeonHttp, rateLimitRoute, type Row } from './neon-fetch.mock.js';
+import { LAUNCH_PROMO } from './payments.js';
 import { __resetRateLimitForTests } from './rate-limit.js';
 
 process.env.APP_SECRET = 'test-secret';
@@ -129,21 +130,28 @@ test('me: cadastro pendente devolve 200 pending (não 401); sem cadastro e token
 
 // [paywall] a home lê o preço de GET ?price=1: mesma fonte do checkout
 // (PIX_PRICE_CENTS) e sem passar pelo banco (Neon frio não deixa a home no padrão).
-test('GET ?price=1 devolve o preço cobrado sem tocar no banco', async () => {
+test('GET ?price=1 devolve o preço cobrado sem tocar no banco, com e sem a promoção', async () => {
   const prev = process.env.PIX_PRICE_CENTS;
   process.env.PIX_PRICE_CENTS = '3500';
   let queries = 0;
   __resetRateLimitForTests();
   const db = new FakeNeonHttp(() => { queries++; return []; });
-  const uninstall = db.install();
+  const uninstall = db.install(), clock = Date.now, end = Date.parse(LAUNCH_PROMO.endsAt);
   try {
     const out = { code: 0, body: undefined as unknown as Record<string, unknown> };
     const res = { status: (code: number) => ({ json: (b: unknown) => { out.code = code; out.body = b as Record<string, unknown>; } }), setHeader: () => {} };
+    Date.now = () => end - 1000;
     await account({ method: 'GET', url: '/api/account?price=1', headers: {} }, res);
     assert.equal(out.code, 200);
+    assert.equal(out.body.priceCents, 3000);
+    assert.deepEqual(out.body.promo, { fullCents: 3500, endsAt: LAUNCH_PROMO.endsAt });
+    Date.now = () => end;
+    await account({ method: 'GET', url: '/api/account?price=1', headers: {} }, res);
     assert.equal(out.body.priceCents, 3500);
+    assert.equal(out.body.promo, null);
     assert.equal(queries, 0);
   } finally {
+    Date.now = clock;
     uninstall();
     if (prev === undefined) delete process.env.PIX_PRICE_CENTS; else process.env.PIX_PRICE_CENTS = prev;
   }

@@ -15,7 +15,7 @@ import { create } from 'zustand';
 import { ct } from './career-i18n';
 import { CloudError, pullSave } from './cloudWire';
 import { invitedBy } from './inviteLink';
-import { setPriceCents } from './price';
+import { takePrice } from './price';
 
 const TOKEN_KEY = 'rtm-acct-token-v1';
 const CACHE_KEY = 'rtm-acct-cache-v1';
@@ -66,10 +66,9 @@ async function post(body: Record<string, unknown>, timeoutMs = 0): Promise<Recor
     if (timer) clearTimeout(timer);
   }
   const data = await r.json().catch(() => ({}));
+  // [paywall] o servidor manda o preço cobrado agora e a promoção junto: a tela mostra o mesmo valor que o checkout cobra.
+  if (data && typeof data === 'object' && 'priceCents' in data) takePrice(data as Record<string, unknown>);
   if (!r.ok) throw new AccountError(typeof data?.error === 'string' ? data.error : ct('Erro de conexão. Tente de novo.'), r.status, data && typeof data === 'object' ? data as Record<string, unknown> : {});
-  // [paywall] o servidor manda o preço cobrado (PIX_PRICE_CENTS) junto: a home e
-  // o paywall mostram o mesmo valor que o checkout cobra.
-  if (data && typeof data === 'object' && 'priceCents' in data) setPriceCents((data as Record<string, unknown>).priceCents);
   return data as Record<string, unknown>;
 }
 /** Para o que mora fora daqui e fala com o mesmo endereço (state/invite.ts). Recusa vira AccountError. */

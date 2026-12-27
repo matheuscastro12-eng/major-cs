@@ -1,6 +1,6 @@
 // O que se sabe da conta antes de alguém entrar: se este endereço tem uma, e quanto ela custa.
 import { create } from "zustand";
-import { priceCents, setPriceCents, usePrice } from "../../../state/price";
+import { priceCents, promoNow, takePrice, usePrice } from "../../../state/price";
 import { useI18n } from "../../i18n";
 
 const KEY = "rtm-v3-conta";
@@ -27,7 +27,7 @@ export const useOffer = create<{
 async function get(path: string): Promise<Record<string, unknown>> {
   const r = await fetch(path, { signal: AbortSignal.timeout(10_000) }),
     d = (await r.json().catch(() => null)) as Record<string, unknown> | null;
-  if (d && "priceCents" in d) setPriceCents(d.priceCents);
+  if (d && "priceCents" in d) takePrice(d);
   return r.ok && d ? d : {};
 }
 
@@ -51,10 +51,20 @@ export async function askOffer(): Promise<void> {
   }
 }
 
+const VALUE = { minimumFractionDigits: 2, maximumFractionDigits: 2 } as const;
 /** O preço que o servidor cobra, no formato do idioma. Vazio enquanto ele não chega: nenhum outro valor aparece no lugar. */
 export function usePriceTag(): string {
   const { formatCurrency } = useI18n(),
     known = useOffer((o) => o.up) !== null;
   usePrice();
-  return known ? formatCurrency(priceCents() / 100, "BRL", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "";
+  return known ? formatCurrency(priceCents() / 100, "BRL", VALUE) : "";
+}
+/** A promoção que o servidor anunciou, enquanto ela vale: o preço cheio, para riscar, e o último dia. */
+export function usePromo(): { full: string; until: string } | null {
+  const { formatCurrency, formatDate } = useI18n(),
+    known = useOffer((o) => o.up) !== null;
+  usePrice();
+  const promo = promoNow();
+  // O fim é o último segundo do dia em Brasília: noutro fuso, o dia continua sendo o de lá.
+  return known && promo ? { full: formatCurrency(promo.fullCents / 100, "BRL", VALUE), until: formatDate(new Date(promo.endsAt), { day: "numeric", month: "long", timeZone: "America/Sao_Paulo" }) } : null;
 }

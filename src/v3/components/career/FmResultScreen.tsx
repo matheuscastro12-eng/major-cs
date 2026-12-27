@@ -71,6 +71,7 @@ export default function FmResultScreen({ s, id }: { s: F.FmCareerState; id: stri
         </div>
         <SeriesMaps bestOf={m.bestOf ?? 1} maps={mapsOf(m)} at={picked ?? undefined} pick={boards ? pick : undefined} />
         {report && <MatchBoard s={s} m={m} lines={report.lines.map(boardLine)} maps={boards} at={picked} pick={pick} />}
+        {s.matchHistory[0]?.id === m.id && <OfferCard key={m.id} s={s} src="v3-resultado" />}
         {m.upset?.plan && <PlanVerdict plan={m.upset.plan} won={m.result === "V"} odds={m.upset} />}
         <PlayRecap rows={m.plays} s={s} />
         <PrepReceipts s={s} list={F.listedReceipts(m)} />
@@ -80,7 +81,6 @@ export default function FmResultScreen({ s, id }: { s: F.FmCareerState; id: stri
         <MatchLinks s={s} m={m} />
       </section>
       )}
-      {s.matchHistory[0]?.id === m.id && <OfferCard s={s} src="v3-resultado" />}
     </div>
   );
 }

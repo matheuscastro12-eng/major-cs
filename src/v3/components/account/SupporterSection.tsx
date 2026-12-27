@@ -21,7 +21,7 @@ export default function SupporterSection({ account }: { account: Account }) {
     here = !!cents || !!mine,
     src = from ?? "conta",
     price = t("supporter.month", { price: brl(mine?.cents || cents) });
-  useSupportView("conta", !!cents);
+  useSupportView("conta", box, !!cents);
   useEffect(() => {
     if (from && here) box.current?.scrollIntoView({ block: "center" });
   }, [from, here]);

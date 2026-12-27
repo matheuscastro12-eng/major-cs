@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { refreshAccount, useAccountStore } from "../../../state/account";
 import type { PixCharge } from "../../../state/account";
 import { formatPixCountdown, PIX_ASK_EVERY, PIX_ASK_STOP, PIX_EXPIRY_WARN_MS, pixAsks, pixExpiresAt, pixPanelView } from "../../../state/pixView";
-import { pixStep, setPixStep, track, trackCheckoutAbandon, trackCheckoutOpen, trackPixCopy } from "../../../state/track";
+import { pixStep, setPixStep, trackCheckoutAbandon, trackCheckoutOpen, trackPixConfirmed, trackPixCopy } from "../../../state/track";
 import { useI18n } from "../../i18n";
 import { SUPPORT } from "./trouble";
 import { useNow } from "./time";
@@ -57,11 +57,20 @@ export default function PixPay({ bill, busy, failed, again, leaving }: {
   // Uma abertura, mesmo que o código seja trocado no caminho.
   useEffect(() => {
     const opened = Date.now();
+    let told = false;
     trackCheckoutOpen("pix");
+    const end = (closed: boolean) => {
+        const seconds = (Date.now() - opened) / 1000;
+        if (useAccountStore.getState().account?.paid) trackPixConfirmed(seconds);
+        else if (!told && !out.current()) trackCheckoutAbandon("pix", seconds, closed);
+        told = true;
+      },
+      // Fechar a aba não desmonta a tela.
+      hide = () => end(true);
+    window.addEventListener("pagehide", hide);
     return () => {
-      const seconds = Math.round((Date.now() - opened) / 1000);
-      if (useAccountStore.getState().account?.paid) track("pix_confirmed", { where: "v3", secondsOpen: seconds });
-      else if (!out.current()) trackCheckoutAbandon("pix", seconds);
+      window.removeEventListener("pagehide", hide);
+      end(false);
     };
   }, []);
   useEffect(() => setPixStep(pixStep({ view, error: failed, waitLong: long })), [view, failed, long]);

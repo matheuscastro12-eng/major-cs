@@ -79,6 +79,7 @@
     "server/node-test.testkit.ts",
     "server/cloud-save-codec.ts",
     "server/account-pix.test.ts",
+    "server/launch-promo.test.ts",
     "server/auth-dual-key.test.ts",
     "server/order-settle-values.test.ts",
     "server/paid-credit.test.ts",
