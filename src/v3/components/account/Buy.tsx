@@ -7,7 +7,7 @@ import { setCheckoutSrc, trackCheckoutBlocked, trackCheckoutError, trackCheckout
 import { useI18n } from "../../i18n";
 import Field from "./Field";
 import { leaveForCard } from "./card";
-import { PLANS } from "./plan";
+import Gives from "./Gives";
 import { useOffer, usePriceTag } from "./offer";
 import PixPay from "./PixPay";
 import type { Bill } from "./PixPay";
@@ -136,8 +136,8 @@ export default function Buy({ email, back, write, method, settling }: {
     );
   return (
     <>
-      <Title key="buy">{t("account.keepTitle")}</Title>
-      <p>{t("saves.gateGives", { limit: PLANS.paid.saves })}</p>
+      <Title key="buy">{t("perk.buyTitle")}</Title>
+      <Gives short />
       <p className="enter-price" data-wait={!price || undefined}>
         <b>{price || "0"}</b> {t("account.once")}
       </p>

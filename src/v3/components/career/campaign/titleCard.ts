@@ -12,7 +12,8 @@ export interface TitleCard {
   where: string;
   facts: readonly (readonly [label: string, value: string])[];
   arena: string;
-  trophy: string;
+  /** Só de quem ganhou. */
+  trophy?: string;
   accent: string;
   link: string;
 }

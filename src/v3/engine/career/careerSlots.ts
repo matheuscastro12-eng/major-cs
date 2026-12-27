@@ -24,7 +24,7 @@ export const NAME_MAX = 32;
 export interface SlotCard {
   /** Nome que a pessoa deu. Sem ele, vale o do clube. */
   label?: string;
-  club: Pick<RealClub, 'id' | 'name' | 'tag' | 'primaryColor' | 'secondaryColor' | 'logoUrl'>;
+  club: Pick<RealClub, 'id' | 'name' | 'tag' | 'primaryColor' | 'secondaryColor' | 'logoUrl'> & Partial<Pick<RealClub, 'accentColor' | 'crest'>>;
   season: number;
   week: number;
   day: number;
@@ -93,9 +93,9 @@ export function slotStorage(n: SlotNo, disk: SaveStorage = localDisk()): SaveSto
 // ─── Ficha ───────────────────────────────────────────────────────────────────
 
 export function cardOfCareer(s: FmCareerState, at: number | null): SlotCard {
-  const { id, name, tag, primaryColor, secondaryColor, logoUrl, vrsRank, balanceK } = getUserClub(s);
+  const { id, name, tag, primaryColor, secondaryColor, accentColor, crest, logoUrl, vrsRank, balanceK } = getUserClub(s);
   return {
-    ...(s.saveName && { label: s.saveName }), club: { id, name, tag, primaryColor, secondaryColor, ...(logoUrl && { logoUrl }) },
+    ...(s.saveName && { label: s.saveName }), club: { id, name, tag, primaryColor, secondaryColor, ...(logoUrl && { logoUrl }), ...(crest && { accentColor, crest }) },
     season: s.season, week: s.week, day: getDiary(s).day, rank: vrsRank, balanceK,
     titles: careerTitles(s), brazil: s.careerMode === 'BRASIL_MAJOR', live: !!s.liveMatch, at,
   };

@@ -35,7 +35,7 @@ export default function ReplayTheater({
     clubs = useMemo(() => {
       const mine = jersey && findClub(jersey.clubId);
       return {
-        home: jersey && { ...jersey, id: jersey.clubId, accentColor: mine?.accentColor ?? jersey.secondaryColor, logoUrl: mine?.logoUrl },
+        home: jersey && { ...jersey, id: jersey.clubId, accentColor: mine?.accentColor ?? jersey.secondaryColor, logoUrl: mine?.logoUrl, crest: mine?.crest },
         rival: { ...play.opponent, logoUrl: findClub(play.opponent.id)?.logoUrl },
       };
     }, [jersey, play, findClub]),

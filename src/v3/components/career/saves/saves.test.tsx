@@ -41,11 +41,11 @@ describe("a lista de carreiras", () => {
     }
   });
 
-  it("grátis com uma carreira: o limite, o que a conta dá e o botão de comprar, sem começar outra", () => {
+  it("grátis com uma carreira: o limite, o que a conta dá e o botão de comprar; começar outra leva ao aviso de que apaga", () => {
     account(false);
     const markup = screen(deskWith(one)), text = plain(markup);
     for (const part of [t("saves.count", { used: 1, limit: 1 }), t("saves.planFull"), t("saves.buy")]) expect(text).toContain(part);
-    expect([markup.includes(`href="${pickHref(false)}"`), markup.includes('href="#entrar/criar"')]).toEqual([false, true]);
+    expect([markup.includes(`href="${pickHref(false)}"`), markup.includes('href="#entrar/criar"')]).toEqual([true, true]);
     // Endereço sem conta não oferece o que não vende.
     selling(false);
     expect(plain(screen(deskWith(one)))).not.toContain(t("saves.buy"));

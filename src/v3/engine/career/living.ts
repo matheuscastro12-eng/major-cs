@@ -52,6 +52,7 @@ import { findPlayer, getDepth, hydrateDepth, withDepth } from './depth/state.ts'
 import { currentFixtureNode, fixtureStakes, hasOwnBracket, pickemField, pickemStarted, standingsForBoard, weekResults } from './competition.ts';
 import type { FixtureNode } from './competition.ts';
 import { fileCupWeek, looseBoard, nodeBoard, nodeLines } from './cupRun.ts';
+import { noteHistory } from './history.ts';
 import { specOf } from './formats.ts';
 import { CLOSING_DAY, firstDayOf, getDiary, hydrateDiary, MATCH_DAY } from './diary.ts';
 import { debutOf, reigningOf, tellChampions, tellRun } from './news.ts';
@@ -135,7 +136,7 @@ function replayHistory(hall: HallOfFameState, state: FmCareerState): HallOfFameS
 export function migrateFmCareer(old: CoreFmCareer): FmCareerState {
   const saved = withCrests(withStandIns(freshRatings(old)));
   const { hltv, boardroom, demoRoom, meta, comms, legacy, immersion } = saved;
-  if (hltv && boardroom && demoRoom && meta && comms && legacy && immersion) return openAcademies(hydrateDiary(upgradeBooks(hydrateDepth(freshGoalText(saved as FmCareerState))), canRunSchedule));
+  if (hltv && boardroom && demoRoom && meta && comms && legacy && immersion) return noteHistory(openAcademies(hydrateDiary(upgradeBooks(hydrateDepth(freshGoalText(saved as FmCareerState))), canRunSchedule)));
   const core = saved as FmCareerState;
   const club = getUserClub(core);
   const star = starOf(club);
@@ -164,6 +165,8 @@ export function migrateFmCareer(old: CoreFmCareer): FmCareerState {
 /** O escudo é o do jogo de hoje, não o do dia em que a carreira começou: clube que ganhou (ou perdeu) arquivo depois vem em dia. */
 function withCrests(saved: CoreFmCareer): CoreFmCareer {
   const now = (c: RealClub) => {
+    // Escudo desenhado pela pessoa fica.
+    if (c.crest) return c;
     const base = getClubById(c.id), dormant = dormantOrg(c.id);
     const logoUrl = dormant ? dormantCrest(c.id) : base?.logoUrl;
     return (base || dormant) && logoUrl !== c.logoUrl ? { ...c, logoUrl } : c;
@@ -447,7 +450,7 @@ export function spreadCircuitRound(state: FmCareerState, pairings: RivalPairing[
     ...brackets.map((game) => nodeBoard(state, game)),
     ...loose.slice(0, Math.max(0, SHOWN_RESULTS - from)).map((r, i) => looseBoard(state, looseId(absWeek(state), from + i), [r.aId, r.bId], [r.scoreA, r.scoreB], pairLines[i])),
   ];
-  return tellChampions({ ...fileCupWeek(state), hltv: publishCircuitRound(keepBoards(tallyStatLines(state.hltv, lines), boards), { season: state.season, week: state.week, day: CLOSING_DAY }, results, state.clubs, state.userClubId) });
+  return tellChampions({ ...noteHistory(fileCupWeek(state)), hltv: publishCircuitRound(keepBoards(tallyStatLines(state.hltv, lines), boards), { season: state.season, week: state.week, day: CLOSING_DAY }, results, state.clubs, state.userClubId) });
 }
 
 /** O que o Pick'Em do Major lê da carreira. */

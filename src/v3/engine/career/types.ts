@@ -753,6 +753,30 @@ export interface FmCupRun {
   slim?: true;
 }
 
+/** Um campeonato que o clube terminou, resumido para sempre. O balanço inteiro só existe para os últimos (cupRuns). */
+export interface FmChapter {
+  /** Edição do evento. */
+  id: string;
+  season: number;
+  week: number;
+  name: string;
+  venue: VenueThemeId;
+  major?: true;
+  clubId: string;
+  clubName: string;
+  /** null: o save não guardou onde a campanha parou. */
+  place: [number, number] | null;
+  /** Séries e mapas, vencidos e perdidos. */
+  series: [number, number];
+  maps: [number, number];
+  /** Quem levou o título, quando foi outro. */
+  champion?: string;
+  /** Os do clube, da melhor nota à pior. */
+  five: { id: string; nick: string; maps: number; rating: number; kills: number }[];
+  /** O melhor do evento era do clube. */
+  mvp?: string;
+}
+
 /** Um mapa da série da carreira. */
 export interface FmMapResult {
   mapId: MapId;
@@ -884,6 +908,8 @@ export interface FmCareerState extends CalendarState {
   honours?: FmHonour[];
   /** Números por campeonato, do mais recente ao mais antigo. Ler com cupRun.ts. */
   cupRuns?: FmCupRun[];
+  /** Todos os campeonatos da carreira, do mais recente ao primeiro, em todos os clubes. Ler com history.ts. */
+  history?: FmChapter[];
   /** O último ano fechado. Save antigo ganha na próxima virada. */
   seasonReview?: FmSeasonReview;
   /** null entre séries. */
