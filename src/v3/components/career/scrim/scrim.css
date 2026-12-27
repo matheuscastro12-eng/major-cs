@@ -9,15 +9,15 @@
 .sc-groups { display: grid; gap: 8px; }
 .fm-shell .sc-groups button { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: center; gap: 12px; min-height: 68px; margin: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); text-align: start; white-space: normal; }
 .fm-shell .sc-groups button[aria-pressed="true"] { border-color: var(--accent); background: var(--selected); }
-.sc-groups strong { font: 800 38px/40px var(--display); text-align: center; color: var(--white); }
+.sc-groups strong { display: block; font: 800 38px/40px var(--display); text-align: center; color: var(--white); }
 .sc-groups [data-access="LOCKED"] strong { color: var(--gray); }
 .sc-groups span { display: grid; min-width: 0; }
 .sc-groups b { font: 600 15px/20px var(--sans); color: var(--white); }
 
 .sc-room { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-width: 0; height: min(720px, calc(100dvh - 200px)); min-height: 440px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); overflow: hidden; }
 .sc-room[data-form] { display: block; height: auto; min-height: 0; }
-.sc-room > header { padding: 12px 20px; border-bottom: 1px solid var(--line); }
-.sc-room > footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 20px; border-top: 1px solid var(--line); }
+.sc-top { padding: 12px 20px; border-bottom: 1px solid var(--line); }
+.sc-bottom { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 20px; border-top: 1px solid var(--line); }
 .sc-locked { display: grid; place-content: center; justify-items: center; gap: 8px; padding: 24px; text-align: center; color: var(--gray); }
 .sc-locked b { font: 700 22px/28px var(--display); color: var(--white); }
 .sc-locked p { max-width: 36ch; }
@@ -30,8 +30,8 @@
 .sc-chat article { display: grid; gap: 2px; max-width: 56ch; padding: 8px 12px 10px; border-radius: 3px 10px 10px 10px; background: var(--raised); }
 .sc-chat [data-mine] > div { grid-template-columns: minmax(0, auto); justify-content: end; }
 .sc-chat [data-mine] article { border-radius: 10px 3px 10px 10px; background: var(--selected); }
-.sc-chat header { display: flex; align-items: baseline; gap: 10px; }
-.sc-chat header b { font: 600 14px/20px var(--sans); color: var(--white); }
+.sc-by { display: flex; align-items: baseline; gap: 10px; }
+.sc-by b { font: 600 14px/20px var(--sans); color: var(--white); }
 .sc-chat time { color: var(--gray); font: 500 12px/18px var(--sans); font-variant-numeric: tabular-nums; }
 .fm-shell .sc-chat article p { color: var(--text); font-size: 15px; line-height: 21px; }
 .fm-shell .sc-chat article button { justify-self: start; min-height: 36px; margin: 6px 0 0; padding: 4px 14px; border: 1px solid var(--accent); border-radius: 4px; background: none; color: var(--accent); font: 600 14px/20px var(--sans); }
@@ -47,7 +47,7 @@
 .fm-shell .sc-trust { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 14px; }
 .sc-trust strong { font: 800 44px/44px var(--display); color: var(--white); font-variant-numeric: lining-nums tabular-nums; }
 .sc-trust span { height: 6px; overflow: hidden; border-radius: 3px; background: var(--line); }
-.sc-trust i { display: block; height: 100%; background: var(--accent); transform-origin: 0 50%; transition: transform var(--m-quick) ease; }
+.fm-shell .sc-trust i { display: block; border-radius: 0; width: 100%; margin: 0; padding: 0; height: 100%; background: var(--accent); transform-origin: 0 50%; transition: transform var(--m-quick) ease; }
 .sc-past { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 52px; color: inherit; text-decoration: none; }
 .sc-past + .sc-past { border-top: 1px solid var(--line); }
 .sc-past span { display: grid; min-width: 0; }
@@ -78,7 +78,7 @@
 .sc-score em[data-side="CT"] { color: var(--ct, #3f7fd0); }
 .sc-score em[data-side="TR"] { color: var(--tr, #b07a10); }
 .fm-shell .sc-score > p { display: flex; align-items: center; gap: 12px; color: var(--gray); }
-.sc-score strong { min-width: 1.15em; font: 800 68px/64px var(--display); color: var(--white); text-align: center; font-variant-numeric: lining-nums tabular-nums; }
+.sc-score strong { display: block; min-width: 1.15em; font: 800 68px/64px var(--display); color: var(--white); text-align: center; font-variant-numeric: lining-nums tabular-nums; }
 .fm-shell .sc-score > small { grid-column: 1 / -1; text-align: center; font-size: 14px; }
 .sc-strip { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)) 12px repeat(12, minmax(0, 1fr)); gap: 3px; margin: 0; padding: 0; list-style: none; }
 .sc-strip li { display: grid; place-items: center; height: 28px; border-radius: 3px; background: var(--raised); color: var(--gray); font: 600 12px/16px var(--sans); font-variant-numeric: tabular-nums; }
@@ -136,7 +136,7 @@
   .sc-groups strong { font-size: 28px; line-height: 30px; }
   .sc-groups b { font-size: 13px; line-height: 17px; }
   .sc-chat, .sc-form { padding: 14px 12px; }
-  .sc-room > :is(header, footer) { padding-inline: 12px; }
+  .sc-top, .sc-bottom { padding-inline: 12px; }
   .sc-score { gap: 4px 12px; }
   .sc-score > div { gap: 6px; }
   .sc-score > div > :is(img, svg, span) { width: 30px; height: 30px; }

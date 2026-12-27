@@ -30,8 +30,8 @@ export function useScrimText(): ScrimText | null {
   return loaded[locale] ?? Object.values(loaded)[0] ?? null;
 }
 
-/** Frase com os fatos no lugar. A que começa por um dia ganha a maiúscula. */
+/** Frase com os fatos no lugar. O dia que abre uma frase ganha a maiúscula. */
 export function fillScrim(text: string, params?: TranslationParams): string {
-  const said = interpolate(text, params);
-  return said.charAt(0).toLocaleUpperCase() + said.slice(1);
+  const day = String(params?.day ?? "");
+  return interpolate(text.replace(/(^|[.!?] )\{day\}/g, (_, before: string) => before + day.charAt(0).toLocaleUpperCase() + day.slice(1)), params);
 }

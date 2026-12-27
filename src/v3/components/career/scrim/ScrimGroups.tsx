@@ -80,8 +80,15 @@ function Chat({ s, x, tier, onTake }: { s: F.FmCareerState; x: ScrimText; tier: 
     open = new Set(F.openOffers(s, tier).map((m) => m.id)),
     today = F.getDiary(s).day,
     box = useRef<HTMLOListElement>(null);
-  // A conversa abre na mensagem mais nova.
-  useEffect(() => { box.current?.scrollTo(0, box.current.scrollHeight); }, [feed.length, tier]);
+  // A conversa abre na oferta que ainda dá para fechar. Se já falamos hoje, abre na resposta mais nova.
+  const shown = useRef(""),
+    spoke = feed.some((m) => m.day === today && m.from === s.userClubId);
+  useEffect(() => {
+    const list = box.current,
+      offer = spoke || shown.current === tier ? null : list?.querySelector<HTMLElement>("[data-open]");
+    shown.current = tier;
+    list?.scrollTo(0, offer ? offer.offsetTop - list.offsetTop - 16 : list.scrollHeight);
+  }, [feed.length, tier, spoke]);
   if (!feed.length) return <p className="sc-empty">{x.ui.empty}</p>;
   return (
     <ol className="sc-chat" ref={box} tabIndex={0} aria-label={fillScrim(x.ui.group, { tier })}>
@@ -89,12 +96,12 @@ function Chat({ s, x, tier, onTake }: { s: F.FmCareerState; x: ScrimText; tier: 
         const mine = m.from === s.userClubId,
           said = feed[i - 1];
         return (
-          <li key={m.id} data-mine={mine || undefined}>
+          <li key={m.id} data-mine={mine || undefined} data-open={open.has(m.id) || undefined}>
             {said?.day !== m.day && <h3>{m.day === today ? x.ui.today : fillScrim("{day}", { day: dayFull(m.day) })}</h3>}
             <div>
               {!mine && <Logo id={m.from} clubs={s.clubs} />}
               <article>
-                <header><b>{mine ? x.ui.you : clubName(s, m.from)}</b><time>{clockText(m.minute)}</time></header>
+                <div className="sc-by"><b>{mine ? x.ui.you : clubName(s, m.from)}</b><time>{clockText(m.minute)}</time></div>
                 <p>{chatLine(x, s, m)}</p>
                 {open.has(m.id) && <button type="button" onClick={() => onTake(m)}>{x.ui.take}</button>}
               </article>
@@ -125,7 +132,7 @@ export default function ScrimGroups({ s, set, x }: Props) {
     <div className="sc-page">
       <h1>{t("career.treinos")}</h1>
       <div className="sc-cols">
-        <nav className="sc-groups">
+        <div className="sc-groups" role="group" aria-label={t("career.treinos")}>
           {groups.map((g) => (
             <button key={g.tier} type="button" aria-pressed={g.tier === tier} data-access={g.access} onClick={() => { pick(g.tier); close(); }}>
               <strong aria-hidden="true">{g.tier}</strong>
@@ -139,30 +146,30 @@ export default function ScrimGroups({ s, set, x }: Props) {
               </span>
             </button>
           ))}
-        </nav>
-        <section className="sc-room" data-form={!!open || undefined}>
+        </div>
+        <div className="sc-room" data-form={!!open || undefined}>
           {open && open !== "ASK" && "offer" in open ? <TakeForm key={open.offer.id} s={s} set={set} x={x} offer={open.offer} close={close} />
             : open && open !== "ASK" ? <ChangeForm key={open.change} s={s} set={set} x={x} day={open.change} close={close} />
               : open === "ASK" ? <AskForm s={s} set={set} x={x} tier={tier} close={close} />
                 : (
                   <>
-                    <header>
+                    <div className="sc-top">
                       <div><h2>{fillScrim(x.ui.group, { tier })}</h2><small>{fillScrim(x.ui.clubs, { n: group.clubs })}</small></div>
-                    </header>
+                    </div>
                     {group.access === "LOCKED" ? (
                       <div className="sc-locked"><Icon name="Ocultar" size={28} /><b>{fillScrim(x.ui.locked, { n: group.missing! })}</b><p>{x.ui.lockedNote}</p></div>
                     ) : (
                       <>
                         <Chat s={s} x={x} tier={tier} onTake={(offer) => show({ offer })} />
-                        <footer>
+                        <div className="sc-bottom">
                           <p>{!F.openScrimDays(s).length ? x.ui.noDay : F.canAsk(s) ? "" : x.ui.asked}</p>
                           <button type="button" className="fm-outline" disabled={!F.canAsk(s)} onClick={() => show("ASK")}>{x.ui.ask}</button>
-                        </footer>
+                        </div>
                       </>
                     )}
                   </>
                 )}
-        </section>
+        </div>
         <aside className="sc-side">
           <section>
             <h2>{x.ui.booked}</h2>

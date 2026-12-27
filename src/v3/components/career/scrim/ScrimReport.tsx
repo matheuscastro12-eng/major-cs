@@ -32,12 +32,12 @@ export default function ScrimReport({ s, set, x, r }: { s: F.FmCareerState; set:
     fact = (name: string, value: ReactNode) => <div><dt>{name}</dt><dd>{value}</dd></div>;
   return (
     <div className="sc-page sc-report">
-      <header className="sc-score" data-won={won}>
+      <div className="sc-score" data-won={won}>
         <div><Logo id={s.userClubId} clubs={s.clubs} /><b>{F.getUserClub(s).tag}</b></div>
         <p><strong>{r.roundsUser}</strong><span>:</span><strong>{r.roundsOpponent}</strong></p>
         <div><b>{clubOf(s, r.opponentId)?.tag ?? r.opponentName}</b><Logo id={r.opponentId} clubs={s.clubs} /></div>
         <small>{won > 0 ? x.ui.won : won < 0 ? x.ui.lost : x.ui.draw} · {mapName(r.mapId)} · {x.ui.first} {half(0)}–{12 - half(0)} · {x.ui.second} {half(12)}–{12 - half(12)}</small>
-      </header>
+      </div>
       <RoundStrip rounds={list} x={x} rival={r.opponentName} />
       <div className="sc-learn">
         <section>

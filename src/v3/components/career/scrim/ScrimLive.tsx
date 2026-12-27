@@ -100,12 +100,12 @@ export default function ScrimLive({ s, set, x }: { s: F.FmCareerState; set: (n: 
     lines = F.tabAt(input, sim, done);
   return (
     <div className="sc-page sc-live">
-      <header className="sc-score">
+      <div className="sc-score">
         <div><Logo id={s.userClubId} clubs={s.clubs} /><b>{F.getUserClub(s).tag}</b><em data-side={current.side}>{current.side}</em></div>
         <p aria-live="off"><strong>{score[0]}</strong><span>:</span><strong>{score[1]}</strong></p>
         <div><em data-side={current.side === "CT" ? "TR" : "CT"}>{current.side === "CT" ? "TR" : "CT"}</em><b>{opponent.tag}</b><Logo id={opponent.id} clubs={s.clubs} /></div>
         <small>{mapName(mapId)} · {over ? x.ui.tab : done === 12 && tick % STEPS === 0 ? x.ui.half : fillScrim(x.ui.round, { n: done + 1 })}{!over && tick % STEPS === 2 && ` · ${x.end[current.end]}`}</small>
-      </header>
+      </div>
       <RoundStrip rounds={rounds} x={x} rival={opponent.name} />
       <div className="sc-stage">
         <Radar map={mapId} dots={dots} step={over ? 2 : tick % STEPS} />
