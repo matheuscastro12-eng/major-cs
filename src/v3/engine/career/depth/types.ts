@@ -2,6 +2,7 @@
 import type { BenchReason } from '../../../data/marketNow.ts';
 import type { MapId, PlayerRole, Side } from '../../../types.ts';
 import type { MapZone, StaffRole } from '../types.ts';
+import type { ScrimReport, ScrimRoom, ScrimSetup } from '../scrim/types.ts';
 import type { SaidLine, StoryArc, StoryEffect } from '../story/types.ts';
 
 // ─── 1. Olheiros ─────────────────────────────────────────────────────────────
@@ -258,6 +259,8 @@ export interface TrainingBlock {
   playerId?: string;
   /** UTILITARIO: a jogada do mapa que o dia ensaia. Sem ela, a menos dominada do livro. */
   playId?: string;
+  /** SCRIM combinada no grupo: o que se treina, e como. */
+  scrim?: ScrimSetup;
 }
 export type WeekBlocks = [TrainingBlock, TrainingBlock, TrainingBlock, TrainingBlock, TrainingBlock];
 
@@ -277,6 +280,8 @@ export interface ScrimResult {
   mapId: MapId;
   roundsUser: number;
   roundsOpponent: number;
+  /** O TAB e o que ficou. Só os mais recentes guardam. */
+  report?: ScrimReport;
 }
 
 /** O que não cabe em RealPlayer: fadiga continua lá. */
@@ -702,6 +707,8 @@ export interface FmDepthState {
   staffMarket: StaffMarket;
   schedule: WeeklySchedule;
   scrims: ScrimResult[];
+  /** Grupos de treino. Nasce na primeira semana que os usa. */
+  scrimRoom?: ScrimRoom;
   condition: Record<string, StoredCondition>;
   /** Fuso em que o time está, em horas de UTC. */
   timezone: number;

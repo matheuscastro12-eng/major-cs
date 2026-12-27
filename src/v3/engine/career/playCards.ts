@@ -15,6 +15,7 @@ import { getMapPlaybook, hasStudied, levelOf, playCast } from './depth/playbook.
 import type { MapPlaybook } from './depth/types.ts';
 import { bookShare, rivalStyle } from './prepCards.ts';
 import type { WeekCard } from './prepCards.ts';
+import { seenInScrims } from './scrim/play.ts';
 import { getUserClub, mean, startersOf } from './shared.ts';
 import type { FmCareerState, MapZone, OpponentHeatmap, ViceKind } from './types.ts';
 
@@ -221,6 +222,7 @@ const REHEARSED_LEVEL = 45;
 export function mapPlays(state: FmCareerState, opponent: RealClub | null, mapId: MapId, rehearsed?: RehearsedCall, book: MapPlaybook = getMapPlaybook(state, mapId)): PlayOn[] {
   const starters = startersOf(getUserClub(state));
   const heat = opponent && readHeatmap(state, opponent, mapId);
+  const shown = opponent ? seenInScrims(state, opponent.id, mapId) : {};
   const rounds = CALLED_ROUNDS * (opponent ? bookShare(state, opponent.id) : 1);
   return SIDES.flatMap((side) => {
     const all = playsOf(mapId, side);
@@ -234,7 +236,7 @@ export function mapPlays(state: FmCareerState, opponent: RealClub | null, mapId:
         { of: 'LEVEL' as const, pp: round1((level - NEUTRAL) * LEVEL_PP) },
         starReason(starters, play, playCast(state, play, book)),
         ...(heat ? [side === 'CT' ? leanReason(heat, play, spots) : lightReason(heat, play), ...readReasons(state, opponent, play)] : []),
-        freshReason(book.seen?.[play.id] ?? 0),
+        freshReason((book.seen?.[play.id] ?? 0) + (shown[play.id] ?? 0)),
       ].filter((r): r is PlayReason => !!r);
       const pp = reasons.reduce((sum, r) => sum + r.pp, 0);
       const [low, high] = CALL_RANGE;

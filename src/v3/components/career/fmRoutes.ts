@@ -7,7 +7,7 @@ import { SEASON_CALENDAR } from "../../data/tournaments";
 import { go } from "../motion/screen";
 
 export const PAGE_IDS = [
-  "hub", "inbox", "elenco", "tatica", "calendario", "hltv", "olheiros",
+  "hub", "inbox", "elenco", "tatica", "treinos", "calendario", "hltv", "olheiros",
   "vestiario", "staff", "mercado", "sala", "diretoria",
 ] as const;
 export type PageId = (typeof PAGE_IDS)[number];
@@ -131,7 +131,7 @@ export function stopHref(s: F.FmCareerState, stop: Pick<FmStop, "kind" | "ref">)
     case "DRAW":
       return fmHref("torneio", F.currentCompetitionId(s) ?? "");
     case "TRAINING":
-      return fmHref("staff", String(ref.block));
+      return ref.cause === "DATE" ? fmHref("treinos") : fmHref("staff", String(ref.block));
     case "REST":
       return fmHref("staff", REST);
     case "CONTRACT":
@@ -171,6 +171,8 @@ export function sameRoute(a: string, b: string): boolean {
 export function atStop(s: F.FmCareerState, stop: FmStop, hash: string): boolean {
   const { page, sub } = parseFmHash(hash);
   if (stop.kind === "LINEUP") return page === "elenco" && !sub;
+  // No grupo ou já assistindo: o treino combinado se resolve ali.
+  if (stop.ref?.kind === "TRAINING" && stop.ref.cause === "DATE") return page === "treinos" && !sub;
   if (stop.ref?.kind === "REST" && page === "tatica") return true;
   return sameRoute(hash, stopHref(s, stop));
 }
@@ -196,6 +198,8 @@ export function itemMissing(s: F.FmCareerState, r: FmRoute): boolean {
       return !has(F.getUserClub(s).players);
     case "staff":
       return sub !== REST && !/^[0-4]$/.test(sub);
+    case "treinos":
+      return sub !== "hoje" && !depth.scrims.some((r) => r.id === sub && r.report);
     case "mercado":
       return !has(depth.tables) && !F.findPlayer(s, sub) && !has(depth.biddingWars) && !has(depth.trials);
     case "sala":

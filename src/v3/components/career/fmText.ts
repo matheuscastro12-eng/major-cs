@@ -104,7 +104,7 @@ export function stopLabel(s: F.FmCareerState, stop: Pick<FmStop, "kind" | "ref">
     case "DRAW":
       return t("fm.stop.draw");
     case "TRAINING":
-      return t("fm.stop.training");
+      return ref.cause === "DATE" ? t("fm.stop.date", { tag: scrimTag(s, ref.block) }) : t("fm.stop.training");
     case "REST":
       return t("fm.stop.rest", { nick: owedNick(s, ref.sourceId) });
     case "CONTRACT":
@@ -157,7 +157,7 @@ export function refTitle(s: F.FmCareerState, ref: DecisionRef): string {
     case "DRAW":
       return t("fm.event.draw", { tag: tagOf(s, ref.opponentId) });
     case "TRAINING":
-      return ref.cause === "SCRIM"
+      return ref.cause === "DATE" ? t("fm.event.date", { tag: scrimTag(s, ref.block) }) : ref.cause === "SCRIM"
         ? t("fm.event.training", { tag: scrimTag(s, ref.block) })
         : t("fm.event.load", { day: dayFull(ref.block) });
     case "REST":
@@ -224,7 +224,7 @@ export function stopDetail(s: F.FmCareerState, stop: Pick<FmStop, "kind" | "ref"
     case "DRAW":
       return [stakes(s), ...weekSpotLines(s).map((x) => x.text)].join(" ");
     case "TRAINING":
-      return ref.cause === "FATIGUE"
+      return ref.cause === "DATE" ? t("fm.detail.date") : ref.cause === "FATIGUE"
         ? t("fm.detail.load")
         : t(F.trainingNeed(s)?.invalidOpponent ? "fm.detail.scrimInvalid" : "fm.detail.scrim");
     case "REST": {
@@ -319,6 +319,7 @@ export function choiceLabel(s: F.FmCareerState, ref: DecisionRef, choice: Decisi
     return answerLabel(s, ref.topic, choice === "TALK" ? "TALK" : choice === "REBOARD" ? "BOARD" : "DRILL", F.drillDays(s), F.topicMatch(s, ref.topic)!.mapId, ref.playerId);
   if (ref.kind === "REST")
     return choice === "REST" ? t("fm.choice.restDays", { days: (F.restDuty(s)?.swap ?? []).map(dayFull).join(", ") }) : t("fm.choice.trainAnyway");
+  if (ref.kind === "TRAINING" && ref.cause === "DATE") return t(choice === "REST" ? "fm.choice.dateOff" : "fm.choice.dateStaff");
   switch (choice) {
     case "ACCEPT":
       return t("fm.offer.review");

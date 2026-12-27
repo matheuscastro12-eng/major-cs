@@ -48,6 +48,7 @@ import { fmWorld } from "./portal/worlds";
 import type { PortalWorld } from "./portal/worlds";
 import RosterScreen from "./RosterScreen";
 /** O celular e as falas dele baixam depois da tela. */
+const Scrims = lazy(() => import("./career/scrim/Scrims"));
 const PhoneRise = lazy(() => import("./phone/PhoneRise"));
 type Props = {
   /** Todas as carreiras do aparelho, e a troca de uma para outra. */
@@ -99,6 +100,7 @@ const NAV: { title?: string; items: NavItem[] }[] = [
     items: [
       { id: "elenco", icon: "Equipe" },
       { id: "tatica", icon: "Tática" },
+      { id: "treinos", icon: "Relato" },
       { id: "sala", icon: "Filme" },
       { id: "vestiario", icon: "Camisa" },
       { id: "staff", icon: "Folha" },
@@ -278,6 +280,8 @@ function FmShell({
           <RosterScreen s={s} set={set} />
         ) : home === "tatica" ? (
           <PlaysScreen key={sub + "/" + item} s={s} set={set} w={w} initialMap={sub} initialPane={page === "staff" ? sub : item} />
+        ) : page === "treinos" ? (
+          <Suspense fallback={null}><Scrims key={sub} s={s} set={set} sub={sub} /></Suspense>
         ) : page === "calendario" ? (
           <FmCalendarScreen key={sub} s={s} set={set} focusWeek={Number(sub) || null} />
         ) : page === "diretoria" ? (

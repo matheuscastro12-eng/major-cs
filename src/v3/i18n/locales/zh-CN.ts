@@ -7874,5 +7874,14 @@ const catalog: Catalog = {
   "team.you": "教练：你",
   "team.world": "世界",
   "team.more": "显示全部 {n} 项",
+  "career.treinos": "训练赛",
+  "fm.stop.date": "对 {tag} 的训练赛",
+  "fm.event.date": "今天有对 {tag} 的训练赛",
+  "fm.detail.date": "在群里观看并随时介入，或交给教练组：他们会按约定打满24回合。",
+  "fm.choice.dateStaff": "交给教练组",
+  "fm.choice.dateOff": "取消并休息",
+  "training.dated": "已与 {club} 约好。更改当天训练会取消约定并损失信誉。",
+  "training.group": "打开训练赛群",
+  "prep.card.pistolOn": "手枪局练过",
 };
 export default catalog;

@@ -7874,5 +7874,14 @@ const catalog: Catalog = {
   "team.you": "Бапкер: сен",
   "team.world": "Әлем",
   "team.more": "Барлығын көрсету: {n}",
+  "career.treinos": "Скримдер",
+  "fm.stop.date": "{tag} қарсы скрим",
+  "fm.event.date": "Бүгін {tag} қарсы скрим бар",
+  "fm.detail.date": "Топтан қарап, қалаған кезде араласыңыз немесе штабқа тапсырыңыз: олар келісілген жоспармен 24 раунд ойнайды.",
+  "fm.choice.dateStaff": "Штабқа тапсыру",
+  "fm.choice.dateOff": "Бас тартып, демалу",
+  "training.dated": "{club} клубымен келісілген. Күннің жаттығуын ауыстыру скримді тоқтатады әрі беделді түсіреді.",
+  "training.group": "Скрим топтарын ашу",
+  "prep.card.pistolOn": "Пистолет раундтары жаттықтырылды",
 };
 export default catalog;

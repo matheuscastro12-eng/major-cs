@@ -7874,5 +7874,14 @@ const catalog: Catalog = {
   "team.you": "Treinador: tu",
   "team.world": "Mundo",
   "team.more": "Mostrar todas as {n}",
+  "career.treinos": "Treinos",
+  "fm.stop.date": "Treino contra {tag}",
+  "fm.event.date": "Hoje há treino contra {tag}",
+  "fm.detail.date": "Assiste no grupo e intervém quando quiseres, ou deixa com a equipa técnica: ela joga as 24 rondas com o que foi combinado.",
+  "fm.choice.dateStaff": "Deixar com a equipa técnica",
+  "fm.choice.dateOff": "Desmarcar e descansar",
+  "training.dated": "Marcado com {club}. Trocar o treino do dia desmarca e custa reputação.",
+  "training.group": "Abrir os grupos de treino",
+  "prep.card.pistolOn": "Pistola treinada",
 };
 export default catalog;

@@ -7874,5 +7874,14 @@ const catalog: Catalog = {
   "team.you": "Entrenador: tú",
   "team.world": "Mundo",
   "team.more": "Mostrar los {n}",
+  "career.treinos": "Scrims",
+  "fm.stop.date": "Scrim contra {tag}",
+  "fm.event.date": "Hoy hay scrim contra {tag}",
+  "fm.detail.date": "Mírala desde el grupo e intervén cuando quieras, o déjala al cuerpo técnico: juega las 24 rondas con lo acordado.",
+  "fm.choice.dateStaff": "Dejarla al cuerpo técnico",
+  "fm.choice.dateOff": "Cancelar y descansar",
+  "training.dated": "Acordada con {club}. Cambiar el entrenamiento del día la cancela y cuesta reputación.",
+  "training.group": "Abrir grupos de scrims",
+  "prep.card.pistolOn": "Pistolas entrenadas",
 };
 export default catalog;

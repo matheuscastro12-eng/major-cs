@@ -13,6 +13,7 @@ import { advanceScouts, getPersonalityTraits } from './scouting.ts';
 import { chargeRiders, payGoalBonuses, pruneTies } from './signing.ts';
 import { settleStay } from './squadCalls.ts';
 import { advanceCondition, applyTravel, conditionSkillDelta, endRest, refreshStaffMarket } from './staff.ts';
+import { openScrimWeek, returnDays } from '../scrim/room.ts';
 import { closeStoryWeek, openStoryWeek } from '../story/story.ts';
 
 export type { BlockGain } from './blockGains.ts';
@@ -79,12 +80,12 @@ function breakThrough(state: FmCareerState): FmCareerState {
 
 /** Fim da semana, ainda no calendário dela. */
 export const closeDepthWeek = (state: FmCareerState): FmCareerState =>
-  rustPlays(coolRivalries(pruneTies(advanceDeals(advanceScouts(breakThrough(advanceGrowPlans(advanceCondition(advanceLockerRoom(closeStoryWeek(chargeRiders(endRest(settleStay(evaluatePromisesWeekly(state))))))))))))));
+  returnDays(rustPlays(coolRivalries(pruneTies(advanceDeals(advanceScouts(breakThrough(advanceGrowPlans(advanceCondition(advanceLockerRoom(closeStoryWeek(chargeRiders(endRest(settleStay(evaluatePromisesWeekly(state)))))))))))))));
 
 /** Começo da semana nova, com adversário definido. */
 export function openDepthWeek(state: FmCareerState, isNewMonth: boolean): FmCareerState {
   let next = payGoalBonuses(payMajorBonuses(applyTravel(refreshStaffMarket(closeAntiStrat(state, 'EXPIRADO')))));
   if (isNewMonth) next = settleBenchCuts(next);
-  next = openStoryWeek(next);
+  next = openScrimWeek(openStoryWeek(next));
   return sendPreMatchPress(next, getActiveTournamentForWeek(next), next.clubs.find((c) => c.id === next.nextOpponentId) ?? null);
 }

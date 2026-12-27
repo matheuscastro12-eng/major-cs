@@ -180,7 +180,7 @@ export const getDeferredDecisions = (state: FmCareerState): FmDecision[] => getD
 
 const FATIGUE_LIMIT = 65;
 
-export interface TrainingNeed { cause: 'SCRIM' | 'FATIGUE'; /** O adversário marcado não pode mais treinar. */ invalidOpponent: boolean }
+export interface TrainingNeed { cause: 'SCRIM' | 'FATIGUE' | 'DATE'; /** O adversário marcado não pode mais treinar. */ invalidOpponent: boolean }
 
 /** O bloco de hoje merece uma segunda olhada? */
 export function trainingNeed(state: FmCareerState): TrainingNeed | null {
@@ -194,6 +194,7 @@ export function trainingNeed(state: FmCareerState): TrainingNeed | null {
       return { cause: 'SCRIM', invalidOpponent: false };
     }
   }
+  if (block.scrim) return { cause: 'DATE', invalidOpponent: false };
   const tired = mean(startersOf(getUserClub(state)).map((p) => p.fatigue)) > FATIGUE_LIMIT;
   return tired && TRAINING_BLOCKS[block.kind].fatigue > 0 ? { cause: 'FATIGUE', invalidOpponent: false } : null;
 }
@@ -204,7 +205,7 @@ function openTrainingStop(state: FmCareerState): FmCareerState {
   const ref: DecisionRef = { kind: 'TRAINING', block: getDiary(state).day as FmWorkday, cause: need.cause };
   // Um aviso de carga por semana. Adversário inválido insiste até o plano mudar.
   if (need.cause === 'FATIGUE') return onCooldown(state, 'load') ? state : openDecision(setCooldown(state, 'load', firstDayOf(absWeek(state) + 1) - absDay(state)), ref);
-  const shown = getDiary(state).events.find((e) => e.openedDay >= firstDayOf(absWeek(state)) && e.ref.kind === 'TRAINING' && e.ref.block === ref.block && e.ref.cause === 'SCRIM');
+  const shown = getDiary(state).events.find((e) => e.openedDay >= firstDayOf(absWeek(state)) && e.ref.kind === 'TRAINING' && e.ref.block === ref.block && e.ref.cause === need.cause);
   if (!shown) return openDecision(state, ref);
   return need.invalidOpponent && !isPending(shown) ? reopen(state, shown) : state;
 }
@@ -374,7 +375,7 @@ export function getDecisionChoices(state: FmCareerState, id: string): DecisionCh
     case 'DRAW': return ['CONFIRM'];
     case 'TRAINING': {
       const block = getWeeklySchedule(state).blocks[d.ref.block];
-      return [...(trainingNeed(state)?.invalidOpponent ? [] : ['CONFIRM' as const]), ...(block.opponentId ? ['INTERNAL' as const] : []), 'REST'];
+      return [...(trainingNeed(state)?.invalidOpponent ? [] : ['CONFIRM' as const]), ...(block.opponentId && d.ref.cause !== 'DATE' ? ['INTERNAL' as const] : []), 'REST'];
     }
     case 'REST': return ['REST', 'CONFIRM'];
     case 'CONTRACT': return ['LET_GO'];

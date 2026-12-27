@@ -615,7 +615,7 @@ export type DecisionRef =
   | { kind: 'SALE'; messageId: string; playerId: string; buyerId: string; priceK: number }
   | { kind: 'MORALE'; playerId: string; before: number; after: number; promiseId?: string }
   | { kind: 'DRAW'; tournamentId: string; opponentId: string }
-  | { kind: 'TRAINING'; block: FmWorkday; cause: 'SCRIM' | 'FATIGUE' }
+  | { kind: 'TRAINING'; block: FmWorkday; cause: 'SCRIM' | 'FATIGUE' | 'DATE' }
   /** REST: a folga prometida que a agenda da semana não dá. */
   | { kind: 'MAIL' | 'COMMS' | 'PHONE' | 'INTERVIEW' | 'WAR' | 'TRIAL' | 'TABLE' | 'REST'; sourceId: string }
   /** A mesa abriu com gente esperando. A carta traz os nomes. */

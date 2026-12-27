@@ -7874,5 +7874,14 @@ const catalog: Catalog = {
   "team.you": "Coach: you",
   "team.world": "World",
   "team.more": "Show all {n}",
+  "career.treinos": "Scrims",
+  "fm.stop.date": "Scrim against {tag}",
+  "fm.event.date": "Scrim against {tag} today",
+  "fm.detail.date": "Watch it from the group and step in when you want, or leave it to the staff: they play the 24 rounds with what was agreed.",
+  "fm.choice.dateStaff": "Leave it to the staff",
+  "fm.choice.dateOff": "Cancel and rest",
+  "training.dated": "Booked with {club}. Changing the day's practice cancels it and costs reputation.",
+  "training.group": "Open scrim groups",
+  "prep.card.pistolOn": "Pistol drilled",
 };
 export default catalog;
