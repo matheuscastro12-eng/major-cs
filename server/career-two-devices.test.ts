@@ -3,10 +3,21 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import cloudSave from '../api/cloud-save';
 import { CloudSync, SLOTS } from '../src/state/cloudSync';
 import type { CloudIo, SlotId, Views } from '../src/state/cloudSync';
-import { pullSave, pushSave } from '../src/state/cloudWire';
+import { pullTogether, pushSave } from '../src/state/cloudWire';
 import { signAccountToken } from './auth';
 import { captureRes } from './neon-http.mock';
 import { FakeNeonHttp } from './neon-fetch.mock';
+
+/** O que a consulta de vários saves devolve: o texto só sai se a conta andou depois do que o aparelho conhece. */
+function manyRows(rows: Map<string, { data: string; updated_at: number }>, [, slots, since]: unknown[]) {
+  const list = (v: unknown) => String(v).replace(/[{}"]/g, '').split(',');
+  return list(slots).flatMap((slot, i) => {
+    const row = rows.get(slot), at = Number(list(since)[i]);
+    if (!row) return [];
+    const fresh = !(at > 0 && row.data && row.updated_at <= at);
+    return [{ slot, updated_at: row.updated_at, fresh, data: fresh ? row.data : null }];
+  });
+}
 
 const wire = (slot: SlotId) => `v3-${slot}`;
 let rows: Map<string, { data: string; updated_at: number }>, time: number, undo: () => void, email: string, tests = 0;
@@ -20,6 +31,11 @@ beforeEach(() => {
   time = Date.now();
   undo = new FakeNeonHttp(({ text, params: p }) => {
     if (text.startsWith('SELECT paid FROM rtm_accounts')) return [{ paid: true }];
+    if (text.startsWith('SELECT slot, updated_at, fresh')) return manyRows(rows, p);
+    if (text.startsWith('SELECT CASE WHEN')) {
+      const [since, , , slot] = p, row = rows.get(String(slot));
+      return row ? [{ data: Number(since) > 0 && row.data && row.updated_at <= Number(since) ? null : row.data, updated_at: row.updated_at }] : [];
+    }
     if (text.startsWith('SELECT data, updated_at')) {
       const row = rows.get(String(p[1]));
       return row ? [{ ...row }] : [];
@@ -63,7 +79,7 @@ class Device {
         clear: () => void this.disk.delete(slot),
       }])) as unknown as CloudIo['slots'],
       ledger: { read: (slot) => this.disk.get(`ledger/${slot}`) ?? null, write: (slot, text) => void this.disk.set(`ledger/${slot}`, text) },
-      pull: (slot, since) => pullSave(token, wire(slot), since),
+      pull: (slot, since) => pullTogether(token, wire(slot), since),
       push: (slot, data, base, leaving) => pushSave(token, wire(slot), data, base, leaving),
       keep: async (_slot, text) => { this.kept.push(text); return true; },
       lock: (_slot, run) => run(),

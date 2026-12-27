@@ -64,3 +64,15 @@ export function pixPanelView(i: PixPanelInput): PixPanelView {
 export function pixCanRegenerate(view: PixPanelView, error: boolean): boolean {
   return view === 'expired' || view === 'error' || error;
 }
+
+/** De quanto em quanto tempo a tela do Pix pergunta se o dinheiro caiu. */
+export const PIX_ASK_EVERY = 6_000;
+const PIX_ASK_SLOW = 3 * 60_000;
+export const PIX_ASK_STOP = 15 * 60_000;
+
+/**
+ * Pergunta nesta volta do relógio? Quem paga na hora paga logo: depois de 3 minutos, uma volta sim e outra não. Depois de 15
+ * a tela para de perguntar sozinha, e o botão continua. Voltar do aplicativo do banco confere na hora, sem passar por aqui.
+ */
+export const pixAsks = (openMs: number): boolean =>
+  openMs < PIX_ASK_SLOW || (openMs < PIX_ASK_STOP && Math.floor(openMs / PIX_ASK_EVERY) % 2 === 1);

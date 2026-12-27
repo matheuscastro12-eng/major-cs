@@ -136,7 +136,7 @@ async function route(req: Req, res: Res) {
     const person = (await loadPeople()).find((p) => p.email === email);
     if (!person) { res.status(404).json({ ok: false, error: 'E-mail não encontrado.' }); return; }
     const [saves, sessions, orders, ref] = await sql.transaction([
-      sql`SELECT slot, updated_at::float8 AS ms, octet_length(data) AS bytes FROM rtm_saves WHERE email=${email} ORDER BY updated_at DESC`,
+      sql`SELECT slot, updated_at::float8 AS ms, CASE WHEN data LIKE 'gz1:%' THEN split_part(left(data, 16), ':', 2)::int ELSE octet_length(data) END AS bytes FROM rtm_saves WHERE email=${email} ORDER BY updated_at DESC`,
       sql`SELECT session_id, created_at FROM rtm_payment_sessions WHERE email=${email} ORDER BY created_at DESC`,
       sql`SELECT tier, coins, cents, COALESCE(method, 'pix') AS method, status, COALESCE(paid_at, created_at) AS at FROM rtm_coin_orders WHERE email=${email} ORDER BY created_at DESC LIMIT 50`,
       sql`SELECT stripe_ref FROM rtm_accounts WHERE email=${email}`,
