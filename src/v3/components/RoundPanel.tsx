@@ -41,12 +41,14 @@ export interface Leap {
  * O round em uma frase, colado no placar e sempre no mesmo lugar: como ele abre, o que está acontecendo agora, o que
  * se passou no trecho que a tela pulou e por que acabou assim. Dos lados, quantos restam de cada time.
  */
-export function RoundPanel({ m, leap, work, photoOf, kits, onBad }: {
+export function RoundPanel({ m, leap, work, photoOf, movedTo, kits, onBad }: {
   m: LiveMatchState;
   leap: Leap | null;
   /** Plant ou defuse em andamento, de 0 a 1. */
   work: number | null;
   photoOf: (nick: string) => string | undefined;
+  /** O clube de agora de quem chegou de outro. */
+  movedTo: (unit: LiveMatchState["units"][number]) => string | undefined;
   /** As camisas dos dois times. */
   kits: { home: ClubBadge; rival: ClubBadge };
   onBad: (url: string) => void;
@@ -70,7 +72,7 @@ export function RoundPanel({ m, leap, work, photoOf, kits, onBad }: {
         const cell = (side: Side) => {
           const own = side === m.userSide;
           return (
-            <Corner side={side} own={own} alive={own ? ours : theirs} buy={opening?.buys?.[own ? "ours" : "theirs"]} star={star?.unit?.side === side ? { nick: star.unit.nick, photo, kit: own ? kits.home : kits.rival, kind: star.kind, against: star.against } : null} onBad={onBad} />
+            <Corner side={side} own={own} alive={own ? ours : theirs} buy={opening?.buys?.[own ? "ours" : "theirs"]} star={star?.unit?.side === side ? { nick: star.unit.nick, photo, movedTo: movedTo(star.unit), kit: own ? kits.home : kits.rival, kind: star.kind, against: star.against } : null} onBad={onBad} />
           );
         };
         return (
@@ -105,7 +107,7 @@ function Corner({ side, own, alive, buy, star, onBad }: {
   own: boolean;
   alive: number;
   buy?: TeamBuy;
-  star: { nick: string; photo?: string; kit: ClubBadge; kind: NonNullable<RoundVerdict["star"]>["kind"]; against?: number } | null;
+  star: { nick: string; photo?: string; movedTo?: string; kit: ClubBadge; kind: NonNullable<RoundVerdict["star"]>["kind"]; against?: number } | null;
   onBad: (url: string) => void;
 }) {
   const { t } = useI18n();
@@ -113,7 +115,7 @@ function Corner({ side, own, alive, buy, star, onBad }: {
     <span className={"gotv-read-side " + side} data-own={own || undefined} data-star={!!star || undefined} aria-hidden="true">
       {star ? (
         <>
-          <Face nick={star.nick} url={star.photo} kit={star.kit} onBad={onBad} />
+          <Face nick={star.nick} url={star.photo} kit={star.kit} movedTo={star.movedTo} onBad={onBad} />
           {star.kind === "DEFUSE" ? <G.DefuseKitIcon size={18} /> : <b>{star.kind === "CLUTCH" ? `1v${star.against ?? 1}` : star.kind}</b>}
         </>
       ) : buy ? (

@@ -43,6 +43,13 @@ export function hasMoved(nick: string, clubId: string, club: Pick<RealClub, "log
   return !!from && from !== clubId && !!club?.logoUrl;
 }
 
+/** O rosto de quem chegou cabe no corpo de um colega: o retrato aparece com a camisa de agora. Sem isso, fica a foto de antes. */
+export function dressesUp(nick: string, clubId: string): boolean {
+  const from = shirtClub(nick),
+    own = playerPhoto(nick);
+  return !!from && from !== clubId && !!own && !isWholePhoto(own) && !keepsOwnPhoto(nick, clubId) && !!shirtPhoto(clubId);
+}
+
 /** Luz de uma cor, de 0 a 1, como a WCAG mede. */
 function lightOf(hex: string): number {
   const long = hex.length === 4 ? hex.replace(/[^#]/g, "$&$&") : hex;

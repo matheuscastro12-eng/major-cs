@@ -745,8 +745,9 @@ export default function Live({
     nextOf = <T,>(list: readonly T[], now: T) =>
       list[(list.indexOf(now) + 1) % list.length],
     viewLabel = B.CAMERA_VIEWS.find((v) => v.id === view)?.label,
-    // Quem trocou de clube leva o escudo novo. Carta do Ultimate fica só com a foto.
-    movedTo = (u: LiveMatchState["units"][number]) => {
+    // Quem trocou de clube leva a camisa ou o escudo novo. Carta do Ultimate fica só com a foto.
+    movedTo = (u?: LiveMatchState["units"][number]) => {
+      if (!u) return undefined;
       const club = m.units.indexOf(u) < 5 ? home : m.opponent.id;
       return life && club && hasMoved(u.nick, club, findClub(club)) ? club : undefined;
     },
@@ -1103,7 +1104,7 @@ export default function Live({
           )}
         />
         {(!m.finished || !climax.over) && !entering && (!replay || replay.round === m.round) && (
-          <RoundPanel m={m} leap={leap} work={bombWork(m)} photoOf={(nick) => playerPhoto(nick, broken)} kits={clubs} onBad={badPhoto} />
+          <RoundPanel m={m} leap={leap} work={bombWork(m)} photoOf={(nick) => playerPhoto(nick, broken)} movedTo={movedTo} kits={clubs} onBad={badPhoto} />
         )}
         {m.paused && !m.finished && (
           <p className="gotv-pause">{t("live.pressaoChanceDaNoRound", { arenaLabel: m.venueContext?.arenaLabel ?? t("landing.online"), crowd: crowd > 0 && t("live.pessoas", { crowd: formatNumber(crowd) }), pressure: td(PRESSURE[m.venueContext?.pressure ?? "BAIXA"]) ?? m.venueContext?.pressure.toLowerCase(), tag, roundWinProbability: E.estimateRoundWinProbability(m) })}</p>
@@ -1260,7 +1261,7 @@ export default function Live({
             {replay ? /round \d/i.test(replay.label) ? replay.label.replace(/^replay /i, "") : t("live.round2", { label: td(replay.label), round: replay.round }) : (td(cue?.text) ?? td(comm?.text))}
           </p>
         )}
-        {feat && <RoundFeat key={feat.nick + feat.big} feat={feat} hold={bracing} photo={playerPhoto(feat.nick, broken)} kit={feat.side === m.userSide ? clubs.home : clubs.rival} onBad={badPhoto} onGone={climax.clearTitle} />}
+        {feat && <RoundFeat key={feat.nick + feat.big} feat={feat} hold={bracing} photo={playerPhoto(feat.nick, broken)} kit={feat.side === m.userSide ? clubs.home : clubs.rival} movedTo={movedTo(m.units.find((u) => u.nick === feat.nick && u.side === feat.side))} onBad={badPhoto} onGone={climax.clearTitle} />}
         {!feat && !flat && (view === "GOTV_FPS" || (view === "BROADCAST" && !!director && (director.mode === "POV" || director.shot === "CHASE"))) && star.alive && !m.finished && !replay && (
           <Frozen
             deps={[t, star.id, star.side, star.nick, star.hp, star.armor, star.weapon, sticker.nick, sticker.tier, clubOf(ownTeam), view === "BROADCAST" && director?.reason, ammo.fired, ammo.spent, streaks[star.id], broken]}
