@@ -297,6 +297,16 @@ export function UpsellCard({ onUpgrade, onGuestUpgrade, onPixPaid }: { onUpgrade
                   {/* Pix vira o CTA primário aqui: dado real (checkout_open × rtm_paid_emails)
                       mostra Pix confirmando bem mais que o Stripe, e essa era a única
                       superfície de venda que nunca oferecia Pix (só o redirect pro Stripe). */}
+                  {/* funil: a Landing já validou este aviso ANTES do clique — dado real
+                      (checkout_abandon, method=pix) mostrava abandono concentrado em
+                      MENOS de 30s, rápido demais pra ser espera de pagamento (gente
+                      clicando "Pagar com Pix" sem o banco à mão). O upsell in-game é,
+                      pelos dados históricos, a superfície que mais abre checkout_open
+                      do funil, mas nunca recebeu o mesmo aviso — fica só na Landing.
+                      Alinha as duas com o texto já comprovado, sem passo extra. */}
+                  <p style={{ fontSize: '0.72rem', color: 'var(--em-muted)', textAlign: 'center', margin: 0 }}>
+                    {ct('Tenha o app do banco à mão: o código Pix aparece logo em seguida')}
+                  </p>
                   <button className="btn gold big" disabled={pixBusy} onClick={payPix}>
                     {pixBusy ? ct('Aguarde…') : `${ct('Pagar com Pix')} · ${priceLabel()}`}
                   </button>
