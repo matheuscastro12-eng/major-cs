@@ -1,5 +1,5 @@
 // Som em Web Audio: todo efeito é uma gravação de public/audio/sfx. A UI chama; a engine nunca importa este módulo.
-// Gravação que ainda não chegou, ou que falhou, é silêncio. Só a música do karaokê (playSong) é sintetizada.
+// Gravação que ainda não chegou, ou que falhou, é silêncio. O primeiro clique baixa só os sons de menu; os da partida vêm com ela (preloadMatchAudio). Só a música do karaokê (playSong) é sintetizada.
 // Sem AudioContext (SSR, teste, navegador bloqueado) toda função vira um no-op silencioso.
 
 import { assetBytes, assetUrl } from '../assets.ts';
@@ -172,7 +172,7 @@ function withAudio(play: (output: Output) => void): void {
         buses[category].gain.value = categoryVolume[category];
         buses[category].connect(master);
       }
-      requestSamples(context);
+      requestSamples();
     }
     if (context.state === 'suspended' && !paused) void context.resume().catch(() => undefined);
     play({ ctx: context, out: master!, now: context.currentTime });
@@ -197,23 +197,127 @@ export type SfxId = (typeof SFX_FILES)[number];
 const INTERFACE_SFX: ReadonlySet<SfxId> = new Set<SfxId>(['ui_tick', 'whiteboard_click', 'map_ban', 'map_decided', 'wipe', 'phone_ring', 'call_good', 'call_bad', 'call_flat', 'pack_reveal']);
 export const sfxCategory = (id: SfxId): SoundCategory => (INTERFACE_SFX.has(id) ? 'interface' : 'match');
 
+const MATCH_SFX: readonly SfxId[] = SFX_FILES.filter((id) => !INTERFACE_SFX.has(id));
+
 const samples = new Map<SfxId, AudioBuffer>();
 /** Termina quando a gravação chegou ou falhou. É por onde o som contínuo espera a dele. */
 const loads = new Map<SfxId, Promise<void>>();
+/** Downloads de som ao mesmo tempo: 50 de uma vez no primeiro clique disputavam a banda com a própria tela. */
+const LANES = 5;
+const waiting: { id: SfxId; run: () => void }[] = [];
+let busy = 0;
+/** A partida foi aberta: os sons dela descem assim que houver contexto. */
+let matchWanted = false;
 
-function requestSamples(ctx: AudioContext): void {
-  if (loads.size) return;
-  // tauri: é o launcher de macOS e Linux, que traz os arquivos com ele.
-  if (typeof window === 'undefined' || typeof fetch !== 'function' || !/^(https?|tauri):$/.test(window.location?.protocol ?? '')) return;
-  for (const id of SFX_FILES) {
-    loads.set(id, fetch(assetUrl(`audio/sfx/${id}.ogg`))
-      .then((r) => (r.ok && !r.headers.get('content-type')?.includes('text/html') ? assetBytes(r) : Promise.reject(new Error(id))))
-      .then((data) => ctx.decodeAudioData(data))
-      .then((buffer) => void samples.set(id, buffer))
-      // Sem rede, ou num Safari antigo que não lê ogg: este efeito fica em silêncio.
-      .catch(() => undefined));
+/**
+ * Ogg Vorbis onde o navegador abre; mp3 no Safari e no iOS, que não leem Vorbis em decodeAudioData. Sem `Audio` (teste, SSR), ogg.
+ * Se um ogg baixar e não abrir, o resto vem em mp3: cada arquivo de public/audio/sfx tem os dois.
+ */
+let format: 'ogg' | 'mp3' = pickFormat();
+
+function pickFormat(): 'ogg' | 'mp3' {
+  try {
+    if (typeof Audio === 'undefined') return 'ogg';
+    return new Audio().canPlayType('audio/ogg; codecs="vorbis"') ? 'ogg' : 'mp3';
+  } catch {
+    return 'ogg';
   }
 }
+
+/** Em que formato os próximos sons vão ser pedidos. */
+export const sfxFormat = (): 'ogg' | 'mp3' => format;
+
+// tauri: é o launcher de macOS e Linux, que traz os arquivos com ele.
+const canFetch = (): boolean => typeof window !== 'undefined' && typeof fetch === 'function' && /^(https?|tauri):$/.test(window.location?.protocol ?? '');
+
+async function download(id: SfxId, ext: 'ogg' | 'mp3'): Promise<ArrayBuffer> {
+  const r = await fetch(assetUrl(`audio/sfx/${id}.${ext}`));
+  if (!r.ok || r.headers.get('content-type')?.includes('text/html')) throw new Error(id);
+  return assetBytes(r);
+}
+
+/** Safari antigo (webkitAudioContext) só responde pelo callback; os outros, pela promessa. */
+const decode = (ctx: AudioContext, data: ArrayBuffer): Promise<AudioBuffer> =>
+  new Promise((ok, fail) => void ctx.decodeAudioData(data, ok, fail)?.then?.(ok, fail));
+
+async function fetchSample(ctx: AudioContext, id: SfxId): Promise<AudioBuffer> {
+  const ext = format;
+  // Sem rede: silêncio, e nada de tentar o outro formato.
+  const data = await download(id, ext);
+  try {
+    return await decode(ctx, data);
+  } catch (error) {
+    if (ext !== 'ogg') throw error;
+    format = 'mp3';
+    return decode(ctx, await download(id, 'mp3'));
+  }
+}
+
+function pump(): void {
+  while (busy < LANES && waiting.length) {
+    busy++;
+    waiting.shift()!.run();
+  }
+}
+
+/** Começa (ou adianta) a gravação e devolve quando ela chegou ou falhou. `urgent` passa na frente da fila: alguém já pediu o som. */
+function ensure(id: SfxId, urgent = false): Promise<void> {
+  const known = loads.get(id);
+  if (known) {
+    const at = urgent ? waiting.findIndex((job) => job.id === id) : -1;
+    if (at > 0) waiting.unshift(...waiting.splice(at, 1));
+    return known;
+  }
+  const ctx = context;
+  if (!ctx || !canFetch()) return Promise.resolve();
+  const loaded = new Promise<void>((done) => {
+    const job = {
+      id,
+      run: () => void fetchSample(ctx, id)
+        .then((buffer) => void samples.set(id, buffer))
+        // Sem rede, ou formato que o navegador não abre: este efeito fica em silêncio.
+        .catch(() => undefined)
+        .finally(() => {
+          busy--;
+          done();
+          pump();
+        }),
+    };
+    if (urgent) waiting.unshift(job);
+    else waiting.push(job);
+  });
+  loads.set(id, loaded);
+  pump();
+  return loaded;
+}
+
+/** No primeiro som: os de menu. Os da partida só se ela já foi aberta. */
+function requestSamples(): void {
+  for (const id of INTERFACE_SFX) void ensure(id);
+  if (matchWanted) for (const id of MATCH_SFX) void ensure(id);
+}
+
+/**
+ * Chame ao entrar na partida, no 3D ou no replay: baixa tiros, passos e torcida, poucos de cada vez.
+ * Não cria o som: sem contexto ainda (ninguém clicou, ou está no mudo), fica marcado e desce junto com ele.
+ */
+export function preloadMatchAudio(): void {
+  matchWanted = true;
+  if (context) for (const id of MATCH_SFX) void ensure(id);
+}
+
+// ─── Vozes ───────────────────────────────────────────────────────────────────
+
+/** Teto de gravações tocando juntas. A torcida em volta não conta: ela não passa por sample(). */
+export const MAX_VOICES = 20;
+/** A mesma gravação marcada duas vezes em menos que isto é uma só: rajada no mesmo quadro vira estalo, não som. */
+export const SAME_SFX_GAP_S = 0.03;
+/** Cada voz e o instante, no relógio do contexto, em que ela já devia ter acabado. */
+const voices = new Map<() => void, number>();
+const lastStart = new Map<SfxId, number>();
+
+/** Quantas gravações estão tocando ou marcadas para tocar. */
+export const activeVoices = (): number => voices.size;
 
 interface Play {
   gain: number;
@@ -225,25 +329,54 @@ interface Play {
   last?: number;
 }
 
-/** Toca a gravação. Se ela não está pronta, não toca nada. */
+/** Toca a gravação. Se ela não está pronta, não toca nada e pede para baixar: a próxima vez já sai. */
 function sample({ ctx, now }: Output, id: SfxId, { gain, at = 0, rate = 1, cut = 20000, last }: Play): void {
   const buffer = samples.get(id);
-  if (!buffer || !buses) return;
+  if (!buffer) return void ensure(id, true);
+  if (!buses) return;
   const start = now + at;
+  const previous = lastStart.get(id);
+  if (previous !== undefined && Math.abs(start - previous) < SAME_SFX_GAP_S) return;
+  if (voices.size >= MAX_VOICES) {
+    // onended que não veio (contexto interrompido no celular) não pode calar o jogo para sempre.
+    for (const [free, end] of voices) if (end < ctx.currentTime - 1) free();
+    if (voices.size >= MAX_VOICES) return;
+  }
+  lastStart.set(id, start);
   const source = ctx.createBufferSource();
   const filter = ctx.createBiquadFilter();
   const env = ctx.createGain();
-  source.buffer = buffer;
-  source.playbackRate.value = rate;
-  filter.type = 'lowpass';
-  filter.frequency.value = cut;
-  env.gain.value = gain;
-  source.connect(filter).connect(env).connect(buses[sfxCategory(id)]);
-  source.start(start);
-  if (last === undefined) return;
-  env.gain.setValueAtTime(gain, start + last * 0.6);
-  env.gain.linearRampToValueAtTime(0, start + last);
-  source.stop(start + last);
+  let done = false;
+  const free = () => {
+    if (done) return;
+    done = true;
+    voices.delete(free);
+    try {
+      source.disconnect();
+      filter.disconnect();
+      env.disconnect();
+    } catch {
+      // Já desligado.
+    }
+  };
+  voices.set(free, start + (last ?? buffer.duration / rate));
+  source.onended = free;
+  try {
+    source.buffer = buffer;
+    source.playbackRate.value = rate;
+    filter.type = 'lowpass';
+    filter.frequency.value = cut;
+    env.gain.value = gain;
+    source.connect(filter).connect(env).connect(buses[sfxCategory(id)]);
+    source.start(start);
+    if (last === undefined) return;
+    env.gain.setValueAtTime(gain, start + last * 0.6);
+    env.gain.linearRampToValueAtTime(0, start + last);
+    source.stop(start + last);
+  } catch (error) {
+    free();
+    throw error;
+  }
 }
 
 const play = (id: SfxId, options: Play): void => withAudio((o) => sample(o, id, options));
@@ -628,7 +761,7 @@ export function startArenaAmbience(theme: ArenaTheme | ArenaSoundId, crowdSize =
   stopArenaAmbience();
   const wanted = wantedArena = { theme: chosen, crowd };
   withAudio(({ ctx }) => {
-    void loads.get('arena_ambience')?.then(() => {
+    void ensure('arena_ambience', true).then(() => {
       const buffer = samples.get('arena_ambience');
       // Enquanto o som subia, a partida pode ter fechado ou trocado de sede.
       if (!buffer || !buses || wantedArena !== wanted) return;
@@ -650,13 +783,18 @@ export function startArenaAmbience(theme: ArenaTheme | ArenaSoundId, crowdSize =
       const level = ctx.createGain();
       source.buffer = buffer;
       source.loop = true;
+      // O mp3 do Safari traz um fio de silêncio nas pontas: a volta pula 50 ms de cada lado, e a emenda some nos dois formatos.
+      if (buffer.duration > 1) {
+        source.loopStart = 0.05;
+        source.loopEnd = buffer.duration - 0.05;
+      }
       color.type = 'peaking';
       color.frequency.value = chosen.murmur;
       color.Q.value = 0.7;
       color.gain.value = 4;
       level.gain.value = 0.33 * crowd;
       source.connect(color).connect(level).connect(bed);
-      source.start(now, Math.random() * buffer.duration);
+      source.start(now, buffer.duration > 1 ? 0.05 + Math.random() * (buffer.duration - 0.1) : 0);
       arenaNodes = { bus, bed, wet, source };
       setArenaTension(arenaTension);
     }).catch(() => undefined);
