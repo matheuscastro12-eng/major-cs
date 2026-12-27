@@ -5,7 +5,7 @@ import type { GameGuest, GameResult } from "../../../engine/career/offgame/games
 import { useI18n } from "../../../i18n";
 import type { TranslationKey } from "../../../i18n";
 import { PlayerJerseyPortrait } from "../../PlayerJerseyPortrait";
-import { useSay } from "./kitText";
+import { useEnded, useSay } from "./kitText";
 import "./kit.css";
 
 export type Phase = "ask" | "play" | "end";
@@ -13,19 +13,21 @@ export const Face = ({ guest }: { guest: Pick<GameGuest, "id" | "nick"> }) => (
   <span className="og-kit-face"><PlayerJerseyPortrait nick={guest.nick} playerId={guest.id} displayClubId="free-agent" size="sm" /></span>
 );
 
-export function Frame({ id, phase, level, begin, result, done, foot, onKeyDown, children }: {
+export function Frame({ id, phase, level, begin, result, ended, done, foot, onKeyDown, children }: {
   id: string;
   phase: Phase;
   level: 0 | 1 | 2;
   begin: () => void;
   result: GameResult | null;
-  done: (r: GameResult) => void;
+  ended: (r: GameResult) => void;
+  done: () => void;
   /** Teclas e placar enquanto o jogo corre. */
   foot?: ReactNode;
   onKeyDown?: (e: KeyboardEvent) => void;
   children: ReactNode;
 }) {
   const say = useSay(id), kit = useSay("kit"), { t } = useI18n(), stage = useRef<HTMLDivElement>(null), next = useRef<HTMLButtonElement>(null);
+  useEnded(phase === "end" ? result : null, ended);
   useEffect(() => {
     if (phase === "play") stage.current?.focus({ preventScroll: true });
     if (phase === "end") next.current?.focus({ preventScroll: true });
@@ -51,7 +53,7 @@ export function Frame({ id, phase, level, begin, result, done, foot, onKeyDown, 
               <h2>{kit(result.score >= 0.85 ? "great" : result.score >= 0.6 ? "good" : "soft")}</h2>
               {result.story && <p>{t(result.story.key as TranslationKey, result.story.params)}</p>}
             </div>
-            <button type="button" ref={next} className="og-kit-go" onClick={(e) => { if (e.detail < 2) done(result); }}>{kit("done")}</button>
+            <button type="button" ref={next} className="og-kit-go" onClick={(e) => { if (e.detail < 2) done(); }}>{kit("done")}</button>
           </>
         )}
       </div>

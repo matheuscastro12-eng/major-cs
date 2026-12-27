@@ -9,7 +9,7 @@ import type { TranslationKey } from "../../../../i18n";
 import { countryName } from "../../../../i18n/country";
 import { ROLE } from "../../roles";
 import { Face, Frame } from "../kit";
-import { useSay } from "../kitText";
+import { clock, later, useSay } from "../kitText";
 import type { Phase } from "../kit";
 import "./quem.css";
 
@@ -17,7 +17,7 @@ import "./quem.css";
 const GRACE = 1.4;
 const REVEAL_MS = 1500;
 
-export default function Quem({ setup, done }: GameProps) {
+export default function Quem({ setup, ended, done }: GameProps) {
   const say = useSay("quem"), { t } = useI18n(), game = useMemo(() => G.create(setup), [setup]);
   const [phase, setPhase] = useState<Phase>("ask"), [at, setAt] = useState(0), [shown, setShown] = useState(1), [answers, setAnswers] = useState<G.GuessAnswer[]>([]), [result, setResult] = useState<GameResult | null>(null);
   const round = game.rounds[at], answer = answers[at], bar = useRef<HTMLElement>(null), since = useRef(0), sent = useRef(-1);
@@ -26,13 +26,13 @@ export default function Quem({ setup, done }: GameProps) {
     if (phase !== "play" || !round || sent.current === at) return;
     sent.current = at;
     const sure = round.clues.findIndex((c) => c.fits.length === 1) + 1;
-    const waited = (performance.now() - since.current) / 1000 - GRACE + Math.max(0, shown - sure) * game.gap;
+    const waited = (clock() - since.current) / 1000 - GRACE + Math.max(0, shown - sure) * game.gap;
     const next = [...answers, { who, shown, late: shown < sure ? 0 : Math.min(1, Math.max(0, waited / game.gap)) }];
     const right = who === round.who;
     audio.playCallTurn(right ? "good" : "bad");
     navigator.vibrate?.(right ? 30 : [20, 40, 20]);
     setAnswers(next);
-    setTimeout(() => {
+    later(() => {
       if (at + 1 < game.rounds.length) {
         setAt(at + 1);
         setShown(1);
@@ -49,10 +49,10 @@ export default function Quem({ setup, done }: GameProps) {
   // Uma pista a cada volta do relógio. Depois da última, sobra uma volta para responder.
   useEffect(() => {
     if (phase !== "play" || answer) return;
-    since.current = performance.now();
+    since.current = clock();
     const last = shown >= round.clues.length, wait = last ? game.gap + GRACE : game.gap;
     let raf = requestAnimationFrame(function tick() {
-      const left = 1 - (performance.now() - since.current) / 1000 / wait;
+      const left = 1 - (clock() - since.current) / 1000 / wait;
       if (bar.current) bar.current.style.transform = `scaleX(${Math.max(0, left)})`;
       if (left > 0) raf = requestAnimationFrame(tick);
       else if (last) replyRef.current(null);
@@ -71,10 +71,12 @@ export default function Quem({ setup, done }: GameProps) {
     e.preventDefault();
     reply(guest.id);
   }
-  const clues = phase === "play" ? round.clues.slice(0, answer ? round.clues.length : shown) : [], fits = clues.at(-1)?.fits;
+  const clues = phase === "play" ? round.clues.slice(0, answer ? round.clues.length : shown) : [],
+    // No fácil, quem as pistas de antes já tiraram apaga. A de agora ainda é para ler.
+    fits = clues.at(-2)?.fits;
   const right = answers.filter((a, i) => a.who === game.rounds[i].who).length, who = setup.guests.find((g) => g.id === round?.who);
   return (
-    <Frame id="quem" phase={phase} level={game.level} begin={() => { audio.playUiTick(); setPhase("play"); }} result={result} done={done} onKeyDown={keys}
+    <Frame id="quem" phase={phase} level={game.level} begin={() => { audio.playUiTick(); setPhase("play"); }} result={result} ended={ended} done={done} onKeyDown={keys}
       foot={<><p className="og-kit-score"><b>{right}/{game.rounds.length}</b>{say("right")}</p><p>{say("keys", { n: setup.guests.length })}</p></>}>
       <div className="og-quem-board">
         {phase !== "play" ? <p className="og-quem-cue">{phase === "ask" ? say("ask") : say("over")}</p> : (

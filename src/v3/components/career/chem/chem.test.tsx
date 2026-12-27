@@ -1,4 +1,5 @@
 // A tela da química e o registro dos minigames.
+import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { career, quiet } from "../../../engine/career/depth/testKit";
@@ -26,6 +27,17 @@ describe("química na tela", () => {
     for (const id of F.OUTING_IDS) expect(text).toContain(outName(id));
     expect(text).toContain(t("chem.plan.cost"));
     expect(text).toContain(t("chem.taste.none"));
+  });
+  it("noite marcada com gente que saiu diz o motivo no lugar do jogar", () => {
+    const booked = F.planOuting(s, "cartas", five, F.getDiary(s).day as F.OutingDay);
+    expect(page(booked)).toContain(t("chem.plan.play"));
+    const sold = { ...booked, clubs: booked.clubs.map((c) => (c.id === s.userClubId ? { ...c, players: c.players.filter((p) => !five.slice(0, 3).includes(p.id)) } : c)) };
+    expect(page(sold)).not.toContain(t("chem.plan.play"));
+  });
+  it("apertar o rótulo de uma dupla não o tira do lugar", () => {
+    // O afundar geral dos botões troca o translate inteiro; sem esta regra o rótulo pula e o clique se perde.
+    const css = readFileSync(new URL("./chem.css", import.meta.url), "utf8");
+    expect(css).toMatch(/\.ch-star button:active:enabled \{ translate: -50% /);
   });
   it("a noite conta o que rendeu", () => {
     const next = F.runOuting(s, { absWeek: F.absWeek(s), day: 0, what: "cartas", ids: five }, { score: 0.9 }), [n] = F.chemOf(next).nights;

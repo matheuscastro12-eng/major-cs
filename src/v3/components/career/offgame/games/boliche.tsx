@@ -7,6 +7,7 @@ import { useI18n } from "../../../../i18n";
 import type { TranslationKey, TranslationParams } from "../../../../i18n";
 import { calm } from "../../../motion/tokens";
 import { PlayerJerseyPortrait } from "../../../PlayerJerseyPortrait";
+import { isHeld, useEnded } from "../kitText";
 import "./boliche.css";
 
 const { LANE, SWEET } = B;
@@ -41,7 +42,7 @@ interface Play {
 const fresh = (): Play => ({ turn: "aim", frames: [{ balls: [], dare: false }], pins: B.rack(), roll: null, x: 0, t: 0, held: null, move: 0, rest: 0, cam: 0, shake: 0, slow: 0, hits: 0, paper: [], call: null });
 const maxX = LANE.half - LANE.ball * 0.6;
 
-export default function Boliche({ setup, done }: GameProps) {
+export default function Boliche({ setup, ended: settle, done }: GameProps) {
   const { t, locale } = useI18n(),
     say = (key: string, params?: TranslationParams) => t(`offgame.boliche.${key}` as TranslationKey, params);
   const game = useMemo(() => B.create(setup), [setup]), alone = game.guests.length < 2;
@@ -259,7 +260,7 @@ export default function Boliche({ setup, done }: GameProps) {
     };
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame);
-      const dt = Math.min(0.05, (now - last) / 1000), p = play.current, { w, h } = view.current;
+      const dt = isHeld() ? 0 : Math.min(0.05, (now - last) / 1000), p = play.current, { w, h } = view.current;
       last = now;
       if (!w || !h) return;
       clock += dt;
@@ -348,6 +349,7 @@ export default function Boliche({ setup, done }: GameProps) {
 
   const frameNo = p.frames.length, f = p.frames[frameNo - 1], thrown = p.turn === "rest" || p.turn === "end" ? 1 : 0, up = pair.length ? B.thrower(pair, frameNo - 1, Math.max(0, f.balls.length - thrown)) : "";
   const total = B.totalOf(p.frames), others = pair.length === 2 || alone ? B.otherPairs(game, setup, pair) : [], ended = on && p.turn === "end", result = ended ? B.score(game, setup, pair, p.frames) : null;
+  useEnded(result, settle);
 
   function toggle(id: string) {
     audio.playUiTick();
@@ -421,7 +423,7 @@ export default function Boliche({ setup, done }: GameProps) {
   const board = [{ pair: pair as (string | null)[], points: total, ours: true }, ...others.map((o) => ({ ...o, ours: false }))].sort((a, b) => b.points - a.points);
 
   return (
-    <div className="og-boliche" data-on={on || undefined} onKeyDown={(e) => key(e, true)} onKeyUp={(e) => key(e, false)}>
+    <div className="og-boliche" data-on={on || undefined} data-phase={on ? "play" : "ask"} onKeyDown={(e) => key(e, true)} onKeyUp={(e) => key(e, false)}>
       <div className="og-boliche-stage" ref={stage} tabIndex={on && !ended ? 0 : -1} role={on && !ended ? "application" : undefined} aria-label={on ? say("how") : undefined}
         onPointerMove={slide}
         onPointerDown={(e) => {
@@ -430,7 +432,8 @@ export default function Boliche({ setup, done }: GameProps) {
           slide(e);
           hold();
         }}
-        onPointerUp={release} onPointerCancel={() => { play.current.held = null; }} onBlur={() => { play.current.move = 0; }}>
+        onPointerUp={release} onPointerCancel={() => { play.current.held = null; }} // Saiu daqui com a tecla apertada: a bola volta para a mão, senão a força ficaria subindo e descendo sozinha.
+        onBlur={() => { play.current.move = 0; play.current.held = null; }}>
         <canvas ref={canvas} aria-hidden="true" />
         {on && (
           <>
@@ -489,7 +492,7 @@ export default function Boliche({ setup, done }: GameProps) {
             {result.story && <p>{t(result.story.key as TranslationKey, result.story.params)}</p>}
           </div>
           <ol>{board.map((o) => <li key={o.pair.join()} data-ours={o.ours || undefined}><span>{named(o.pair)}</span><b>{o.points}</b></li>)}</ol>
-          <button type="button" ref={next} className="og-boliche-go" onClick={() => done(result)}>{say("done")}</button>
+          <button type="button" ref={next} className="og-boliche-go" onClick={() => done()}>{say("done")}</button>
         </div>
       ) : (
         <div className="og-boliche-foot">

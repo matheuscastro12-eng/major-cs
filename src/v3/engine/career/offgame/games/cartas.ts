@@ -1,6 +1,7 @@
 // Cartas na mesa: cada colega tem um jeito de se entregar. Primeiro ele mostra, depois você decide se acredita. Ficha não vale nada. Regra pura.
 import { makeRng } from '../../../../../engine/rng.ts';
 import { hashSeed } from '../../../career.ts';
+import { grade } from './grade.ts';
 import { levelOf, shuffled } from './jogos.ts';
 import type { GameResult, GameSetup } from './types.ts';
 
@@ -50,7 +51,7 @@ export function score(game: TableGame, calls: readonly Call[], setup: Pick<GameS
   const stars = tally.filter((x) => x.share === 1).slice(0, 2).map((x) => x.who), [worst] = [...tally].sort((a, b) => a.share - b.share);
   const fooled = worst && worst.share < 0.5 ? worst.who : null, nick = (id: string) => setup.guests.find((g) => g.id === id)?.nick ?? '';
   return {
-    score: 0.35 + 0.65 * raw, ...(stars.length && { stars }), ...(fooled && { cold: [fooled] }),
+    score: grade(raw, [2.7, 1.7, 1.3][game.level]), ...(stars.length && { stars }), ...(fooled && { cold: [fooled] }),
     story: fooled ? { key: 'offgame.cartas.story.fooled', params: { nick: nick(fooled), hits, turns: game.turns.length } } : { key: 'offgame.cartas.story.read', params: { hits, turns: game.turns.length } },
   };
 }

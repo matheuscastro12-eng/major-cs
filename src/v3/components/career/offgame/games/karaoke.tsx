@@ -6,7 +6,7 @@ import * as G from "../../../../engine/career/offgame/games/karaoke";
 import type { GameProps, GameResult } from "../../../../engine/career/offgame/games/types";
 import { calm } from "../../../motion/tokens";
 import { Face, Frame } from "../kit";
-import { clock, useSay } from "../kitText";
+import { clock, isHeld, useSay } from "../kitText";
 import type { Phase } from "../kit";
 import "./karaoke.css";
 
@@ -15,7 +15,7 @@ interface Spark { x: number; y: number; vx: number; vy: number; age: number; lan
 const burst = (x: number, y: number, width: number, lane: 0 | 1): Spark[] =>
   Array.from({ length: 9 }, () => ({ x: x + (Math.random() - 0.5) * width * 0.7, y, vx: (Math.random() - 0.5) * 220, vy: -90 - Math.random() * 160, age: 0, lane }));
 
-export default function Karaoke({ setup, done }: GameProps) {
+export default function Karaoke({ setup, ended, done }: GameProps) {
   const say = useSay("karaoke"), game = useMemo(() => G.create(setup), [setup]);
   const duo = (setup.pair ?? setup.guests.slice(0, 2).map((g) => g.id)).flatMap((id) => setup.guests.find((g) => g.id === id) ?? []);
   const [phase, setPhase] = useState<Phase>("ask"), [combo, setCombo] = useState(0), [cheer, setCheer] = useState<{ n: number; hit: G.Hit | null }[]>([{ n: 0, hit: null }, { n: 0, hit: null }]), [result, setResult] = useState<GameResult | null>(null);
@@ -40,7 +40,8 @@ export default function Karaoke({ setup, done }: GameProps) {
     const watch = new ResizeObserver(size);
     watch.observe(stage.current!);
     size();
-    const frame = (now: number) => {
+    const frame = () => {
+      const now = clock();
       const dt = Math.min(0.05, (now - last) / 1000), playing = phase === "play", time = playing ? (now - begun.current) / 1000 : -1;
       last = now;
       if (playing) {
@@ -125,11 +126,11 @@ export default function Karaoke({ setup, done }: GameProps) {
   function begin() {
     run.current = G.start(game);
     begun.current = clock();
-    stop.current = audio.playSong(game);
+    stop.current = audio.playSong(game, clock);
     setPhase("play");
   }
   function sing(lane: 0 | 1) {
-    if (phase !== "play") return;
+    if (phase !== "play" || isHeld()) return;
     const next = G.press(game, run.current, lane, (clock() - begun.current) / 1000);
     run.current = next.run;
     setCombo(next.run.combo);
@@ -150,7 +151,7 @@ export default function Karaoke({ setup, done }: GameProps) {
     if (!e.repeat) sing(lane);
   }
   return (
-    <Frame id="karaoke" phase={phase} level={game.level} begin={begin} result={result} done={done} onKeyDown={keys}
+    <Frame id="karaoke" phase={phase} level={game.level} begin={begin} result={result} ended={ended} done={done} onKeyDown={keys}
       foot={<><p className="og-kit-score"><b>{combo}</b>{say("streak")}</p><p>{say("keys")}</p></>}>
       <div className="og-karaoke-stage" ref={stage}>
         <canvas ref={canvas} aria-hidden="true" />

@@ -4,6 +4,7 @@ import { makeRng, shuffle } from '../../../../../engine/rng.ts';
 import type { Rng } from '../../../../../engine/rng.ts';
 import { hashSeed } from '../../../career.ts';
 import { nativeLanguageOf } from '../../depth/lockerRoom.ts';
+import { grade } from './grade.ts';
 import type { GameGuest, GameResult, GameSetup } from './types.ts';
 
 export const WORDS = ['behind', 'left', 'right', 'wait', 'go', 'help', 'bomb', 'smoke', 'window', 'door', 'careful', 'together'] as const;
@@ -106,7 +107,7 @@ export function garble(word: string, rng: Rng): string | null {
 }
 
 function makeCalls(rng: Rng, mode: Mode, hard: number, words: WordId[], bare: Tongue, voices: string[]): Call[] {
-  const all = mode === 'all', count = all ? 7 : 6, doubles = all ? 3 : 1, slow = (all ? 4.2 : 5.4) - 0.9 * hard, quick = (all ? 3.1 : 4.4) - 0.8 * hard;
+  const all = mode === 'all', count = all ? 7 : 6, doubles = all ? 3 : 1, slow = (all ? 4.2 : 5.4) - 1.6 * hard, quick = (all ? 3.1 : 4.4) - 1.25 * hard;
   const line = [...shuffle(rng, words), ...shuffle(rng, words)], noisy = 1 + Math.floor(rng() * (count - doubles - 1));
   return Array.from({ length: count }, (_, i): Call => {
     const said = line[i % line.length], rest = shuffle(rng, words.filter((w) => w !== said)), window = slow + ((quick - slow) * i) / (count - 1), by = voices[i % Math.max(1, voices.length)] ?? '';
@@ -152,5 +153,5 @@ export function score(lesson: Lesson, run: LessonRun): GameResult {
     : run.answers.length === total && right.length === total && run.linked === lesson.words.length ? { key: 'offgame.idioma.story.perfect', params }
     : run.mode === 'one' ? { key: 'offgame.idioma.story.one', params: { ...params, word: wordIn(lesson.foreign ? lesson.team : lesson.other, word) } }
     : { key: 'offgame.idioma.story.all', params: { ...params, word: wordIn(lesson.other, word) } };
-  return { score: 0.35 + 0.65 * Math.min(1, quality), stars: stars.filter(Boolean), cold: raw < 0.3 && lesson.focus ? [lesson.focus] : [], story };
+  return { score: grade(quality, 2), stars: stars.filter(Boolean), cold: raw < 0.3 && lesson.focus ? [lesson.focus] : [], story };
 }

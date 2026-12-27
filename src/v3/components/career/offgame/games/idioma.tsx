@@ -6,6 +6,7 @@ import type { GameGuest, GameProps, GameResult } from "../../../../engine/career
 import { useI18n } from "../../../../i18n";
 import type { TranslationKey, TranslationParams } from "../../../../i18n";
 import { PlayerJerseyPortrait } from "../../../PlayerJerseyPortrait";
+import { clock, later, useEnded } from "../kitText";
 import "./idioma.css";
 
 /** Quanto cada palavra fica na tela, e a pausa depois de cada resposta, em ms. */
@@ -49,8 +50,8 @@ type Phase = "ask" | "learn" | "link" | "call" | "end";
 interface Drag { side: "left" | "right"; id: G.WordId; x: number; y: number; moved: boolean }
 
 /** Segundos desde um instante do relógio da página. */
-const since = (at: number) => (performance.now() - at) / 1000;
-export default function Idioma({ setup, done }: GameProps) {
+const since = (at: number) => (clock() - at) / 1000;
+export default function Idioma({ setup, ended, done }: GameProps) {
   const { t, locale } = useI18n(),
     say = (key: string, params?: TranslationParams) => t(`offgame.idioma.${key}` as TranslationKey, params);
   const ui = locale.split("-")[0];
@@ -58,7 +59,7 @@ export default function Idioma({ setup, done }: GameProps) {
   const [phase, setPhase] = useState<Phase>("ask"), [mode, setMode] = useState<G.Mode>("one"), [card, setCard] = useState(0), [end, setEnd] = useState<{ result: GameResult; run: G.LessonRun } | null>(null);
   const [linked, setLinked] = useState<Partial<Record<G.WordId, "ok" | "taught">>>({}), [held, hold] = useState<Drag | null>(null), [miss, setMiss] = useState(0);
   const [turn, setTurn] = useState(0), [answer, setAnswer] = useState<{ pick: number; ok: boolean } | null>(null), [ready, setReady] = useState(false);
-  const run = useRef<G.LessonRun>({ mode: "one", linked: 0, answers: [] }), root = useRef<HTMLDivElement>(null), wires = useRef<SVGSVGElement>(null), close = useRef<HTMLButtonElement>(null), opened = useRef(0), timer = useRef(0);
+  const run = useRef<G.LessonRun>({ mode: "one", linked: 0, answers: [] }), root = useRef<HTMLDivElement>(null), wires = useRef<SVGSVGElement>(null), close = useRef<HTMLButtonElement>(null), opened = useRef(0), timer = useRef(() => {});
   const { guests } = setup, nick = guests.find((g) => g.id === deck.focus)?.nick ?? "", calls = deck.calls[mode], call = calls[turn], over = deck.words.every((w) => linked[w]);
   const bare = (id: G.WordId) => G.wordIn(deck.bare, id);
   /** O lado que explica: a palavra na outra língua e, se quem joga não a lê, a tradução embaixo. */
@@ -71,19 +72,16 @@ export default function Idioma({ setup, done }: GameProps) {
     if (phase !== "learn") return;
     speak(G.wordIn(deck.bare, deck.words[card]), deck.bare);
     audio.playUiTick();
-    const id = setTimeout(nextCard, SHOW);
-    return () => clearTimeout(id);
+    return later(nextCard, SHOW);
   }, [phase, card, deck, nextCard]);
   // Acabou o tempo de ligar: o que falta é ensinado e a aula segue.
   useEffect(() => {
     if (phase !== "link" || over) return;
-    const id = setTimeout(() => setLinked((l) => Object.fromEntries(deck.words.map((w) => [w, l[w] ?? "taught"]))), G.LINK_LIMIT * 1000);
-    return () => clearTimeout(id);
+    return later(() => setLinked((l) => Object.fromEntries(deck.words.map((w) => [w, l[w] ?? "taught"]))), G.LINK_LIMIT * 1000);
   }, [phase, deck, over]);
   useEffect(() => {
     if (phase !== "link" || !over) return;
-    const id = setTimeout(() => setPhase("call"), 1000);
-    return () => clearTimeout(id);
+    return later(() => setPhase("call"), 1000);
   }, [phase, over]);
   const reply = useCallback((pick: number) => {
     const c = deck.calls[mode][turn];
@@ -93,7 +91,7 @@ export default function Idioma({ setup, done }: GameProps) {
     setAnswer({ pick, ok });
     if (ok) audio.playKillDink(spare > 0.6); else audio.playCallTurn("bad");
     navigator.vibrate?.(ok ? 25 : [30, 30, 30]);
-    timer.current = window.setTimeout(() => {
+    timer.current = later(() => {
       setAnswer(null);
       if (turn + 1 < deck.calls[mode].length) { setTurn(turn + 1); return; }
       const result = G.score(deck, run.current);
@@ -102,27 +100,27 @@ export default function Idioma({ setup, done }: GameProps) {
       setPhase("end");
     }, REST);
   }, [deck, mode, turn]);
-  useEffect(() => () => clearTimeout(timer.current), []);
+  useEffect(() => () => timer.current(), []);
   // "Valendo" fica um instante na tela antes da primeira call.
   useEffect(() => {
     if (phase !== "call" || ready) return;
     audio.playMapDecided();
-    const id = setTimeout(() => setReady(true), 1100);
-    return () => clearTimeout(id);
+    return later(() => setReady(true), 1100);
   }, [phase, ready]);
   useEffect(() => {
     if (phase !== "call" || !ready) return;
     const c = deck.calls[mode][turn];
     audio.playRadio();
     if (!c.heard) speak(c.words.map((w) => G.wordIn(deck.bare, w)).join(", "), deck.bare);
-    opened.current = performance.now();
-    const id = setTimeout(() => reply(-1), c.window * 1000);
-    return () => clearTimeout(id);
+    opened.current = clock();
+    return later(() => reply(-1), c.window * 1000);
   }, [phase, ready, turn, deck, mode, reply]);
   useEffect(() => {
     if (phase === "end") close.current?.focus({ preventScroll: true });
     else if (phase !== "ask" && !root.current?.contains(document.activeElement)) root.current?.focus({ preventScroll: true });
   }, [phase, turn, card]);
+
+  useEnded(end?.result, ended);
 
   const tie = (a: G.WordId, b: G.WordId) => {
     if (linked[a] || linked[b]) return;
@@ -154,7 +152,7 @@ export default function Idioma({ setup, done }: GameProps) {
     else if (phase === "call" && ready && call && n >= 0 && n < call.options.length) reply(n);
     // Primeiro o número da esquerda, depois o da direita.
     else if (phase === "link" && n >= 0 && n < deck.words.length) { const side = held?.side === "left" ? "right" : "left"; choose(side, deck[side][n]); }
-    else if (e.key === "Escape" && held) { e.stopPropagation(); hold(null); }
+    else if (e.key === "Escape" && held) { e.preventDefault(); e.stopPropagation(); hold(null); }
   };
   const column = (side: Drag["side"]) => (
     <ul className={`og-idioma-${side}`}>
@@ -195,7 +193,7 @@ export default function Idioma({ setup, done }: GameProps) {
             </div>
           </div>
         ) : phase === "learn" ? (
-          <button type="button" className="og-idioma-card" key={card} onClick={nextCard} aria-label={`${bare(deck.words[card])}: ${say(`w.${deck.words[card]}`)}. ${say("next")}`}>
+          <button type="button" className="og-idioma-card" key={card} onClick={(e) => { if (card || e.detail < 2) nextCard(); }} aria-label={`${bare(deck.words[card])}: ${say(`w.${deck.words[card]}`)}. ${say("next")}`}>
             <Draw id={deck.words[card]} />
             <strong><Word tongue={deck.bare} text={bare(deck.words[card])} /></strong>
             <span>{meaning(deck.words[card])}</span>
@@ -262,7 +260,7 @@ export default function Idioma({ setup, done }: GameProps) {
               {end.result.story && <p>{t(end.result.story.key as TranslationKey, end.result.story.params)}</p>}
               <dl><div><dt>{say("links")}</dt><dd>{say("score", { n: end.run.linked, total: deck.words.length })}</dd></div><div><dt>{say("calls")}</dt><dd>{say("score", { n: good, total })}</dd></div></dl>
             </div>
-            <button type="button" className="og-idioma-go" ref={close} onClick={() => done(end.result)}>{say("close")}</button>
+            <button type="button" className="og-idioma-go" ref={close} onClick={() => done()}>{say("close")}</button>
           </>
         )}
       </div>

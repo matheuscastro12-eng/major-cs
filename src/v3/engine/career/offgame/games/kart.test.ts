@@ -70,6 +70,18 @@ describe('kart', () => {
     expect(mean(runs.map((r) => r.result.score))).toBeLessThan(mean(SEEDS.map((s) => run(setup(s), good).result.score)) - 0.1);
     for (const { race, result } of runs) for (const id of result.stars!) expect(race.shoves[id]).toBeUndefined();
   });
+  it('encostar na traseira de quem vai um pouco mais devagar não é empurrão', () => {
+    const touch = (dv: number) => {
+      const race = create(setup('a'));
+      while (race.t < 4) step(race, still(race));
+      const [me, k] = race.karts;
+      for (const o of race.karts.slice(2)) o.s = me.s - 60;
+      Object.assign(me, { x: 0, vx: 0, boost: 0, spin: 0, v: 30 }); Object.assign(k, { x: 0, vx: 0, boost: 0, spin: 0, s: me.s + 2.6, v: 30 - dv });
+      return step(race, { steer: 0, turbo: false }).map((e) => e.kind);
+    };
+    expect(touch(3)).not.toContain('shove');
+    expect(touch(14)).toContain('shove');
+  });
   it('a dupla em foco é quem se enrosca', () => {
     const { race } = run({ ...setup('par'), pair: ['p1', 'p3'] }, good);
     expect(race.tangle).toEqual(['p1', 'p3']);

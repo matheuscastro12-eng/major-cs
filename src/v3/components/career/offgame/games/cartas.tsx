@@ -5,7 +5,7 @@ import * as audio from "../../../../audio/soundEngine";
 import * as G from "../../../../engine/career/offgame/games/cartas";
 import type { GameProps, GameResult } from "../../../../engine/career/offgame/games/types";
 import { Face, Frame } from "../kit";
-import { useSay } from "../kitText";
+import { clock, later, useSay } from "../kitText";
 import type { Phase } from "../kit";
 import "./cartas.css";
 
@@ -25,7 +25,7 @@ const DRAW: Record<G.Tell, string> = {
 };
 const TellMark = ({ tell }: { tell: G.Tell }) => <svg viewBox="0 0 24 24" aria-hidden="true"><path d={DRAW[tell]} /></svg>;
 
-export default function Cartas({ setup, done }: GameProps) {
+export default function Cartas({ setup, ended, done }: GameProps) {
   const say = useSay("cartas"), game = useMemo(() => G.create(setup), [setup]);
   const [phase, setPhase] = useState<Phase>("ask"), [open, setOpen] = useState(true), [calls, setCalls] = useState<G.Call[]>([]), [at, setAt] = useState(0), [result, setResult] = useState<GameResult | null>(null);
   const bar = useRef<HTMLElement>(null), sent = useRef(-1), table = useRef<HTMLDivElement>(null);
@@ -39,7 +39,7 @@ export default function Cartas({ setup, done }: GameProps) {
     audio.playCallTurn(good ? "good" : "bad");
     navigator.vibrate?.(good ? 25 : [20, 40, 20]);
     setCalls(next);
-    setTimeout(() => {
+    later(() => {
       if (at + 1 < game.turns.length) return setAt(at + 1);
       setResult(G.score(game, next, setup));
       setPhase("end");
@@ -51,9 +51,9 @@ export default function Cartas({ setup, done }: GameProps) {
   });
   useEffect(() => {
     if (!live || answered) return;
-    const from = performance.now();
+    const from = clock();
     let raf = requestAnimationFrame(function tick() {
-      const left = 1 - (performance.now() - from) / 1000 / game.think;
+      const left = 1 - (clock() - from) / 1000 / game.think;
       if (bar.current) bar.current.style.transform = `scaleX(${Math.max(0, left)})`;
       if (left <= 0) return replyRef.current(null);
       raf = requestAnimationFrame(tick);
@@ -76,7 +76,7 @@ export default function Cartas({ setup, done }: GameProps) {
     reply(call);
   }
   return (
-    <Frame id="cartas" phase={phase} level={game.level} begin={() => { audio.playUiTick(); setPhase("play"); }} result={result} done={done} onKeyDown={keys}
+    <Frame id="cartas" phase={phase} level={game.level} begin={() => { audio.playUiTick(); setPhase("play"); }} result={result} ended={ended} done={done} onKeyDown={keys}
       foot={open ? <p>{say("study")}</p> : <><p className="og-kit-score"><b>{right}/{game.turns.length}</b>{say("read")}</p><p>{say("keys")}</p></>}>
       <div className="og-cartas-table" ref={table} style={{ "--n": seats.length } as CSSProperties}>
         <ul>

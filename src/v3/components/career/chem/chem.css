@@ -29,6 +29,8 @@
 .ch-face .portrait { display: block; width: 68px; overflow: hidden; border-radius: 50%; background: var(--raised); }
 .ch-face b { max-width: 100%; margin-top: -6px; padding: 0 8px; overflow: hidden; border-radius: 4px; background: var(--panel); color: var(--white); font: 700 17px/22px var(--display); text-overflow: ellipsis; white-space: nowrap; }
 .fm-shell .ch-star button { position: absolute; min-width: 40px; height: 32px; min-height: 0; padding: 0 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--raised); color: var(--white); font: 700 18px/24px var(--display); cursor: pointer; }
+/* Apertado, ele desce 2px sem sair do lugar: o afundar comum dos botões apagaria a centralização, e o clique cairia fora. */
+.fm-shell .ch-star button:active:enabled { translate: -50% calc(-50% + 2px); }
 .fm-shell .ch-star button:is([data-level="FECHADA"], [data-level="BOA"]) { color: var(--positive); }
 .fm-shell .ch-star button:is([data-level="FRIA"], [data-level="ESTRANHA"]) { color: var(--negative); }
 .fm-shell .ch-star button[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }

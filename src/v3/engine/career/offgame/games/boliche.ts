@@ -1,6 +1,7 @@
 // Boliche em duplas: três rodadas, uma pessoa abre e a outra fecha. A bola e os pinos são discos vistos de cima, em metros.
 import { makeRng } from '../../../../../engine/rng.ts';
 import { hashSeed } from '../../../career.ts';
+import { grade } from './grade.ts';
 import type { GameGuest, GameResult, GameSetup } from './types.ts';
 
 export const FRAMES = 3;
@@ -174,9 +175,9 @@ export function otherPairs(game: Boliche, setup: GameSetup, pair: readonly strin
 }
 
 export function score(game: Boliche, setup: GameSetup, pair: readonly string[], frames: readonly Frame[]): GameResult {
-  const total = totalOf(frames), rate = clamp01((total * gain(game, pair) - FLOOR) / (FULL - FLOOR)) ** 1.4, others = otherPairs(game, setup, pair), won = others.every((o) => total > o.points);
+  const total = totalOf(frames), rate = clamp01((total * gain(game, pair) - FLOOR) / (FULL - FLOOR)), others = otherPairs(game, setup, pair), won = others.every((o) => total > o.points);
   const nick = (id: string | undefined) => game.guests.find((g) => g.id === id)?.nick ?? '', params = { a: nick(pair[0]), b: nick(pair[1] ?? pair[0]) };
-  const value = 0.35 + 0.65 * rate, good = value >= 0.7, cold = value < 0.5;
+  const value = grade(rate, setup.difficulty < 0.34 ? 3.4 : 2.4 - 1.1 * clamp01(setup.difficulty)), good = value >= 0.7, cold = value < 0.5;
   return {
     score: value, stars: good ? [...pair] : [], cold: cold ? [...pair] : [],
     story: { key: `offgame.boliche.story.${cold ? 'cold' : won && others.length ? 'win' : 'close'}`, params },
