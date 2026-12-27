@@ -117,3 +117,11 @@
 - Corrigido na revisão: card depois do jogo no fim de uma página de 2.100 px (foi para baixo do desempenho, também na janela da simulação), convite contado como visto sem ninguém rolar até ele, selo repetindo o card no celular, preço riscado colado no novo, última coluna do comparador em negrito, nick quebrado no meio em 390 e placa alta cobrindo o menu.
 - Revisão: 1440×900 e 390×844 em trava, compra, Pix, Visão Geral, pós-jogo, fim de campeonato, mercado, comparador, carreiras salvas e nova carreira; Visão Geral também em 820, 1000 e 1200. Sem rolagem lateral e sem erro no console. Conta paga não vê convite nenhum.
 - Não testado: cobrança real, celular e leitor de tela reais. `/unslop` não foi rodado. A tabela de desempenho da página da partida já se sobrepunha em 390 antes desta mudança e ficou como estava.
+
+## 27/12/2026: volume de Interface e Partida (modo autônomo)
+- Pedido do Matheus: volumes separados, no mesmo controle de som da partida, sem poluir o layout.
+- Composição mantida: dois controles deslizantes logo abaixo do volume geral, no menu "Mais", com as regras de `.gotv-menu label` que já existiam. Sem cor, fonte ou componente novo; não houve direções nem mockups.
+- Corrigido na revisão: no celular, com uma decisão aberta, o menu começava acima dela e saía pelo topo da tela. Agora ele abre logo acima da barra e cobre a decisão enquanto está aberto.
+- Revisão: 1440×900 e 390×844 na visão de minimapa, e 1280×720 e 390×844 na 3D, no tema escuro.
+- Não testado: aparelho real, tema claro e o volume de cada som ouvido de fato.
+- `/unslop` não foi rodado: a linguagem visual não mudou.

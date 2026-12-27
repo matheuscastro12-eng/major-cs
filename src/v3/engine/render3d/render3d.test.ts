@@ -262,7 +262,7 @@ describe('soundEngine', () => {
   it('sem AudioContext, tiros, arena e caster são silenciosos', () => {
     vi.stubGlobal('AudioContext', undefined);
     expect(() => {
-      (Object.keys(audio.SHOT_VOICES) as audio.ShotSoundId[]).forEach((id) => audio.playWeaponShot(id, 0.4));
+      (Object.keys(audio.SHOT_SOUNDS) as audio.ShotSoundId[]).forEach((id) => audio.playWeaponShot(id, 0.4));
       audio.startArenaAmbience('rio', 15000);
       audio.setArenaTension(1);
       audio.reactArena('ACE', 15000);

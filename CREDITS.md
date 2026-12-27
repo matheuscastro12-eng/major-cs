@@ -13,6 +13,7 @@ O que o jogo carrega de terceiros, de onde veio e sob qual licença. Atualizado 
 | Esqueleto de base dos operadores e referência das curvas da passada. Lido só na montagem do `operators.glb` | `public/models/characters/Soldier.glb` | Exemplos do [three.js](https://github.com/mrdoob/three.js); o personagem é o Vanguard, da Mixamo | MIT (three.js); o personagem segue os termos da Mixamo |
 | C4 no chão | `public/models/props/c4.glb` | [StarKnightt/counter-strike-in-browser](https://github.com/StarKnightt/counter-strike-in-browser) | MIT, © 2026 StarKnightt |
 | Tiros, passos, impactos, ricochete e explosão | `public/audio/sfx/*.ogg` | [StarKnightt/counter-strike-in-browser](https://github.com/StarKnightt/counter-strike-in-browser), com gravações do Freesound | CC0 (gravações) |
+| Interface, torcida, rádio, granadas e demais tiros | `public/audio/sfx/*.ogg` | Freesound e Kenney, arquivo por arquivo em `public/audio/sfx/README.md` | CC0 |
 | Barris, containers e maletas | `public/models/props/k-*.glb` | [Kenney](https://kenney.nl) e [Quaternius](https://quaternius.com), via [Touhid-HZ/shooter-asset-library](https://github.com/Touhid-HZ/shooter-asset-library) | CC0 |
 | Motor 3D | `three` (npm) | [three.js](https://github.com/mrdoob/three.js) | MIT |
 
@@ -130,5 +131,5 @@ Fora as `cc-*`, uso comercial pede autorização dos donos ou a troca das fotos 
 ## A conferir
 
 - `public/maps/*` (fotos dos mapas nos menus): origem e licença não registradas no repositório.
-- `public/audio/sfx/CREDITS.txt` lista 36 gravações em `.mp3`, mas a pasta tem `.ogg` com outros nomes. A lista cobre a mesma coleção,
-  porém não diz qual gravação virou qual arquivo; a atribuição individual está em aberto.
+- `public/audio/sfx/CREDITS.txt` lista 36 gravações em `.mp3`, e os 9 `.ogg` mais antigos da pasta têm outros nomes: falta dizer qual gravação
+  virou qual deles. Os outros 41 têm fonte e licença por arquivo em `public/audio/sfx/README.md`.

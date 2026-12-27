@@ -230,6 +230,8 @@ export default function Live({
     [cue, air] = useState<audio.CasterCue | null>(null),
     [voice, setVoice] = useState(audio.isCasterVoiceEnabled),
     [volume, setLevel] = useState(audio.getVolume),
+    [uiVolume, setUiLevel] = useState(() => audio.getCategoryVolume("interface")),
+    [matchVolume, setMatchLevel] = useState(() => audio.getCategoryVolume("match")),
     [shots, count] = useState({ key: "", fired: 0, spent: 0 }),
     [choice, choose] = useState<string | null>(null),
     // Escolha do momento-chave já resolvida: a tela mostra a sorte cair antes de a partida andar.
@@ -1283,7 +1285,7 @@ export default function Live({
           />
         )}
         <Frozen
-          deps={[t, !online, m.paused, reel, encores, asks, m.speed, view, flat, screen, graphics, !!fast, m.finished, coachKey, xray, onAir, !replay, star.nick, viewLabel, (m.replayBuffer?.length ?? 0) > 1, clip, paintJob?.id, paintJob?.title, !life, painted, recording, muted, volume, chatOn, voice, audio.isCasterVoiceAvailable(), timeouts, E.timeoutsOf(m), stage3d.quality]}
+          deps={[t, !online, m.paused, reel, encores, asks, m.speed, view, flat, screen, graphics, !!fast, m.finished, coachKey, xray, onAir, !replay, star.nick, viewLabel, (m.replayBuffer?.length ?? 0) > 1, clip, paintJob?.id, paintJob?.title, !life, painted, recording, muted, volume, uiVolume, matchVolume, chatOn, voice, audio.isCasterVoiceAvailable(), timeouts, E.timeoutsOf(m), stage3d.quality]}
           render={() => (
         <div
           className="gotv-bar"
@@ -1467,6 +1469,24 @@ export default function Live({
                   }}
                 />
               </label>
+              {([
+                ["interface", "live.volumeInterface", uiVolume, setUiLevel],
+                ["match", "live.volumePartida", matchVolume, setMatchLevel],
+              ] as const).map(([category, label, level, setTo]) => (
+                <label key={category}>{t(label, { volume: Math.round(level * 100) })}<input
+                    type="range"
+                    min="0"
+                    max="1"
+                    step="0.05"
+                    value={level}
+                    disabled={muted}
+                    onChange={(e) => {
+                      audio.setCategoryVolume(category, Number(e.target.value));
+                      setTo(audio.getCategoryVolume(category));
+                    }}
+                  />
+                </label>
+              ))}
               {!online && (
                 <button aria-pressed={chatOn} onClick={() => showChat(!chatOn)}>{t("live.chatDaTorcida", { value: chatOn ? t("live.ligado") : t("live.desligado") })}</button>
               )}

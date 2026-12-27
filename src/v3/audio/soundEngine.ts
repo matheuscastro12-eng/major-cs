@@ -1,12 +1,16 @@
-// Som em Web Audio: procedural, com gravações CC0 por cima nos tiros, passos e na C4. A UI chama; a engine nunca importa este módulo.
+// Som em Web Audio: todo efeito é uma gravação de public/audio/sfx. A UI chama; a engine nunca importa este módulo.
+// Gravação que ainda não chegou, ou que falhou, é silêncio. Só a música do karaokê (playSong) é sintetizada.
 // Sem AudioContext (SSR, teste, navegador bloqueado) toda função vira um no-op silencioso.
 
-import { assetUrl } from '../assets.ts';
+import { assetBytes, assetUrl } from '../assets.ts';
 import type { VenueThemeId } from '../data/tournaments.ts';
 import type { WeaponId } from '../types.ts';
 
 const STORAGE_KEY = 'rtm-v3-muted';
 const VOLUME_KEY = 'rtm-v3-volume';
+const CATEGORY_KEYS = { interface: 'rtm-v3-volume-interface', match: 'rtm-v3-volume-match' } as const;
+/** Menus, veto, celular e cápsulas de um lado; tudo o que se ouve na partida do outro. */
+export type SoundCategory = keyof typeof CATEGORY_KEYS;
 const MASTER_GAIN = 0.5;
 const OPEN_HZ = 20000;
 const MUFFLED_HZ = 620;
@@ -16,9 +20,11 @@ let master: GainNode | null = null;
 /** Tudo que toca passa por aqui: aberto não muda nada, fechado abafa o jogo na câmera lenta. */
 let veil: BiquadFilterNode | null = null;
 let muffled = false;
-let noise: AudioBuffer | null = null;
+/** Uma entrada por categoria, antes do volume geral. */
+let buses: Record<SoundCategory, GainNode> | null = null;
 let muted = readMuted();
-let volume = readVolume();
+let volume = readVolume(VOLUME_KEY);
+const categoryVolume: Record<SoundCategory, number> = { interface: readVolume(CATEGORY_KEYS.interface), match: readVolume(CATEGORY_KEYS.match) };
 
 function readMuted(): boolean {
   try {
@@ -28,9 +34,9 @@ function readMuted(): boolean {
   }
 }
 
-function readVolume(): number {
+function readVolume(key: string): number {
   try {
-    const saved = globalThis.localStorage?.getItem(VOLUME_KEY);
+    const saved = globalThis.localStorage?.getItem(key);
     const value = Number(saved ?? 1);
     return value >= 0 && value <= 1 ? value : 1;
   } catch {
@@ -50,6 +56,23 @@ export function setVolume(value: number): void {
   }
   try {
     if (context && master && !muted) master.gain.setTargetAtTime(MASTER_GAIN * volume, context.currentTime, 0.01);
+  } catch {
+    // Contexto fechado pelo navegador.
+  }
+}
+
+/** 0..1, multiplica o volume geral. */
+export const getCategoryVolume = (category: SoundCategory): number => categoryVolume[category];
+
+export function setCategoryVolume(category: SoundCategory, value: number): void {
+  categoryVolume[category] = clamp01(value);
+  try {
+    globalThis.localStorage?.setItem(CATEGORY_KEYS[category], String(categoryVolume[category]));
+  } catch {
+    // Modo privado: vale só para esta sessão.
+  }
+  try {
+    if (context && buses) buses[category].gain.setTargetAtTime(categoryVolume[category], context.currentTime, 0.01);
   } catch {
     // Contexto fechado pelo navegador.
   }
@@ -144,6 +167,12 @@ function withAudio(play: (output: Output) => void): void {
       veil.type = 'lowpass';
       veil.frequency.value = muffled ? MUFFLED_HZ : OPEN_HZ;
       master.connect(veil).connect(context.destination);
+      buses = { interface: context.createGain(), match: context.createGain() };
+      for (const category of ['interface', 'match'] as const) {
+        buses[category].gain.value = categoryVolume[category];
+        buses[category].connect(master);
+      }
+      requestSamples(context);
     }
     if (context.state === 'suspended' && !paused) void context.resume().catch(() => undefined);
     play({ ctx: context, out: master!, now: context.currentTime });
@@ -151,6 +180,188 @@ function withAudio(play: (output: Output) => void): void {
     // Som é enfeite: nunca derruba a partida.
   }
 }
+
+// ─── Gravações ───────────────────────────────────────────────────────────────
+
+/** Tudo o que há em public/audio/sfx. Trocar um som é trocar o arquivo de mesmo nome; o README de lá diz onde cada um toca. */
+export const SFX_FILES = [
+  'ui_tick', 'whiteboard_click', 'map_ban', 'map_decided', 'wipe', 'phone_ring', 'call_good', 'call_bad', 'call_flat', 'pack_reveal',
+  'round_start', 'round_end_win', 'round_end_loss', 'kill_hit', 'kill_headshot', 'climax_hit', 'slow_in', 'c4_beep', 'c4_explode',
+  'crowd_roar', 'crowd_cheer', 'arena_ambience', 'radio_click', 'reload', 'smoke_pop', 'molotov_burn', 'flashbang', 'flashbang_ring', 'heartbeat',
+  'shot_ak47', 'shot_rifle', 'shot_rifle_b', 'shot_pistol', 'shot_glock', 'shot_deagle', 'shot_silenced', 'shot_silenced_b', 'shot_smg',
+  'shot_sniper', 'shot_scout', 'shot_knife', 'awp_fire', 'ak47_distant_b', 'bolt_cycle',
+  'step_concrete_1', 'step_stone_2', 'impact_concrete_1', 'ricochet_1', 'whiz', 'knife_wall',
+] as const;
+export type SfxId = (typeof SFX_FILES)[number];
+
+const INTERFACE_SFX: ReadonlySet<SfxId> = new Set<SfxId>(['ui_tick', 'whiteboard_click', 'map_ban', 'map_decided', 'wipe', 'phone_ring', 'call_good', 'call_bad', 'call_flat', 'pack_reveal']);
+export const sfxCategory = (id: SfxId): SoundCategory => (INTERFACE_SFX.has(id) ? 'interface' : 'match');
+
+const samples = new Map<SfxId, AudioBuffer>();
+/** Termina quando a gravação chegou ou falhou. É por onde o som contínuo espera a dele. */
+const loads = new Map<SfxId, Promise<void>>();
+
+function requestSamples(ctx: AudioContext): void {
+  if (loads.size) return;
+  // tauri: é o launcher de macOS e Linux, que traz os arquivos com ele.
+  if (typeof window === 'undefined' || typeof fetch !== 'function' || !/^(https?|tauri):$/.test(window.location?.protocol ?? '')) return;
+  for (const id of SFX_FILES) {
+    loads.set(id, fetch(assetUrl(`audio/sfx/${id}.ogg`))
+      .then((r) => (r.ok && !r.headers.get('content-type')?.includes('text/html') ? assetBytes(r) : Promise.reject(new Error(id))))
+      .then((data) => ctx.decodeAudioData(data))
+      .then((buffer) => void samples.set(id, buffer))
+      // Sem rede, ou num Safari antigo que não lê ogg: este efeito fica em silêncio.
+      .catch(() => undefined));
+  }
+}
+
+interface Play {
+  gain: number;
+  at?: number;
+  rate?: number;
+  /** Corte do agudo em Hz: longe perde brilho. */
+  cut?: number;
+  /** Segundos até sumir. Sem isso, a gravação toca inteira. */
+  last?: number;
+}
+
+/** Toca a gravação. Se ela não está pronta, não toca nada. */
+function sample({ ctx, now }: Output, id: SfxId, { gain, at = 0, rate = 1, cut = 20000, last }: Play): void {
+  const buffer = samples.get(id);
+  if (!buffer || !buses) return;
+  const start = now + at;
+  const source = ctx.createBufferSource();
+  const filter = ctx.createBiquadFilter();
+  const env = ctx.createGain();
+  source.buffer = buffer;
+  source.playbackRate.value = rate;
+  filter.type = 'lowpass';
+  filter.frequency.value = cut;
+  env.gain.value = gain;
+  source.connect(filter).connect(env).connect(buses[sfxCategory(id)]);
+  source.start(start);
+  if (last === undefined) return;
+  env.gain.setValueAtTime(gain, start + last * 0.6);
+  env.gain.linearRampToValueAtTime(0, start + last);
+  source.stop(start + last);
+}
+
+const play = (id: SfxId, options: Play): void => withAudio((o) => sample(o, id, options));
+
+/** O mesmo arquivo repetido em seguida soa mecânico: cada disparo sai um fio mais grave ou mais agudo. */
+const vary = (rate = 1): number => rate * (0.97 + Math.random() * 0.06);
+
+const clamp01 = (v: number) => (Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0);
+
+/** Intervalo entre bipes da C4: de 1 s com 40 s no relógio até 0,15 s no fim. */
+export function c4BeepIntervalSec(secondsLeft: number): number {
+  return 0.15 + 0.85 * clamp01(secondsLeft / 40) ** 1.3;
+}
+
+/** Câmera lenta: o mundo fica abafado, como debaixo d'água, e abre de uma vez quando o lance acontece. */
+export function setMuffled(on: boolean): void {
+  if (on === muffled) return;
+  muffled = on;
+  // Sem som ainda não há o que abafar.
+  if (!context || !veil) return;
+  veil.frequency.cancelScheduledValues(context.currentTime);
+  veil.frequency.setTargetAtTime(on ? MUFFLED_HZ : OPEN_HZ, context.currentTime, on ? 0.12 : 0.02);
+}
+
+/** O tempo começa a desacelerar: um sopro que passa. */
+export function playSlowIn(): void {
+  play('slow_in', { gain: 0.45 });
+}
+
+/** O lance que decide o round: o estalo do abate por cima de uma pancada. */
+export function playClimax(headshot: boolean): void {
+  playKillDink(headshot);
+  play('climax_hit', { gain: 0.7 });
+}
+
+/** O celular toca, baixo o bastante para não assustar. */
+export function playPhoneRing(): void {
+  play('phone_ring', { gain: 0.3 });
+}
+
+/** A vinheta que entra e sai do replay. */
+export function playWipe(): void {
+  play('wipe', { gain: 0.3 });
+}
+
+/** Um bipe. Mais agudo e mais alto conforme o tempo acaba. */
+export function playC4Beep(secondsLeft: number): void {
+  const urgency = 1 - clamp01(secondsLeft / 40);
+  play('c4_beep', { gain: 0.14 + urgency * 0.16, rate: 1 + urgency * 0.25 });
+}
+
+export function playKillDink(headshot: boolean): void {
+  if (headshot) play('kill_headshot', { gain: 0.6 });
+  else play('kill_hit', { gain: 0.4 });
+}
+
+export function playRoundStart(): void {
+  play('round_start', { gain: 0.45 });
+}
+
+export function playRoundEnd(userWon: boolean): void {
+  if (userWon) play('round_end_win', { gain: 0.4 });
+  else play('round_end_loss', { gain: 0.32 });
+}
+
+/** Toque seco da caneta na prancheta. */
+export function playWhiteboardClick(): void {
+  play('whiteboard_click', { gain: 0.4 });
+}
+
+/** Torcida. intensity 0..1 controla volume e duração; acima de 0,6 ela comemora. */
+export function playCrowdRoar(intensity: number): void {
+  const level = clamp01(intensity);
+  if (level === 0) return;
+  play(level >= 0.6 ? 'crowd_cheer' : 'crowd_roar', { gain: 0.1 + level * 0.35, rate: vary(), last: 1.8 + level * 2.8 });
+}
+
+/** Quanto mais rara a carta, mais alto e mais pesado o rasgo. */
+const REVEALS: Record<string, Play> = {
+  BASE: { gain: 0.4 },
+  DESTAQUE: { gain: 0.48, rate: 0.97 },
+  'MVP EVENTO': { gain: 0.56, rate: 0.93 },
+  'MAJOR FOIL': { gain: 0.65, rate: 0.88 },
+};
+
+/** Só o Ultimate Team usa. Raridade desconhecida soa como BASE. */
+export function playPackReveal(rarity: string): void {
+  play('pack_reveal', REVEALS[rarity.toUpperCase()] ?? REVEALS.BASE);
+}
+
+/** Mapa banido: vidro quebrando. */
+export function playMapBan(): void {
+  play('map_ban', { gain: 0.45 });
+}
+
+/** O mapa da partida saiu. */
+export function playMapDecided(): void {
+  play('map_decided', { gain: 0.4 });
+}
+
+export function playUiTick(): void {
+  play('ui_tick', { gain: 0.25 });
+}
+
+/** Rádio do time. */
+export function playRadio(): void {
+  play('radio_click', { gain: 0.3 });
+}
+
+/** A chamada virou alguma coisa. Esperar é só um toque bem baixo. */
+export function playCallTurn(turn: 'good' | 'bad' | 'flat' | 'wait'): void {
+  if (turn === 'wait') play('call_flat', { gain: 0.08 });
+  else play(`call_${turn}`, { gain: 0.28 });
+}
+
+// ─── Karaokê: a única música sintetizada ─────────────────────────────────────
+
+let noise: AudioBuffer | null = null;
 
 interface Tone {
   freq: number;
@@ -212,195 +423,6 @@ function burst(output: Output, { at = 0, duration, gain, filter, freq, q = 1, at
   source.stop(start + duration + 0.02);
 }
 
-// ─── Amostras ────────────────────────────────────────────────────────────────
-
-/** Gravações CC0 de public/audio/sfx. Enquanto uma não chega, ou sem rede, vale o som sintetizado. */
-export const SFX_FILES = ['awp_fire', 'ak47_distant_b', 'c4_explode', 'step_concrete_1', 'step_stone_2', 'impact_concrete_1', 'ricochet_1'] as const;
-export type SfxId = (typeof SFX_FILES)[number];
-const samples = new Map<SfxId, AudioBuffer | null>();
-let samplesAsked = false;
-
-function requestSamples(ctx: AudioContext): void {
-  if (samplesAsked) return;
-  samplesAsked = true;
-  if (typeof window === 'undefined' || typeof fetch !== 'function' || !/^https?:$/.test(window.location?.protocol ?? '')) return;
-  for (const id of SFX_FILES) {
-    void fetch(assetUrl(`audio/sfx/${id}.ogg`))
-      .then((r) => (r.ok && !r.headers.get('content-type')?.includes('text/html') ? r.arrayBuffer() : Promise.reject(new Error(id))))
-      .then((data) => ctx.decodeAudioData(data))
-      .then((buffer) => samples.set(id, buffer))
-      // Safari antigo não lê ogg: fica o sintetizador.
-      .catch(() => samples.set(id, null));
-  }
-}
-
-/** Toca a gravação e devolve true; false = quem chamou sintetiza. */
-function sample({ ctx, out, now }: Output, id: SfxId, { gain, at = 0, rate = 1, cut = 20000 }: { gain: number; at?: number; rate?: number; cut?: number }): boolean {
-  requestSamples(ctx);
-  const buffer = samples.get(id);
-  if (!buffer) return false;
-  const source = ctx.createBufferSource();
-  const filter = ctx.createBiquadFilter();
-  const env = ctx.createGain();
-  source.buffer = buffer;
-  source.playbackRate.value = rate;
-  filter.type = 'lowpass';
-  filter.frequency.value = cut;
-  env.gain.value = gain;
-  source.connect(filter).connect(env).connect(out);
-  source.start(now + at);
-  return true;
-}
-
-const clamp01 = (v: number) => (Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0);
-
-/** Intervalo entre bipes da C4: de 1 s com 40 s no relógio até 0,15 s no fim. */
-export function c4BeepIntervalSec(secondsLeft: number): number {
-  return 0.15 + 0.85 * clamp01(secondsLeft / 40) ** 1.3;
-}
-
-/** Câmera lenta: o mundo fica abafado, como debaixo d'água, e abre de uma vez quando o lance acontece. */
-export function setMuffled(on: boolean): void {
-  if (on === muffled) return;
-  muffled = on;
-  // Sem som ainda não há o que abafar.
-  if (!context || !veil) return;
-  veil.frequency.cancelScheduledValues(context.currentTime);
-  veil.frequency.setTargetAtTime(on ? MUFFLED_HZ : OPEN_HZ, context.currentTime, on ? 0.12 : 0.02);
-}
-
-/** O tempo começa a desacelerar: um sopro que desce. */
-export function playSlowIn(): void {
-  withAudio((o) => {
-    tone(o, { freq: 210, to: 46, duration: 0.9, gain: 0.3 });
-    burst(o, { duration: 0.75, gain: 0.16, filter: 'lowpass', freq: 420, attack: 0.3 });
-  });
-}
-
-/** O lance que decide o round: o estalo do abate por cima de uma pancada grave que ecoa. */
-export function playClimax(headshot: boolean): void {
-  playKillDink(headshot);
-  withAudio((o) => {
-    tone(o, { freq: 96, to: 28, duration: 1.1, gain: 0.6 });
-    burst(o, { duration: 0.05, gain: 0.3, filter: 'highpass', freq: 2600, attack: 0.001 });
-    burst(o, { duration: 1.3, gain: 0.2, filter: 'lowpass', freq: 300, attack: 0.02 });
-  });
-}
-
-/** O celular toca: dois trinados curtos, baixos o bastante para não assustar. */
-export function playPhoneRing(): void {
-  withAudio((o) => {
-    for (const at of [0, 0.42]) for (let i = 0; i < 4; i++) tone(o, { freq: i % 2 ? 1180 : 940, at: at + i * 0.07, duration: 0.075, gain: 0.07, type: 'triangle' });
-  });
-}
-
-/** A vinheta que entra e sai do replay. */
-export function playWipe(): void {
-  withAudio((o) => burst(o, { duration: 0.42, gain: 0.2, filter: 'bandpass', freq: 1500, q: 0.7, attack: 0.18 }));
-}
-
-/** Um bipe. Mais agudo e mais alto conforme o tempo acaba. */
-export function playC4Beep(secondsLeft: number): void {
-  const urgency = 1 - clamp01(secondsLeft / 40);
-  withAudio((o) => tone(o, { freq: 1350 + urgency * 550, duration: 0.07, gain: 0.12 + urgency * 0.16, type: 'square' }));
-}
-
-export function playKillDink(headshot: boolean): void {
-  withAudio((o) => {
-    if (headshot) {
-      tone(o, { freq: 2350, to: 2100, duration: 0.22, gain: 0.35, type: 'triangle' });
-      tone(o, { freq: 3720, duration: 0.12, gain: 0.14 });
-      burst(o, { duration: 0.03, gain: 0.25, filter: 'highpass', freq: 4000 });
-    } else {
-      tone(o, { freq: 190, to: 85, duration: 0.11, gain: 0.35, type: 'triangle' });
-      burst(o, { duration: 0.05, gain: 0.2, filter: 'bandpass', freq: 900 });
-    }
-  });
-}
-
-export function playRoundStart(): void {
-  withAudio((o) => {
-    [0, 0.16, 0.32].forEach((at) => tone(o, { freq: 520, at, duration: 0.09, gain: 0.16, type: 'triangle' }));
-    tone(o, { freq: 1040, at: 0.5, duration: 0.3, gain: 0.2, type: 'triangle' });
-  });
-}
-
-export function playRoundEnd(userWon: boolean): void {
-  const notes = userWon ? [392, 494, 587, 784] : [392, 349, 311, 233];
-  withAudio((o) => notes.forEach((freq, i) => {
-    tone(o, { freq, at: i * 0.11, duration: i === 3 ? 0.55 : 0.18, gain: 0.2, type: 'triangle' });
-  }));
-}
-
-/** Toque seco da caneta na prancheta. */
-export function playWhiteboardClick(): void {
-  withAudio((o) => {
-    burst(o, { duration: 0.035, gain: 0.3, filter: 'bandpass', freq: 2600, q: 3 });
-    tone(o, { freq: 420, to: 260, duration: 0.04, gain: 0.1 });
-  });
-}
-
-/** Torcida. intensity 0..1 controla volume, brilho e duração. */
-export function playCrowdRoar(intensity: number): void {
-  const level = clamp01(intensity);
-  if (level === 0) return;
-  const duration = 1.2 + level * 2;
-  withAudio((o) => {
-    burst(o, { duration, gain: 0.08 + level * 0.3, filter: 'bandpass', freq: 520 + level * 380, q: 0.6, attack: 0.25 });
-    burst(o, { duration: duration * 0.8, gain: 0.03 + level * 0.12, filter: 'bandpass', freq: 1700, q: 0.8, attack: 0.4 });
-  });
-}
-
-const REVEAL_NOTES: Record<string, number[]> = {
-  BASE: [440, 554],
-  DESTAQUE: [440, 554, 659],
-  'MVP EVENTO': [440, 554, 659, 880],
-  'MAJOR FOIL': [440, 554, 659, 880, 1109, 1319],
-};
-
-/** Só o Ultimate Team usa. Raridade desconhecida soa como BASE. */
-export function playPackReveal(rarity: string): void {
-  const notes = REVEAL_NOTES[rarity.toUpperCase()] ?? REVEAL_NOTES.BASE;
-  withAudio((o) => {
-    burst(o, { duration: 0.35, gain: 0.12, filter: 'highpass', freq: 3000, attack: 0.2 });
-    notes.forEach((freq, i) => tone(o, { freq, at: 0.2 + i * 0.09, duration: 0.45, gain: 0.16, type: 'triangle' }));
-  });
-}
-
-/** Mapa banido: pancada grave, a maquete quebrando e os pedaços caindo. */
-export function playMapBan(): void {
-  withAudio((o) => {
-    tone(o, { freq: 130, to: 34, duration: 0.5, gain: 0.55 });
-    burst(o, { duration: 0.09, gain: 0.35, filter: 'highpass', freq: 1800, attack: 0.001 });
-    burst(o, { duration: 1.1, gain: 0.3, filter: 'lowpass', freq: 620, attack: 0.01 });
-    [0.18, 0.31, 0.4, 0.57, 0.7, 0.86].forEach((at, i) => burst(o, { at, duration: 0.07, gain: 0.16 - i * 0.02, filter: 'bandpass', freq: 900 + (i % 3) * 700, q: 2 }));
-  });
-}
-
-/** O mapa da partida saiu: subida curta e um acorde aberto. */
-export function playMapDecided(): void {
-  withAudio((o) => {
-    burst(o, { duration: 0.7, gain: 0.16, filter: 'bandpass', freq: 1200, q: 0.7, attack: 0.55 });
-    tone(o, { freq: 98, to: 49, at: 0.6, duration: 1.1, gain: 0.5 });
-    [294, 440, 587].forEach((freq) => tone(o, { freq, at: 0.62, duration: 1.2, gain: 0.1, type: 'triangle' }));
-  });
-}
-
-export function playUiTick(): void {
-  withAudio((o) => tone(o, { freq: 880, duration: 0.03, gain: 0.07, type: 'triangle' }));
-}
-
-/** Rádio do time: abre com um estalo, dois toques por cima do chiado, e fecha. */
-export function playRadio(): void {
-  withAudio((o) => {
-    burst(o, { duration: 0.035, gain: 0.18, filter: 'bandpass', freq: 2100, q: 0.9 });
-    burst(o, { at: 0.03, duration: 0.42, gain: 0.05, filter: 'bandpass', freq: 1700, q: 0.7, attack: 0.02 });
-    tone(o, { at: 0.07, freq: 1180, duration: 0.07, gain: 0.07, type: 'square' });
-    tone(o, { at: 0.17, freq: 1580, duration: 0.09, gain: 0.07, type: 'square' });
-    burst(o, { at: 0.44, duration: 0.03, gain: 0.13, filter: 'bandpass', freq: 1500, q: 0.9 });
-  });
-}
-
 /** O que a música do karaokê precisa: tempo, tônica, baixo por compasso e a melodia de cada voz. */
 export interface Song { bpm: number; length: number; root: number; chords: readonly number[]; chorus: readonly number[]; notes: readonly { at: number; lane: 0 | 1; pitch: number }[] }
 /**
@@ -431,131 +453,82 @@ export function playSong({ bpm, length, root, chords, chorus, notes }: Song, now
   return () => clearInterval(timer);
 }
 
-/** A chamada virou alguma coisa: dois toques que sobem quando deu certo e descem quando deu errado. */
-export function playCallTurn(turn: 'good' | 'bad' | 'flat' | 'wait'): void {
-  const notes = turn === 'good' ? [587, 880] : turn === 'bad' ? [440, 311] : [523];
-  withAudio((o) => notes.forEach((freq, i) => tone(o, { at: i * 0.09, freq, duration: 0.17, gain: 0.09, type: 'triangle' })));
-}
-
 // ─── Disparos e utilitárias ──────────────────────────────────────────────────
 
 export type ShotSoundId = WeaponId | 'KNIFE';
 
-interface ShotVoice {
-  /** Corpo grave: frequência inicial e final. */
-  body: [from: number, to: number];
-  bodyGain: number;
-  /** Estalo do cano: corte do filtro, duração e volume. */
-  crack: [freq: number, duration: number, gain: number];
-  /** Cauda que ecoa no mapa. */
-  tail: [freq: number, duration: number, gain: number];
-  /** Ferrolho ou ciclo mecânico depois do tiro. */
-  action?: number;
-  silenced?: boolean;
+interface ShotSound {
+  file: SfxId;
+  gain: number;
+  /** De longe vira a rajada distante, que já vem com o eco. Pistola leve, SMG, silenciada e faca não têm eco: só ficam mais baixas. */
+  echoes?: boolean;
+  /** Segundos até o ferrolho, ouvido só de perto. */
+  bolt?: number;
 }
 
-/** Cada arma tem timbre próprio: dá para reconhecer de olhos fechados. */
-export const SHOT_VOICES: Record<ShotSoundId, ShotVoice> = {
-  'AK-47': { body: [165, 48], bodyGain: 0.5, crack: [1900, 0.09, 0.55], tail: [620, 0.42, 0.16], action: 0.06 },
-  'M4A1-S': { body: [120, 60], bodyGain: 0.2, crack: [950, 0.06, 0.22], tail: [420, 0.16, 0.05], action: 0.045, silenced: true },
-  M4A4: { body: [185, 62], bodyGain: 0.4, crack: [2500, 0.075, 0.5], tail: [820, 0.34, 0.13], action: 0.05 },
-  AWP: { body: [92, 26], bodyGain: 0.8, crack: [1150, 0.17, 0.75], tail: [300, 1.5, 0.34], action: 0.55 },
-  'Desert Eagle': { body: [138, 36], bodyGain: 0.62, crack: [1500, 0.12, 0.62], tail: [470, 0.6, 0.2], action: 0.1 },
-  'USP-S': { body: [150, 80], bodyGain: 0.14, crack: [1300, 0.045, 0.18], tail: [600, 0.1, 0.03], action: 0.04, silenced: true },
-  'Glock-18': { body: [230, 90], bodyGain: 0.28, crack: [3100, 0.05, 0.36], tail: [1100, 0.2, 0.07], action: 0.04 },
-  MP9: { body: [240, 95], bodyGain: 0.26, crack: [3400, 0.042, 0.32], tail: [1250, 0.16, 0.05], action: 0.03 },
-  FAMAS: { body: [200, 66], bodyGain: 0.36, crack: [2800, 0.066, 0.44], tail: [900, 0.3, 0.11], action: 0.045 },
-  Galil: { body: [178, 54], bodyGain: 0.42, crack: [2150, 0.08, 0.46], tail: [700, 0.36, 0.12], action: 0.055 },
-  'SSG 08': { body: [128, 40], bodyGain: 0.5, crack: [2000, 0.12, 0.6], tail: [520, 0.9, 0.2], action: 0.5 },
-  KNIFE: { body: [420, 180], bodyGain: 0.05, crack: [5200, 0.11, 0.2], tail: [3000, 0.12, 0.05] },
+export const SHOT_SOUNDS: Record<ShotSoundId, ShotSound> = {
+  'AK-47': { file: 'shot_ak47', gain: 0.85, echoes: true },
+  M4A4: { file: 'shot_rifle', gain: 0.8, echoes: true },
+  FAMAS: { file: 'shot_rifle_b', gain: 0.85, echoes: true },
+  Galil: { file: 'shot_rifle_b', gain: 0.9, echoes: true },
+  'M4A1-S': { file: 'shot_silenced_b', gain: 0.45 },
+  'USP-S': { file: 'shot_silenced', gain: 0.4 },
+  'Glock-18': { file: 'shot_glock', gain: 0.6 },
+  'Desert Eagle': { file: 'shot_deagle', gain: 0.85, echoes: true },
+  MP9: { file: 'shot_smg', gain: 0.6 },
+  'SSG 08': { file: 'shot_scout', gain: 0.85, echoes: true, bolt: 0.5 },
+  AWP: { file: 'awp_fire', gain: 0.95, bolt: 0.55 },
+  KNIFE: { file: 'shot_knife', gain: 0.4 },
 };
 
 /** `distance` 0 na mão da câmera, 1 do outro lado do mapa: longe perde agudo e volume. `delay` em segundos. */
 export function playWeaponShot(weapon: ShotSoundId, distance = 0, delay = 0): void {
-  const v = SHOT_VOICES[weapon];
+  const { file, gain, echoes, bolt } = SHOT_SOUNDS[weapon];
   const far = clamp01(distance);
   const level = (1 - far * 0.82) * 0.75;
-  withAudio((output) => {
-    const o = { ...output, now: output.now + delay };
-    const cut = 18000 - far * 15000;
-    if (weapon === 'AWP' && sample(o, 'awp_fire', { gain: 0.95 * level, cut })) return;
-    // Rajada do outro lado do mapa: a gravação já vem com o eco da distância.
-    if (far > 0.22 && !v.silenced && weapon !== 'KNIFE' && v.tail[1] > 0.25
-      && sample(o, 'ak47_distant_b', { gain: 0.85 * level, rate: weapon === 'AK-47' ? 1 : 1.12, cut })) return;
-    tone(o, { freq: v.body[0], to: v.body[1], duration: 0.11 + v.tail[1] * 0.18, gain: v.bodyGain * level, type: 'triangle' });
-    burst(o, { duration: v.crack[1], gain: v.crack[2] * level * (1 - far * 0.55), filter: v.silenced ? 'bandpass' : 'highpass', freq: v.crack[0] * (1 - far * 0.5), attack: 0.001 });
-    if (!v.silenced) burst(o, { duration: 0.045, gain: v.crack[2] * level * 0.8, filter: 'lowpass', freq: 900, attack: 0.001 });
-    burst(o, { at: 0.012 + far * 0.05, duration: v.tail[1], gain: v.tail[2] * (0.55 + level), filter: 'lowpass', freq: v.tail[0], attack: 0.012 });
-    if (v.action !== undefined && far < 0.25) {
-      burst(o, { at: v.action, duration: 0.03, gain: 0.07, filter: 'bandpass', freq: 3600, q: 4 });
-      if (v.action > 0.3) burst(o, { at: v.action + 0.32, duration: 0.04, gain: 0.08, filter: 'bandpass', freq: 2700, q: 4 });
-    }
+  const cut = 18000 - far * 15000;
+  withAudio((o) => {
+    if (echoes && far > 0.22) return sample(o, 'ak47_distant_b', { at: delay, gain: 0.85 * level, rate: vary(weapon === 'AK-47' ? 1 : 1.12), cut });
+    sample(o, file, { at: delay, gain: gain * level, rate: vary(), cut });
+    if (bolt !== undefined && far < 0.25) sample(o, 'bolt_cycle', { at: delay + bolt, gain: 0.3 * level });
   });
 }
 
 export function playReload(): void {
-  withAudio((o) => {
-    ([[0.28, 1800, 0.12], [1.05, 1300, 0.16], [1.5, 2900, 0.12], [1.62, 2200, 0.1]] as const)
-      .forEach(([at, freq, gain]) => burst(o, { at, duration: 0.05, gain, filter: 'bandpass', freq, q: 5 }));
-  });
+  play('reload', { gain: 0.35 });
 }
 
 export function playSmokePop(distance = 0): void {
-  const level = 1 - clamp01(distance) * 0.75;
-  withAudio((o) => {
-    tone(o, { freq: 210, to: 70, duration: 0.12, gain: 0.2 * level, type: 'triangle' });
-    burst(o, { duration: 1.5, gain: 0.13 * level, filter: 'highpass', freq: 2600, attack: 0.05 });
-  });
+  play('smoke_pop', { gain: 0.35 * (1 - clamp01(distance) * 0.75) });
 }
 
 export function playMolotov(distance = 0): void {
-  const level = 1 - clamp01(distance) * 0.75;
-  withAudio((o) => {
-    burst(o, { duration: 0.16, gain: 0.26 * level, filter: 'highpass', freq: 4200, attack: 0.001 });
-    burst(o, { at: 0.05, duration: 1.7, gain: 0.3 * level, filter: 'lowpass', freq: 520, attack: 0.1 });
-    for (let i = 0; i < 7; i++) burst(o, { at: 0.35 + i * 0.19, duration: 0.03, gain: 0.07 * level, filter: 'bandpass', freq: 1500 + (i % 3) * 700, q: 3 });
-  });
+  play('molotov_burn', { gain: 0.4 * (1 - clamp01(distance) * 0.75) });
 }
 
 /** Passo de bota. `surface` escolhe a gravação; quem anda devagar não faz barulho e nem chega aqui. */
 export function playFootstep(distance = 0, surface: 'concrete' | 'stone' = 'stone', left = false): void {
   const level = (1 - clamp01(distance)) ** 1.6;
   if (level < 0.03) return;
-  withAudio((o) => {
-    if (sample(o, surface === 'concrete' ? 'step_concrete_1' : 'step_stone_2', { gain: 0.4 * level, rate: left ? 0.94 : 1.05, cut: 2500 + level * 9000 })) return;
-    burst(o, { duration: 0.07, gain: 0.12 * level, filter: 'lowpass', freq: left ? 520 : 610 });
-    burst(o, { at: 0.012, duration: 0.03, gain: 0.05 * level, filter: 'bandpass', freq: 1900 });
-  });
+  play(surface === 'concrete' ? 'step_concrete_1' : 'step_stone_2', { gain: 0.4 * level, rate: left ? 0.94 : 1.05, cut: 2500 + level * 9000 });
 }
 
 /** Bala na parede. De vez em quando, ricochete. */
 export function playImpact(distance = 0, ricochet = false): void {
   const level = 1 - clamp01(distance) * 0.85;
-  withAudio((o) => {
-    if (sample(o, ricochet ? 'ricochet_1' : 'impact_concrete_1', { gain: 0.3 * level, cut: 4000 + level * 12000 })) return;
-    burst(o, { duration: 0.05, gain: 0.1 * level, filter: 'bandpass', freq: 2100 });
-  });
+  play(ricochet ? 'ricochet_1' : 'impact_concrete_1', { gain: 0.3 * level, cut: 4000 + level * 12000 });
 }
 
 export function playExplosion(distance = 0): void {
   const level = 1 - clamp01(distance) * 0.7;
-  withAudio((o) => {
-    if (sample(o, 'c4_explode', { gain: 1.1 * level, cut: 3000 + level * 15000 })) return;
-    tone(o, { freq: 88, to: 24, duration: 0.7, gain: 0.75 * level });
-    burst(o, { duration: 0.12, gain: 0.5 * level, filter: 'highpass', freq: 1400, attack: 0.001 });
-    burst(o, { duration: 1.3, gain: 0.42 * level, filter: 'lowpass', freq: 420, attack: 0.008 });
-  });
+  play('c4_explode', { gain: 1.1 * level, cut: 3000 + level * 15000 });
 }
 
-/** Estouro da flash e o zumbido no ouvido. `intensity` 0..1 é quanto ela pegou. */
+/** Estouro da flash e, quando ela pega em cheio, o zumbido no ouvido. `intensity` 0..1 é quanto ela pegou. */
 export function playFlashbang(intensity: number): void {
   const level = clamp01(intensity);
-  withAudio((o) => {
-    burst(o, { duration: 0.1, gain: 0.25 + level * 0.3, filter: 'highpass', freq: 2300, attack: 0.001 });
-    if (level < 0.15) return;
-    tone(o, { freq: 3150, duration: 0.8 + level * 2.2, gain: 0.1 * level });
-    tone(o, { freq: 4720, duration: 0.6 + level * 1.7, gain: 0.05 * level });
-  });
+  play('flashbang', { gain: 0.3 + level * 0.35 });
+  if (level >= 0.5) play('flashbang_ring', { gain: 0.25 * level });
 }
 
 /** Intervalo entre batidas no clutch: de 1 s a 0,45 s. */
@@ -567,53 +540,42 @@ export function heartbeatIntervalSec(intensity: number): number {
 export function playHeartbeat(intensity: number): void {
   const level = clamp01(intensity);
   if (level === 0) return;
-  withAudio((o) => {
-    tone(o, { freq: 62, to: 38, duration: 0.16, gain: 0.2 + level * 0.45 });
-    tone(o, { freq: 54, to: 34, at: 0.17 - level * 0.03, duration: 0.18, gain: 0.14 + level * 0.32 });
-  });
+  play('heartbeat', { gain: 0.2 + level * 0.5 });
 }
 
 // ─── Ambiência de arena ──────────────────────────────────────────────────────
 
 /** Paris não tem etapa no calendário, mas o som da Accor Arena já existe para quando tiver. */
 export type ArenaSoundId = VenueThemeId | 'paris';
-type Groove = 'batucada' | 'claps' | 'drums' | 'stomps' | 'none';
 
 export interface ArenaTheme {
   id: ArenaSoundId;
   label: string;
   /** Cauda da reverberação em segundos. */
   reverb: number;
-  /** Centro do murmúrio da torcida em Hz: baixo = arena funda, alto = público agudo. */
+  /** Centro do murmúrio da torcida em Hz, realçado na gravação: baixo = arena funda, alto = público agudo. */
   murmur: number;
-  /** Volume do grave de fundo. */
-  rumble: number;
-  /** Notas do coro em Hz. Vazio = sem canto. */
-  chant: number[];
-  /** Batidas por minuto do canto e do ritmo. */
-  bpm: number;
-  groove: Groove;
   /** Quanto a torcida reage a uma jogada, 0..1. */
   passion: number;
 }
 
 export const ARENA_THEMES: Record<ArenaSoundId, ArenaTheme> = {
-  rio: { id: 'rio', label: 'Rio de Janeiro', reverb: 1.9, murmur: 720, rumble: 0.05, chant: [196, 196, 247, 220, 196, 165], bpm: 132, groove: 'batucada', passion: 1 },
-  katowice: { id: 'katowice', label: 'Cracóvia, TAURON Arena', reverb: 4.6, murmur: 380, rumble: 0.13, chant: [110, 110, 131, 98], bpm: 84, groove: 'stomps', passion: 0.85 },
-  cologne: { id: 'cologne', label: 'Colônia, Lanxess', reverb: 5.4, murmur: 460, rumble: 0.09, chant: [147, 175, 196, 175, 147], bpm: 96, groove: 'claps', passion: 0.95 },
-  copenhagen: { id: 'copenhagen', label: 'Copenhague, Royal Arena', reverb: 2.8, murmur: 600, rumble: 0.05, chant: [165, 165, 220, 196], bpm: 108, groove: 'claps', passion: 0.75 },
-  paris: { id: 'paris', label: 'Paris, Accor Arena', reverb: 3.2, murmur: 660, rumble: 0.07, chant: [175, 220, 262, 220, 175], bpm: 116, groove: 'drums', passion: 0.95 },
-  shanghai: { id: 'shanghai', label: 'Xangai, Oriental Sports Center', reverb: 3.6, murmur: 840, rumble: 0.05, chant: [220, 262, 294, 330, 294], bpm: 120, groove: 'drums', passion: 0.9 },
-  budapest: { id: 'budapest', label: 'Budapeste, MVM Dome', reverb: 3.8, murmur: 620, rumble: 0.06, chant: [165, 196, 220, 196], bpm: 112, groove: 'claps', passion: 0.9 },
-  austin: { id: 'austin', label: 'Austin, Moody Center', reverb: 2.4, murmur: 560, rumble: 0.07, chant: [131, 131, 165], bpm: 100, groove: 'stomps', passion: 0.85 },
-  riyadh: { id: 'riyadh', label: 'Riad, Boulevard City', reverb: 2.1, murmur: 540, rumble: 0.06, chant: [147, 156, 185, 156], bpm: 104, groove: 'claps', passion: 0.7 },
-  cluj: { id: 'cluj', label: 'Cluj-Napoca, BT Arena', reverb: 2.6, murmur: 610, rumble: 0.06, chant: [147, 165, 196, 165], bpm: 110, groove: 'claps', passion: 0.85 },
-  astana: { id: 'astana', label: 'Astana, Barys Arena', reverb: 3.4, murmur: 500, rumble: 0.08, chant: [131, 147, 196, 147], bpm: 100, groove: 'drums', passion: 0.85 },
-  belgrade: { id: 'belgrade', label: 'Belgrado, Belgrade Arena', reverb: 4.2, murmur: 470, rumble: 0.1, chant: [110, 147, 165, 147], bpm: 104, groove: 'stomps', passion: 0.95 },
-  gaia: { id: 'gaia', label: 'Vila Nova de Gaia, SAW Esports Arena', reverb: 0.8, murmur: 560, rumble: 0.03, chant: [], bpm: 90, groove: 'none', passion: 0.5 },
-  buenosAires: { id: 'buenosAires', label: 'Buenos Aires, Movistar Arena', reverb: 2.6, murmur: 700, rumble: 0.06, chant: [165, 196, 220, 196, 165], bpm: 128, groove: 'drums', passion: 1 },
-  malta: { id: 'malta', label: 'Estúdio de Malta', reverb: 0.9, murmur: 520, rumble: 0.03, chant: [], bpm: 90, groove: 'none', passion: 0.4 },
-  bootcamp: { id: 'bootcamp', label: 'Estúdio técnico', reverb: 0.4, murmur: 260, rumble: 0.025, chant: [], bpm: 90, groove: 'none', passion: 0.1 },
+  rio: { id: 'rio', label: 'Rio de Janeiro', reverb: 1.9, murmur: 720, passion: 1 },
+  katowice: { id: 'katowice', label: 'Cracóvia, TAURON Arena', reverb: 4.6, murmur: 380, passion: 0.85 },
+  cologne: { id: 'cologne', label: 'Colônia, Lanxess', reverb: 5.4, murmur: 460, passion: 0.95 },
+  copenhagen: { id: 'copenhagen', label: 'Copenhague, Royal Arena', reverb: 2.8, murmur: 600, passion: 0.75 },
+  paris: { id: 'paris', label: 'Paris, Accor Arena', reverb: 3.2, murmur: 660, passion: 0.95 },
+  shanghai: { id: 'shanghai', label: 'Xangai, Oriental Sports Center', reverb: 3.6, murmur: 840, passion: 0.9 },
+  budapest: { id: 'budapest', label: 'Budapeste, MVM Dome', reverb: 3.8, murmur: 620, passion: 0.9 },
+  austin: { id: 'austin', label: 'Austin, Moody Center', reverb: 2.4, murmur: 560, passion: 0.85 },
+  riyadh: { id: 'riyadh', label: 'Riad, Boulevard City', reverb: 2.1, murmur: 540, passion: 0.7 },
+  cluj: { id: 'cluj', label: 'Cluj-Napoca, BT Arena', reverb: 2.6, murmur: 610, passion: 0.85 },
+  astana: { id: 'astana', label: 'Astana, Barys Arena', reverb: 3.4, murmur: 500, passion: 0.85 },
+  belgrade: { id: 'belgrade', label: 'Belgrado, Belgrade Arena', reverb: 4.2, murmur: 470, passion: 0.95 },
+  gaia: { id: 'gaia', label: 'Vila Nova de Gaia, SAW Esports Arena', reverb: 0.8, murmur: 560, passion: 0.5 },
+  buenosAires: { id: 'buenosAires', label: 'Buenos Aires, Movistar Arena', reverb: 2.6, murmur: 700, passion: 1 },
+  malta: { id: 'malta', label: 'Estúdio de Malta', reverb: 0.9, murmur: 520, passion: 0.4 },
+  bootcamp: { id: 'bootcamp', label: 'Estúdio técnico', reverb: 0.4, murmur: 260, passion: 0.1 },
 };
 
 const ARENA_ALIASES: [RegExp, ArenaSoundId][] = [
@@ -629,24 +591,18 @@ export function resolveArenaTheme(venue?: { venueId?: VenueThemeId; arenaLabel?:
 }
 
 interface ArenaNodes {
-  theme: ArenaTheme;
-  crowd: number;
   bus: GainNode;
   /** Só o murmúrio: cai no clutch, quando a arena prende a respiração. */
   bed: GainNode;
   wet: AudioNode;
-  sources: AudioScheduledSourceNode[];
-  timer: ReturnType<typeof setInterval>;
-  step: number;
-  nextAt: number;
+  source: AudioBufferSourceNode;
 }
 
 let arenaNodes: ArenaNodes | null = null;
 let wantedArena: { theme: ArenaTheme; crowd: number } | null = null;
 let arenaTension = 0;
 let arenaHush = 0;
-let arenaHeat = 0;
-/** Calor mínimo da torcida: em jogo de mata-mata ela não esfria entre as jogadas. */
+/** Em jogo de mata-mata a torcida não esfria entre as jogadas. */
 let arenaFloor = 0;
 
 /** Tema tocando ou à espera do som ser ligado. */
@@ -664,146 +620,58 @@ function impulse(ctx: AudioContext, seconds: number): AudioBuffer {
   return buffer;
 }
 
-/** Vozes da torcida em uma nota: serras desafinadas por dois formantes. */
-function chantNote(o: Output, freq: number, at: number, duration: number, gain: number): void {
-  for (const [detune, formant] of [[-14, 520], [9, 780], [21, 1080]] as const) {
-    const start = o.now + at;
-    const osc = o.ctx.createOscillator();
-    const filter = o.ctx.createBiquadFilter();
-    const env = o.ctx.createGain();
-    osc.type = 'sawtooth';
-    osc.frequency.value = freq;
-    osc.detune.value = detune;
-    filter.type = 'bandpass';
-    filter.frequency.value = formant;
-    filter.Q.value = 3;
-    env.gain.setValueAtTime(0.0001, start);
-    env.gain.exponentialRampToValueAtTime(gain, start + duration * 0.3);
-    env.gain.exponentialRampToValueAtTime(0.0001, start + duration);
-    osc.connect(filter).connect(env).connect(o.out);
-    osc.start(start);
-    osc.stop(start + duration + 0.02);
-  }
-}
-
-/** Uma semicolcheia do ritmo da arena. */
-function grooveStep(o: Output, groove: Groove, step: number, at: number, gain: number): void {
-  const s = step % 16;
-  if (groove === 'batucada') {
-    // Surdo no 1 e no 3, caixa corrida com acento e tamborim no telecoteco.
-    if (s === 0 || s === 8) tone(o, { freq: s ? 98 : 68, to: s ? 82 : 52, at, duration: 0.3, gain: gain * 1.5 });
-    burst(o, { at, duration: 0.05, gain: gain * (s % 4 === 3 ? 0.42 : 0.16), filter: 'bandpass', freq: 2100, q: 1.4 });
-    if ([0, 3, 5, 7, 10, 12, 14].includes(s)) burst(o, { at, duration: 0.035, gain: gain * 0.5, filter: 'bandpass', freq: 4300, q: 5 });
-  } else if (groove === 'drums') {
-    if (s % 8 === 0) tone(o, { freq: 92, to: 54, at, duration: 0.24, gain: gain * 1.4 });
-    if (s === 6 || s === 12 || s === 14) tone(o, { freq: 148, to: 98, at, duration: 0.14, gain: gain * 0.7, type: 'triangle' });
-  } else if (groove === 'claps') {
-    if ([0, 4, 8, 10, 12].includes(s)) for (let i = 0; i < 3; i++) burst(o, { at: at + i * 0.011, duration: 0.07, gain: gain * 0.4, filter: 'bandpass', freq: 1350 + i * 260, q: 1.2 });
-  } else if (groove === 'stomps') {
-    if (s === 0 || s === 4) tone(o, { freq: 74, to: 42, at, duration: 0.2, gain: gain * 1.5 });
-    if (s === 8) burst(o, { at, duration: 0.1, gain: gain * 0.6, filter: 'bandpass', freq: 1500, q: 1 });
-  }
-}
-
-/** Agenda o ritmo e o canto com folga de meio segundo, porque setInterval atrasa. */
-function scheduleArena(): void {
-  const nodes = arenaNodes;
-  if (!nodes || !context || context.state !== 'running') return;
-  const { theme } = nodes;
-  arenaHeat = Math.max(arenaFloor, arenaHeat * 0.985);
-  const sixteenth = 60 / theme.bpm / 4;
-  if (nodes.nextAt < context.currentTime) nodes.nextAt = context.currentTime + 0.05;
-  try {
-    while (nodes.nextAt < context.currentTime + 0.5) {
-      const bar = Math.floor(nodes.step / 16);
-      const at = nodes.nextAt - context.currentTime;
-      const out: Output = { ctx: context, out: nodes.bus, now: context.currentTime };
-      // Dois compassos de pausa a cada oito, e silêncio no clutch.
-      const alive = (bar % 8 < 6 ? 1 : 0.25) * (1 - arenaTension) * nodes.crowd;
-      const energy = alive * (0.35 + arenaHeat * 0.65);
-      if (theme.groove !== 'none' && energy > 0.03) grooveStep(out, theme.groove, nodes.step, at, 0.085 * energy);
-      if (theme.chant.length && nodes.step % 4 === 0 && bar % 8 >= 2 && bar % 8 < 6 && energy > 0.05) {
-        const note = theme.chant[(nodes.step / 4) % theme.chant.length];
-        chantNote(out, note, at, sixteenth * 3.7, 0.05 * energy * theme.passion);
-      }
-      nodes.step++;
-      nodes.nextAt += sixteenth;
-    }
-  } catch {
-    // Contexto fechado no meio: a próxima partida abre outro.
-  }
-}
-
-/** Liga o som da arena. `crowdSize` 0 deixa só o ar do estúdio. Chamar de novo troca de sede. */
+/** Liga o som da arena. `crowdSize` 0 é estúdio sem público: fica em silêncio. Chamar de novo troca de sede. */
 export function startArenaAmbience(theme: ArenaTheme | ArenaSoundId, crowdSize = 12000): void {
   const chosen = typeof theme === 'string' ? ARENA_THEMES[theme] : theme;
   // Até 1 a pontuação é direta: quem religa o som passa de volta o valor já normalizado.
   const crowd = crowdSize <= 1 ? clamp01(crowdSize) : clamp01(crowdSize / 15000);
   stopArenaAmbience();
   const wanted = wantedArena = { theme: chosen, crowd };
-  withAudio(({ ctx, out, now }) => {
-    // Enquanto o som subia, a partida pode ter fechado ou trocado de sede.
-    if (wantedArena !== wanted) return;
-    const bus = ctx.createGain();
-    bus.gain.setValueAtTime(0.0001, now);
-    bus.gain.exponentialRampToValueAtTime(1, now + 1.5);
-    bus.connect(out);
-    const wet = ctx.createConvolver();
-    wet.buffer = impulse(ctx, chosen.reverb);
-    const send = ctx.createGain();
-    send.gain.value = Math.min(0.9, 0.25 + chosen.reverb * 0.12);
-    bus.connect(send).connect(wet).connect(out);
-    const bed = ctx.createGain();
-    bed.gain.value = 1;
-    bed.connect(bus);
-    const sources: AudioScheduledSourceNode[] = [];
-    const buffer = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    let low = 0;
-    for (let i = 0; i < data.length; i++) {
-      low = low * 0.97 + (Math.random() * 2 - 1) * 0.03;
-      data[i] = (Math.random() * 2 - 1) * 0.5 + low * 4;
-    }
-    const layer = (type: BiquadFilterType, freq: number, q: number, gain: number, wobble: number) => {
-      if (gain <= 0) return;
+  withAudio(({ ctx }) => {
+    void loads.get('arena_ambience')?.then(() => {
+      const buffer = samples.get('arena_ambience');
+      // Enquanto o som subia, a partida pode ter fechado ou trocado de sede.
+      if (!buffer || !buses || wantedArena !== wanted) return;
+      const out = buses[sfxCategory('arena_ambience')];
+      const now = ctx.currentTime;
+      const bus = ctx.createGain();
+      bus.gain.setValueAtTime(0.0001, now);
+      bus.gain.exponentialRampToValueAtTime(1, now + 1.5);
+      bus.connect(out);
+      const wet = ctx.createConvolver();
+      wet.buffer = impulse(ctx, chosen.reverb);
+      const send = ctx.createGain();
+      send.gain.value = 0.1 + chosen.reverb * 0.06;
+      bus.connect(send).connect(wet).connect(out);
+      const bed = ctx.createGain();
+      bed.connect(bus);
       const source = ctx.createBufferSource();
-      const filter = ctx.createBiquadFilter();
+      const color = ctx.createBiquadFilter();
       const level = ctx.createGain();
-      const lfo = ctx.createOscillator();
-      const depth = ctx.createGain();
       source.buffer = buffer;
       source.loop = true;
-      filter.type = type;
-      filter.frequency.value = freq;
-      filter.Q.value = q;
-      level.gain.value = gain;
-      lfo.frequency.value = wobble;
-      depth.gain.value = gain * 0.35;
-      lfo.connect(depth).connect(level.gain);
-      source.connect(filter).connect(level).connect(bed);
-      source.start(now, Math.random() * 3);
-      lfo.start(now);
-      sources.push(source, lfo);
-    };
-    layer('lowpass', 95, 0.7, chosen.rumble * (0.4 + crowd * 0.6), 0.07);
-    layer('bandpass', chosen.murmur, 0.7, 0.012 + 0.09 * crowd, 0.13);
-    layer('bandpass', chosen.murmur * 2.3, 0.9, 0.035 * crowd, 0.21);
-    arenaNodes = { theme: chosen, crowd, bus, bed, wet, sources, timer: setInterval(scheduleArena, 180), step: 0, nextAt: now + 1 };
-    setArenaTension(arenaTension);
+      color.type = 'peaking';
+      color.frequency.value = chosen.murmur;
+      color.Q.value = 0.7;
+      color.gain.value = 4;
+      level.gain.value = 0.33 * crowd;
+      source.connect(color).connect(level).connect(bed);
+      source.start(now, Math.random() * buffer.duration);
+      arenaNodes = { bus, bed, wet, source };
+      setArenaTension(arenaTension);
+    }).catch(() => undefined);
   });
 }
 
 export function stopArenaAmbience(): void {
   wantedArena = null;
-  arenaHeat = 0;
   const nodes = arenaNodes;
   arenaNodes = null;
   if (!nodes) return;
-  clearInterval(nodes.timer);
   try {
     const now = context!.currentTime;
     nodes.bus.gain.setTargetAtTime(0, now, 0.15);
-    nodes.sources.forEach((s) => s.stop(now + 0.8));
+    nodes.source.stop(now + 0.8);
     setTimeout(() => {
       nodes.bus.disconnect();
       nodes.wet.disconnect();
@@ -813,7 +681,7 @@ export function stopArenaAmbience(): void {
   }
 }
 
-/** 0 = jogo comum, 1 = final. A torcida canta mais alto e não para. */
+/** 0 = jogo comum, 1 = final. A torcida fica mais alta o jogo todo. */
 export function setArenaStakes(value: number): void {
   arenaFloor = clamp01(value) * 0.7;
   setArenaTension(arenaTension);
@@ -848,11 +716,7 @@ export function arenaReaction(moment: ArenaMoment, theme: ArenaTheme, crowdSize:
 export function reactArena(moment: ArenaMoment, crowdSize: number): void {
   const power = arenaReaction(moment, currentArenaTheme() ?? ARENA_THEMES.bootcamp, crowdSize);
   if (power < 0.02) return;
-  arenaHeat = Math.min(1, arenaHeat + power);
   playCrowdRoar(power);
-  if (power < 0.6) return;
-  const theme = currentArenaTheme();
-  if (theme?.chant.length) withAudio((o) => [0, 0.32, 0.64].forEach((at, i) => chantNote(o, theme.chant[i % theme.chant.length] * 1.5, at, 0.42, 0.09 * power)));
 }
 
 // ─── Narração ────────────────────────────────────────────────────────────────
@@ -944,11 +808,8 @@ export function setCasterVoiceEnabled(value: boolean): boolean {
 /** Som de entrada da fala e, se ligada, a voz no idioma do texto. */
 export function playCasterCue(cue: CasterCue, lang = 'pt-BR'): void {
   const rank = HYPE_RANK[cue.hype];
-  withAudio((o) => {
-    // Chiado curto de rádio e um acorde que cresce com a empolgação.
-    burst(o, { duration: 0.09, gain: 0.05 + rank * 0.012, filter: 'bandpass', freq: 2400, q: 2 });
-    [523, 659, 784, 1047].slice(0, rank + 1).forEach((freq, i) => tone(o, { freq, at: 0.05 + i * 0.05, duration: 0.14 + rank * 0.05, gain: 0.05 + rank * 0.014, type: 'triangle' }));
-  });
+  // O rádio abre a fala, mais alto quanto maior a empolgação.
+  play('radio_click', { gain: 0.1 + rank * 0.04 });
   const synth = speech();
   if (!casterVoice || muted || !synth) return;
   if (rank >= 2) synth.cancel();
