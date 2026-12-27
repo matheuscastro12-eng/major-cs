@@ -1,25 +1,28 @@
-// Quem empresta o corpo a um reforço veste a camisa do clube. Nos outros, a foto de quem chega fica inteira.
+// Quem empresta o corpo a um reforço veste a camisa do clube. Onde não há ninguém com ela, a foto de quem chega fica inteira.
 import { describe, expect, it } from "vitest";
 import { playerPhoto } from "../data/playerPhotos";
 import { REAL_CLUBS } from "../data/realTeams";
-import { keepsOwnPhoto, shirtPhoto } from "./jersey";
+import { dressesUp, shirtPhoto } from "./jersey";
 
-/** Clube e dono do corpo, com a camisa conferida foto a foto em 25/12/2026. Mudou o corpo, olhe a foto antes de mudar aqui. */
-const LENT: Record<string, string> = {
-  mouz: "xertioN", furia: "FalleN", vitality: "ZywOo", spirit: "donk", aurora: "woxic", navi: "Aleksib", mongolz: "bLitz", g2: "huNter-", nemiga: "khaN",
-  parivision: "zweih", b8: "npl", flyquest: "INS", m80: "s1n", virtuspro: "b1st", imperial: "VINI", gamerlegion: "Tauson", wildcard: "nEMANHA", "9z": "max",
-  lynnvision: "Westmelon", bestia: "buda", pain: "biguzera", tyloo: "Mercury",
-};
+const NO_SHIRT = ["sharks", "3dmax", "magic", "jijiehao"];
 
 describe("a camisa do reforço", () => {
-  it("só sai de um corpo que veste a do próprio clube", () => {
-    const lenders = REAL_CLUBS.filter((c) => !keepsOwnPhoto("recém-chegado", c.id) && shirtPhoto(c.id)),
-      owner = (c: (typeof lenders)[number]) => c.players.find((p) => playerPhoto(p.nick) === shirtPhoto(c.id))?.nick;
-    expect(Object.fromEntries(lenders.map((c) => [c.id, owner(c)]))).toEqual(LENT);
+  it("existe em 101 clubes, e em todos os grandes que têm foto com ela", () => {
+    const ready = REAL_CLUBS.filter((c) => shirtPhoto(c.id)).map((c) => c.id);
+    expect(ready).toHaveLength(101);
+    expect(ready).toEqual(expect.arrayContaining(["mibr", "faze", "falcons", "legacy", "liquid", "astralis", "heroic", "big", "furia", "vitality", "spirit", "navi", "mouz", "g2"]));
+    expect(ready.filter((id) => NO_SHIRT.includes(id))).toEqual([]);
   });
 
-  it("no MIBR, quem chega fica com a própria foto, e quem sai de lá também", () => {
-    const [mine] = REAL_CLUBS.find((c) => c.id === "mibr")!.players;
-    expect([keepsOwnPhoto("ZywOo", "mibr"), keepsOwnPhoto(mine.nick, "furia"), keepsOwnPhoto("ZywOo", "furia")]).toEqual([true, true, false]);
+  it("no MIBR sai do venomzera, na Falcons do m0NESY e na FaZe do jcobbb", () => {
+    expect(["mibr", "falcons", "faze"].map((id) => shirtPhoto(id))).toEqual(["venomzera", "m0NESY", "jcobbb"].map((nick) => playerPhoto(nick)));
+  });
+
+  it("veste quem chega e quem sai de qualquer um desses clubes", () => {
+    for (const [nick, to] of [["donk", "furia"], ["donk", "mibr"], ["m0NESY", "vitality"], ["frozen", "falcons"], ["s1mple", "faze"], ["nqz", "legacy"]]) expect(dressesUp(nick, to), `${nick} em ${to}`).toBe(true);
+  });
+
+  it("não mexe em quem está em casa, em quem vai para clube sem camisa nem em nick que não é de profissional", () => {
+    expect([dressesUp("donk", "spirit"), dressesUp("donk", "sharks"), dressesUp("recém-chegado", "furia")]).toEqual([false, false, false]);
   });
 });

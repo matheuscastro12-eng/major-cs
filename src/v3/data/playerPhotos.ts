@@ -35,7 +35,7 @@ export function playerPhoto(nick: string, failed: string[] = []) {
 /** Foto de evento tem fundo: não serve de camisa nem de rosto recortado, só aparece inteira. */
 export const isEventPhoto = (url: string) => /^\/players\/(liq|cc)-/.test(url);
 /** Só entra como é: nem empresta a camisa a um reforço nem tem o rosto posto na camisa de outro. */
-export const isWholePhoto = (url: string) => isEventPhoto(url) || /^\/players\/(csm|drv)-/.test(url);
+export const isWholePhoto = (url: string) => isEventPhoto(url) || url.startsWith("/players/csm-");
 
 const FOCUS: Record<string, number[]> = focus;
 /**
