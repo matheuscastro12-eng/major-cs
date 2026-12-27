@@ -5,6 +5,7 @@ import account from '../api/account.js';
 import license from '../api/desktop-license.js';
 import { FakeNeonHttp, rateLimitRoute, type Row } from './neon-fetch.mock.js';
 import { __resetRateLimitForTests } from './rate-limit.js';
+import { issueAccountToken } from './session.js';
 
 process.env.APP_SECRET = 'segredo-de-teste';
 process.env.DATABASE_URL = 'postgresql://user:pw@fake-neon.test/db';
@@ -67,6 +68,27 @@ it('token de sessão que o servidor não sabe conferir não substitui a senha', 
   const r = await entra('a@x.com', { password: undefined, sessionToken: 'qualquer-coisa' });
   expect(r.code).toBe(401);
   expect(r.body.licenseToken).toBeUndefined();
+});
+
+it('o token da conta do site entra no launcher; token de outro provedor não', async () => {
+  banco({ 'a@x.com': conta() });
+  const site = await entra('', { email: undefined, password: undefined, sessionToken: issueAccountToken('a@x.com', HASH) });
+  expect(site.code).toBe(200);
+  expect(site.body.account).toEqual({ email: 'a@x.com', nick: 'fallen', plan: 'premium' });
+
+  process.env.SUPABASE_URL = 'https://outro.test';
+  process.env.SUPABASE_ANON_KEY = 'chave';
+  const fora = vi.spyOn(globalThis, 'fetch');
+  try {
+    fora.mockImplementation(async (url) => String(url).startsWith('https://outro.test')
+      ? new Response(JSON.stringify({ email: 'a@x.com' }), { status: 200 })
+      : Promise.reject(new Error('rede')));
+    const r = await entra('', { email: undefined, password: undefined, sessionToken: 'token-de-outro-provedor' });
+    expect(r.code).toBe(401);
+    expect(r.body.licenseToken).toBeUndefined();
+  } finally {
+    delete process.env.SUPABASE_URL; delete process.env.SUPABASE_ANON_KEY;
+  }
 });
 
 it('banco fora do ar vira "tente de novo", sem contar o motivo interno', async () => {
