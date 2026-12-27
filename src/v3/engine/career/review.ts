@@ -1,6 +1,5 @@
 // A partida alimenta a semana: o que custou rounds vira treino, prancheta ou conversa, e o jogo seguinte diz se funcionou.
 import { weightedIndex } from '../../../engine/rng.ts';
-import { playById } from '../../data/plays.ts';
 import type { PlayKind } from '../../data/plays.ts';
 import type { LiveMatchState, MapId, MatchTopic, PlayMastery, PlayRun, Side, TopicTallies, TopicTally } from '../../types.ts';
 import { TELLS_AFTER } from '../coach.ts';
@@ -10,6 +9,7 @@ import { rivalLean } from './demo.ts';
 import { growPairs } from './depth/lockerRoom.ts';
 import { callOdds } from '../playMemory.ts';
 import { CRAFT } from '../plays.ts';
+import { playOf } from './depth/ownPlays.ts';
 import { ANTI_ECO_PROTOCOLS, BOOK_SIZE, cheapValues, getMapPlaybook, learnPlay, levelOf, setMapPlaybook, togglePlay } from './depth/playbook.ts';
 import { round1, withDepth } from './depth/state.ts';
 import { getWeeklySchedule } from './depth/staff.ts';
@@ -91,7 +91,7 @@ export interface BoardFix {
 
 /** O livro com a jogada ensaiada no domingo. A que menos rende daquele lado dá o lugar quando ele já está cheio. */
 function rehearse(state: FmCareerState, playId: string): { state: FmCareerState; out?: string } {
-  const play = playById(playId)!;
+  const play = playOf(state, playId)!;
   const learned = learnPlay(state, playId, REVIEW_LESSON);
   const book = getMapPlaybook(learned, play.mapId).plays[play.side];
   if (book.includes(playId)) return { state: learned };

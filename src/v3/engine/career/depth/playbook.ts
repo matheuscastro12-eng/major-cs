@@ -1,11 +1,11 @@
 // O livro de jogadas de cada mapa e o plano anti-strat contra o próximo adversário.
 import { MAP_IDS, MAP_UNIT_POSITIONS } from '../../../data/maps.ts';
-import { PLAY_ROLES, playById, playSpots, playsOf } from '../../../data/plays.ts';
+import { isOwnPlay, PLAY_ROLES, playById, playSpots, playsOf } from '../../../data/plays.ts';
 import type { Play, PlayKind } from '../../../data/plays.ts';
 import type { RealClub, RealPlayer } from '../../../data/realTeams.ts';
 import type { MapId, PlayerRole, PlayRow, Side } from '../../../types.ts';
 import { ATTR, clamp, decimalText, mapDisplayName } from '../../career.ts';
-import { findPath, laneMetres } from '../../liveMatch.ts';
+import { sideSpots } from '../../playDesign.ts';
 import { castPlay, OWNER_SLOT } from '../../plays.ts';
 import { lightestZone, readHeatmap, usualDefense } from '../demo.ts';
 import { analyzeDemo, demoSessionsLeft, getHiddenVices, getRevealedVices, spendDemoSession } from '../depthMechanics.ts';
@@ -13,6 +13,7 @@ import { stampPrep } from '../diary.ts';
 import { chosenAnswer } from '../prepCards.ts';
 import { absWeek, getUserClub, pushNews, startersOf } from '../shared.ts';
 import type { FmCareerState, MapZone, OpponentHeatmap } from '../types.ts';
+import { FEWEST_PLAYS, livePlay, playOf, poolOf } from './ownPlays.ts';
 import { getStaffAttributes } from './staff.ts';
 import { getDepth, hash01, pct, round1, withDepth } from './state.ts';
 import type { AntiEcoProtocol, AntiStratPlan, MapPlaybook, MapPlaybookChange, OldPlaybook, PistolProtocol, PlayMoves } from './types.ts';
@@ -27,10 +28,13 @@ export const ANTI_ECO_PROTOCOLS: Record<AntiEcoProtocol, string> = {
 };
 
 /** Quantas jogadas de cada lado cabem no livro, e quantas o assistente leva. */
-export const BOOK_SIZE: Record<Side, { min: number; max: number; usual: number }> = { TR: { min: 2, max: 6, usual: 4 }, CT: { min: 2, max: 5, usual: 3 } };
+export const BOOK_SIZE: Record<Side, { min: number; max: number; usual: number }> = { TR: { min: FEWEST_PLAYS, max: 6, usual: 4 }, CT: { min: FEWEST_PLAYS, max: 5, usual: 3 } };
 const SIDES: Side[] = ['TR', 'CT'];
-const usualPlays = (mapId: MapId): Record<Side, string[]> =>
-  ({ TR: playsOf(mapId, 'TR').slice(0, BOOK_SIZE.TR.usual).map((p) => p.id), CT: playsOf(mapId, 'CT').slice(0, BOOK_SIZE.CT.usual).map((p) => p.id) });
+const firstOf = (of: (side: Side) => readonly Play[]): Record<Side, string[]> =>
+  ({ TR: of('TR').slice(0, BOOK_SIZE.TR.usual).map((p) => p.id), CT: of('CT').slice(0, BOOK_SIZE.CT.usual).map((p) => p.id) });
+/** O livro da casa, e o que o assistente monta com o que o técnico deixou em circulação. */
+const housePlays = (mapId: MapId) => firstOf((side) => playsOf(mapId, side));
+const usualPlays = (state: FmCareerState, mapId: MapId) => firstOf((side) => poolOf(state, mapId, side));
 
 // ─── Livro ───────────────────────────────────────────────────────────────────
 
@@ -43,7 +47,7 @@ const mapLevel = ({ mapWinrates }: RealClub, mapId: MapId): number => clamp(50 +
 
 /** Com que domínio o clube chega em cada jogada do mapa. `level` é a média do livro do assistente. */
 function startMastery(club: RealClub, mapId: MapId, level = mapLevel(club, mapId)): Record<string, number> {
-  const usual = usualPlays(mapId);
+  const usual = housePlays(mapId);
   const book = [...usual.TR, ...usual.CT];
   const roll = (id: string) => hash01(`${club.id}-${id}-dominio`);
   const middle = book.reduce((sum, id) => sum + roll(id), 0) / book.length;
@@ -59,12 +63,14 @@ function usualOwners(state: FmCareerState, mapId: MapId): MapPlaybook['ctAnchors
 }
 
 const defaultPlaybook = (state: FmCareerState, mapId: MapId): MapPlaybook => ({
-  mapId, plays: usualPlays(mapId), mastery: startMastery(getUserClub(state), mapId), ctAnchors: usualOwners(state, mapId),
+  mapId, plays: usualPlays(state, mapId), mastery: startMastery(getUserClub(state), mapId), ctAnchors: usualOwners(state, mapId),
   pistol: { CT: 'DEFAULT_ESPACADO', TR: 'EXECUCAO_RAPIDA' }, antiEco: 'DISTANCIA', familiarity: 0,
 });
 
+/** Com que domínio chega ao time a jogada que o técnico acabou de desenhar do zero. */
+export const DESIGN_LEVEL = 15;
 /** Domínio de uma jogada do mapa. */
-export const levelOf = (book: Pick<MapPlaybook, 'mastery'>, playId: string): number => book.mastery[playId] ?? UNKNOWN;
+export const levelOf = (book: Pick<MapPlaybook, 'mastery'>, playId: string): number => book.mastery[playId] ?? (isOwnPlay(playId) ? DESIGN_LEVEL : UNKNOWN);
 const averageLevel = (book: Pick<MapPlaybook, 'plays' | 'mastery'>): number => {
   const all = [...book.plays.TR, ...book.plays.CT];
   return round1(all.reduce((sum, id) => sum + levelOf(book, id), 0) / Math.max(1, all.length));
@@ -86,9 +92,9 @@ export function getMapPlaybook(state: FmCareerState, mapId: MapId): MapPlaybook 
 }
 export const getPlaybooks = (state: FmCareerState): MapPlaybook[] => MAP_IDS.map((id) => getMapPlaybook(state, id));
 
-const savePlaybook = (state: FmCareerState, book: MapPlaybook): FmCareerState =>
+export const savePlaybook = (state: FmCareerState, book: MapPlaybook): FmCareerState =>
   withDepth(state, { playbooks: { ...getDepth(state).playbooks, [book.mapId]: { ...book, familiarity: averageLevel(book) } } });
-const decide = (state: FmCareerState, book: MapPlaybook): FmCareerState => stampPrep(savePlaybook(state, book), `book-${book.mapId}`);
+export const decide = (state: FmCareerState, book: MapPlaybook): FmCareerState => stampPrep(savePlaybook(state, book), `book-${book.mapId}`);
 
 /** Muda o dono de um bomb, o pistol ou o jogo contra eco. Âncoras precisam ser titulares diferentes. */
 export function setMapPlaybook(state: FmCareerState, mapId: MapId, change: MapPlaybookChange): FmCareerState {
@@ -105,7 +111,7 @@ export function setMapPlaybook(state: FmCareerState, mapId: MapId, change: MapPl
 
 /** Põe a jogada no livro do mapa, ou tira. Livro no limite devolve o mesmo estado. */
 export function togglePlay(state: FmCareerState, playId: string): FmCareerState {
-  const play = playById(playId);
+  const play = livePlay(state, playId);
   if (!play) return state;
   const book = getMapPlaybook(state, play.mapId);
   const mine = book.plays[play.side];
@@ -125,32 +131,11 @@ export function playCast(state: FmCareerState, play: Play, book = getMapPlaybook
   return Object.fromEntries(Object.entries(men).map(([id, slot]) => [slot, id])) as Record<PlayerRole, string>;
 }
 
-const walked = (mapId: MapId, from: string, to: string): number => {
-  let [at, metres] = [from, 0];
-  for (const next of findPath(mapId, from, to)) {
-    metres += laneMetres(mapId, at, next);
-    at = next;
-  }
-  return metres;
-};
-const halves = new Map<string, string[]>();
-/** Onde dá para pôr alguém antes de a jogada sair: a metade do mapa que é do lado dele, e onde uma jogada do lado já põe gente. O TR não espera dentro do bomb. */
-export function sideSpots(mapId: MapId, side: Side): string[] {
-  const key = `${mapId} ${side}`;
-  const known = halves.get(key);
-  if (known) return known;
-  const { siteA, siteB } = MAP_UNIT_POSITIONS[mapId];
-  const never = ['TSpawn', 'CTSpawn', ...(side === 'TR' ? [siteA, siteB] : [])];
-  const used = new Set(playsOf(mapId, side).flatMap((p) => Object.values(p.men).map(([first]) => first)));
-  const list = playSpots(mapId).filter((id) => used.has(id)
-    || (!never.includes(id) && (walked(mapId, 'TSpawn', id) < walked(mapId, 'CTSpawn', id)) === (side === 'TR')));
-  halves.set(key, list);
-  return list;
-}
+export { sideSpots };
 
 /** Troca quem joga numa posição, ou o lugar em que ela espera. Quem estava nela vai para a posição do outro. */
 export function movePlay(state: FmCareerState, playId: string, slot: PlayerRole, to: { who?: string; spot?: string }): FmCareerState {
-  const play = playById(playId);
+  const play = playOf(state, playId);
   if (!play) return state;
   const book = getMapPlaybook(state, play.mapId);
   const now = book.moves?.[playId] ?? {};
@@ -168,7 +153,7 @@ export function movePlay(state: FmCareerState, playId: string, slot: PlayerRole,
 
 /** A jogada volta ao desenho da casa. */
 export function resetPlay(state: FmCareerState, playId: string): FmCareerState {
-  const play = playById(playId);
+  const play = playOf(state, playId);
   const book = play && getMapPlaybook(state, play.mapId);
   if (!book?.moves?.[playId]) return state;
   return decide(state, { ...book, moves: Object.fromEntries(Object.entries(book.moves).filter(([id]) => id !== playId)) });
@@ -198,7 +183,7 @@ const learn = (state: FmCareerState, level: number, amount: number): number =>
 
 /** Um treino de uma jogada só. */
 export function learnPlay(state: FmCareerState, playId: string, amount: number): FmCareerState {
-  const play = playById(playId);
+  const play = playOf(state, playId);
   if (!play) return state;
   const book = getMapPlaybook(state, play.mapId);
   return savePlaybook(state, { ...book, mastery: { ...book.mastery, [playId]: learn(state, levelOf(book, playId), amount) } });
@@ -232,7 +217,7 @@ export const shiftBooks = (state: FmCareerState, by: number): FmCareerState => w
 const LIVE_LESSON = 1.2;
 /** Depois do mapa: cada jogada que saiu ensina um pouco, entra na conta de rounds ganhos e fica na demo que os próximos vão ver. */
 export function creditPlays(state: FmCareerState, mapId: MapId, calls: readonly (Pick<PlayRow, 'id' | 'total' | 'won'> & Partial<PlayRow>)[]): FmCareerState {
-  const mine = calls.filter(({ id, total }) => total > 0 && playById(id)?.mapId === mapId);
+  const mine = calls.filter(({ id, total }) => total > 0 && playOf(state, id)?.mapId === mapId);
   if (!mine.length) return state;
   const book = getMapPlaybook(state, mapId);
   const [mastery, seen, tally] = [{ ...book.mastery }, { ...book.seen }, { ...book.tally }];
@@ -257,7 +242,8 @@ export function rustPlays(state: FmCareerState): FmCareerState {
     playbooks: { ...playbooks, ...Object.fromEntries(saved.map((id) => {
       const book = playbooks[id]!;
       const start = startMastery(club, id);
-      const mastery = Object.fromEntries(Object.entries(book.mastery).map(([play, level]) => [play, level > (start[play] ?? level) ? round1(level - (level - start[play]) * RUST) : level]));
+      const floor = (play: string, level: number) => start[play] ?? (isOwnPlay(play) ? DESIGN_LEVEL : level);
+      const mastery = Object.fromEntries(Object.entries(book.mastery).map(([play, level]) => [play, level > floor(play, level) ? round1(level - (level - floor(play, level)) * RUST) : level]));
       const seen = Object.fromEntries(Object.entries(book.seen ?? {}).map(([play, times]) => [play, round1(times * REMEMBERED)]).filter(([, times]) => Number(times) > 0));
       return [id, { ...book, mastery, ...(book.seen && { seen }), familiarity: averageLevel({ ...book, mastery }) }];
     })) },
@@ -295,7 +281,7 @@ export function upgradeBooks(state: FmCareerState): FmCareerState {
   };
   const books = Object.fromEntries(old.map((id) => {
     const had = saved[id];
-    const plays = usualPlays(id);
+    const plays = usualPlays(state, id);
     let book = isOld(had) ? { ...defaultPlaybook(state, id), ctAnchors: ownersOf(had), pistol: had.pistol, antiEco: had.antiEco } : had ?? defaultPlaybook(state, id);
     if (isOld(had)) {
       const mastery = startMastery(club, id, had.familiarity);

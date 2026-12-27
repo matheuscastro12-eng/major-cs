@@ -1,4 +1,5 @@
 // Contrato de dados da Cabine V3. A UI só depende deste arquivo, de data/ e de engine/.
+import type { Play } from './data/plays.ts';
 import type { ArenaPressure, VenueThemeId } from './data/tournaments.ts';
 import type { DemoLog } from './engine/cs/demo.ts';
 import type { Sim, Stage } from './engine/cs/state.ts';
@@ -371,6 +372,8 @@ export interface PlayCall {
 export interface TeamBoard {
   /** O livro do mapa, dos dois lados. O IGL sorteia entre as jogadas dele. */
   plays?: BoardPlay[];
+  /** As jogadas deste mapa que o técnico desenhou: o id delas não está no catálogo da casa. */
+  own?: Play[];
   /** Dono de cada bomb. */
   anchors?: { A: string | null; B: string | null };
   /** O que o time trabalhou para esta partida, com a vantagem em logit quando a situação aparece. */

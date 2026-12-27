@@ -1,5 +1,7 @@
 // As jogadas de cada mapa, por lado: por onde cada um vai, em que hora ela sai, quais granadas gasta e de quem ela depende.
 import type { MapId, PlayerRole, Side, UtilityId } from '../types.ts';
+import { PLAY_THROWS } from './playThrows.ts';
+import type { PlayThrow } from './playThrows.ts';
 import { RADAR_POINTS } from './radarPoints.ts';
 
 /**
@@ -34,6 +36,10 @@ export interface Play {
   /** Por função: o lugar em que ele espera e o caminho que faz a partir dali. */
   men: Record<PlayerRole, string[]>;
   nades: PlayNade[];
+  /** Só na do técnico: de onde sai cada granada, na ordem da lista. A da casa está em playThrows.ts. */
+  throws?: (PlayThrow | null)[];
+  /** Só na do técnico: a jogada de que ela é cópia. */
+  from?: string;
 }
 
 /** A ordem das posições em cada jogada. De CT, o LURKER é o homem do A e o ANCHOR o do B, em toda jogada que segura o bomb. */
@@ -302,6 +308,13 @@ export const MAP_PLAYS: Record<MapId, Play[]> = {
 };
 
 const byId = new Map(Object.values(MAP_PLAYS).flat().map((p) => [p.id, p]));
+
+/** A jogada que o técnico desenhou: `own-<mapa>-<n>`. Ela mora no save, e nunca aqui. */
+export const isOwnPlay = (id: string | null | undefined): boolean => !!id && id.startsWith('own-');
+/** A busca de todo mundo: o catálogo da casa e, por parâmetro, as jogadas do técnico. Nada de guardar a lista dele neste módulo. */
+export const findPlay = (id: string | null | undefined, own?: readonly Play[] | null): Play | undefined => (isOwnPlay(id) ? own?.find((p) => p.id === id) : playById(id));
+/** De onde sai cada granada dela. */
+export const throwsOfPlay = (play: Pick<Play, 'id' | 'throws'>): readonly (PlayThrow | null)[] => play.throws ?? PLAY_THROWS[play.id] ?? [];
 
 export const playById = (id: string | null | undefined): Play | undefined => (id ? byId.get(id) : undefined);
 export const playsOf = (mapId: MapId, side: Side): Play[] => MAP_PLAYS[mapId].filter((p) => p.side === side);

@@ -4,7 +4,6 @@ import type { RealClub, RealPlayer } from '../../../data/realTeams.ts';
 import { getActiveTournamentForWeek, homeRegion, isHomeWeek } from '../../../data/tournaments.ts';
 import type { VenueThemeId } from '../../../data/tournaments.ts';
 import type { MapId, PlayerAttributes } from '../../../types.ts';
-import { playById } from '../../../data/plays.ts';
 import { ATTR, clamp, mapDisplayName } from '../../career.ts';
 import { shiftFans } from '../../hltv/hltvEngine.ts';
 import { rereadDemo } from '../demo.ts';
@@ -18,6 +17,7 @@ import type { FmCareerState, FmDiary, FmTrainingFocus, FmWorkday, StaffRole } fr
 import { blockGains } from './blockGains.ts';
 import type { BlockGain } from './blockGains.ts';
 import { activePromises, creditIndividualTraining, growPairs, weeklySessions } from './lockerRoom.ts';
+import { livePlay } from './ownPlays.ts';
 import { learnBook, learnPlay, weakestPlay } from './playbook.ts';
 import { getPersonalityTraits, raiseKnowledge } from './scouting.ts';
 import { attributesForLevel, rollStaffCandidates, STAFF_ROLES } from './staffPool.ts';
@@ -201,7 +201,7 @@ export function canScrimAgainst(state: FmCareerState, opponentId: string): { ok:
 function validBlock(state: FmCareerState, block: TrainingBlock): boolean {
   return !!TRAINING_BLOCKS[block.kind] && (block.mapId === undefined || isMapId(block.mapId))
     && (!block.opponentId || (block.kind === 'SCRIM' && canScrimAgainst(state, block.opponentId).ok))
-    && (!block.playId || (block.kind === 'UTILITARIO' && !!playById(block.playId) && (!block.mapId || playById(block.playId)!.mapId === block.mapId)))
+    && (!block.playId || (block.kind === 'UTILITARIO' && !!livePlay(state, block.playId) && (!block.mapId || livePlay(state, block.playId)!.mapId === block.mapId)))
     && (!block.playerId || ((block.kind === 'AIM_DM' || block.kind === 'UTILITARIO') && getUserClub(state).players.some((p) => p.id === block.playerId)));
 }
 
@@ -429,7 +429,9 @@ export const canRunSchedule = (state: FmCareerState) => {
 
 /** O bloco como vai rodar: mapa e jogada fixados e, sem adversário válido, scrim interna. */
 export function settleBlock(state: FmCareerState, block: TrainingBlock): TrainingBlock {
-  const fixed: TrainingBlock = { ...block, ...(usesMap(block.kind) ? { mapId: playById(block.playId)?.mapId ?? block.mapId ?? state.selectedMapId } : {}) };
+  // A jogada marcada pode ter sido apagada: o dia volta à mais crua do livro.
+  const { playId, ...open } = block, play = livePlay(state, playId);
+  const fixed: TrainingBlock = { ...(play || !playId ? block : open), ...(usesMap(block.kind) ? { mapId: play?.mapId ?? block.mapId ?? state.selectedMapId } : {}) };
   if (fixed.kind === 'UTILITARIO') fixed.playId ??= weakestPlay(state, fixed.mapId!);
   if (fixed.opponentId && !canScrimAgainst(state, fixed.opponentId).ok) delete fixed.opponentId;
   return fixed;

@@ -1,4 +1,5 @@
 // Contrato dos seis sistemas de profundidade da carreira. Tudo mora em FmCareerState.depth e passa por JSON.
+import type { Play } from '../../../data/plays.ts';
 import type { BenchReason } from '../../../data/marketNow.ts';
 import type { MapId, PlayerRole, Side } from '../../../types.ts';
 import type { MapZone, StaffRole } from '../types.ts';
@@ -696,6 +697,10 @@ export interface FmDepthState {
   promises: PlayerPromise[];
 
   playbooks: Partial<Record<MapId, MapPlaybook>>;
+  /** Jogadas que o técnico desenhou. Save antigo não tem: ler com ownPlays.ts. */
+  ownPlays?: Play[];
+  /** Ids que saíram de circulação, da mais recente à mais antiga. */
+  droppedPlays?: string[];
   /** Mais recente primeiro; no máximo um ATIVO. */
   antiStratPlans: AntiStratPlan[];
 

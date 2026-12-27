@@ -1,13 +1,16 @@
 // Leitura, criação e hidratação de FmCareerState.depth.
 import { MAP_IDS } from '../../../data/maps.ts';
+import { findPlay, isOwnPlay } from '../../../data/plays.ts';
 import type { RealClub, RealPlayer, RegionId } from '../../../data/realTeams.ts';
 import { homeRegion } from '../../../data/tournaments.ts';
 import type { MapId } from '../../../types.ts';
 import { clamp, hashSeed } from '../../career.ts';
+import { isSoundPlay } from '../../playDesign.ts';
 import { absWeek, drawKey, getUserClub } from '../shared.ts';
 import type { FmCareerState } from '../types.ts';
+import { FEWEST_PLAYS, poolOf } from './ownPlays.ts';
 import { rollStaffCandidates } from './staffPool.ts';
-import type { FmDepthState, WeekBlocks } from './types.ts';
+import type { FmDepthState, MapPlaybook, WeekBlocks } from './types.ts';
 
 /** Sorteio estável de 0 a 1 para um assunto de um jogador. */
 export const hash01 = (text: string) => (hashSeed(text) % 10007) / 10006;
@@ -55,6 +58,23 @@ function sameShape(value: unknown, base: unknown): boolean {
   return typeof value === typeof base;
 }
 
+/** Jogada do técnico que não cabe mais no mapa, ou que veio quebrada, sai do save, e o livro que a levava fica sem ela. null = nada a mexer. */
+function soundDesigns(state: FmCareerState, { ownPlays, droppedPlays, playbooks }: Partial<FmDepthState>): Partial<FmDepthState> | null {
+  const own = Array.isArray(ownPlays) ? ownPlays.filter((p, i) => isSoundPlay(p) && ownPlays.findIndex((q) => q?.id === p.id) === i) : [];
+  const gone = Array.isArray(droppedPlays) ? droppedPlays.filter((id, i) => !!findPlay(id, own) && droppedPlays.indexOf(id) === i) : [];
+  const books = Object.entries(isRecord(playbooks) ? playbooks : {}) as [MapId, MapPlaybook][];
+  const lost = (mapId: MapId, id: string) => { const play = findPlay(id, own); return isOwnPlay(id) && (!play || play.mapId !== mapId || gone.includes(id)); };
+  const torn = books.filter(([id, book]) => book?.plays && Object.values(book.plays).flat().some((play) => lost(id, play)));
+  if (own.length === (ownPlays ?? []).length && gone.length === (droppedPlays ?? []).length && !torn.length) return null;
+  const pool = { depth: { ...state.depth!, ownPlays: own, droppedPlays: gone } };
+  const mended = torn.map(([id, book]) => [id, { ...book, plays: Object.fromEntries((['TR', 'CT'] as const).map((side) => {
+    const kept = book.plays[side].filter((play) => !lost(id, play));
+    const spare = poolOf(pool, id, side).map((p) => p.id).filter((play) => !kept.includes(play));
+    return [side, [...kept, ...spare.slice(0, Math.max(0, FEWEST_PLAYS - kept.length))]];
+  })) }]);
+  return { ownPlays: own, droppedPlays: gone, playbooks: { ...playbooks, ...Object.fromEntries(mended) } };
+}
+
 /** Save antigo ou parcial ganha o que falta; save completo volta na mesma referência. */
 export function hydrateDepth(state: FmCareerState): FmCareerState {
   const base = createDepth(state);
@@ -64,6 +84,8 @@ export function hydrateDepth(state: FmCareerState): FmCareerState {
   if (!missing.includes('schedule') && (!Array.isArray(schedule?.blocks) || schedule.blocks.length !== 5)) missing.push('schedule');
   const market = saved.staffMarket as FmDepthState['staffMarket'] | undefined;
   if (!missing.includes('staffMarket') && !Array.isArray(market?.candidates)) missing.push('staffMarket');
+  const designs = soundDesigns(state, saved as Partial<FmDepthState>);
+  if (designs) return hydrateDepth({ ...state, depth: { ...state.depth!, ...designs } });
   if (!missing.length) {
     // Save de quando o treino era uma sessão avulsa: a agenda passa a valer.
     return schedule!.active ? state : { ...state, depth: { ...state.depth!, schedule: { ...schedule!, active: true } } };

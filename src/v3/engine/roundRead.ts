@@ -6,7 +6,7 @@ import type { CallText } from './callStory.ts';
 import { DEFUSE_SECONDS, getOpponentScore, getUserScore, isPistolRound, metresTo, siteLandmark, zoneOf } from './liveMatch.ts';
 import { isMapPoint, opensHalf } from './overtime.ts';
 import { MASTERY_MEANS, runLines } from './playRead.ts';
-import { playName, playRun } from './plays.ts';
+import { playLabel, playRun } from './plays.ts';
 
 export type ReadTone = 'flat' | 'good' | 'bad' | 'edge';
 export interface RoundRead {
@@ -26,6 +26,8 @@ const NEAR_M = 30;
 const CROWD = 2;
 
 const text = (key: TranslationKey, params?: TranslationParams): CallText => ({ key, ...(params && { params }) });
+/** O nome da jogada, da casa ou do técnico. */
+const ownText = (m: LiveMatchState, id: string): CallText => { const { key, params } = playLabel(m, id); return text(key, params); };
 /** Rival que ninguém do time vê, contra gente, não entra em conta nenhuma: a tela não pode contar o que a pessoa não sabe. */
 const known = (u: LiveUnit) => u.alive && !u.unseen;
 const within = (m: LiveMatchState, side: Side, site: 'A' | 'B', metres: number) => {
@@ -146,7 +148,7 @@ export function readOpening(m: LiveMatchState): RoundOpening {
   const attack = m.userSide === 'TR', foe: Side = attack ? 'CT' : 'TR';
   const setup = m.ctSetupLabel?.match(/^(\d)A-(\d)M-(\d)B$/);
   const move = m.plan?.move;
-  const plan = m.play && !m.play.dropped ? text(playName(m.play.id)) : move ? text(MOVES[move.kind], { site: move.site ?? '' }) : attack
+  const plan = m.play && !m.play.dropped ? ownText(m, m.play.id) : move ? text(MOVES[move.kind], { site: move.site ?? '' }) : attack
     ? m.trStratLabel?.includes('rápido') ? text('read.plan.fast', { site: m.targetSite }) : m.trShape ? text(PLANS[m.trShape], { site: m.targetSite }) : text('read.toSite', { site: m.targetSite })
     : setup ? text('read.spread', { a: setup[1], mid: setup[2], b: setup[3] }) : null;
   const [ours, theirs] = [getUserScore(m), getOpponentScore(m)];

@@ -1,6 +1,5 @@
 // A próxima jogada, escolhida do banco no intervalo: quanto cada uma vale agora e o que pesa nela. São as contas do round: a
 // ficha da semana, as vezes em que ela já saiu e a defesa que o rival vai sortear.
-import { playById } from '../data/plays.ts';
 import type { LiveMatchState, PlayMastery, Side } from '../types.ts';
 import { fact, habitFact } from './callFacts.ts';
 import type { CallFact } from './callFacts.ts';
@@ -12,7 +11,7 @@ import { addressOf, awaitedAt, awaitingAt, callOdds, timesCalled } from './playM
 import type { Rounds } from './playMemory.ts';
 import { edgeLine, playVerdict } from './playRead.ts';
 import type { PlayVerdict } from './playRead.ts';
-import { sideBook } from './plays.ts';
+import { playIn, sideBook } from './plays.ts';
 import { playPp } from './prep.ts';
 import { crowdOdds, heavyAt, rivalDefence } from './tactics/demoPlaybooks.ts';
 import { isOffBook, planMove } from './underdog.ts';
@@ -57,7 +56,7 @@ function edgeFact(m: LiveMatchState, id: string): CallFact {
 }
 
 function factOf(m: LiveMatchState, id: string): CallFact {
-  const play = playById(id)!, { side, site, kind } = play, address = addressOf(play);
+  const play = playIn(m, id)!, { side, site, kind } = play, address = addressOf(play);
   if (site && address && awaitedAt(m, side) === address) return fact('bad', side === 'TR' ? 'live.nextPlay.awaited' : 'live.nextPlay.avoided', { site });
   if (site && side === 'CT') return habitFact(m, site, 'live.nextPlay.habit') ?? edgeFact(m, id);
   // Quanta gente eles vão pôr no bomb só sabe quem estudou o time.
@@ -70,7 +69,7 @@ function factOf(m: LiveMatchState, id: string): CallFact {
 
 /** O costume que mudou com o round que acabou, deles ou nosso: um fato por vez, e o mesmo não volta no round seguinte. */
 function newsOf(m: LiveMatchState): CallText | null {
-  const before: Rounds = { roundLog: m.roundLog.slice(0, -1) };
+  const before: Rounds = { roundLog: m.roundLog.slice(0, -1), board: m.board };
   const turned = (read: (log: Rounds) => 'A' | 'B' | null) => { const now = read(m); return now === read(before) ? null : now; };
   if (m.userSide === 'TR') {
     const [last, told] = [m, before].map(({ roundLog }) => roundLog[roundLog.length - 1]?.facts?.waited);
@@ -82,7 +81,7 @@ function newsOf(m: LiveMatchState): CallText | null {
   const full = turned((log) => awaitedAt(log, 'CT')), theirs = turned(awaitingAt);
   if (full) return { key: 'live.nextPlay.news.avoid', params: { site: full === 'A' ? 'B' : 'A' } };
   // O deles muda toda hora: vale a primeira vez de cada bomb nesta metade.
-  const known = before.roundLog.some((r, i) => r.facts?.side === 'CT' && awaitingAt({ roundLog: before.roundLog.slice(0, i + 1) }) === theirs);
+  const known = before.roundLog.some((r, i) => r.facts?.side === 'CT' && awaitingAt({ roundLog: before.roundLog.slice(0, i + 1), board: m.board }) === theirs);
   return theirs && !known ? { key: 'live.nextPlay.news.ours', params: { site: theirs } } : null;
 }
 

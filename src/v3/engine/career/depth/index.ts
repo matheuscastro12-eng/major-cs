@@ -22,6 +22,8 @@ export * from './deals.ts';
 export { contractEnd, deskOpenedToday, deskPending, hasNames, heldContract, isQueued, monthEnd, queueTalk, termEnd, unqueueTalk, whoWaits } from './desk.ts';
 export * from './growPlan.ts';
 export * from './lockerRoom.ts';
+export * from './designPlays.ts';
+export { droppedPlays, livePlay, ownPlays, playOf, poolOf } from './ownPlays.ts';
 export * from './playbook.ts';
 export * from './press.ts';
 export * from './radar.ts';
