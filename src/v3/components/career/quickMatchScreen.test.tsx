@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { getLocale, LOCALES, setLocale, t } from "../../i18n";
 import * as F from "../../engine/career/fmCareer";
 import { getClubById } from "../../data/realTeams";
@@ -10,6 +10,7 @@ import FmResultScreen from "./FmResultScreen";
 import MatchDialog from "./MatchDialog";
 import { fmWeek } from "./fmWeek";
 import { ManagerSave } from "./managerSave";
+import { mount, tinyDom } from "../tinyDom.testkit";
 
 const monday = quiet(F.createFmCareer("furia"));
 const game = Array.from({ length: F.MATCH_DAY }).reduce<F.FmCareerState>(s => F.stepCareerDay(s).state, monday);
@@ -32,6 +33,25 @@ describe("pré-jogo e relatório", () => {
       const html = renderToStaticMarkup(<MatchDialog s={game} save={save} w={fmWeek(game)} ask={ask} close={noop} />);
       expect(html).toContain('autofocus="">' + t("depth.cancelar"));
       expect(html).toContain(t(ask === "REST" ? "cup.simRest" : "fm.sim.start") + "</button>");
+    }
+  });
+
+  it("a janela fecha quando o Voltar do navegador muda de tela", async () => {
+    tinyDom();
+    const leave = new Set<() => void>();
+    vi.stubGlobal("addEventListener", (type: string, run: () => void) => type === "hashchange" && leave.add(run));
+    vi.stubGlobal("removeEventListener", (type: string, run: () => void) => type === "hashchange" && leave.delete(run));
+    try {
+      const save = new ManagerSave({ load: () => game, save: () => true }),
+        page = await mount(<MatchDialog s={game} save={save} w={fmWeek(game)} ask="DELEGATE" close={noop} />),
+        shut = vi.spyOn(page.box.querySelector("dialog")!, "close");
+      expect(shut).not.toHaveBeenCalled();
+      leave.forEach((run) => run());
+      expect(shut).toHaveBeenCalledOnce();
+      await page.close();
+      expect(leave.size).toBe(0);
+    } finally {
+      vi.unstubAllGlobals();
     }
   });
 
