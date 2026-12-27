@@ -100,7 +100,7 @@ O valor real depende do número de jogadores e do plano.
 - **Volta de versão.** Um servidor anterior a esta mudança não abre o save comprimido. O jogo mostraria "gravado por um jogo mais novo" e **não** o sobrescreveria. Se for preciso voltar, publique antes com `CLOUD_SAVE_GZIP=0`: os saves voltam a ser gravados abertos conforme cada um for salvo. Reverter o código direto deixa os já comprimidos ilegíveis até ele voltar.
 - **Prévia da Vercel** grava aberto, porque pode dividir o banco com uma produção mais velha. O site anterior usa outros slots e não é afetado.
 - **Troca de aparelho.** Se o navegador morrer sem avisar (queda de energia), o outro aparelho pode estar até 60 s atrás, e não 30 s. O save daquele aparelho continua nele.
-- **Depois do primeiro deploy**, confira em `/maps3d/de_dust2.bin?v=x` se vem `immutable` e com cerca de 1,35 MB.
+- **Mapas e modelos vêm do Cloudflare R2.** `maps3d/` e `models/` não são publicados na Vercel: o build os tira de `dist/` e o jogo os baixa do bucket (`R2_URL`, em `scripts/heavy-assets.ts`; `VITE_R2_ASSETS_URL` troca o endereço, e vazia volta para a própria origem). **Mudou um arquivo de `public/maps3d` ou `public/models`? Envie-o ao R2 antes do deploy**, na mesma chave. O `?v=` muda sozinho com o arquivo: se o R2 ainda tiver o antigo, o navegador guarda o antigo no endereço novo por um ano.
 
 ## Só documentado
 

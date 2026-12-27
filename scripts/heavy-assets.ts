@@ -2,10 +2,10 @@
 // A Vercel só comprime sozinha os tipos da lista dela (texto, JSON, fontes, WASM), e .bin, .glb e .hdr não estão lá.
 // public/ não muda: scripts e testes continuam lendo os arquivos abertos. O jogo abre os dois jeitos (assetBytes, src/v3/assets.ts).
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
-import { ASSET_ROOTS, assetGroup } from '../src/v3/assetGroups.ts';
+import { ASSET_ROOTS, assetGroup, REMOTE_ROOTS } from '../src/v3/assetGroups.ts';
 
 /** Mudou o jeito de empacotar: suba o número, e todo endereço muda junto. */
 const FORMAT = 'gz1';
@@ -28,6 +28,21 @@ export function assetVersions(root: string): Record<string, string> {
     hash.update(`\0${path}\0`).update(readFileSync(join(root, path)));
   }
   return Object.fromEntries([...groups].map(([group, hash]) => [group, hash.digest('hex').slice(0, 10)]));
+}
+
+/** Endereço público do bucket do R2 com maps3d/ e models/. */
+export const R2_URL = 'https://pub-3ab0edd673bf468d9c1d5202f725669d.r2.dev';
+
+/** De onde o site baixa mapas e modelos. VITE_R2_ASSETS_URL troca o bucket; vazia, volta para a própria origem (''). */
+export const remoteHost = (override: string | undefined): string => (override ?? R2_URL).trim().replace(/\/+$/, '');
+
+/** Tamanho de cada arquivo que vem do R2, por caminho. */
+export const remoteSizes = (root: string): Record<string, number> =>
+  Object.fromEntries(filesIn(root).filter((path) => REMOTE_ROOTS.some((dir) => path.startsWith(`${dir}/`))).map((path) => [path, statSync(join(root, path)).size]));
+
+/** Tira do site pronto o que vem do R2. Só do build: public/ continua inteiro. */
+export function dropRemote(root: string): void {
+  for (const dir of REMOTE_ROOTS) rmSync(join(root, dir), { recursive: true, force: true });
 }
 
 /** Comprime no lugar o que perde pelo menos 10%. Devolve os bytes de antes e de depois dos arquivos que mudaram. */

@@ -1,5 +1,6 @@
 // Carga da partida: em que etapa está, quanto já chegou e se falhou. Quem carrega avisa com `loadStep`, de onde estiver;
 // a tela de carregamento só lê. Há uma partida na tela por vez, então o estado é um só.
+import { remoteSize } from '../assets.ts';
 
 /** Na ordem em que a pessoa vê acontecer: o mapa baixa, os dez entram, a luz assenta, o round é simulado. */
 export const LOAD_STEPS = ['map', 'teams', 'light', 'round'] as const;
@@ -67,7 +68,7 @@ export function beginLoad(id: string): void {
   if (typeof PerformanceObserver === 'undefined') return;
   // O navegador conta o que baixou, sem que cada carregador precise saber desta tela.
   watch = new PerformanceObserver((list) => {
-    for (const file of list.getEntries() as PerformanceResourceTiming[]) if (COUNTED.test(file.name)) loadBytes(file.encodedBodySize, OF_MAP.test(file.name));
+    for (const file of list.getEntries() as PerformanceResourceTiming[]) if (COUNTED.test(file.name)) loadBytes(file.encodedBodySize || remoteSize(file.name), OF_MAP.test(file.name));
   });
   watch.observe({ type: 'resource' });
 }

@@ -2,13 +2,13 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
 import type { Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import { LEGAL_KINDS, legalPage } from './src/legal/page.ts'
 import { LEGAL_PATHS } from './src/legal.ts'
 import type { LegalKind } from './src/legal.ts'
-import { assetVersions, packAssets } from './scripts/heavy-assets.ts'
+import { assetVersions, dropRemote, packAssets, remoteHost, remoteSizes } from './scripts/heavy-assets.ts'
 
 const isDesktop = process.env.VITE_DESKTOP_LAUNCHER === '1'
 /** Toda preview da Vercel é alpha. Um endereço só para ela liga com RTM_ALPHA=1. A produção nunca é. */
@@ -75,17 +75,34 @@ const legalPages = (): Plugin => {
   }
 }
 
-/** O launcher leva os arquivos no próprio pacote: lá não há CDN nem cache para poupar. */
+/**
+ * O launcher leva os arquivos no próprio pacote: lá não há CDN nem cache para poupar.
+ * No site, mapas e modelos vêm do R2, e a Vercel não os publica. Eles só saem depois do build: a versão no endereço é calculada
+ * de public/, que por isso não pode ir para o .vercelignore.
+ */
 const heavyAssets = (): Plugin => {
-  let out = ''
+  const files = fileURLToPath(new URL('./public', import.meta.url))
+  let out = '', host = ''
   return {
     name: 'arquivos-pesados',
     apply: (_, { command }) => command === 'build' && !isDesktop,
-    config: () => ({ define: { __RTM_ASSETS__: JSON.stringify(assetVersions(fileURLToPath(new URL('./public', import.meta.url)))) } }),
+    config: (_, { mode }) => {
+      host = remoteHost(loadEnv(mode, fileURLToPath(new URL('.', import.meta.url))).VITE_R2_ASSETS_URL)
+      return {
+        define: {
+          __RTM_ASSETS__: JSON.stringify(assetVersions(files)),
+          __RTM_REMOTE__: JSON.stringify({ host, sizes: host ? remoteSizes(files) : {} }),
+        },
+      }
+    },
     configResolved: ({ root, build }) => void (out = resolve(root, build.outDir)),
     closeBundle() {
-      const { files, before, after } = packAssets(out)
-      this.info(`${files} arquivos do 3D comprimidos: ${(before / 1e6).toFixed(1)} MB viraram ${(after / 1e6).toFixed(1)} MB`)
+      if (process.env.VERCEL && host) {
+        dropRemote(out)
+        this.info(`mapas e modelos fora do deploy: vêm de ${host}`)
+      }
+      const { files: packed, before, after } = packAssets(out)
+      this.info(`${packed} arquivos do 3D comprimidos: ${(before / 1e6).toFixed(1)} MB viraram ${(after / 1e6).toFixed(1)} MB`)
     },
   }
 }
