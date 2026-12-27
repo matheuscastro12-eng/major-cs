@@ -136,6 +136,26 @@
       "destination": "/reembolso.html"
     },
     {
+      "source": "/carreira",
+      "destination": "/carreira.html"
+    },
+    {
+      "source": "/times",
+      "destination": "/times.html"
+    },
+    {
+      "source": "/times/:slug",
+      "destination": "/times/:slug.html"
+    },
+    {
+      "source": "/campeonatos",
+      "destination": "/campeonatos.html"
+    },
+    {
+      "source": "/campeonatos/:slug",
+      "destination": "/campeonatos/:slug.html"
+    },
+    {
       "source": "/(jogar|diario|jogo|perfil|criar-manager|ranking|hall|ultimate|ultimateteam|ultimate-team|online|road-to-pro|carreira|editor|major-singapore|banners|design|premium)(/.*)?",
       "destination": "/index.html"
     }

@@ -8,6 +8,8 @@ import react from '@vitejs/plugin-react'
 import { LEGAL_KINDS, legalPage } from './src/legal/page.ts'
 import { LEGAL_PATHS } from './src/legal.ts'
 import type { LegalKind } from './src/legal.ts'
+import { sitemap, sitePage, siteSheet } from './src/site/layout.ts'
+import { SITE_PAGES } from './src/site/pages.ts'
 import { assetVersions, dropRemote, packAssets, remoteHost, remoteSizes } from './scripts/heavy-assets.ts'
 
 const isDesktop = process.env.VITE_DESKTOP_LAUNCHER === '1'
@@ -75,6 +77,31 @@ const legalPages = (): Plugin => {
   }
 }
 
+/** O que o Google lê: a Carreira, os times e os campeonatos, prontos do build e sem o jogo. O launcher não os leva. */
+const sitePages = (): Plugin => {
+  const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
+  const sheet = () => siteSheet(read('./src/v3/styles/cabine.css'), read('./src/site/site.css'))
+  const map = sitemap(['/', ...SITE_PAGES.map((p) => p.path), ...LEGAL_KINDS.map((k) => LEGAL_PATHS[k])], site)
+  return {
+    name: 'paginas-do-site',
+    apply: () => !isDesktop,
+    configureServer: ({ middlewares }) => {
+      middlewares.use((req, res, next) => {
+        const path = req.url?.split('?')[0], page = SITE_PAGES.find((p) => p.path === path)
+        if (page) res.setHeader('Content-Type', 'text/html; charset=utf-8').end(sitePage(page, { sheet: '/site.css', site, alpha }))
+        else if (path === '/site.css') res.setHeader('Content-Type', 'text/css').end(sheet())
+        else if (path === '/sitemap.xml') res.setHeader('Content-Type', 'application/xml').end(map)
+        else next()
+      })
+    },
+    generateBundle() {
+      const css = this.getFileName(this.emitFile({ type: 'asset', name: 'site.css', source: sheet() }))
+      for (const page of SITE_PAGES) this.emitFile({ type: 'asset', fileName: `${page.path.slice(1)}.html`, source: sitePage(page, { sheet: `/${css}`, site, alpha }) })
+      this.emitFile({ type: 'asset', fileName: 'sitemap.xml', source: map })
+    },
+  }
+}
+
 /**
  * O launcher leva os arquivos no próprio pacote: lá não há CDN nem cache para poupar.
  * No site, mapas e modelos vêm do R2, e a Vercel não os publica. Eles só saem depois do build: a versão no endereço é calculada
@@ -108,7 +135,7 @@ const heavyAssets = (): Plugin => {
 }
 
 export default defineConfig({
-  plugins: [react(), openFirst, linkCard, legalPages(), heavyAssets()],
+  plugins: [react(), openFirst, linkCard, legalPages(), sitePages(), heavyAssets()],
   define: { __RTM_BUILD__: JSON.stringify({ sha: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? 'local', alpha }) },
   ...(isDesktop ? { base: './', clearScreen: false } : {}),
   // Teste que joga centenas de rounds passa de 5 s com a máquina ocupada. O limite é para teste travado, não para teste lento.
