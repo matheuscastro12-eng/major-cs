@@ -232,10 +232,13 @@ export const closeOutingWeek = (state: FmCareerState): FmCareerState => {
 /** Cada vez que o técnico conduz a mesma atividade ela fica um pouco mais difícil. */
 export const outingLevel = (state: FmCareerState, what: OutingId): number => Math.min(0.9, 0.25 + chemOf(state).nights.filter((n) => n.what === what && n.score !== null).length * 0.2);
 export function gameSetup(state: FmCareerState, plan: OutingPlan): GameSetup {
-  const guests = guestsOf(state, plan.ids);
+  const guests = guestsOf(state, plan.ids), start = state.depth?.start;
+  // Quem brigou nas primeiras semanas já chega como a dupla da noite.
+  const feud = start?.open === 'BRIGA' && !start.off && start.pair.every((id) => guests.some((g) => g.id === id)) ? start.pair : null;
+  const pair = feud ?? (guests.length === 2 ? [guests[0].id, guests[1].id] : null);
   return {
     seed: `${drawKey(state)}-${plan.absWeek}-${plan.what}`, difficulty: outingLevel(state, plan.what),
     guests: guests.map((p) => ({ id: p.id, nick: p.nick, nation: p.nationality, role: p.role, taste: knownTaste(state, p, plan.what) ? tasteScore(p, plan.what) : null })),
-    ...(guests.length === 2 && { pair: [guests[0].id, guests[1].id] as [string, string] }),
+    ...(pair && { pair: [pair[0], pair[1]] as [string, string] }),
   };
 }

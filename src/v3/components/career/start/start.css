@@ -1,0 +1,53 @@
+/* As primeiras semanas: a cena do capítulo na Visão Geral e a linha do passo na tela de destino. */
+.fm-shell .start { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 28px; align-items: end; margin: 4px 0 20px; padding: 0 24px 0 20px; border-radius: 6px; background: var(--raised); overflow: hidden; }
+.start:not(:has(.start-who)) { grid-template-columns: minmax(0, 1fr); padding-inline-start: 24px; }
+.start-who { display: flex; align-self: end; }
+.fm-shell .start-who .portrait { display: block; width: 220px; }
+.fm-shell .start-who[data-n="2"] .portrait { width: 196px; }
+/* Brigados, cada um para um lado; acertados, juntos. */
+.start-who .portrait + .portrait { margin-inline-start: 0; }
+.start[data-done] .start-who .portrait + .portrait { margin-inline-start: -56px; }
+.start-body { align-self: center; min-width: 0; padding-block: 20px 12px; }
+.start[data-done] .start-body { padding-bottom: 20px; }
+.fm-shell .start-kicker { margin: 0 0 4px; color: var(--accent); font: 600 14px/20px var(--sans); }
+.fm-shell .start h2 { margin: 0; padding: 0; border: 0; color: var(--white); font: 800 30px/34px var(--display); text-wrap: balance; }
+.fm-shell .start-body > div > p:not([class]) { max-width: 68ch; margin: 6px 0 0; color: var(--gray); font: 400 16px/24px var(--sans); text-wrap: pretty; }
+.fm-shell .start-duo { display: grid; grid-template-columns: max-content max-content minmax(48px, 220px); gap: 12px; align-items: center; justify-content: start; margin: 14px 0 0; color: var(--gray); font: 500 14px/20px var(--sans); }
+.start-duo b { color: var(--white); font: 800 26px/28px var(--display); }
+.fm-shell .start-duo i { display: block; width: 100%; height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--white) 18%, transparent); overflow: hidden; }
+.start-duo em { display: block; height: 100%; border-radius: 3px; background: var(--accent); transform-origin: left; transition: transform 700ms cubic-bezier(0.22, 1, 0.36, 1); }
+[dir="rtl"] .start-duo em { transform-origin: right; }
+.start-ways { display: flex; flex-wrap: wrap; gap: 12px 24px; margin-top: 16px; }
+.start-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; margin-top: 16px; }
+.fm-shell .start :is(.start-ways, .start-acts) .fm-cta { width: auto; min-width: 240px; justify-content: space-between; }
+.fm-shell .start-ways .fm-outline { min-height: 48px; }
+.fm-shell .start-ways p { margin: 6px 0 0; color: var(--gray); font: 400 14px/20px var(--sans); }
+.fm-shell .start-more { display: flex; flex-wrap: wrap; align-items: center; gap: 0 18px; margin: 12px 0 0; color: var(--gray); font: 400 15px/22px var(--sans); }
+.fm-shell .start-skip { display: flex; flex-wrap: wrap; gap: 0 20px; margin: 8px 0 0; }
+.fm-shell :is(.start-skip, .start-more) .fm-textlink { min-height: 44px; margin: 0; padding-inline: 0; font-size: 14px; }
+/* O capítulo da estreia já leva ao jogo: o mesmo botão embaixo diria a mesma coisa. */
+.fm-overview:has(.start[data-chapter="ESTREIA"]) .cup-debut { display: none; }
+
+.start-guide { display: flex; align-items: center; justify-content: space-between; gap: 8px 20px; margin: 12px 0; padding: 10px 16px; border-radius: 6px; background: var(--raised); }
+.fm-shell .start-guide p { margin: 0; color: var(--gray); font: 400 15px/22px var(--sans); text-wrap: pretty; }
+.start-guide b { margin-inline-end: 8px; color: var(--accent); font-weight: 600; }
+.start-guide[data-done] b { color: var(--white); }
+.fm-shell .start-guide .fm-outline { flex: none; min-height: 44px; }
+
+@container fm-work (width < 960px) {
+  .fm-shell .start-who .portrait, .fm-shell .start-who[data-n="2"] .portrait { width: 132px; }
+}
+@container fm-work (width < 720px) {
+  .fm-shell .start, .start:not(:has(.start-who)) { grid-template-columns: minmax(0, 1fr); padding: 0 16px; }
+  .start-who { justify-self: center; margin-top: 14px; }
+  .fm-shell .start-who .portrait, .fm-shell .start-who[data-n="2"] .portrait { width: 132px; }
+  .start[data-done] .start-who .portrait + .portrait { margin-inline-start: -36px; }
+  .start-who + .start-body { padding-top: 12px; border-top: 1px solid var(--line); width: 100%; }
+  .fm-shell .start h2 { font-size: 26px; line-height: 30px; }
+  .start-ways > div, .fm-shell .start :is(.start-ways, .start-acts) :is(.fm-cta, .fm-outline) { width: 100%; }
+  .start-guide { flex-wrap: wrap; }
+  .fm-shell .start-guide .fm-outline { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .start-duo em { transition: none; }
+}

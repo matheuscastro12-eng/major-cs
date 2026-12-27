@@ -5,6 +5,7 @@ import type { PortalWorld } from "../portal/worlds";
 import { useCloud } from "../account/cloud";
 import OfferCard, { CloudLink, OfferPlate } from "../account/OfferCard";
 import SupportCard from "../invite/SupportCard";
+import StartCard from "./start/StartCard";
 import { DayLog } from "./FmAdvanceStrip";
 import FmHltvLeaders from "./FmHltvLeaders";
 import FmLineup from "./FmLineup";
@@ -104,6 +105,7 @@ export default function FmOverviewScreen({
         </span>
         <OfferPlate s={s} chip />
       </div>
+      <StartCard s={s} set={set} />
       <OfferCard s={s} src="v3-visao" />
       <SupportCard s={s} />
       <div className="fm-ov-grid">

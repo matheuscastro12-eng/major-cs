@@ -53,6 +53,7 @@ import { fmWorld } from "./portal/worlds";
 import type { PortalWorld } from "./portal/worlds";
 import AcademyScreen from "./career/academy/AcademyScreen";
 import RosterScreen from "./RosterScreen";
+import { StartGuide } from "./career/start/StartCard";
 /** O celular e as falas dele baixam depois da tela. */
 const Scrims = lazy(() => import("./career/scrim/Scrims"));
 const ClubLook = lazy(() => import("./career/club/ClubLook"));
@@ -76,7 +77,9 @@ type Props = {
   account?: ReactNode;
 };
 export default function Manager(props: Props) {
-  const { desk, s, set, tab, hash } = props;
+  const { desk, s, tab, hash } = props,
+    // Tudo que a pessoa faz na carreira passa por aqui: é assim que a história das primeiras semanas sabe que o capítulo fechou.
+    set = (n: F.FmCareerState) => props.set(F.syncStart(n));
   if (tab === "saves") return <SavesScreen desk={desk} s={s} />;
   if (!s || ["novo", "brasil"].includes(tab))
     return <ClubPicker key={tab} desk={desk} s={s} brazil={tab === "brasil"} hash={hash} />;
@@ -90,7 +93,7 @@ export default function Manager(props: Props) {
   const waits = page === "hub" && !view ? F.cupWaits(s) : null,
     cup = cupStepOf(hash) ?? (waits ? { id: waits, step: "campanha" as const } : null);
   if (cup && F.cupRunOf(s, cup.id)?.done && F.getCompetitionView(s, cup.id)?.hasBracket) return <Campaign s={s} set={set} {...cup} />;
-  return <FmShell {...props} s={s} />;
+  return <FmShell {...props} s={s} set={set} />;
 }
 
 /** Destinos do menu, por assunto. O primeiro grupo é a semana e dispensa título. Mudou a ordem? Mude também em `motion/order.ts`. */
@@ -275,6 +278,7 @@ function FmShell({
           </p>
         )}
         {decision}
+        <StartGuide s={s} set={set} hash={hash} />
         {view === "torneio" ? (
           <FmTournamentScreen key={sub} s={s} id={sub} />
         ) : view === "resultado" ? (

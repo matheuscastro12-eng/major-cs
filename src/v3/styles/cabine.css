@@ -7653,6 +7653,7 @@ header .venuePicker span {
 .fm-shell .fm-hero header { position: absolute; inset: 0 0 auto; display: flex; align-items: start; justify-content: space-between; height: auto; padding: 18px 20px 0; border: 0; background: none; pointer-events: none; }
 .fm-shell .fm-hero header::before { content: none; }
 .fm-hero header > div { position: absolute; inset: 20px 120px auto; display: grid; gap: 2px; text-align: center; }
+.fm-hero header > div > .brand-mark { justify-self: center; }
 .fm-hero header > div b { font: 800 24px/26px var(--display); }
 .fm-shell .fm-hero header small { color: var(--text); font: 600 13px/18px var(--sans); white-space: normal; }
 .fm-hero-club { display: flex; align-items: center; gap: 10px; }
