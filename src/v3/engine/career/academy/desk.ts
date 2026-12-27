@@ -67,8 +67,14 @@ export function openAcademies(state: FmCareerState): FmCareerState {
 export function coverAcademy(state: FmCareerState): FmCareerState {
   if (atAcademy(state).length >= ACADEMY_SIZE) return state;
   const filled = fillAcademy(state, academyWorld(state), absWeek(state), 0, true);
-  return filled.came.reduce<FmCareerState>((s, p) => setKid(s, p, {}), { ...filled.state, academies: filled.world });
+  // Quem chega cobre o empréstimo mais novo ainda sem substituto. Sem empréstimo em aberto, a vaga é dele.
+  const open = getDepth(state).academyLoans.map((l) => l.prospectId).filter((id) => !coverOf(state, id));
+  return filled.came.reduce<FmCareerState>((s, p) => { const cover = open.pop(); return setKid(s, p, { ...(cover && { cover }) }); }, { ...filled.state, academies: filled.world });
 }
+/** Quem está no academy só enquanto este garoto não volta. */
+export const coverOf = (state: FmCareerState, loanedId: string): AcademyProspect | undefined => state.academy.find((p) => state.academies?.desk?.kids[p.id]?.cover === loanedId);
+/** Vagas ocupadas. Substituto de emprestado não ocupa. */
+export const academySize = (state: FmCareerState): number => state.academy.length - getDepth(state).academyLoans.filter((l) => coverOf(state, l.prospectId)).length;
 
 /** O técnico foi embora: os garotos ficam no academy do clube antigo, que segue como o dos outros. */
 export function leaveAcademies(state: FmCareerState): { world?: AcademyWorld; free: RealPlayer[] } {

@@ -247,7 +247,7 @@ function Squad({ s, set }: Props) {
   return (
     <div className="mkt-block">
       <h2>
-        {t("academy.squad")} <small>{s.academy.length}/{F.MAX_ACADEMY}</small>
+        {t("academy.squad")} <small>{F.academySize(s)}/{F.MAX_ACADEMY}</small>
         {chosen && <button type="button" className="fm-textlink" onClick={() => set(F.letCoachPick(s))}>{t("academy.five.coach")}</button>}
       </h2>
       <table className="mkt-table ac-squad">

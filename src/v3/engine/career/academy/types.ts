@@ -35,6 +35,8 @@ export interface AcademyKid {
   asked?: number;
   /** Já subiu e voltou; `debut` é a semana em que estreou no principal. */
   up?: { debut?: number };
+  /** Substituto: o garoto emprestado que ele cobre. Sai quando esse voltar. */
+  cover?: string;
 }
 export interface AcademyOffer {
   id: string;

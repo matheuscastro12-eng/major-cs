@@ -1,6 +1,6 @@
 // Os sistemas da semana se cruzando: academy, treinos combinados, atividades e o entra e sai do elenco.
 import { describe, expect, it } from 'vitest';
-import { atDesk, career, patch, quiet, ranked, starters } from '../depth/testKit.ts';
+import { advance, atDesk, career, patch, quiet, ranked, starters } from '../depth/testKit.ts';
 import * as F from '../fmCareer.ts';
 import type { TrainingBlock } from '../depth/types.ts';
 import type { FmCareerState } from '../types.ts';
@@ -141,5 +141,69 @@ describe('a resposta da parada de treino vale só para aquele dia', () => {
     expect(kinds(rested)[0]).toBe('DESCANSO');
     expect(kinds(F.returnDays(rested))[0]).toBe('SCRIM');
     expect(kinds(F.returnDays(F.setTrainingBlock(rested, 0, { kind: 'RETAKE' })))[0]).toBe('RETAKE');
+  });
+});
+
+describe('o substituto do garoto emprestado', () => {
+  const five = { ...s0, academy: s0.academy.slice(0, 5) }, [kid] = five.academy;
+  const lend = (s: FmCareerState, id = kid.id, weeks = 8, feeK = 0) => F.loanAcademyProspect(s, id, F.loanDestinations(s, id)[0].id, weeks, feeK);
+  const away = lend(five), cover = F.coverOf(away, kid.id)!;
+  const ids = (s: FmCareerState) => s.academy.map((p) => p.id);
+
+  it('não ocupa vaga e sai quando ele é chamado de volta, com aviso', () => {
+    expect([away.academy.length, F.academySize(away)]).toEqual([6, 5]);
+    const back = F.recallAcademyProspect(away, kid.id);
+    expect(ids(back).sort()).toEqual(ids(five).sort());
+    expect(back.news[0].title).toBe(`${kid.nick} volta ao academy`);
+    expect(back.news[0].body).toContain(`${cover.nick} cobria a vaga e deixa o academy.`);
+  });
+
+  it('sai no fim do prazo, avisado na carta da volta', () => {
+    const back = advance(lend(five, kid.id, 4), 5);
+    expect(F.getAcademyLoan(back, kid.id)).toBeUndefined();
+    expect(ids(back)).toContain(kid.id);
+    expect(ids(back)).not.toContain(cover.id);
+    expect(back.inbox.find((m) => m.subject === `${kid.nick} está de volta`)!.body).toContain(`${cover.nick} cobria a vaga`);
+  });
+
+  it('já promovido, emprestado ou vendido, não é tirado de onde está', () => {
+    const up = F.recallAcademyProspect(F.promoteAcademyProspect(away, cover.id), kid.id);
+    expect(F.getUserClub(up).players.some((p) => p.id === cover.id)).toBe(true);
+    const lent = F.recallAcademyProspect(lend(away, cover.id), kid.id);
+    expect(F.getAcademyLoan(lent, cover.id)).toBeDefined();
+    expect(ids(lent)).toContain(cover.id);
+    const offer = { id: 'venda', playerId: cover.id, nick: cover.nick, buyerId: F.loanDestinations(away, cover.id).find((c) => c.players.length < F.MAX_ROSTER)!.id, priceK: 1, dueAbsWeek: 99 };
+    const sold = F.recallAcademyProspect(F.acceptKidOffer(F.withDesk(away, { offers: [offer] }), offer.id), kid.id);
+    expect(sold.clubs.find((c) => c.id === offer.buyerId)!.players.some((p) => p.id === cover.id)).toBe(true);
+  });
+
+  it('emprestar em cadeia não passa das vagas', () => {
+    let s = five;
+    for (let i = 0; i < 25; i++) { const p = F.atAcademy(s).find((x) => F.loanDestinations(s, x.id).length); if (p) s = lend(s, p.id, 26); }
+    expect(F.academySize(s)).toBeLessThanOrEqual(F.MAX_ACADEMY);
+    for (const l of F.getDepth(s).academyLoans) s = F.recallAcademyProspect(s, l.prospectId);
+    expect(s.academy.length).toBeLessThanOrEqual(F.MAX_ACADEMY);
+  });
+
+  it('save antigo acima do limite não perde ninguém', () => {
+    const extra = Array.from({ length: 8 }, (_, i) => ({ ...kid, id: `velho-${i}`, nick: `velho${i}` })), full = { ...five, academy: [...five.academy, ...extra] };
+    const back = F.recallAcademyProspect(lend(full), kid.id);
+    expect(ids(back).sort()).toEqual(ids(full).sort());
+  });
+});
+
+describe('a taxa do empréstimo', () => {
+  it('volta na proporção das semanas que faltavam, do nosso caixa para o deles', () => {
+    const [kid] = F.atAcademy(s0), club = F.loanDestinations(s0, kid.id)[0], away = F.loanAcademyProspect(s0, kid.id, club.id, 12, 60);
+    const loans = F.getDepth(away).academyLoans.map((l) => ({ ...l, weeksLeft: 4 })), late = patch(away, { academyLoans: loans });
+    const them = (s: FmCareerState) => s.clubs.find((c) => c.id === club.id)!.balanceK;
+    const us = (s: FmCareerState) => F.getUserClub(s).balanceK;
+    for (const [s, back] of [[away, 60], [late, 20]] as const) {
+      const next = F.recallAcademyProspect(s, kid.id);
+      expect([us(s) - us(next), them(next) - them(s)]).toEqual([back, back]);
+    }
+    // Empréstimo feito por nós, sem taxa: nada a devolver.
+    const free = F.loanAcademyProspect(s0, kid.id, club.id, 12);
+    expect(us(F.recallAcademyProspect(free, kid.id))).toBe(us(free));
   });
 });

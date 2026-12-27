@@ -325,6 +325,8 @@ export interface AcademyLoan {
   weeksTotal: number;
   weeksLeft: number;
   startOverall: number;
+  /** Taxa recebida. Volta em parte se ele for chamado antes. */
+  feeK?: number;
 }
 
 /** O lado do jogo que um plano de evolução trabalha. */

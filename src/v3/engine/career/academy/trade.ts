@@ -3,7 +3,7 @@ import { ACADEMY_SIZE, academyInfo, isRealProspect } from '../../../data/academi
 import { ACADEMY_POOL_CLUB_ID, marketBuyoutK } from '../../../data/realTeams.ts';
 import type { AcademyProspect, RealClub, RealPlayer } from '../../../data/realTeams.ts';
 import { clamp, formatMoneyK } from '../../career.ts';
-import { closedDesks, deskLock, heldByMajor } from '../depth/window.ts';
+import { closedDesks, deskLock, heldByMajor, needsCover } from '../depth/window.ts';
 import { forgetPlayer, getAcademyLoan, interestedClubs, joinRival, loanAcademyProspect, loanDestinations, paySellOn } from '../depth/deals.ts';
 import { getDepth, hash01, withDepth } from '../depth/state.ts';
 import { trimRoster } from '../depth/transfers.ts';
@@ -11,7 +11,7 @@ import { BACK_TOLL } from '../market.ts';
 import { tellDeal } from '../news.ts';
 import { absWeek, book, clubById, ensureFiveStarters, getUserClub, MAX_ROSTER, pushInbox, pushNews, rungOf, startersOf, syncFinances, toFreeAgent, updateClub } from '../shared.ts';
 import type { AcademyOrder, FmCareerState, InboxChoice, ScoutOrder } from '../types.ts';
-import { academyDesk, academyWorld, atAcademy, coverAcademy, giveMinutes, kidLog, omit, openAcademies, patchKid, setKid, withDesk } from './desk.ts';
+import { academyDesk, academySize, academyWorld, atAcademy, coverAcademy, coverOf, giveMinutes, kidLog, omit, openAcademies, patchKid, setKid, withDesk } from './desk.ts';
 import type { AcademyBid, AcademyOffer, AcademyWish, AcademyWorld } from './types.ts';
 import { nextKid, rivalKid, weekRng } from './world.ts';
 
@@ -35,6 +35,30 @@ function dropKid(state: FmCareerState, id: string): FmCareerState {
   return coverAcademy(next);
 }
 
+/** O empréstimo acabou: ele volta, e quem cobria a vaga sai. */
+export function endAcademyLoan(state: FmCareerState, id: string): { state: FmCareerState; left?: AcademyProspect } {
+  const left = coverOf(state, id);
+  const back = withDepth(state, { academyLoans: getDepth(state).academyLoans.filter((l) => l.prospectId !== id) });
+  if (!left) return { state: back };
+  const settled = academyDesk(back).offers.filter((o) => o.playerId === left.id).reduce((s, o) => settleMail(closeOffer(s, o.id), o.id, 'O prazo passou sem resposta.'), back);
+  return { state: dropKid(settled, left.id), left };
+}
+export const coverLeaves = (left: RealPlayer | undefined): string => (left ? ` ${left.nick} cobria a vaga e deixa o academy.` : '');
+/** Emprestar o substituto faz dele um garoto nosso, e isso pede vaga. */
+export const coverStuck = (state: FmCareerState, id: string): boolean => !!state.academies?.desk?.kids[id]?.cover && academySize(state) >= MAX_ACADEMY;
+
+/** Chama de volta antes do prazo. O que ele evoluiu fica, e a taxa das semanas que faltavam volta para o clube. */
+export function recallAcademyProspect(state: FmCareerState, id: string): FmCareerState {
+  const loan = getAcademyLoan(state, id);
+  if (!loan || (deskLock(state) && !needsCover(state))) return state;
+  const refundK = Math.round((loan.feeK ?? 0) * loan.weeksLeft / loan.weeksTotal), { state: back, left } = endAcademyLoan(state, id);
+  const paid = refundK ? book(updateClub(back, loan.clubId, (c) => ({ ...c, balanceK: c.balanceK + refundK })), `Taxa de empréstimo devolvida: ${loan.prospectNick}`, -refundK, 'TRANSFERENCIA') : back;
+  return pushNews(paid, {
+    category: 'Equipe', title: `${loan.prospectNick} volta ao academy`,
+    body: `Semanas que faltavam no ${loan.clubName}: ${loan.weeksLeft}.${refundK ? ` ${formatMoneyK(refundK)} da taxa voltam para o clube.` : ''}${coverLeaves(left)}`,
+  });
+}
+
 // ─── Subir e devolver ────────────────────────────────────────────────────────
 
 /** Subiu: sai da mesa do academy, e a estreia dele passa a ser esperada. */
@@ -52,7 +76,7 @@ export function backBlocker(state: FmCareerState, id: string): BackBlocker | nul
   if (heldByMajor(state, p)) return 'MAJOR';
   if (deskLock(state)) return 'CLOSED';
   if (club.players.length <= 5) return 'SQUAD';
-  return state.academy.length >= MAX_ACADEMY ? 'FULL' : null;
+  return academySize(state) >= MAX_ACADEMY ? 'FULL' : null;
 }
 /** Devolve ao academy quem subiu cedo demais. Sai da folha, e sente. */
 export function sendToAcademy(input: FmCareerState, id: string): FmCareerState {
@@ -109,7 +133,7 @@ export function bidBlocker(state: FmCareerState, id: string, cashK = 0): BidBloc
   if (state.boardroom.ultimatum) return 'FROZEN';
   if (deskLock(state)) return 'CLOSED';
   if (deskLock(state, target.club.id)) return 'THEIRS';
-  if (state.academy.length >= MAX_ACADEMY) return 'FULL';
+  if (academySize(state) >= MAX_ACADEMY) return 'FULL';
   // Quem está para subir no clube dele não sai.
   if (target.kid.overall >= Math.min(...startersOf(target.club).map((p) => p.overall)) - 1) return 'READY';
   if (target.kid.potential >= GEM && rungOf(user.vrsRank) - rungOf(target.club.vrsRank) > FAR) return 'FAR';
@@ -175,7 +199,7 @@ export function rollKidOffer(state: FmCareerState, day: number): FmCareerState {
   });
 }
 
-export type OfferBlocker = 'GONE' | 'FROZEN' | 'CLOSED' | 'THEIRS' | 'AWAY' | 'BUSY';
+export type OfferBlocker = 'GONE' | 'FROZEN' | 'CLOSED' | 'THEIRS' | 'AWAY' | 'BUSY' | 'FULL';
 export function offerBlocker(state: FmCareerState, offerId: string): OfferBlocker | null {
   const offer = academyDesk(state).offers.find((o) => o.id === offerId), buyer = offer && clubById(state, offer.buyerId);
   if (!offer || !buyer || !state.academy.some((p) => p.id === offer.playerId) || buyer.balanceK < offer.priceK || (!offer.weeks && buyer.players.length >= MAX_ROSTER)) return 'GONE';
@@ -183,6 +207,7 @@ export function offerBlocker(state: FmCareerState, offerId: string): OfferBlocke
   if (deskLock(state)) return 'CLOSED';
   if (deskLock(state, buyer.id)) return 'THEIRS';
   if (offer.weeks && getDepth(state).academyFocus?.prospectId === offer.playerId) return 'BUSY';
+  if (offer.weeks && coverStuck(state, offer.playerId)) return 'FULL';
   return getAcademyLoan(state, offer.playerId) ? 'AWAY' : null;
 }
 const closeOffer = (state: FmCareerState, id: string): FmCareerState => withDesk(state, { offers: academyDesk(state).offers.filter((o) => o.id !== id) });
@@ -198,7 +223,7 @@ export function acceptKidOffer(state: FmCareerState, offerId: string): FmCareerS
   const p = state.academy.find((x) => x.id === offer.playerId)!, buyer = clubById(state, offer.buyerId)!, us = getUserClub(state);
   const pay = (s: FmCareerState, label: string) => book(updateClub(s, buyer.id, (c) => ({ ...c, balanceK: c.balanceK - offer.priceK })), label, offer.priceK, 'TRANSFERENCIA');
   if (offer.weeks) {
-    const gone = loanAcademyProspect(state, p.id, buyer.id, offer.weeks);
+    const gone = loanAcademyProspect(state, p.id, buyer.id, offer.weeks, offer.priceK);
     return gone === state ? state : settleMail(closeOffer(pay(gone, `Empréstimo do academy: ${p.nick}`), offerId), offerId, 'Empréstimo fechado.');
   }
   const player = omit(p, 'region');

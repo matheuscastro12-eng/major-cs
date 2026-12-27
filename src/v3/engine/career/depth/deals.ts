@@ -2,7 +2,8 @@
 import { FREE_AGENT_CLUB_ID, marketBuyoutK } from '../../../data/realTeams.ts';
 import type { RealClub, RealPlayer } from '../../../data/realTeams.ts';
 import { clamp, formatMoneyK } from '../../career.ts';
-import { coverAcademy, openAcademies } from '../academy/desk.ts';
+import { coverAcademy, openAcademies, setKid } from '../academy/desk.ts';
+import { coverLeaves, coverStuck, endAcademyLoan } from '../academy/trade.ts';
 import { negotiateContractRenewal, signFreeAgent, STAFF_CATALOG, submitTransferBid, transferAskK, transferBlocker } from '../market.ts';
 import {
   absWeek, ageGrowthFactor, book, changeOverall, ensureFiveStarters, getUserClub, MAX_ROSTER, pushInbox, pushNews, rngFor, shiftChemistry, startersOf,
@@ -20,7 +21,7 @@ import { getPersonalityTraits, raiseKnowledge, traitLabel, trueCeiling } from '.
 import { findPlayer, getDepth, majorKey, withDepth } from './state.ts';
 import type { AcademyLoan, BiddingResponse, BiddingRival, ComingOffer, ContractClauses, ContractOffer, NegotiationTable, PlayerTrial, TrainingBlock, TransferBiddingWar } from './types.ts';
 import { saleCapK, saleValueK } from './valuation.ts';
-import { closedDesks, deskLock, heldByMajor, needsCover, ourMajorLock, talkLock } from './window.ts';
+import { closedDesks, deskLock, heldByMajor, ourMajorLock, talkLock } from './window.ts';
 
 const patchById = <T extends { id: string }>(list: T[], id: string, change: Partial<T>) => list.map((x) => (x.id === id ? { ...x, ...change } : x));
 
@@ -476,7 +477,7 @@ export const getAcademyLoan = (state: FmCareerState, prospectId: string): Academ
 /** Clubes reais de Tier 2 e 3 onde o prospecto teria minutos. */
 export function loanDestinations(state: FmCareerState, prospectId: string): RealClub[] {
   const prospect = state.academy.find((p) => p.id === prospectId);
-  if (!prospect) return [];
+  if (!prospect || coverStuck(state, prospectId)) return [];
   const { academyLoans } = getDepth(state);
   const closed = closedDesks(state);
   return state.clubs.filter((c) => c.id !== state.userClubId && c.tier >= 2 && !closed.has(c.id) && academyLoans.filter((l) => l.clubId === c.id).length < 2
@@ -484,22 +485,20 @@ export function loanDestinations(state: FmCareerState, prospectId: string): Real
 }
 
 /** Empresta um prospecto por 4 a 26 semanas. Ele evolui mais rápido e volta sozinho no fim, com a mesa aberta. */
-export function loanAcademyProspect(state: FmCareerState, prospectId: string, clubId: string, weeks: number): FmCareerState {
+export function loanAcademyProspect(state: FmCareerState, prospectId: string, clubId: string, weeks: number, feeK = 0): FmCareerState {
   const prospect = state.academy.find((p) => p.id === prospectId);
   const club = loanDestinations(state, prospectId).find((c) => c.id === clubId);
   if (!prospect || !club || deskLock(state) || getAcademyLoan(state, prospectId) || getDepth(state).academyFocus?.prospectId === prospectId || !Number.isInteger(weeks) || weeks < LOAN_RANGE[0] || weeks > LOAN_RANGE[1]) return state;
   const loan: AcademyLoan = {
-    id: `cedido-${state.nextSerial}`, prospectId, prospectNick: prospect.nick, clubId, clubName: club.name, weeksTotal: weeks, weeksLeft: weeks, startOverall: prospect.overall,
+    id: `cedido-${state.nextSerial}`, prospectId, prospectNick: prospect.nick, clubId, clubName: club.name, weeksTotal: weeks, weeksLeft: weeks, startOverall: prospect.overall, ...(feeK && { feeK }),
   };
-  const lent = withDepth({ ...state, nextSerial: state.nextSerial + 1 }, { academyLoans: [...getDepth(state).academyLoans, loan] });
-  return pushNews(coverAcademy(openAcademies(lent)), {
+  // Quem cobria outro e agora sai para jogar deixa de ser substituto.
+  const ours = setKid(openAcademies(state), prospect, { cover: undefined });
+  const lent = withDepth({ ...ours, nextSerial: ours.nextSerial + 1 }, { academyLoans: [...getDepth(ours).academyLoans, loan] });
+  return pushNews(coverAcademy(lent), {
     category: 'Equipe', title: `${prospect.nick} vai jogar no ${club.name}`, body: `Empréstimo de ${weeks} semanas para ganhar partida oficial.`,
   });
 }
-
-/** Chama de volta antes do prazo. O que ele evoluiu fica. */
-export const recallAcademyProspect = (state: FmCareerState, prospectId: string): FmCareerState =>
-  (getAcademyLoan(state, prospectId) && (!deskLock(state) || needsCover(state)) ? withDepth(state, { academyLoans: getDepth(state).academyLoans.filter((l) => l.prospectId !== prospectId) }) : state);
 
 const LOAN_GROWTH = 0.16;
 /** Chance de um prospecto emprestado subir 1 ponto de overall numa semana. Clube menor dá mais minutos. Dedicação vale nos dois. */
@@ -513,7 +512,7 @@ function advanceAcademyLoans(state: FmCareerState): FmCareerState {
     const prospect = next.academy.find((p) => p.id === loan.prospectId);
     const club = next.clubs.find((c) => c.id === loan.clubId);
     if (!prospect || !club) {
-      next = withDepth(next, { academyLoans: getDepth(next).academyLoans.filter((l) => l.id !== loan.id) });
+      next = endAcademyLoan(next, loan.prospectId).state;
       continue;
     }
     const rng = rngFor(next, loan.id);
@@ -522,14 +521,16 @@ function advanceAcademyLoans(state: FmCareerState): FmCareerState {
     }
     // A volta espera o torneio acabar; o garoto segue jogando por lá.
     const weeksLeft = Math.max(held, loan.weeksLeft - 1);
-    next = withDepth(next, {
-      academyLoans: weeksLeft > 0 ? patchById(getDepth(next).academyLoans, loan.id, { weeksLeft }) : getDepth(next).academyLoans.filter((l) => l.id !== loan.id),
-    });
-    if (weeksLeft > 0) continue;
+    if (weeksLeft > 0) {
+      next = withDepth(next, { academyLoans: patchById(getDepth(next).academyLoans, loan.id, { weeksLeft }) });
+      continue;
+    }
+    const ended = endAcademyLoan(next, prospect.id);
+    next = ended.state;
     const now = next.academy.find((p) => p.id === prospect.id)!;
     next = pushInbox(next, {
       from: 'OLHEIRO', senderName: STAFF_CATALOG.OLHEIRO_CHEFE.name, subject: `${now.nick} está de volta`, link: 'MERCADO', choices: [],
-      body: `${loan.weeksTotal} semanas no ${loan.clubName}: overall ${loan.startOverall} → ${now.overall}.`,
+      body: `${loan.weeksTotal} semanas no ${loan.clubName}: overall ${loan.startOverall} → ${now.overall}.${coverLeaves(ended.left)}`,
     });
   }
   return next;
