@@ -326,9 +326,13 @@ export function trackCheckoutBlocked(reason: string): void {
 // denominador não existe taxa de conversão, só um número solto.
 //
 // Estes passos fecham o funil e, principalmente, mostram ONDE o jogador desiste:
-//   open    → abriu o RtP em modo demo               (denominador)
-//   created → passou a peneira e criou o jogador     (o gargalo mais provável)
-//   week N  → sobreviveu até a semana N (2..DEMO_WEEKS+1)
+//   open        → abriu o RtP em modo demo               (denominador)
+//   form_submit → preencheu a ficha e clicou 'Começar carreira' (passou do
+//                 formulário; dado real 28d: open 294 → created 138, 53% de
+//                 perda — e não dava pra saber se é a ficha ou a peneira que
+//                 segue depois. Este degrau parte a perda em dois pedaços)
+//   created     → terminou (ou pulou) a peneira e o jogador nasceu
+//   week N      → sobreviveu até a semana N (2..DEMO_WEEKS+1)
 //   ...então paywall_view 'rtp-demo-gate' (trava) e checkout_open src 'rtp-demo'.
 //
 // [W1] CLIFFHANGER: na última semana grátis chega uma proposta de clube maior
@@ -341,7 +345,7 @@ export function trackCheckoutBlocked(reason: string): void {
 // Custo: ~5 eventos por sessão de demo, todos dentro de uma janela em que o
 // compute do Neon já está acordado — não estende active_time, que é o que
 // realmente pesa na conta. Dedupe por sessão em cada passo.
-export type RtpDemoStep = 'open' | 'created' | 'week' | 'cliff_view' | 'cliff_expired';
+export type RtpDemoStep = 'open' | 'form_submit' | 'created' | 'week' | 'cliff_view' | 'cliff_expired';
 
 export function trackRtpDemo(step: RtpDemoStep, week?: number): void {
   const key = week === undefined ? `rtp_demo_${step}` : `rtp_demo_${step}_${week}`;

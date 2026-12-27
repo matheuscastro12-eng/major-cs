@@ -50,9 +50,11 @@ const CAT_META: { key: 'mechanical' | 'mental' | 'physical'; label: string; sub:
   { key: 'physical', label: ct('Físico'), sub: ct('Stamina, disciplina, APM'), color: 'var(--rtp-win)', attrs: PHYSICAL_KEYS },
 ];
 
-export function RTPCreate({ onExit, onCreated }: {
+export function RTPCreate({ onExit, onCreated, onFormSubmit }: {
   onExit: () => void;
   onCreated: (save: RoadToProSave) => void;
+  /** disparado ao clicar 'Começar carreira' (antes da peneira) — mede a ficha à parte da peneira */
+  onFormSubmit?: () => void;
 }) {
   // [W2] herdeiro pendente (deixado pela tela de legado): país do mentor +
   // bônus herdado. Descartável com ✕; consumido ao criar/cancelar.
@@ -119,6 +121,7 @@ export function RTPCreate({ onExit, onCreated }: {
   // "Criar" agora ABRE A PENEIRA; o save só nasce quando ela termina (com o tier).
   const handleCreate = () => {
     if (!canCreate) return;
+    onFormSubmit?.();
     setTryout({ seed: randomSeed(), ovr: preview.ovr });
   };
 
@@ -136,6 +139,12 @@ export function RTPCreate({ onExit, onCreated }: {
       <div className="rtp-create-head">
         <h1>{ct('Crie seu jogador')}</h1>
         <p>{ct('Comece como uma promessa de academia. Suas escolhas dentro e fora do servidor definem até onde você chega.')}</p>
+        {/* conv/loop-20261223: só o nick é obrigatório (o resto já vem com valores
+            prontos) — mas a ficha tem 6 seções e parece mais trabalho do que é.
+            Essa linha aparece ANTES do jogador rolar a página toda. */}
+        <p className="rtp-budget-hint" style={{ marginTop: -4 }}>
+          {ct('Só o nick é obrigatório — o resto já vem pronto. Dá pra começar em segundos ou ajustar tudo abaixo.')}
+        </p>
         {heir && (
           <div className="rtp-chips" style={{ marginTop: 8 }}>
             <span className="rtp-chip on" title={ct('Herança de carreira: +1 em 2 atributos-chave da função do mentor. Não mexe na peneira.')}>
