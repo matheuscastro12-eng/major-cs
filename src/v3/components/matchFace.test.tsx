@@ -15,8 +15,8 @@ describe("a foto na partida", () => {
     expect(html).not.toContain(`class="crest"`);
   });
 
-  it("no MIBR não há corpo para emprestar: fica a foto dele com o escudo", () => {
-    const html = face("donk", "mibr");
+  it("em clube sem ninguém com a camisa, fica a foto dele com o escudo", () => {
+    const html = face("donk", "sharks");
     expect(html).not.toContain("torso");
     expect(html).toContain(`class="crest"`);
   });

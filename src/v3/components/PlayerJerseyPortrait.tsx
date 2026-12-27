@@ -2,7 +2,7 @@ import { useState } from "react";
 import { framing, isEventPhoto, isWholePhoto, playerPhoto } from "../data/playerPhotos";
 import { ClubCrest } from "./CsIcons";
 import NoPhoto from "./NoPhoto";
-import { keepsOwnPhoto, shirtClub, shirtPhoto } from "./jersey";
+import { shirtClub, shirtPhoto } from "./jersey";
 import { useOwn } from "./ownFace";
 import { useClubs } from "./saveClubs";
 import { getClubById } from "../data/realTeams";
@@ -55,7 +55,7 @@ export function PlayerJerseyPortrait({
     (ut ||
       isWholePhoto(own) ||
       !displayClubId ||
-      keepsOwnPhoto(nick, displayClubId) ||
+      !donor ||
       (originalClubId ?? shirtClub(nick)) === displayClubId ||
       displayClubId === "free-agent");
   // Rosto próprio de outro clube só entra se houver um corpo com a camisa atual.

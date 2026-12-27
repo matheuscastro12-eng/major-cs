@@ -1,41 +1,41 @@
 // De quem é a camisa: clube de origem de cada foto e o corpo que veste os reforços.
 import { isWholePhoto, playerPhoto } from "../data/playerPhotos";
-import { CIRCUIT, REAL_CLUBS, getClubById } from "../data/realTeams";
+import { REAL_CLUBS, getClubById } from "../data/realTeams";
 import type { RealClub } from "../data/realTeams";
 
 const key = (s: string) => s.trim().toLowerCase();
-// Prefer portraits with a confirmed shirt when a starter's photo predates a move.
-const preferred: Record<string, string> = {
-  spirit: "donk",
-  furia: "fallen",
-  vitality: "zywoo",
-  navi: "aleksib",
-};
 /** Clube da camisa que aparece na foto de cada um. */
 const origin = new Map(REAL_CLUBS.flatMap((c) => c.players.map((p) => [key(p.nick), c.id] as const)));
 export const shirtClub = (nick: string): string | undefined => origin.get(key(nick));
 
-/** Foto de estúdio de um titular do clube: é o corpo com a camisa dele, para o rosto de quem chegou. */
-export const shirtPhoto = (clubId: string, bad: string[] = []): string | undefined =>
-  getClubById(clubId)
-    ?.players.filter((p) => p.isStarter)
-    .sort((a, b) => Number(key(b.nick) === preferred[clubId]) - Number(key(a.nick) === preferred[clubId]))
-    .map((p) => playerPhoto(p.nick, bad))
-    .sort((a, b) => Number(!!b?.startsWith("/")) - Number(!!a?.startsWith("/")))
-    .find((url) => url && !isWholePhoto(url));
+/**
+ * Quem empresta o corpo em cada clube: a foto dele mostra a camisa certa. Conferido foto a foto em 27/12/2026.
+ * Não precisa jogar no clube hoje: basta vestir a camisa. Trocou a foto de alguém daqui, olhe antes se a camisa continua a mesma.
+ * De fora, por não haver foto com a camisa deles: Sharks (hoje DENDELE), 3DMAX (hoje Envy), magic, JiJieHao e boa parte dos clubes menores.
+ */
+const LENDER: Record<string, string> = {
+  // Topo do ranking.
+  vitality: "ZywOo", spirit: "donk", furia: "FalleN", navi: "Aleksib", mouz: "xertioN", falcons: "m0NESY", mongolz: "bLitz", aurora: "woxic", g2: "huNter-", faze: "jcobbb",
+  liquid: "Jorko", astralis: "Staehr", big: "tabseN", heroic: "nilo", fnatic: "jambo", nip: "sjuush", fut: "dem0n", betboom: "Boombl4", "100thieves": "poiii", eternalfire: "MisteM",
+  parivision: "zweih", virtuspro: "fame", gamerlegion: "Tauson", b8: "npl", m80: "s1n", nrg: "Jeorge", wildcard: "nEMANHA", flyquest: "INS", nemiga: "khaN", "1win": "reyoz",
+  hotu: "frontales", sinners: "MoDo", sangal: "puuha", k27: "X5G7V", tyloo: "Mercury", lynnvision: "Westmelon", bcgame: "Magisk", saw: "MUTiRiS", "9ine": "flayy",
+  // Brasil e vizinhos.
+  mibr: "venomzera", legacy: "dumau", imperial: "VINI", pain: "biguzera", "9z": "max", bestia: "buda", luminosity: "lux", galorys: "destiny", shinden: "tom1jed", bountyhunters: "ponter",
+  gremio: "s1lent", barca: "zmb",
+  // Circuito.
+  nemesis: "mag1k3Y", betclic: "Prism", alliance: "twist", nucleartigeres: "tronic", metizport: "stanislaw", nexus: "fNk", fokus: "podi", phantom: "TMB", unity: "Sn0w", wbt: "tyr1k",
+  nexvoid: "erkaSt", rbls: "Shr", forzereload: "HeCkBNk", pure: "aNdu", "5star": "hoolig4n", luntiki: "DAN9ARMATURA", state: "Zanto", sportsbetexpert: "consti", betm33: "z1Nny",
+  eyeballers: "JW", omega: "adai", brute: "aidKiT", basementboys: "Tr0ublE", quazar: "newt", alterego: "laxiee", butterfly: "Kurama", acend: "Skrimo", pcific: "lugseN", baks: "turbo",
+  astral: "swiz", johnnyspeeds: "hampus", lunacy: "k4nfuz", maybe: "Awi4", thelastresort: "Vacancy", famalicao: "seabraez", marsborne: "ogwizard", noirverse: "kirxttu",
+  genone: "bL4SEZ", bushidowildcats: "cacan", fireflux: "Quality", offchops: "dexter", prestige: "Jelo", runeeaters: "demente", groundzero: "Omichella", donstu: "Due1yant",
+  honved: "zs0lt1", nutorious: "bones", walczaki: "olimp", berg: "Askan", sinqu: "imbaemba",
+};
 
-const OWN_PHOTO = new Set([
-  // Entraram em 24/12/2026, com o resto do circuito.
-  "betboom", "fut", "1win", "nip", "100thieves", "fnatic", "eternalfire", "hotu", "sinners", "luminosity", "magic", "sangal", "jijiehao",
-  "k27", "nrg", "galorys", "shinden", "bountyhunters",
-  // O corpo que emprestariam veste a camisa de onde o titular jogava antes: MIBR sairia de HEROIC, FaZe sairia de Liquid.
-  "mibr", "heroic", "faze", "falcons", "legacy", "astralis", "liquid", "big",
-  // Trocaram de nome depois da foto: a camisa ainda é a da Sharks e a da 3DMAX.
-  "sharks", "3dmax",
-]);
-const wearsOwnPhoto = (clubId?: string): boolean => !!clubId && (OWN_PHOTO.has(clubId) || clubId in CIRCUIT);
-/** Quem chega a um clube destes, ou sai de um, aparece com a própria foto. O escudo ao lado diz onde ele joga. */
-export const keepsOwnPhoto = (nick: string, clubId: string): boolean => wearsOwnPhoto(clubId) || wearsOwnPhoto(shirtClub(nick));
+/** Foto de estúdio com a camisa do clube: é o corpo para o rosto de quem chegou. Sem ela, quem chega fica com a própria foto, e o escudo ao lado diz onde ele joga. */
+export const shirtPhoto = (clubId: string, bad: string[] = []): string | undefined => {
+  const url = LENDER[clubId] && playerPhoto(LENDER[clubId], bad);
+  return url && !isWholePhoto(url) ? url : undefined;
+};
 
 /** Veio de outro clube: a foto dele é a de antes, e o escudo do atual aparece ao lado do rosto. */
 export function hasMoved(nick: string, clubId: string, club: Pick<RealClub, "logoUrl"> | undefined = getClubById(clubId)): boolean {
@@ -47,7 +47,7 @@ export function hasMoved(nick: string, clubId: string, club: Pick<RealClub, "log
 export function dressesUp(nick: string, clubId: string): boolean {
   const from = shirtClub(nick),
     own = playerPhoto(nick);
-  return !!from && from !== clubId && !!own && !isWholePhoto(own) && !keepsOwnPhoto(nick, clubId) && !!shirtPhoto(clubId);
+  return !!from && from !== clubId && !!own && !isWholePhoto(own) && !!shirtPhoto(clubId);
 }
 
 /** Luz de uma cor, de 0 a 1, como a WCAG mede. */
