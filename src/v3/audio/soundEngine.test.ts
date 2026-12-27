@@ -107,6 +107,17 @@ describe('catálogo de gravações', () => {
   });
 });
 
+describe('launcher', () => {
+  it('no macOS e no Linux a página é tauri:, e as gravações carregam do mesmo jeito', async () => {
+    const audio = await engine();
+    vi.stubGlobal('window', { location: { protocol: 'tauri:' } });
+    audio.playUiTick();
+    await settle();
+    audio.playUiTick();
+    expect(started.map((s) => s.id)).toEqual(['ui_tick']);
+  });
+});
+
 describe('sem som sintetizado', () => {
   it('no código, oscilador e ruído só existem na parte do karaokê', () => {
     const code = readFileSync('src/v3/audio/soundEngine.ts', 'utf8');
@@ -212,6 +223,18 @@ describe('ambiência da arena', () => {
     audio.setMuted(true); audio.setMuted(false);
     await settle();
     expect(started).toHaveLength(1);
+  });
+});
+
+describe('estúdio sem público', () => {
+  it('não tem som de torcida', async () => {
+    const audio = await loaded();
+    const before = gains.length;
+    audio.startArenaAmbience('bootcamp', 0);
+    await settle();
+    // O último ganho criado é o da gravação de fundo.
+    expect(gains.length).toBeGreaterThan(before);
+    expect(gains.at(-1)!.gain.value).toBe(0);
   });
 });
 

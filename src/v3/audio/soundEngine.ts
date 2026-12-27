@@ -203,7 +203,8 @@ const loads = new Map<SfxId, Promise<void>>();
 
 function requestSamples(ctx: AudioContext): void {
   if (loads.size) return;
-  if (typeof window === 'undefined' || typeof fetch !== 'function' || !/^https?:$/.test(window.location?.protocol ?? '')) return;
+  // tauri: é o launcher de macOS e Linux, que traz os arquivos com ele.
+  if (typeof window === 'undefined' || typeof fetch !== 'function' || !/^(https?|tauri):$/.test(window.location?.protocol ?? '')) return;
   for (const id of SFX_FILES) {
     loads.set(id, fetch(assetUrl(`audio/sfx/${id}.ogg`))
       .then((r) => (r.ok && !r.headers.get('content-type')?.includes('text/html') ? r.arrayBuffer() : Promise.reject(new Error(id))))
@@ -619,7 +620,7 @@ function impulse(ctx: AudioContext, seconds: number): AudioBuffer {
   return buffer;
 }
 
-/** Liga o som da arena. `crowdSize` 0 deixa só o ar do estúdio. Chamar de novo troca de sede. */
+/** Liga o som da arena. `crowdSize` 0 é estúdio sem público: fica em silêncio. Chamar de novo troca de sede. */
 export function startArenaAmbience(theme: ArenaTheme | ArenaSoundId, crowdSize = 12000): void {
   const chosen = typeof theme === 'string' ? ARENA_THEMES[theme] : theme;
   // Até 1 a pontuação é direta: quem religa o som passa de volta o valor já normalizado.
@@ -653,7 +654,7 @@ export function startArenaAmbience(theme: ArenaTheme | ArenaSoundId, crowdSize =
       color.frequency.value = chosen.murmur;
       color.Q.value = 0.7;
       color.gain.value = 4;
-      level.gain.value = 0.03 + 0.3 * crowd;
+      level.gain.value = 0.33 * crowd;
       source.connect(color).connect(level).connect(bed);
       source.start(now, Math.random() * buffer.duration);
       arenaNodes = { bus, bed, wet, source };
