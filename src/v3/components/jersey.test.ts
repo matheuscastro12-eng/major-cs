@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { playerPhoto } from "../data/playerPhotos";
 import { REAL_CLUBS } from "../data/realTeams";
+import { fitFace, fits } from "./fitFace";
 import { dressesUp, shirtPhoto } from "./jersey";
 
 const NO_SHIRT = ["sharks", "3dmax", "magic", "jijiehao"];
@@ -14,8 +15,21 @@ describe("a camisa do reforço", () => {
     expect(ready.filter((id) => NO_SHIRT.includes(id))).toEqual([]);
   });
 
-  it("no MIBR sai do venomzera, na Falcons do m0NESY e na FaZe do jcobbb", () => {
-    expect(["mibr", "falcons", "faze"].map((id) => shirtPhoto(id))).toEqual(["venomzera", "m0NESY", "jcobbb"].map((nick) => playerPhoto(nick)));
+  it("no MIBR sai do nqz, na Falcons do m0NESY e na FaZe do jcobbb", () => {
+    expect(["mibr", "falcons", "faze"].map((id) => shirtPhoto(id))).toEqual(["nqz", "m0NESY", "jcobbb"].map((nick) => playerPhoto(nick)));
+  });
+
+  it("todo corpo que empresta foi medido, e o queixo de quem chega cai no dele", () => {
+    const face = playerPhoto("nqz")!;
+    for (const club of REAL_CLUBS) {
+      const body = shirtPhoto(club.id);
+      if (!body) continue;
+      expect(fits(body, face), `rode scripts/measure-portraits.py: ${club.id}`).toBe(true);
+      const f = fitFace(body, face),
+        [, y, scale] = f.transform.match(/-?[\d.]+/g)!.map(Number) as [number, number, number];
+      expect(Math.abs(f.face.chin * scale + y - f.chin) / f.h, club.id).toBeLessThan(0.02);
+      expect([scale, ...f.tone].every((v) => v > 0.3 && v < 2.5), club.id).toBe(true);
+    }
   });
 
   it("veste quem chega e quem sai de qualquer um desses clubes", () => {

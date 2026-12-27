@@ -2,6 +2,8 @@ import { useState } from "react";
 import { framing, isEventPhoto, isWholePhoto, playerPhoto } from "../data/playerPhotos";
 import { ClubCrest } from "./CsIcons";
 import NoPhoto from "./NoPhoto";
+import DressedPortrait from "./DressedPortrait";
+import { fits } from "./fitFace";
 import { shirtClub, shirtPhoto } from "./jersey";
 import { useOwn } from "./ownFace";
 import { useClubs } from "./saveClubs";
@@ -18,6 +20,7 @@ export function Logo({ id, clubs }: { id: string; clubs?: RealClub[] }) {
 }
 /** Passou disto, a foto veio da rede: entra suave. Do cache, ela já aparece pronta. */
 const FROM_NETWORK_MS = 120;
+const cameLate = (born: number) => performance.now() - born > FROM_NETWORK_MS;
 export function PlayerJerseyPortrait({
   nick,
   originalClubId,
@@ -55,11 +58,17 @@ export function PlayerJerseyPortrait({
       isWholePhoto(own) ||
       !displayClubId ||
       !donor ||
+      // Foto que ninguém mediu não entra em montagem.
+      !fits(donor, own) ||
       (originalClubId ?? shirtClub(nick)) === displayClubId ||
       displayClubId === "free-agent");
   // Rosto próprio de outro clube só entra se houver um corpo com a camisa atual.
   const layers = !own ? [] : full ? [own] : donor ? [donor, own] : [],
     shown = layers.length > 0 && layers.every((url) => ready.includes(url));
+  const arrive = (url: string) => {
+    if (cameLate(born)) soften(true);
+    load((a) => (a.includes(url) ? a : [...a, url]));
+  };
   const layer = (url: string, cls = "") => (
     <img
       className={cls}
@@ -75,8 +84,7 @@ export function PlayerJerseyPortrait({
               ? "tall"
               : "square";
         measure(img.naturalWidth / img.naturalHeight);
-        if (performance.now() - born > FROM_NETWORK_MS) soften(true);
-        load((a) => (a.includes(url) ? a : [...a, url]));
+        arrive(url);
       }}
       alt=""
       src={url}
@@ -98,10 +106,14 @@ export function PlayerJerseyPortrait({
       {full
         ? layer(own!, !ut && isEventPhoto(own!) ? "event" : "")
         : layers.length > 0 && (
-            <>
-              {layer(donor!, "torso")}
-              {layer(own!, "face")}
-            </>
+            <DressedPortrait
+              body={donor!}
+              face={own!}
+              shown={shown}
+              soft={soft}
+              load={arrive}
+              fail={(url) => fail((a) => [...a, url])}
+            />
           )}
       {showOrgBadge && club && <Logo id={displayClubId} />}
     </span>

@@ -738,8 +738,6 @@ header::before {
   position: relative;
   background: radial-gradient(ellipse at bottom, #8393a650, transparent 70%);
   vertical-align: middle;
-  --gola: 34%;
-  --zoom: 0.84;
 }
 .portrait > .drawn {
   position: absolute;
@@ -751,7 +749,7 @@ header::before {
 .portrait > .drawn[data-late] {
   animation: portrait-wait var(--m-move) ease 350ms backwards;
 }
-.portrait img[data-soft] {
+.portrait :is(img, .dressed)[data-soft] {
   transition: opacity var(--m-move) ease;
 }
 @keyframes portrait-wait {
@@ -772,6 +770,13 @@ header::before {
   height: 100%;
   object-fit: contain;
   object-position: center bottom;
+}
+/* Reforço com a camisa de agora (DressedPortrait): o encaixe vem das medidas de cada foto. */
+.portrait > .dressed {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
 }
 /* Foto de evento (Liquipedia): retangular e com fundo, preenche o quadro a partir do rosto. */
 .portrait img.event {
@@ -797,26 +802,6 @@ header::before {
   bottom: 0;
   right: 0;
 }
-.face {
-  filter: drop-shadow(0 3px 2px #0006);
-  --queixo: 34%;
-  transform-origin: 50% var(--queixo);
-  transform: translateY(calc(var(--gola) - var(--queixo))) scale(var(--zoom));
-  mask-image: linear-gradient(
-    black calc(var(--queixo) - 2%),
-    transparent calc(var(--queixo) + 5%)
-  );
-  clip-path: polygon(
-    24% 0,
-    76% 0,
-    70% calc(var(--queixo) - 8%),
-    60% var(--queixo),
-    59% 100%,
-    41% 100%,
-    40% var(--queixo),
-    30% calc(var(--queixo) - 8%)
-  );
-}
 .decision {
   position: fixed;
   top: 50%;
@@ -831,33 +816,6 @@ header::before {
 }
 .decision strong {
   margin-bottom: 16px;
-}
-/* Os três recortes de estúdio têm a gola em alturas diferentes. */
-.portrait:has(.torso[data-crop="wide"]) {
-  --gola: 58%;
-  --zoom: 1.05;
-}
-.portrait:has(.torso[data-crop="tall"]) {
-  --gola: 34%;
-  --zoom: 0.86;
-}
-.torso {
-  mask-image: linear-gradient(
-    transparent calc(var(--gola) - 4%),
-    black calc(var(--gola) + 3%)
-  );
-}
-.face[data-crop="wide"] {
-  --queixo: 57%;
-}
-.face[data-crop="tall"] {
-  --queixo: 33%;
-}
-.portrait:not(:has(.torso[data-crop="wide"])) .face[data-crop="wide"] {
-  --zoom: 0.77;
-}
-.portrait:not(:has(.torso[data-crop="wide"])) .face[data-crop="tall"] {
-  --zoom: 1;
 }
 /* A gaveta (motion/peek.css) é só o lugar em que a página mostra um assunto: nada do diálogo antigo vale nela. */
 dialog:where(:not(.peek)) {

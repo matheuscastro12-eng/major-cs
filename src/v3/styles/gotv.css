@@ -42,8 +42,10 @@
 .gotv-face[data-event] > img:not(.crest) { transform: scale(1.12); }
 /* Retrato de quem não tem foto: começa pela cabeça, e o que sobra embaixo é camisa. */
 .gotv-face > .drawn { position: absolute; inset: 0 0 auto; width: 100%; height: auto; min-height: 100%; }
-/* Quem chegou de outro clube e já veste a camisa de agora: a montagem do elenco, no mesmo enquadramento da foto. */
-.gotv-face > .portrait.lg { position: absolute; inset: 0 auto auto 50%; width: auto; max-width: none; height: 100%; translate: -50%; background: none; transform: scale(1.42); transform-origin: 50% 10%; }
+/* Quem chegou de outro clube e já veste a camisa de agora: a montagem do elenco, no enquadramento da foto. Centrada pelas bordas: `translate` ao lado de `transform` some no build. */
+.gotv-face > .portrait.lg { position: absolute; inset: 0 -60% auto; width: auto; max-width: none; height: 100%; aspect-ratio: auto; background: none; }
+/* O corpo de cada um tem um tamanho: o rosto vai sempre para o mesmo lugar, do tamanho das fotos ao lado. */
+.gotv-face > .portrait.lg > .dressed { transform: translateY(calc((0.84 - var(--chin) * var(--close)) * 100%)) scale(var(--close)); transform-origin: 50% 0; }
 /* Quem chegou de outro clube: a foto ainda é a de antes, o escudo diz onde ele joga hoje. */
 .gotv-face > .crest { position: absolute; z-index: 1; right: 2px; bottom: 2px; width: 18px; height: 18px; padding: 2px; border-radius: 4px; background: #f8faff; object-fit: contain; }
 
@@ -532,7 +534,7 @@
 .gotv-card > .gotv-face:not([data-event]) { height: 84px; margin-top: -32px; background: none; overflow: visible; }
 .gotv-card > .gotv-face > .crest { width: 26px; height: 26px; }
 .gotv-card > .gotv-face:not([data-event]) > img:not(.crest) { object-fit: contain; object-position: 50% 100%; transform: none; }
-:is(.gotv-card, .gotv-feat) > .gotv-face > .portrait.lg { transform: none; }
+:is(.gotv-card, .gotv-feat) > .gotv-face > .portrait.lg > .dressed { transform: none; }
 :is(.gotv-card, .gotv-feat) > .gotv-face > .drawn { inset: auto 0 0; width: auto; height: 100%; margin-inline: auto; }
 .gotv-who { grid-area: who; min-width: 0; }
 .gotv-who > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
