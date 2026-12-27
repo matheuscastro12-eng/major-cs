@@ -14,7 +14,7 @@ import { watchSpot } from "../motion/over";
 import { saveBlob } from "../shareCard";
 import { cloud, eraseAccount, leaveAccount, useCloud } from "./cloud";
 import Field from "./Field";
-import { MODES } from "./names";
+import { shownModes } from "./names";
 import { isOldSlot, oldSavesFile, oldSavesHere } from "./oldSaves";
 import Refusal from "./Refusal";
 import SaveFace from "./SaveFace";
@@ -86,7 +86,7 @@ function Saves({ cards }: { cards: Cards }) {
     <section>
       <h3>{t("account.saves")}</h3>
       <ul className="acct-saves">
-        {MODES.map((slot) => {
+        {shownModes(cards, views).map((slot) => {
           const view = views[slot],
             says = saysOf(slot, view, stuck.includes(slot), now, t),
             away = view.phase === "rest" || view.phase === "space" ? cardOf(slot, view.there!.text) : null;

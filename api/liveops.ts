@@ -16,7 +16,7 @@ import {
 } from '../server/liveops.js';
 import { mergeWeekendEvent, serverWeekendCatalog } from '../server/weekendEvent.js'; // [URG-2]
 import { authorizeAdmin } from '../server/admin-auth.js';
-import { readPaywallGate } from '../server/paywall-gate.js';
+import { readGates } from '../server/paywall-gate.js';
 import { parseJsonBody } from '../server/http.js';
 import { readSupportTweet } from '../server/support-post.js';
 import { internalError } from '../server/internalError.js';
@@ -91,11 +91,11 @@ async function route(
     // [URG-2] o evento automático de fim de semana entra aqui quando não há item manual com o mesmo id
     const now = new Date();
     const rows = mergeWeekendEvent(await activeLiveops(sql, now), now, serverWeekendCatalog);
-    // flag do paywall (server/paywall-gate.ts): só SELECT, tolera tabela ausente, padrão OFF
-    const paywallGate = await readPaywallGate(sql as never, clean(process.env.PAYWALL_GATE));
+    // travas de pagamento (server/paywall-gate.ts): só SELECT, tolera tabela ausente, padrão OFF
+    const flags = await readGates(sql as never, { PAYWALL_GATE: clean(process.env.PAYWALL_GATE), CARREIRA_PAYWALL_GATE: clean(process.env.CARREIRA_PAYWALL_GATE) });
     res.setHeader('Cache-Control', 'public, max-age=300');
     res.status(200).json({
-      flags: { paywallGate },
+      flags,
       items: rows.map((r) => ({ id: r.id, kind: r.kind, payload: r.payload, startsAt: r.startsAt, endsAt: r.endsAt })),
       supportTweet: await readSupportTweet(sql as never),
     });

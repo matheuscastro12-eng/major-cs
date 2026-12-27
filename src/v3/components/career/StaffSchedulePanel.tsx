@@ -1,6 +1,7 @@
 import { useI18n, t, td, tk } from "../../i18n";
 import * as F from "../../engine/career/fmCareer";
 import { Meter, type Props } from "./Depth";
+import { once } from "./deal/press";
 import { keys } from "./fmText";
 import { decimal, moneyK } from "./fmWeek";
 import { tenths } from "./prepText";
@@ -105,7 +106,8 @@ export default function StaffSchedulePanel({ s, set }: Props) {
                 <p>{td(F.STAFF_CATALOG[k].effect)}</p>
                 <small className="fm-note">{t(`staff.meter.${k}`)}: {METER[k](s)}{!top && ` → ${METER[k](F.withNextLevel(s, k))}`}</small>
                 <div className="dline">
-                  <button disabled={top || short > 0} aria-describedby={top ? undefined : `staff-${k}`} onClick={() => set(F.hireOrUpgradeStaff(s, k))}>
+                  {/* Contratado, o botão vira Subir de nível no mesmo lugar: o segundo clique do gesto pagaria outra vez. */}
+                  <button disabled={top || short > 0} aria-describedby={top ? undefined : `staff-${k}`} {...once(() => set(F.hireOrUpgradeStaff(s, k)))}>
                     {top ? t("demo.nivelMaximo") : short > 0 ? t("demo.faltamK", { cost: moneyK(short) }) : m ? t("demo.subirDeNivel") : t("demo.contratar")}
                   </button>
                   {!top && <span id={`staff-${k}`}>{t("staff.custo", { cost: moneyK(cost), salary: moneyK(raise) })}</span>}
@@ -127,7 +129,7 @@ export default function StaffSchedulePanel({ s, set }: Props) {
                 <span>{t("staff.level", { level: c.level, max: F.MAX_STAFF_LEVEL })} · {t("demo.kPorMes", { salaryK: moneyK(c.salaryK) })}</span>
               </div>
               {stats(c.attributes)}
-              <button disabled={F.hireStaffCandidate(s, c.id) === s} onClick={() => set(F.hireStaffCandidate(s, c.id))}>
+              <button disabled={F.hireStaffCandidate(s, c.id) === s} {...once(() => set(F.hireStaffCandidate(s, c.id)))}>
                 {s.staff.some((m) => m.role === c.role) ? t("staff.cargoOcupado") : team.balanceK < c.signingFeeK ? t("demo.faltamK", { cost: moneyK(Math.ceil(c.signingFeeK - team.balanceK)) }) : t("demo.contratarPorK", { cost: moneyK(c.signingFeeK) })}
               </button>
             </div>
@@ -155,7 +157,7 @@ export default function StaffSchedulePanel({ s, set }: Props) {
                       {hired ? (
                         <Dismiss s={s} label={t("demo.encerrarContrato")} salaryK={m.salaryK} onGo={() => set(F.dismissLegacyStaff(s, m.id))} />
                       ) : (
-                        <button disabled={team.balanceK < cost} onClick={() => set(F.hireLegacyStaff(s, m.id))}>
+                        <button disabled={team.balanceK < cost} {...once(() => set(F.hireLegacyStaff(s, m.id)))}>
                           {team.balanceK < cost ? t("demo.faltamK", { cost: moneyK(Math.ceil(cost - team.balanceK)) }) : t("demo.contratarPorK", { cost: moneyK(cost) })}
                         </button>
                       )}

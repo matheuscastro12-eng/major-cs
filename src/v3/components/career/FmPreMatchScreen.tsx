@@ -5,6 +5,7 @@ import type { MatchAsk } from "./MatchDialog";
 import FmMapRates from "./FmMapRates";
 import FmMatchHero from "./FmMatchHero";
 import FmResultScreen from "./FmResultScreen";
+import { once } from "./deal/press";
 import { fmHref, stopHref } from "./fmRoutes";
 import { dayFull, stopTitle } from "./fmText";
 import type { FmWeek } from "./fmWeek";
@@ -145,7 +146,7 @@ export default function FmPreMatchScreen({
                     {t("fm.sim.title")}
                   </button>
                   {cup && (
-                    <button className="fm-textlink" onClick={() => onAsk("REST")}>
+                    <button className="fm-textlink" {...once(() => onAsk("REST"))}>
                       {t("cup.simRest")}
                     </button>
                   )}

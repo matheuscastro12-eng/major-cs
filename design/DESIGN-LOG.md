@@ -55,6 +55,20 @@
 - Não testado: celular e leitor de tela reais, zoom de 200%.
 - Barra lateral (pedido do Matheus na mesma sessão, feita pelo Opus porque os créditos do Astra acabaram): 13 destinos em quatro grupos (semana, Time, Clube, Mundo), clube em bloco compacto, sede, tema, som, idioma e perfil numa linha de ícones, Novo Save no menu do logo. Em 1280×800 tudo aparece sem rolar; antes a lista cortava no oitavo item em 1440×900.
 
+## 26/12/2026: carreiras salvas, limite do plano e parada da temporada 2 (modo autônomo)
+- Pedido: até cinco carreiras lado a lado, com o limite de cada plano à vista, e a recuperação do save que não abriu. Não é redesign: fontes, tokens, botões e a barra/miolo/rodapé da escolha de clube ficam como estão.
+- Público e uso: quem já joga e volta para trocar de história. A primeira coisa a ver é qual carreira está aberta e onde cada uma parou.
+- Composição: uma coluna larga de fichas, uma por carreira, e ao lado a coluna do plano. A ficha tem o escudo no tamanho da análise do elenco, o nome em Barlow e a régua das 26 semanas, que é o mesmo jeito de contar tempo da Visão Geral. Os números (ranking, caixa, títulos, último acesso) ficam em linha, sem cartões dentro de cartões.
+- O plano é uma tabela de duas colunas, grátis e vitalícia, com o preço do servidor e um botão só. A linha das temporadas só aparece quando a trava está ligada: a tela não promete limite que não existe.
+- Apagar pergunta no mesmo lugar, com o nome e a semana da carreira, e o botão que confirma não ouve o segundo clique de um duplo.
+- Direções descartadas, sem código: grade de cinco cartões iguais (vaga vazia pesa tanto quanto carreira) e uma gaveta por cima do jogo (não cabe a recuperação).
+- Estados: nenhuma carreira, uma, cinco, partida aberta, sem espaço, save que não abriu, conta fora do ar, renomeando e apagando.
+- Movimento: só o que a tela de escolha já tem; nada novo.
+- Revisão: dez cenas em 1280×800, 1440×900 e 390×844, claro e escuro, sem rolagem lateral, sem erro no console e com o contraste do texto medido acima de 4,5:1 (3:1 nos títulos grandes). A foto da parada da temporada 2 não entra nessa conta: lá os números ficam sobre um fundo escuro próprio.
+- Corrigido na revisão: linhas e molduras herdadas dentro da lista, régua das semanas em pontos soltos, preço que não aparecia quando se chegava direto na tela, "Sem limite" encostado no número ao lado e números da temporada sobre a foto.
+- `/unslop` não foi rodado como passo à parte: a linguagem visual não mudou.
+- Não testado: celular e leitor de tela reais.
+
 ## 26/12/2026: Convite de amigos, card de campeão e apoio no X (modo autônomo)
 - Direção: pedido do Matheus. Tokens, fontes, componentes e temas por sede continuam os mesmos; não houve novas direções nem mockups.
 - Trava da segunda temporada: comprar continua sendo a ação principal. "Ou chame 2 amigos" vem abaixo, separado por uma linha, com contagem "0 de 2", duas barras e o link da pessoa. O mesmo painel serve à tela `#convite` e a Sua conta.

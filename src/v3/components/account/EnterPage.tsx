@@ -298,7 +298,7 @@ export default function EnterPage({ tab, back, cards, nick }: {
         {view === "enter" ? (
           <Enter {...step} />
         ) : view === "buy" ? (
-          <Buy email={form.email} write={step.write("email")} method={pay} settling={card === "wait" || card === "late" ? card : null} />
+          <Buy email={form.email} back={back} write={step.write("email")} method={pay} settling={card === "wait" || card === "late" ? card : null} />
         ) : view === "reset" ? (
           <Reset {...step} />
         ) : view === "password" ? (

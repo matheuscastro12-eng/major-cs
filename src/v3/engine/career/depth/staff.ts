@@ -10,7 +10,7 @@ import { shiftFans } from '../../hltv/hltvEngine.ts';
 import { rereadDemo } from '../demo.ts';
 import { STAFF_CATALOG } from '../market.ts';
 import {
-  absWeek, book, getUserClub, hiredStaffLevel, lineupStrength, lowerFirst, mean, pushInbox, pushNews, rngFor, rungOf, shiftChemistry, staffLevel, startersOf, syncFinances,
+  absWeek, book, drawKey, getUserClub, hiredStaffLevel, lineupStrength, lowerFirst, mean, pushInbox, pushNews, rngFor, rungOf, shiftChemistry, staffLevel, startersOf, syncFinances,
   updateClub, updateUserPlayers, winProbability,
 } from '../shared.ts';
 import { addNote, freeDays, getDiary, MATCH_DAY, trainedDays, withDiary } from '../diary.ts';
@@ -73,7 +73,7 @@ export function fireStaffMember(state: FmCareerState, role: StaffRole): FmCareer
 export function refreshStaffMarket(state: FmCareerState): FmCareerState {
   const now = absWeek(state);
   return now - getStaffMarket(state).refreshedAbsWeek < STAFF_MARKET_WEEKS ? state
-    : withDepth(state, { staffMarket: { refreshedAbsWeek: now, candidates: rollStaffCandidates(state.userClubId, now) } });
+    : withDepth(state, { staffMarket: { refreshedAbsWeek: now, candidates: rollStaffCandidates(drawKey(state), now) } });
 }
 
 // ─── Condição física e mental ────────────────────────────────────────────────

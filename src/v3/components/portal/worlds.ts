@@ -81,6 +81,8 @@ export interface PortalWorld {
   player: (id: string) => FoundPlayer | null;
   /** As taças do clube nesta carreira, da mais nova à mais antiga. A solo só guarda as que o atleta levantou. */
   titles: (clubId: string) => ClubTitle[];
+  /** Só o clube da pessoa: as marcas que assinaram as metas do save. */
+  partners?: (clubId: string) => string[] | undefined;
   /** Página do campeonato, onde a carreira tem uma. */
   eventHref?: (id: string) => string;
   /** Onde a carreira cuida do jogador: o elenco ou o mercado. */
@@ -149,6 +151,10 @@ export function fmWorld(
     desk: () => getFmDesk(s),
     match: (id) => getFmMatch(s, id),
     player: (id) => F.findPlayer(s, id),
+    partners: (id) => {
+      const names = id === s.userClubId ? [...new Set(F.getSponsorGoalViews(s).filter((g) => !g.arcId && !g.advance && g.status === "ATIVA").map((g) => g.sponsor))] : [];
+      return names.length ? names : undefined;
+    },
     titles: (id) => (s.honours ?? []).filter((h) => h.championId === id).map((h) => ({ ...h, major: F.isMajorId(h.id) })),
     eventHref: (id) => fmHref("torneio", id),
     playerHref: (id) => fmHref(club.players.some((p) => p.id === id) ? "elenco" : "mercado", id),

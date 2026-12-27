@@ -42,6 +42,8 @@ describe('endereços do site antigo', () => {
 
   it('leva junto o que vem depois do ?, que é por onde o pagamento volta', () => {
     expect(at('/jogar?conta=ok&cs=cs_test_$&1')).toBe('/?conta=ok&cs=cs_test_$&1#hub')
+    // Quem desiste no Stripe volta pelo mesmo caminho.
+    expect(at('/jogar?conta=cancelada')).toBe('/?conta=cancelada#hub')
     expect(at('/ultimate?coins=ok')).toBe('/?coins=ok#ut')
     expect(at('/diario?ref=daily&utm_source=share')).toBe('/?ref=daily&utm_source=share#hub')
     expect(at('/major-singapore?p=abc')).toBe('/?p=abc')

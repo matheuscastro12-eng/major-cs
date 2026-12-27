@@ -65,6 +65,9 @@ export const pickHref = (brazil: boolean, clubId = "") => `#carreira/${brazil ? 
 /** O clube pedido no endereço. Vazio: só a lista. */
 export const pickedClub = (hash: string) => decode(hash.split("/")[2] ?? "") ?? "";
 
+/** Todas as carreiras do aparelho. */
+export const SAVES = "#carreira/saves";
+
 /** As etapas da análise do elenco. Ela abre a carreira nova, toma a tela inteira e não é página do menu. */
 export const ARRIVAL_STEPS = ["clube", "elenco", "decisao"] as const;
 export type ArrivalStep = (typeof ARRIVAL_STEPS)[number];

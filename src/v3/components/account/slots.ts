@@ -2,27 +2,37 @@
 import type { Mark } from "../../../state/cloudRules";
 import type { SlotId } from "../../../state/cloudSync";
 import { isNewerSave } from "../../engine/career/diary";
+import * as C from "../../engine/career/careerSlots";
 import * as F from "../../engine/career/fmCareer";
 import * as P from "../../engine/profile";
 import * as S from "../../engine/solo/soloCareer";
 import type { SaveStorage } from "../../engine/storage";
 import * as U from "../../engine/ut/utEngine";
+import type { RealClub } from "../../data/realTeams";
+import type { DeskView } from "../career/careerDesk";
+import { careerSlot, slotNoOf } from "./names";
+import type { CareerSlot } from "./ui";
 
 export const SAVE_KEYS: Record<SlotId, string> = {
   profile: P.PROFILE_SAVE_KEY,
-  manager: F.FM_SAVE_KEY,
+  manager: C.slotKey(1),
+  "manager-2": C.slotKey(2),
+  "manager-3": C.slotKey(3),
+  "manager-4": C.slotKey(4),
+  "manager-5": C.slotKey(5),
   solo: S.SOLO_SAVE_KEY,
   ut: U.UT_SAVE_KEY,
 };
 
 /** Abre um texto com o carregador do próprio jogo, sem encostar no que está gravado. */
 const from = (text: string): SaveStorage => ({ getItem: () => text, setItem() {} });
-const open = {
+const loaders = {
   profile: (text: string) => P.loadProfile(from(text)),
-  manager: (text: string) => F.loadFmCareer(from(text)),
   solo: (text: string) => S.loadSoloCareer(from(text)),
   ut: (text: string) => U.loadUtState(from(text)),
 };
+const career = (text: string) => F.loadFmCareer(from(text));
+const open = { ...loaders, ...(Object.fromEntries(C.SLOTS.map((n) => [careerSlot(n), career])) as Record<CareerSlot, typeof career>) };
 /** Um defeito no carregador é "este jogo não abre", nunca uma tela quebrada. */
 function safe<T>(run: () => T): T | null {
   try {
@@ -42,14 +52,23 @@ export const openProfile = (text: string) =>
 /** O texto que o jogo grava assim que abre o save. */
 export const reopened = (slot: SlotId, text: string) => JSON.stringify(safe(() => open[slot](text)));
 
+/** O último save lido em cada lugar. Conferir cinco carreiras com a conta não abre de novo as que não mudaram. */
+const marked = new Map<SlotId, { text: string; mark: Mark | null }>();
 export function markOf(slot: SlotId, text: string): Mark | null {
+  const known = marked.get(slot);
+  if (known?.text === text) return known.mark;
+  const mark = readMark(slot, text);
+  marked.set(slot, { text, mark });
+  return mark;
+}
+function readMark(slot: SlotId, text: string): Mark | null {
   return safe((): Mark | null => {
     if (slot === "profile") {
       const p = openProfile(text);
       return p && { story: "perfil", reach: [p.xp, p.stats.matchesPlayed] };
     }
-    if (slot === "manager") {
-      const s = open.manager(text);
+    if (slotNoOf(slot)) {
+      const s = career(text);
       // Carreira de antes do sorteio próprio só tem o clube para se identificar. A de um jogo mais novo abre, mas este não a grava.
       return s && !isNewerSave(s) ? { story: s.matchSalt ?? `antes:${s.userClubId}`, reach: [s.season, s.week, s.diary?.day ?? 0, s.nextSerial] } : null;
     }
@@ -83,7 +102,7 @@ export interface SaveCard {
 
 export const managerCard = (s: F.FmCareerState): SaveCard => {
   const club = F.getUserClub(s);
-  return { name: club.name, crest: { id: club.id, clubs: s.clubs }, season: s.season, week: s.week, day: s.diary?.day, titles: F.careerTitles(s) };
+  return { name: s.saveName ?? club.name, crest: { id: club.id, clubs: s.clubs }, season: s.season, week: s.week, day: s.diary?.day, titles: F.careerTitles(s) };
 };
 export const soloCard = (s: S.SoloCareerState): SaveCard => {
   const club = S.getSoloClub(s);
@@ -93,13 +112,18 @@ export const utCard = (u: U.UtState): SaveCard => ({ name: u.clubName, division:
 
 /** Os saves que estão abertos agora. */
 export type Cards = Record<Exclude<SlotId, "profile">, SaveCard | null>;
-export const cardsOf = (f: F.FmCareerState | null, s: S.SoloCareerState | null, u: U.UtState | null): Cards => ({ manager: f && managerCard(f), solo: s && soloCard(s), ut: u && utCard(u) });
+/** A ficha de uma carreira estacionada, no mesmo formato da que está aberta. */
+export const parkedCard = ({ club, label, season, week, day, titles }: C.SlotCard): SaveCard => ({ name: label ?? club.name, crest: { id: club.id, clubs: [club as RealClub] }, season, week, day, titles });
+export function cardsOf({ slot, slots }: Pick<DeskView, "slot" | "slots">, f: F.FmCareerState | null, s: S.SoloCareerState | null, u: U.UtState | null): Cards {
+  const careers = C.SLOTS.map((n) => [careerSlot(n), n === slot ? f && managerCard(f) : (({ card }) => card && parkedCard(card))(slots[n - 1])]);
+  return { ...(Object.fromEntries(careers) as Record<CareerSlot, SaveCard | null>), solo: s && soloCard(s), ut: u && utCard(u) };
+}
 
 /** null para o perfil e para o que este jogo não abre. */
 export function cardOf(slot: SlotId, text: string): SaveCard | null {
   return safe(() => {
-    if (slot === "manager") {
-      const s = open.manager(text);
+    if (slotNoOf(slot)) {
+      const s = career(text);
       return s && managerCard(s);
     }
     if (slot === "solo") {

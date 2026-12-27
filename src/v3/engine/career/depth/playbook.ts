@@ -389,7 +389,7 @@ export const hasStudied = (state: FmCareerState, opponentId: string) => getActiv
 export function canStudyRival(state: FmCareerState): boolean {
   const opponent = state.clubs.find((c) => c.id === state.nextOpponentId);
   return !!opponent && !state.liveMatch && state.lastMatchAbsWeek !== absWeek(state) && demoSessionsLeft(state) > 0
-    && (!hasStudied(state, opponent.id) || getRevealedVices(state, 'ADVERSARIO').length < getHiddenVices(opponent, state.season).length);
+    && (!hasStudied(state, opponent.id) || getRevealedVices(state, 'ADVERSARIO').length < getHiddenVices(opponent, state.season, state).length);
 }
 
 /**

@@ -46,14 +46,14 @@ describe("o convite", () => {
   it("sem a migration, some da tela e a trava fica como era", () => {
     Object.assign(useInvite.getInitialState(), { mine: null, on: false });
     expect(renderToStaticMarkup(<InvitePanel src="tela" />)).toBe("");
-    expect(renderToStaticMarkup(<GateStop at="temporada-2" cards={[] as never} />)).toMatch(/class="invite-stop" hidden=""/);
+    expect(renderToStaticMarkup(<GateStop at="temporada-2" cards={[] as never} career={null} />)).toMatch(/class="invite-stop" hidden=""/);
   });
   it("na trava, comprar vem antes de chamar amigos, e só a trava da temporada chama", () => {
     Object.assign(useInvite.getInitialState(), { mine: null, on: true });
-    const html = renderToStaticMarkup(<GateStop at="temporada-2" cards={[] as never} />);
+    const html = renderToStaticMarkup(<GateStop at="temporada-2" cards={[] as never} career={null} />);
     expect(html.indexOf("#entrar/criar")).toBeGreaterThan(0);
     expect(html.indexOf("#entrar/criar")).toBeLessThan(html.indexOf(t("invite.or")));
-    expect(renderToStaticMarkup(<GateStop at="online" cards={[] as never} />)).not.toContain(t("invite.or"));
+    expect(renderToStaticMarkup(<GateStop at="online" cards={[] as never} career={null} />)).not.toContain(t("invite.or"));
   });
   it("cada amigo que comprou abre uma temporada, e só da carreira", () => {
     const at = (season: number) => ({ mode: "carreira", tab: "hub", manager: { season }, solo: null }),

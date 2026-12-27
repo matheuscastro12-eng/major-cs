@@ -44,7 +44,7 @@ export default function FmResultScreen({ s, id }: { s: F.FmCareerState; id: stri
           {t("fm.record.title")}
         </h1>
         <small>
-          T{m.season} · S{m.week}
+          {t("fm.stamp.week", { season: m.season, week: m.week })}
           {m.day !== undefined && ` · ${dayFull(m.day)}`}
         </small>
       </div>

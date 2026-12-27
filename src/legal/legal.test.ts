@@ -17,7 +17,7 @@ describe('páginas jurídicas', () => {
   // Resumo do texto publicado: termos e privacidade de 26 de dezembro de 2026 (trava da segunda temporada, Woovi e indicação de amigos, pedido do Matheus), reembolso de 22 de junho de 2026. É contrato com quem pagou:
   // se este teste quebrar, o texto mudou, e a mudança precisa da aprovação do dono e de data nova.
   it.each<[LegalKind, string]>([
-    ['terms', 'fa8921fd6578a59902e863a529da3058a663902ffb9de20798fa1a4d0cebd937'],
+    ['terms', '544fb137e7d773284c79d944a653d982869a31806c95417d74ddb357ea8e9fe5'],
     ['privacy', 'b215ec6e303bec25d4786621a32af0ffbbdf11269f9aa260879cff5c002fc662'],
     ['refund', '9aa83dbb38e34bac7558c3b0039b52573ca80de779ca5458ecd766d27d5de90d'],
   ])('%s: o texto é o aprovado, palavra por palavra', (kind, sum) => {

@@ -13,6 +13,7 @@ import { stakes } from "./fmText";
 import { mapName, saturdayPct } from "./fmWeek";
 import type { FmWeek } from "./fmWeek";
 import { ROLE } from "./roles";
+import { EventMark } from "../Marks";
 
 const calmMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 /** Quanto cada mapa fica na vitrine enquanto o veto não decidiu. */
@@ -91,6 +92,7 @@ export default function FmMatchHero({ s, w, rival, covered }: {
           </span>
         ))}
         <div>
+          <EventMark name={w.tournament?.name ?? w.context.fixture?.tournamentName} />
           <b>{w.tournament?.name ?? w.context.fixture?.tournamentName}</b>
           {w.venue && <small>{td(w.venue.arena)} · {td(w.venue.city)}</small>}
           <small className="fm-stakes">{stakes(s)}</small>

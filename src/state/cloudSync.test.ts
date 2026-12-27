@@ -41,6 +41,8 @@ class Server {
   pull(owner: string, slot: string, since: number) {
     const row = this.rows.get(`${owner}/${slot}`);
     if (!row) return { at: 0, data: null };
+    // Texto vazio é o save apagado: a versão fica, e o cloudWire o lê como nenhum.
+    if (!row.data) return { at: row.at, data: null };
     return since > 0 && row.at <= since ? { at: row.at, data: "same" as const } : { at: row.at, data: row.data };
   }
   push(owner: string, slot: string, data: string, base: number, now: number) {
@@ -131,6 +133,7 @@ class Device {
               const { story, log } = life(text);
               return { story, reach: [log.length] };
             },
+            clear: slot.startsWith("manager") ? () => void mine(() => this.disk.delete(slot)) : undefined,
             // O perfil é uma coleção: os dois lados somam.
             join:
               slot === "profile"
@@ -639,5 +642,85 @@ describe("o envelope", () => {
       expect(print(back)).toBe(print(save));
       expect(print(`${save} `)).not.toBe(print(save));
     }
+  });
+});
+
+describe("apagar uma carreira", () => {
+  const slot: SlotId = "manager-2";
+  /** Rede sem tropeço: aqui o que se prova é a regra, e o acaso já tem a prova dele. */
+  const steady = (() => 0.999) as Rng;
+  const life2 = (...log: string[]): Life => ({ story: "h1", log });
+  async function pair() {
+    const server = new Server();
+    let time = 1_000_000;
+    const [a, b] = ["A", "B"].map((name) => new Device(name, server, steady, () => (time += 1_000)));
+    await a.enter("x@");
+    a.save(slot, life2("a1"));
+    await a.sync.flush();
+    await b.enter("x@");
+    await calm();
+    if (b.views[slot].phase === "rest") await b.sync.answer(slot, "there");
+    await calm();
+    expect(b.get(slot)).toBe(a.get(slot));
+    const erase = async (d: Device) => {
+      d.disk.delete(slot);
+      await d.sync.forget(slot).catch(() => {});
+      await calm();
+    };
+    const look = async (d: Device) => {
+      await d.sync.check().catch(() => {});
+      await calm();
+    };
+    return { server, a, b, erase, look, row: () => server.rows.get(`x@/${slot}`)!.data };
+  }
+
+  it("sai da conta e do outro aparelho, que guarda uma cópia, e não volta", async () => {
+    const { a, b, erase, look, row } = await pair(), text = a.get(slot)!;
+    await erase(a);
+    expect(row()).toBe("");
+    await look(b);
+    expect([b.get(slot), b.views[slot].phase, b.kept]).toEqual([null, "none", [text]]);
+    await look(a);
+    expect([a.get(slot), a.views[slot].phase]).toEqual([null, "none"]);
+  });
+
+  it("sem rede, espera ela voltar", async () => {
+    const { a, erase, look, row } = await pair();
+    a.online = false;
+    await erase(a);
+    expect(row()).not.toBe("");
+    a.online = true;
+    await look(a);
+    expect([row(), a.get(slot)]).toEqual(["", null]);
+  });
+
+  it("quem jogou no outro aparelho depois não perde nada: a carreira continua na conta e volta", async () => {
+    const { a, b, erase, look, row } = await pair();
+    b.save(slot, life2("a1", "b1"));
+    await b.sync.flush();
+    await calm();
+    await erase(a);
+    await look(a);
+    expect([a.views[slot].phase, a.get(slot), (unwrap(row()) as { save: string }).save]).toEqual(["saved", b.get(slot), b.get(slot)]);
+  });
+
+  it("carreira nova na mesma vaga sobe no lugar da apagada, sem pergunta", async () => {
+    const { a, erase, look, row } = await pair();
+    a.online = false;
+    await erase(a);
+    a.save(slot, { story: "h2", log: ["n1"] });
+    a.online = true;
+    await look(a);
+    expect([a.views[slot].phase, (unwrap(row()) as { save: string }).save]).toEqual(["saved", a.get(slot)]);
+  });
+
+  it("apagar numa vaga não encosta nas outras", async () => {
+    const { a, server, erase } = await pair();
+    a.save("manager", { story: "outra", log: ["m1"] });
+    a.save("manager-3", { story: "terceira", log: ["t1"] });
+    await a.sync.flush();
+    await calm();
+    await erase(a);
+    for (const other of ["manager", "manager-3"] as const) expect((unwrap(server.rows.get(`x@/${other}`)!.data) as { save: string }).save).toBe(a.get(other));
   });
 });

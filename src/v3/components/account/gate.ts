@@ -3,10 +3,13 @@ import { useAccount } from "../../../state/account";
 import { useExtraSeasons } from "../../../state/invite";
 import { usePaywallGate } from "../../../state/paywallGate";
 import { useOffer } from "./offer";
+import { PLANS } from "./plan";
 
 export type GateAt = "temporada-2" | "solo-semana-4" | "online";
-/** Onde o jogo para. Enquanto ninguém escolher, ele não para em lugar nenhum, mesmo com a chave do servidor ligada. */
-const CHOSEN: GateAt | null = null;
+/** Onde o jogo para quando a chave do servidor está ligada: quem não tem a conta joga uma temporada inteira do Manager. */
+export const CHOSEN: GateAt | null = "temporada-2";
+/** As carreiras salvas e o começo de outra continuam abertos: a trava é da carreira que passou do limite, não do modo. */
+const FREE_TABS = ["saves", "novo", "brasil"];
 
 export interface Whereabouts {
   mode: string;
@@ -15,7 +18,7 @@ export interface Whereabouts {
   solo: { season: number; week: number } | null;
 }
 const STOPS: Record<GateAt, (at: Whereabouts) => boolean> = {
-  "temporada-2": ({ mode, manager }) => mode === "carreira" && !!manager && manager.season > 1,
+  "temporada-2": ({ mode, tab, manager }) => mode === "carreira" && !FREE_TABS.includes(tab) && !!manager && manager.season > PLANS.free.seasons,
   "solo-semana-4": ({ mode, solo }) => mode === "solo" && !!solo && (solo.season > 1 || solo.week > 3),
   online: ({ mode, tab }) => mode === "ut" && tab === "online",
 };
@@ -23,10 +26,11 @@ const STOPS: Record<GateAt, (at: Whereabouts) => boolean> = {
 export const stopsAt = (gate: GateAt | null, at: Whereabouts): boolean => !!gate && at.tab !== "partida" && STOPS[gate](at);
 
 /** Os amigos que compraram abriram esta temporada: a carreira anda até onde eles liberaram. */
-export const friendsOpened = (gate: GateAt | null, at: Whereabouts, extra: number): boolean => gate === "temporada-2" && !!at.manager && at.manager.season <= 1 + extra;
+export const friendsOpened = (gate: GateAt | null, at: Whereabouts, extra: number): boolean => gate === "temporada-2" && !!at.manager && at.manager.season <= PLANS.free.seasons + extra;
 
-/** ?pwat=temporada-2 mostra a trava de um lugar que ainda não foi escolhido, nesta aba. */
+/** ?pwat=solo-semana-4 mostra a trava de outro lugar nesta aba. Só em desenvolvimento: no ar, um endereço não muda a trava. */
 function place(): GateAt | null {
+  if (!import.meta.env.DEV) return CHOSEN;
   try {
     const q = new URLSearchParams(location.search).get("pwat");
     if (q) sessionStorage.setItem("rtm-pwat", q);

@@ -29,13 +29,13 @@ export default function FmResults({ s, w }: { s: F.FmCareerState; w: FmWeek }) {
                   <span className="fm-result-who">
                     <b>{m.opponentName}</b>
                     <small>
-                      T{m.season} S{m.week}
+                      {t("fm.stamp.week", { season: m.season, week: m.week })}
                       {m.day !== undefined && ` ${dayShort(m.day)}`} · {td(m.tournamentName)}
                     </small>
                   </span>
                   <span className="fm-result-map">
                     {m.bestOf ? `BO${m.bestOf}` : mapName(m.mapId)}
-                    <small>
+                    <small title={m.playedLive ? undefined : `${signed(m.vrsDelta)} VRS · ${t("fm.overview.assistant")}`}>
                       {signed(m.vrsDelta)} VRS{!m.playedLive && ` · ${t("fm.overview.assistant")}`}
                     </small>
                   </span>

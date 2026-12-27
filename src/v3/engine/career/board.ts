@@ -1,5 +1,6 @@
 // Diretoria: metas de patrocinador, ultimato, pressão da organização e finanças projetadas.
 // A confiança mora em state.board.confidence; aqui ficam as metas e o ultimato.
+import { partnersOf } from '../../data/partners.ts';
 import { REAL_CLUBS, yearGoal } from '../../data/realTeams.ts';
 import { SEASON_WEEKS } from '../../data/tournaments.ts';
 import { gatePct, rentK } from './base/rules.ts';
@@ -67,8 +68,6 @@ export const orgMoraleShift = (state: FmCareerState): number => -Math.round(Math
 export const isMarketFrozen = (state: FmCareerState) => state.boardroom.ultimatum !== null;
 
 // ─── Metas de patrocinador ───────────────────────────────────────────────────
-
-const SPONSORS = ['Volt Energia', 'Kortex Periféricos', 'Banco Aurora', 'Rota Telecom', 'Nimbus Cloud', 'Café Trincheira'];
 
 /** Degraus de ranking que um patrocinador coloca em contrato. */
 const RANK_STEPS = [1, 3, 5, 8, 12, 15, 20, 25, 30, 35, 42, 50, 60, 75, 90, 105, 120, 140];
@@ -194,13 +193,14 @@ export function createSponsorGoals(state: FmCareerState): SponsorGoal[] {
   const split = splitOf(state.week);
   const deadlineAbsWeek = splitDeadline(state);
   const baseK = goalBaseK(state);
+  const partners = partnersOf(club.id, club.vrsRank);
   // Clube de base quase não pisa em arena: a meta dele é vencer onde joga.
   const winsKind: SponsorGoalKind = club.vrsRank <= 20 ? 'VITORIAS_LAN' : 'VITORIAS';
   const rankTarget = [...RANK_STEPS].reverse().find((r) => r < club.vrsRank) ?? 1;
   const ratingTarget = club.vrsRank <= 8 ? 1.08 : club.vrsRank <= 20 ? 1.04 : 1;
   const goal = (i: number, kind: SponsorGoalKind, target: number, label: string, weight: number): SponsorGoal => ({
     id: `meta-${state.season}-${split}-${kind}`, season: state.season, kind, label, target, progress: 0, samples: 0,
-    sponsor: SPONSORS[(split + i * 2 + state.season) % SPONSORS.length], deadlineAbsWeek,
+    sponsor: partners[i], deadlineAbsWeek,
     rewardK: Math.round(baseK * weight), confidenceReward: Math.round(5 * weight), confidencePenalty: Math.round(4 * weight), status: 'ATIVA',
   });
   return [

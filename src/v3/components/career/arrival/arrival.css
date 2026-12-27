@@ -437,7 +437,8 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  padding: 10px 16px 0;
+  column-gap: 6px;
+  padding: 10px 12px 0;
 }
 .arr-who :is(h2, h3) {
   min-width: 0;
@@ -688,7 +689,7 @@
 }
 .arr-faces {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 8px;
   margin: 20px 0 0;
   padding: 0;

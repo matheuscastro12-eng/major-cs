@@ -35,6 +35,28 @@
   color: var(--text);
   font: 500 16px/24px var(--sans);
 }
+.pick-top > .saves-lost {
+  grid-column: 1 / -1;
+}
+.pick-limit {
+  display: block;
+  color: var(--gray);
+  font-size: 14px;
+}
+.pick-limit a {
+  color: var(--text);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.pick-stuck {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 10px 14px;
+  background: var(--raised);
+  box-shadow: inset 3px 0 var(--orange);
+  font: 500 15px/22px var(--sans);
+}
 /* Os três jeitos de começar: o motivo em cima, o clube embaixo. */
 .pick-starts {
   display: grid;
@@ -255,11 +277,11 @@
 .pick-row > [data-hard="2"] { --hard: 2; }
 .pick-row > [data-hard="3"] { --hard: 3; }
 .pick-row > [data-hard="4"] { --hard: 4; }
-.pick-list > [role="status"] {
+.pick-table > [role="status"] {
   margin: 0;
   padding: 20px 12px;
 }
-.pick-list > [role="status"]:empty {
+.pick-table > [role="status"]:empty {
   display: none;
 }
 
