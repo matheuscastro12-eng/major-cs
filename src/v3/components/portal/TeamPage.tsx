@@ -8,6 +8,7 @@ import { teamSheet } from "../../engine/hltv/pages";
 import type { TeamSheet } from "../../engine/hltv/pages";
 import { recordOf } from "../career/bracket";
 import { FormMark } from "../career/FormMark";
+import { fmHref } from "../career/fmRoutes";
 import { ROLE } from "../career/roles";
 import { RoleBadgeIcon } from "../CsIcons";
 import Flag from "../Flag";
@@ -151,6 +152,9 @@ export default function TeamPage({ world, base, id }: Page & { id: string }) {
         </dl>
       </div>
       <Line world={world} base={base} id={id} starters={starters} />
+      {world.id === "carreira" && id !== world.clubId && (
+        <p><Go className="hl-more" href={fmHref("mercado", id)}>{t("line.offer")}</Go></p>
+      )}
       <Titles key={id} world={world} club={club} />
       <Block title={t("team.partners")}>
         <ul className="partners">{(world.partners?.(id) ?? partnersOf(id, getClubById(id)?.vrsRank ?? club.vrsRank)).map((name) => <li key={name}><PartnerMark name={name} /><b>{name}</b></li>)}</ul>

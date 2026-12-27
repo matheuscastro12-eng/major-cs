@@ -32,6 +32,8 @@ export * from './signing.ts';
 export { huntsOf, STAY, stayToll, stayUntil } from './squadCalls.ts';
 export type { Hunt, StayToll } from './squadCalls.ts';
 export * from './staff.ts';
+export * from './lineDeal.ts';
+export * from './teamBond.ts';
 export * from './table.ts';
 export * from './transfers.ts';
 export * from './valuation.ts';

@@ -17,6 +17,10 @@ const text = {
   back: ["Agora sim. Te liguei e caiu na caixa.", "Segunda tentativa. Prometo ser breve.", "Você me deve um café por não ter atendido.", "Achei que tinha trocado de número."],
   wrote: ["Tentei ligar. Vai por escrito mesmo.", "Não atendeu, então lá vai textão.", "Liguei, tocou, nada. Responde quando der.", "Sem ligação, sem problema. Escrevo."],
   s: {
+    pres_line: ["Comprei móveis com menos conversa do que você comprou esse time de {rival}. Me convence.", "O conselho perguntou quem são as {n} pessoas novas no refeitório. Eu também.", "Esse time vai pagar as contas em campo", "Foi pelo grupo. Eles precisavam disso", "Quem monta o time aqui sou eu", "Gostei. Vou repetir isso na reunião, com a sua assinatura embaixo.", "O grupo agradece. O financeiro nem tanto.", "Anotado. E sublinhado. Duas vezes."],
+    riv_line: ["Oi. Aqui é de {rival}. Liguei para saber se vocês querem levar as cadeiras também.", "Aqui é de {rival}. O nosso treino hoje teve eco. Obrigado por isso.", "Foi negócio. Respeito vocês", "Traz as cadeiras, sim", "Quando montar outro time, me avisa", "Tá certo. Mas no próximo jogo eu esqueço o respeito em casa.", "Vou lembrar dessa cadeira quando a gente se cruzar.", "Aviso. E aí eu cobro o dobro."],
+    jog_line: ["Cheguei e o meu lugar tinha outro nome. Eu ainda jogo aqui?", "O grupo de mensagens do time dobrou, e ninguém sabe quem eu sou.", "Joga. A vaga se disputa no treino", "Agora é a vez deles. Preciso de você no grupo", "Se quiser sair, a porta está aberta", "Era o que eu queria ouvir. Amanhã chego antes de todo mundo.", "Entendi. Não gostei, mas entendi.", "Bom saber. Vou conversar com quem cuida disso."],
+    torc_line: ["Vocês venderam o time para {rival}. Eu tenho cinco camisas aqui. Cinco.", "Meu cachorro tem o nome de um dos que foram para {rival}. O que eu digo para ele?", "O time novo vai merecer essas camisas", "O clube precisava do dinheiro", "Compra outra camisa", "Tá bom. Guardo as cinco e dou uma chance.", "Contas em dia não fazem gol. Nem clutch.", "Eu ia comprar. Agora vou pensar bem devagar."],
     pres_queda: ["Fora do {event}, e por {rival}. Me explica antes que eu tenha que explicar.", "Acabei de sair de uma sala com oito pessoas falando de {rival}. Sua vez.",
       "A culpa é minha. O plano não funcionou", "Eles jogaram mais. Acontece", "Com esse elenco, queria o quê?",
       "Gosto de quem assume. Mas o conselho vai querer saber o que muda.", "Acontece uma vez. O que eu digo ao conselho?", "Esse elenco você aceitou treinar. Boa noite.",
@@ -180,6 +184,10 @@ const text = {
   },
   /** Comentários na rede. F = fã, H = hater, R = torcida rival. */
   c: {
+    LINE_F: ["Um time inteiro de uma vez. {us} acordou com vontade.", "Bem-vindos, gente de {them}. Aqui a torcida canta.", "Já decorei os nomes. Podem me perguntar."],
+    LINE_H: ["Comprar o time de {them} é fácil. Quero ver ganhar.", "E os que estavam aqui? Ninguém fala deles.", "Pagaram por {them} e levaram as derrotas junto."],
+    SOLD_F: ["Dói, mas eu torço para {us}, com qualquer cinco.", "Obrigado a quem foi para {them}. Bem-vindo a quem veio."],
+    SOLD_H: ["Venderam o time para {them}. O que sobra para vender agora?", "Isso é um clube ou uma loja?", "{them} levou o time, e nós ficamos com o troco."],
     WIN_F: ["{score} em cima de {them}. Hoje eu durmo sorrindo.", "Quem escalou isso merece um aumento.", "Eu assisti em pé. Moro no segundo andar, desculpa vizinho.", "{us} jogando assim eu pago o streaming feliz.", "Avisa {them} que tem troco.", "Esse time tem cara de time. Fazia tempo.", "Ganhou, tomei banho, voltei para ler tudo de novo."],
     WIN_H: ["Ganhou de {them}. Parabéns por fazer o mínimo.", "{score} e quase deu ruim. O banco não mexeu em nada.", "Vitória com cara de sorte. Semana que vem a gente conversa.", "Até relógio parado acerta contra {them}.", "Ganhar assim engana a diretoria, não a mim.", "Esse técnico pausou para quê? Beber água?", "Ganharam apesar do banco. Repito: apesar."],
     LOSS_F: ["{score}. Doeu, mas amanhã eu visto a camisa.", "Perder faz parte. Só não some, tá?", "Vi luta até o último round. Obrigado por isso.", "Fiquei triste, comi um pão, já estou melhor. Vamos.", "Contra {them} era difícil. Bora de novo.", "Ainda acredito. Teimosia ou amor, não sei.", "Levanta a cabeça, {us}. A temporada é longa."],

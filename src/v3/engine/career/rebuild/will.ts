@@ -1,5 +1,5 @@
 // O que pesa para alguém topar um clube que ainda não tem time: o tamanho do buraco, o passado do escudo e quem já assinou.
-import { dormantOrg, prestigeOf } from '../../../data/dormantOrgs.ts';
+import { COMEBACK, dormantOrg, prestigeOf } from '../../../data/dormantOrgs.ts';
 import { getAllRealPlayers } from '../../../data/realTeams.ts';
 import type { RealPlayer } from '../../../data/realTeams.ts';
 import { getUserClub, isBuilding } from '../shared.ts';
@@ -50,6 +50,17 @@ export function rebuildReach(state: FmCareerState): number {
   const org = dormantOrg(state.rebuild?.orgId);
   return (org ? prestigeOf(org) : 0) + (founders(state).some((f) => f.overall >= BIG_NAME) ? BIG_REACH : 0);
 }
+
+/** O aporte de quem criou o clube agora. */
+const NEW_BACK = 300;
+/** Quanto os donos ainda põem para trazer um time pronto, enquanto não há time. */
+export const ownersCapK = (state: FmCareerState): number => {
+  if (!isBuilding(state)) return 0;
+  const org = dormantOrg(state.rebuild?.orgId);
+  return org ? COMEBACK[org.temper].backK : NEW_BACK;
+};
+/** Vir com o time todo e com o dono pagando: a org grande convence mais. */
+export const ownersPull = (state: FmCareerState): number => { const org = dormantOrg(state.rebuild?.orgId); return 10 + (org?.temper === 'GIGANTE' ? 6 : 0); };
 
 /** O que este nome muda na conversa dos outros, se assinar. */
 export interface Draw {

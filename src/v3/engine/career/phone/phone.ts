@@ -59,6 +59,7 @@ export const commentSide = ({ k }: Pick<NetComment, 'k'>): NetSide => (/_F$|^m\.
 export const POOLS: Record<string, number> = {
   'c.WIN_F': 7, 'c.WIN_H': 7, 'c.LOSS_F': 7, 'c.LOSS_H': 7, 'c.TITLE_F': 3, 'c.TITLE_H': 2, 'c.OUT_F': 3, 'c.OUT_H': 3, 'c.RUN_F': 2, 'c.RUN_H': 3,
   'c.UPSET_F': 3, 'c.STAR_F': 3, 'c.ANY_F': 5, 'c.ANY_H': 7, 'c.RIVAL_R': 7,
+  'c.LINE_F': 3, 'c.LINE_H': 3, 'c.SOLD_F': 2, 'c.SOLD_H': 3,
   'a.PAZ_H': 16, 'a.IRONIA_H': 16, 'a.XINGA_H': 16, 'a.PAZ_F': 8, 'a.IRONIA_F': 8, 'a.XINGA_F': 8,
   'r.PAZ_H_G': 8, 'r.PAZ_H_B': 8, 'r.IRONIA_H_G': 8, 'r.IRONIA_H_B': 8, 'r.XINGA_H_G': 8, 'r.XINGA_H_B': 8, 'r.PAZ_F': 8, 'r.IRONIA_F': 8, 'r.XINGA_F': 8,
   'm.fan': 5, 'm.hate': 5, 'm.print': 6, 'm.pal': 4, pile: 8, back: 4, wrote: 4,
@@ -173,6 +174,9 @@ export const isTitleRun = (m: FmMatchRecord) => m.place?.[1] === 1;
 
 interface Lead { script: ScriptId; weight: number; facts: StoryFacts; /** Tem hora: um fato de agora puxou. */ hot?: true }
 
+/** Por quantos dias a line comprada ou vendida ainda é assunto de ligação. */
+const LINE_DAYS = 6;
+
 function leadsOf(state: FmCareerState, story: PhoneStory, rng: Rng): Lead[] {
   const club = getUserClub(state);
   const today = absDay(state);
@@ -215,6 +219,18 @@ function leadsOf(state: FmCareerState, story: PhoneStory, rng: Rng): Lead[] {
     add('pres_treta', 4, { who: print.who }, true);
     add('jorn_treta', 3, { who: print.who }, true);
     if (brand) add('patro_treta', 4, { who: print.who, brand }, true);
+  }
+
+  const line = (getDepth(state).lineDeals ?? []).find((d) => d.status === 'ASSINADA' && today > (d.closedDay ?? today) && today - d.closedDay! <= LINE_DAYS);
+  if (line) {
+    const met = { rival: line.clubName, rivalId: line.clubId, n: line.came ?? line.playerIds.length };
+    if (line.side === 'VENDA') add('torc_line', 4, met, true);
+    else {
+      add('pres_line', 3, met, true);
+      add('riv_line', 3, met, true);
+      const old = benchOf(club).find((p) => !line.playerIds.includes(p.id));
+      if (old) add('jog_line', 3, { ...met, ...about(old) }, true);
+    }
   }
 
   const opponent = state.lastMatchAbsWeek === absWeek(state) ? undefined : state.clubs.find((c) => c.id === state.nextOpponentId);
@@ -472,10 +488,10 @@ export const waitingCalls = (state: FmCareerState): PhoneCall[] => storyOf(state
 
 // ─── A rede ──────────────────────────────────────────────────────────────────
 
-export type NetScene = 'WIN' | 'LOSS' | 'TITLE' | 'OUT' | 'RUN' | 'UPSET' | 'STAR' | 'ANY' | 'RIVAL';
+export type NetScene = 'WIN' | 'LOSS' | 'TITLE' | 'OUT' | 'RUN' | 'UPSET' | 'STAR' | 'ANY' | 'RIVAL' | 'LINE' | 'SOLD';
 const CAST: Record<NetScene, NetSide[]> = {
   WIN: ['F', 'H', 'F'], LOSS: ['H', 'F', 'H'], TITLE: ['F', 'H', 'F'], OUT: ['H', 'F', 'H'], RUN: ['H', 'F', 'H'], UPSET: ['F', 'H', 'F'], STAR: ['F', 'H', 'F'],
-  ANY: ['H', 'F'], RIVAL: ['R', 'R', 'F'],
+  ANY: ['H', 'F'], RIVAL: ['R', 'R', 'F'], LINE: ['F', 'H', 'F'], SOLD: ['H', 'F', 'H'],
 };
 
 /** De que fala a rede depois do jogo, do assunto maior ao menor. */
