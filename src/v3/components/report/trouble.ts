@@ -11,6 +11,7 @@ const KEEP = 4;
 const STEPS = 8;
 const seen: Trouble[] = [];
 const trail: string[] = [];
+let tell: ((text: string) => void) | null = null;
 
 /** A mensagem e as duas primeiras linhas da pilha: com a versão, dá para achar o lugar no código. */
 function describe(what: unknown): string {
@@ -29,6 +30,7 @@ export function noteTrouble(what: unknown): void {
   }
   seen.push({ at: Date.now(), text, times: 1 });
   if (seen.length > KEEP) seen.shift();
+  tell?.(text);
 }
 
 export const troubles = (): readonly Trouble[] => seen;
@@ -41,8 +43,9 @@ const step = () => {
   if (trail.length > STEPS) trail.shift();
 };
 
-/** Uma vez, na abertura do jogo. */
-export function watchTrouble(): void {
+/** Uma vez, na abertura do jogo. `told` recebe cada erro novo, uma vez só. */
+export function watchTrouble(told?: (text: string) => void): void {
+  tell = told ?? null;
   step();
   watchSpot(step);
   addEventListener("error", (e) => noteTrouble(e.error ?? e.message));

@@ -186,8 +186,8 @@ export const looseId = (absWeek: number, i: number) => `rodada-${absWeek}-${i}`;
 const INTERVIEW_LIMIT = 12;
 const INTERVIEW_WEEKS = 2;
 
-const BYLINES = ['Redação HLTV', 'Lia Sandoval', 'Tomás Brandt', 'Ivo Marchetti', 'Nora Kessler'];
-const OUTLETS = ['HLTV', 'Dust2 Brasil', 'Mesa-redonda do CS', 'Rádio Clutch'];
+const BYLINES = ['Redação DRAFT5', 'Lia Sandoval', 'Tomás Brandt', 'Ivo Marchetti', 'Nora Kessler'];
+const OUTLETS = ['DRAFT5', 'Dust2 Brasil', 'Mesa-redonda do CS', 'Rádio Clutch'];
 
 type When = { season: number; week: number; /** Dia da semana, quando a carreira tem um. */ day?: number; /** Antes da carreira, a data. */ date?: string };
 type Written = { headline: string; lead: string; paragraphs: string[]; /** Outras manchetes para a mesma notícia, usadas quando a primeira já está na lista. */ others?: string[] };

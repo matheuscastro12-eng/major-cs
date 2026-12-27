@@ -7717,9 +7717,9 @@ header .venuePicker span {
 .fm-hero-bar::before { content: ""; position: absolute; inset: 0; background: var(--accent); transform: scaleX(var(--at)); transform-origin: 0 50%; animation: fm-hero-bar var(--m-count) var(--m-out) var(--m-press) backwards; }
 @keyframes fm-hero-bar { from { transform: scaleX(0.5); } }
 @container fm-work (width < 720px) {
-  .fm-hero { height: 540px; }
-  .fm-hero-tag { top: 108px; }
-  .fm-hero-stage { inset: 140px 2% 210px; }
+  .fm-hero { height: 584px; }
+  .fm-hero-tag { top: 156px; }
+  .fm-hero-stage { inset: 176px 2% 210px; }
   .fm-hero-star { bottom: 82px; left: -3cqw; width: 50cqw; }
   .fm-hero-star[data-side="them"] { right: -3cqw; }
   .fm-hero header > div { inset-inline: 70px; }

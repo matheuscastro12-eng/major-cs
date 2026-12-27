@@ -156,7 +156,7 @@ export default function HltvPortalPanel({
   return (
     <div className="hl">
       <div className="hl-head">
-        <h1>{t("hltv.hltv")}</h1>
+        <h1><span className="hl-brand">{t("hltv.hltv")}</span></h1>
         <Tabs label={t("hltv.secoesDoPortal")} base={base} value={QUIET[tab] ?? tab} items={items} />
         <div className="hl-extras" data-menu>
           {extras.map((x) => <a key={x.id} href={base + x.id} aria-current={tab === x.id ? "page" : undefined}>{x.label}</a>)}

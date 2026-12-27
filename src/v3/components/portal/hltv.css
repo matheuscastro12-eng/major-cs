@@ -17,6 +17,8 @@
   margin-bottom: 14px;
   border-bottom: 1px solid var(--line);
 }
+/* A marca da DRAFT5: amarelo sobre escuro nos dois temas. */
+.hl-brand { display: inline-block; padding: 7px 12px 6px 10px; border-radius: 4px; background: #11151b; color: #ffc500; font: italic 800 26px/1 var(--display); letter-spacing: 0.02em; }
 .hl .hl-head h1 { align-self: center; margin: 0; font: 800 26px/1 var(--display); }
 .hl .hl-head .tabs { flex: 1; min-width: 0; margin: 0 0 -1px; border: 0; background: none; }
 .hl .hl-head .tabs a { min-height: 48px; padding-block: 0; }
@@ -314,7 +316,9 @@
 }
 @container portal (max-width: 620px) {
   .hl .hl-head { flex-wrap: wrap; }
-  .hl .hl-head h1 { min-height: 44px; display: grid; align-items: center; }
+  /* A marca da DRAFT5: amarelo sobre escuro nos dois temas. */
+.hl-brand { display: inline-block; padding: 7px 12px 6px 10px; border-radius: 4px; background: #11151b; color: #ffc500; font: italic 800 26px/1 var(--display); letter-spacing: 0.02em; }
+.hl .hl-head h1 { min-height: 44px; display: grid; align-items: center; }
   .hl .hl-extras { margin-left: auto; }
   .hl .hl-head .tabs { flex: 0 0 100%; order: 1; }
   .hl .hl-field:has(> .hl-lead-text) { display: flex; flex-direction: column-reverse; align-items: stretch; }

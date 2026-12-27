@@ -10,4 +10,4 @@ const NAME: Record<Exclude<SoloPage, "hltv">, TranslationKey> = {
   hub: tk("solo.semana"), celular: tk("rp.shell.d.CELULAR"), atleta: tk("roster.jogador"), evolucao: tk("solo.habilidades"), dinheiro: tk("solo.g.money"),
   vestiario: tk("career.vestiario"), radar: tk("rp.shell.radar"), jornada: tk("solo.jornada"), trofeus: tk("rp.shell.trophies"),
 };
-export const soloPageName = (page: SoloPage): string => (page === "hltv" ? "HLTV" : t(NAME[page]));
+export const soloPageName = (page: SoloPage): string => (page === "hltv" ? "DRAFT5" : t(NAME[page]));
