@@ -1,5 +1,6 @@
 import { useI18n, td } from "../i18n";
 import type { HltvInterviewOption } from "../engine/hltv/hltvEngine";
+import { oneMode } from "../openModes";
 import { PhonePanel } from "./BackstageOverlays";
 import { Archive } from "./portal/ArticlePage";
 import EventsPage from "./portal/EventsPage";
@@ -110,7 +111,7 @@ function NeedsCareer({ title, what }: { title: string; what: string }) {
       <small>{t("hltv.portalDoCircuito")}</small>
       <h1>{td(title)}</h1>
       <p>{t("hltv.comeceUmaCarreiraDeTecnicoOu", { what })}</p>
-      <a className="action" href="#hub">{t("hltv.escolherUmModo")}</a>
+      <a className="action" href={oneMode ? "#carreira" : "#hub"}>{t(oneMode ? "landing.jogar" : "hltv.escolherUmModo")}</a>
     </div>
   );
 }

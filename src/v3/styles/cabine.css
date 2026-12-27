@@ -1482,6 +1482,9 @@ th {
 .modes {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
+.modes[data-one] {
+  grid-template-columns: minmax(0, 1fr);
+}
 .modes article {
   --ink: #94c5f2;
   min-height: clamp(344px, 29vw, 440px);

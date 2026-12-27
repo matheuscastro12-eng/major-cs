@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { REAL_CLUBS } from "../data/realTeams";
 import { ACHIEVEMENTS, getUnlockedTitles } from "../engine/profile";
 import type { UserProfile, ProfilePatch } from "../engine/profile";
+import { oneMode, reachable } from "../openModes";
 import { Icon } from "./CsIcons";
 import { Identity } from "./CentralHub";
 import { Logo } from "./PlayerJerseyPortrait";
@@ -17,7 +18,9 @@ export default function ProfileScreen({
   children: ReactNode;
 }) {
   const { t } = useI18n(),
-    [saved, mark] = useState(false);
+    [saved, mark] = useState(false),
+    // Conquista de modo fechado só aparece para quem já a ganhou.
+    shown = ACHIEVEMENTS.filter((a) => reachable(a) || p.achievements[a.id]);
   return (
     <main className="profile" data-screen-in>
       <h1>{t("profile.credencial")}</h1>
@@ -68,9 +71,9 @@ export default function ProfileScreen({
       <div className="flex">
         <a href="#hltv/noticias">{t("app.hltvVivo")}</a>
         <a href="#hltv/hall">{t("app.hallDaFama")}</a>
-        <a href="#hub">{t("hub.modosDeJogo")}</a>
+        <a href="#hub">{t(oneMode ? "app.central" : "hub.modosDeJogo")}</a>
       </div>
-      <h2 className="division">{t("profile.salaDeTrofeus")}{" "}<small>{t("profile.conquistas", { count: Object.keys(p.achievements).length, count2: ACHIEVEMENTS.length })}</small>
+      <h2 className="division">{t("profile.salaDeTrofeus")}{" "}<small>{t("profile.conquistas", { count: Object.keys(p.achievements).length, count2: shown.length })}</small>
       </h2>
       {!p.trophies.length && (
         <p>{t("profile.nenhumTrofeuAindaValeTituloDe")}</p>
@@ -79,7 +82,7 @@ export default function ProfileScreen({
         <strong key={entry.id}>{td(entry.label)}</strong>
       ))}
       <div className="grid trophies">
-        {ACHIEVEMENTS.map((a) => (
+        {shown.map((a) => (
           <section key={a.id} className={p.achievements[a.id] ? "earned" : ""}>
             <Icon name="MAJOR" size={32} />
             <small>{t("profile.xp", { mode: td(a.mode), xp: a.xp })}</small>

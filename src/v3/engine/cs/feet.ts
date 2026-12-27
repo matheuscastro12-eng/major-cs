@@ -5,6 +5,7 @@ import { hurry, note } from './combat.ts';
 import { EXPOSED, turn } from './ground.ts';
 import type { Watch } from './ground.ts';
 import { CROUCH, eyeHeight, TAG_BACK, WALK } from './guns.ts';
+import { burnsAt } from './nades.ts';
 import { between, gunOf, lasting, nearestEnemy, opposite, quiet, roll, topSpeed } from './state.ts';
 import type { Bot, PeekKind, Sim, Stage } from './state.ts';
 import type { Field } from './world.ts';
@@ -36,10 +37,22 @@ export function drive(st: Stage, s: Sim, b: Bot, dt: number): void {
     else if (b.mode === 'hold') settle(st, s, b, top);
   }
   if (b.hop) return;
+  if (s.fires.length && !b.scald) skirt(s, b);
   duck(w, b, want.crouch, dt);
   if (b.low > 0.5) want.speed = Math.min(want.speed, top * CROUCH);
   walk(w, b, want.dx * want.speed, want.dz * want.speed, want.counter, dt, want.glide);
 }
+
+/** Ninguém pisa no fogo por conta própria, nem no strafe do duelo: chega na borda e para. */
+function skirt(s: Sim, b: Bot): void {
+  if (want.speed <= 0) return;
+  const [x, z] = [b.x + want.dx * EDGE_M, b.z + want.dz * EDGE_M];
+  const fire = burnsAt(s, x, b.y, z, 0.2);
+  if (!fire || Math.hypot(x - fire.x, z - fire.z) >= Math.hypot(b.x - fire.x, b.z - fire.z)) return;
+  want.speed = b.stuck = 0;
+  want.counter = true;
+}
+const EDGE_M = 0.4;
 
 // ─── Andar pela rota ─────────────────────────────────────────────────────────
 

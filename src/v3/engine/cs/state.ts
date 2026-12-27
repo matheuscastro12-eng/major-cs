@@ -147,6 +147,8 @@ export interface Bot extends Body {
   help?: number;
   /** Falta um triz para plantar ou desarmar: não solta nem tomando tiro. */
   stick: boolean;
+  /** O fogo o pegou e ele está correndo para fora. */
+  scald?: boolean;
   /** Para onde pisa agora, e quando refaz a conta. */
   stepX: number;
   stepZ: number;

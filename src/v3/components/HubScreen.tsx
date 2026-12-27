@@ -5,11 +5,12 @@ import * as F from "../engine/career/fmCareer";
 import * as S from "../engine/solo/soloCareer";
 import { pickCover } from "../engine/hltv/hltvEngine";
 import type { UtState } from "../engine/ut/types";
+import { oneMode } from "../openModes";
 import { Modes } from "./LandingPage";
 import { Logo } from "./PlayerJerseyPortrait";
 import { headlineOf } from "./portal/tale";
 
-/** Três saves separados, e um caminho curto para o que continua de onde parou. */
+/** Os saves dos modos abertos, e um caminho curto para o que continua de onde parou. */
 export default function HubScreen({
   fm,
   solo,
@@ -51,10 +52,10 @@ export default function HubScreen({
     ];
   return (
     <>
-      <h2 className="division">{t("hub.modosDeJogo")}{" "}<small>{t("hub.tresSavesIndependentes")}</small>
+      <h2 className="division">{oneMode ? t("landing.carreiraDeTecnico") : <>{t("hub.modosDeJogo")}{" "}<small>{t("hub.tresSavesIndependentes")}</small></>}
         {fm && <a className="saves-link" href="#carreira/saves">{t("saves.menu")}</a>}
       </h2>
-      <Modes saves={[!!fm, !!solo, !!ut]} />
+      <Modes saves={{ carreira: !!fm, solo: !!solo, ut: !!ut }} />
       {(fm || solo || ut) && (
         <div className="grid resume">
           {fm && club && (

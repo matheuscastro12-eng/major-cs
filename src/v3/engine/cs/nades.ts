@@ -5,7 +5,7 @@ import { eyeHeight } from './guns.ts';
 import { turn } from './ground.ts';
 import type { LineUp } from './ground.ts';
 import { roll, TICK } from './state.ts';
-import type { Bot, Nade, Report, Sim, Stage, Toss } from './state.ts';
+import type { Bot, Cloud, Nade, Report, Sim, Stage, Toss } from './state.ts';
 import type { EngineWorld } from './world.ts';
 
 /** Gravidade da granada no CS: dois quintos da normal. */
@@ -21,6 +21,8 @@ const FUSE: Record<UtilityId, number> = { flash: 1.6, he: 1.6, smoke: 9, molotov
 export const SMOKE_SECONDS = 18.5;
 export const FIRE_SECONDS = 7;
 export const FIRE_R = 3.4;
+/** Até que diferença de altura ele pega. */
+const FIRE_UP = 1.3;
 const HE_R = 9;
 /** Tempo entre puxar o pino e a granada sair da mão. */
 export const WINDUP = 0.55;
@@ -178,10 +180,10 @@ export function flyNades(st: Stage, s: Sim, dt: number, report: Report): void {
     // O fogo queima cinco vezes por segundo.
     if (s.tick % 6 === 0) {
       for (const f of s.fires) {
+        if (doused(s, f)) continue;
         const r = fireRadius(f.born, s.t);
         for (const b of s.bots) {
-          if (!b.alive || Math.hypot(b.x - f.x, b.z - f.z) > r || Math.abs(b.y - f.y) > 1.3) continue;
-          if (s.smokes.some((c) => Math.hypot(c.x - f.x, c.z - f.z) < SMOKE_R)) continue;
+          if (!b.alive || Math.hypot(b.x - f.x, b.z - f.z) > r || Math.abs(b.y - f.y) > FIRE_UP) continue;
           const by = s.bots[f.by];
           if (by.side !== b.side) hurt(s, b, by, 8 * Math.min(1, 0.4 + (s.t - f.born) * 0.5), -1, 0, 0, report);
         }
@@ -189,6 +191,11 @@ export function flyNades(st: Stage, s: Sim, dt: number, report: Report): void {
     }
   }
 }
+
+/** O fogo que queima neste ponto, já com o tamanho que vai ter, ou nenhum. Debaixo de fumaça ele apaga. */
+export const burnsAt = (s: Sim, x: number, y: number, z: number, pad = 0): Cloud | undefined =>
+  s.fires.find((f) => Math.hypot(x - f.x, z - f.z) < FIRE_R + pad && Math.abs(y - f.y) <= FIRE_UP + pad && !doused(s, f));
+const doused = (s: Sim, f: Cloud): boolean => s.smokes.some((c) => Math.hypot(c.x - f.x, c.z - f.z) < SMOKE_R);
 
 export const fireRadius = (born: number, t: number): number => FIRE_R * Math.min(1, 0.35 + (t - born) * 0.9);
 
