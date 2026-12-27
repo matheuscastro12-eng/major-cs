@@ -34,7 +34,8 @@ describe('virada da temporada', () => {
     expect(s.board.expectation).toBe(`Atingir o top ${s.boardroom.expectedRank} do VRS`);
     expect([s.boardroom.startRank, s.boardroom.startAbsWeek]).toEqual([F.getUserClub(s).vrsRank, F.absWeek(s)]);
     const { ask, verdict, trust, toRank, askedRank } = s.seasonReview!;
-    expect([ask, verdict]).toEqual([last.board.expectation, last.boardroom.met || toRank <= askedRank ? 'CUMPRIU' : 'NAO']);
+    // Quem cumpriu antes do prazo recebeu um pedido maior: o balanço mostra o do começo do ano.
+    expect([ask, verdict]).toEqual([last.boardroom.met?.ask ?? last.board.expectation, last.boardroom.met || toRank <= askedRank ? 'CUMPRIU' : 'NAO']);
     // A confiança do balanço é a que a virada deixou: nenhum prazo de patrocinador vence por cima dela.
     expect(trust![1]).toBe(s.board.confidence);
     expect(s.boardroom.notes![0]).toMatchObject({ kind: verdict, delta: trust![1] - trust![0] });

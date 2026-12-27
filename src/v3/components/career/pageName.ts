@@ -16,6 +16,7 @@ export const PAGE_NAME: Record<PageId, TranslationKey> = {
   calendario: tk("career.calendario"),
   elenco: tk("career.elenco"),
   tatica: tk("career.taticaETreino"),
+  treinos: tk("career.treinos"),
   sala: tk("career.salaDeDemo"),
   vestiario: tk("career.vestiario"),
   staff: tk("career.comissaoEAgenda"),

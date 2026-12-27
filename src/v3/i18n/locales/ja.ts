@@ -8732,5 +8732,14 @@ const catalog: Catalog = {
   "chem.pair.POUCO": "まだ一緒に過ごした時間が少ない",
   "chem.plan.two": "2人だけ",
   "fm.note.outing": "サーバーの外：{what}",
+  "career.treinos": "スクリム",
+  "fm.stop.date": "{tag}とのスクリム",
+  "fm.event.date": "今日は{tag}とのスクリムがあります",
+  "fm.detail.date": "グループから観戦して好きな時に介入するか、スタッフに任せましょう。約束した内容で24ラウンドを戦います。",
+  "fm.choice.dateStaff": "スタッフに任せる",
+  "fm.choice.dateOff": "キャンセルして休む",
+  "training.dated": "{club}と約束済みです。この日の練習を変えるとキャンセルになり、評判が下がります。",
+  "training.group": "スクリムグループを開く",
+  "prep.card.pistolOn": "ピストル練習済み",
 };
 export default catalog;

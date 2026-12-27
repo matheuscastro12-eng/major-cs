@@ -4,17 +4,20 @@ import type { RealClub, RealPlayer } from '../../../data/realTeams.ts';
 import { getActiveTournamentForWeek, homeRegion, isHomeWeek } from '../../../data/tournaments.ts';
 import type { VenueThemeId } from '../../../data/tournaments.ts';
 import type { MapId, PlayerAttributes } from '../../../types.ts';
-import { ATTR, clamp, mapDisplayName } from '../../career.ts';
+import { ATTR, mapDisplayName } from '../../career.ts';
 import { shiftFans } from '../../hltv/hltvEngine.ts';
 import { CALL_LESSON, isDrillKey, learnCall, learnCalls } from '../callDrill.ts';
 import { rereadDemo } from '../demo.ts';
 import { STAFF_CATALOG } from '../market.ts';
 import {
-  absWeek, book, drawKey, getUserClub, isBuilding, hiredStaffLevel, lineupStrength, lowerFirst, mean, pushInbox, pushNews, rngFor, rungOf, shiftChemistry, staffLevel, startersOf, syncFinances,
-  updateClub, updateUserPlayers, winProbability,
+  absWeek, book, drawKey, getUserClub, isBuilding, hiredStaffLevel, lowerFirst, mean, pushInbox, pushNews, rngFor, rungOf, shiftChemistry, staffLevel, startersOf, syncFinances,
+  updateClub, updateUserPlayers,
 } from '../shared.ts';
 import { addNote, freeDays, getDiary, MATCH_DAY, trainedDays, withDiary } from '../diary.ts';
 import type { FmCareerState, FmDiary, FmTrainingFocus, FmWorkday, StaffRole } from '../types.ts';
+import { sharedTier } from '../scrim/groups.ts';
+import { CALL_FATIGUE, playAgainst } from '../scrim/play.ts';
+import { dropBroken, scrimDates, validSetup } from '../scrim/room.ts';
 import { blockGains } from './blockGains.ts';
 import type { BlockGain } from './blockGains.ts';
 import { activePromises, creditIndividualTraining, growPairs, weeklySessions } from './lockerRoom.ts';
@@ -23,7 +26,7 @@ import { learnBook, learnPlay, weakestPlay } from './playbook.ts';
 import { getPersonalityTraits, raiseKnowledge } from './scouting.ts';
 import { attributesForLevel, rollStaffCandidates, STAFF_ROLES } from './staffPool.ts';
 import { getDepth, isMapId, pct, REGION_UTC, round1, withDepth } from './state.ts';
-import type { PlayerCondition, PlayerPromise, ScrimResult, StaffAttributes, StoredCondition, TrainingBlock, TrainingBlockKind, WeekBlocks } from './types.ts';
+import type { PlayerCondition, PlayerPromise, StaffAttributes, StoredCondition, TrainingBlock, TrainingBlockKind, WeekBlocks } from './types.ts';
 
 // ─── Comissão ────────────────────────────────────────────────────────────────
 
@@ -184,7 +187,8 @@ export const mediaDayK = (state: FmCareerState): number => Math.max(1, Math.roun
 const SCRIM_RANK_GAP = 18;
 /** Carga de um bloco. Scrim interna rende metade da scrim contra outro time, e cansa metade. */
 const INTERNAL_LOAD = { fatigue: 2, burnout: 0.7 };
-const blockLoad = (block: TrainingBlock): { fatigue: number; burnout: number } => (block.kind === 'SCRIM' && !block.opponentId ? INTERNAL_LOAD : TRAINING_BLOCKS[block.kind]);
+const blockLoad = (block: TrainingBlock): { fatigue: number; burnout: number } => (block.kind === 'SCRIM' && !block.opponentId ? INTERNAL_LOAD
+  : { ...TRAINING_BLOCKS[block.kind], fatigue: TRAINING_BLOCKS[block.kind].fatigue + (block.scrim?.calls?.length ?? 0) * CALL_FATIGUE });
 /** Do terceiro dia do mesmo treino em diante o elenco enjoa: cansa mais, aprende metade e a moral cai. */
 export const SAME_AGAIN = { from: 3, load: 1.5, morale: -1, learn: 0.5 } as const;
 
@@ -195,13 +199,14 @@ export function canScrimAgainst(state: FmCareerState, opponentId: string): { ok:
   const opponent = state.clubs.find((c) => c.id === opponentId);
   if (!opponent || opponentId === state.userClubId) return { ok: false, reason: 'Clube fora do circuito.' };
   if (opponentId === state.nextOpponentId) return { ok: false, reason: `${opponent.name} é o adversário da semana e não abre o jogo.` };
-  if (rungOf(getUserClub(state).vrsRank) - rungOf(opponent.vrsRank) > SCRIM_RANK_GAP) return { ok: false, reason: `${opponent.name} só treina com times mais perto do topo.` };
+  if (rungOf(getUserClub(state).vrsRank) - rungOf(opponent.vrsRank) > SCRIM_RANK_GAP && !sharedTier(state, opponentId)) return { ok: false, reason: `${opponent.name} só treina com times mais perto do topo.` };
   return { ok: true, reason: '' };
 }
 
 function validBlock(state: FmCareerState, block: TrainingBlock): boolean {
   return !!TRAINING_BLOCKS[block.kind] && (block.mapId === undefined || isMapId(block.mapId))
     && (!block.opponentId || (block.kind === 'SCRIM' && canScrimAgainst(state, block.opponentId).ok))
+    && (!block.scrim || (block.kind === 'SCRIM' && !!block.opponentId && !!block.mapId && validSetup(state, block.mapId, block.scrim)))
     && (!block.playId || (block.kind === 'UTILITARIO' && !!livePlay(state, block.playId) && (!block.mapId || livePlay(state, block.playId)!.mapId === block.mapId)))
     && (!block.callId || (block.kind === 'UTILITARIO' && !block.playId && isDrillKey(block.callId)))
     && (!block.playerId || ((block.kind === 'AIM_DM' || block.kind === 'UTILITARIO') && getUserClub(state).players.some((p) => p.id === block.playerId)));
@@ -210,13 +215,13 @@ function validBlock(state: FmCareerState, block: TrainingBlock): boolean {
 /** Grava os cinco blocos, de segunda a sexta, e liga a agenda. Bloco inválido devolve o mesmo estado. */
 export function setWeeklySchedule(state: FmCareerState, blocks: TrainingBlock[]): FmCareerState {
   if (blocks.length !== 5 || !blocks.every((b) => validBlock(state, b))) return state;
-  return withDepth(state, { schedule: { ...getWeeklySchedule(state), blocks: blocks.map((b) => ({ ...b })) as WeekBlocks, active: true } });
+  return dropBroken(withDepth(state, { schedule: { ...getWeeklySchedule(state), blocks: blocks.map((b) => ({ ...b })) as WeekBlocks, active: true } }));
 }
 
 /** Troca um dia (0 = segunda). */
 export const setTrainingBlock = (state: FmCareerState, day: number, block: TrainingBlock): FmCareerState =>
   (Number.isInteger(day) && day >= 0 && day < 5 && validBlock(state, block)
-    ? withDepth(state, { schedule: { ...getWeeklySchedule(state), blocks: getWeeklySchedule(state).blocks.map((b, i) => (i === day ? { ...block } : b)) as WeekBlocks, active: true } })
+    ? dropBroken(withDepth(state, { schedule: { ...getWeeklySchedule(state), blocks: getWeeklySchedule(state).blocks.map((b, i) => (i === day ? { ...block } : b)) as WeekBlocks, active: true } }))
     : state);
 
 /** A folga combinada numa conversa, contra a agenda que a cumpre. */
@@ -244,7 +249,7 @@ export function restDuty(state: FmCareerState): RestDuty | null {
   const short = Math.max(0, promise.target - have);
   const drilled = drilledDays(state);
   // Os dias mais perto do jogo saem primeiro. O treino que corrige um erro fica por último.
-  const swap = work.length < short ? [] : work.sort((a, b) => Number(drilled.includes(a)) - Number(drilled.includes(b)) || b - a).slice(0, short).sort();
+  const swap = work.length < short ? [] : work.sort((a, b) => Number(!!blocks[a].scrim) - Number(!!blocks[b].scrim) || Number(drilled.includes(a)) - Number(drilled.includes(b)) || b - a).slice(0, short).sort();
   return { promise, have, next, swap };
 }
 
@@ -263,7 +268,7 @@ export function grantRest(state: FmCareerState): FmCareerState {
   const duty = restDuty(state);
   if (!duty?.swap.length) return state;
   const { blocks } = getWeeklySchedule(state);
-  const swapped = [...duty.swap.map((day) => ({ day, block: blocks[day] })), ...(duty.promise.swapped ?? [])];
+  const swapped = [...duty.swap.map((day) => ({ day, block: scrimDates(state).find((d) => d.day === day)?.before ?? blocks[day] })), ...(duty.promise.swapped ?? [])];
   const next = withDepth(state, { promises: getDepth(state).promises.map((p) => (p.id === duty.promise.id ? { ...p, swapped } : p)) });
   return duty.swap.reduce((s, day) => setTrainingBlock(s, day, { kind: 'DESCANSO' }), next);
 }
@@ -313,7 +318,7 @@ const drilledDays = (state: FmCareerState) => state.workPlan?.schedule?.days ?? 
 export function fillWeek(state: FmCareerState, focus: FmTrainingFocus, mapId: MapId): FmCareerState {
   const schedule = getWeeklySchedule(state);
   const week = focusWeek(focus, mapId);
-  const fill = (blocks: WeekBlocks, kept: (day: number) => boolean) => blocks.map((b, i) => (kept(i) || b.playerId ? b : week[i])) as WeekBlocks;
+  const fill = (blocks: WeekBlocks, kept: (day: number) => boolean) => blocks.map((b, i) => (kept(i) || b.playerId || b.scrim ? b : week[i])) as WeekBlocks;
   const done = trainedDays(state);
   const plan = state.workPlan;
   const next = plan?.schedule ? { ...state, workPlan: { ...plan, schedule: { ...plan.schedule, blocks: fill(plan.schedule.blocks, () => false) } } } : state;
@@ -324,7 +329,7 @@ export function fillWeek(state: FmCareerState, focus: FmTrainingFocus, mapId: Ma
 export function focusOf(state: FmCareerState, aside: readonly number[] = []): FmTrainingFocus | null {
   const { blocks } = getWeeklySchedule(state);
   const fixed = [...drilledDays(state), ...aside];
-  return (Object.keys(FOCUS_WEEK) as FmTrainingFocus[]).find((f) => blocks.every((b, i) => b.playerId || fixed.includes(i) || b.kind === FOCUS_WEEK[f][i])) ?? null;
+  return (Object.keys(FOCUS_WEEK) as FmTrainingFocus[]).find((f) => blocks.every((b, i) => b.playerId || b.scrim || fixed.includes(i) || b.kind === FOCUS_WEEK[f][i])) ?? null;
 }
 
 /** Chance de cada atributo treinado subir num dia, antes da dedicação de cada um. */
@@ -349,26 +354,13 @@ function shiftProficiency(state: FmCareerState, change: Partial<Record<'utility'
 
 /** Domínio que um dia ensina: o de jogada, a uma só; a scrim e o bootcamp, ao livro inteiro do mapa, que divide. */
 export const PLAY_LESSON = 26;
-const SCRIM_LESSON = 28;
 const INTERNAL_LESSON = 17;
 const CAMP_LESSON = 24;
 
-/** Joga a scrim: o resultado não vale ranking, mas adversário forte ensina mais. */
-function playScrim(state: FmCareerState, day: number, mapId: MapId, opponent: RealClub | undefined): FmCareerState {
-  const starters = startersOf(getUserClub(state)).map((p) => p.id);
-  const gap = opponent ? lineupStrength(opponent) - lineupStrength(getUserClub(state)) : -4;
-  let next = growPairs(learnBook(state, mapId, opponent ? SCRIM_LESSON + clamp(gap * 1.4, -6, 11) : INTERNAL_LESSON), starters, opponent ? 2.4 : 1.5);
-  if (!opponent) return next;
-  const rng = rngFor(state, `scrim-${day}`);
-  const share = clamp(winProbability(-gap) + (rng() - 0.5) * 0.3, 0.15, 0.85);
-  const roundsUser = Math.round(24 * share);
-  const result: ScrimResult = {
-    id: `scrim-${state.nextSerial}`, absWeek: absWeek(state), opponentId: opponent.id, opponentName: opponent.name, mapId, roundsUser, roundsOpponent: 24 - roundsUser,
-  };
-  next = withDepth({ ...next, nextSerial: state.nextSerial + 1 }, { scrims: [result, ...getDepth(next).scrims].slice(0, 30) });
-  // Quem treina junto se conhece.
-  return raiseKnowledge(next, Object.fromEntries(startersOf(opponent).map((p) => [p.id, 6])));
-}
+/** Scrim contra outro time, ou entre os próprios jogadores quando ninguém foi marcado. */
+const playScrim = (state: FmCareerState, day: number, mapId: MapId, opponent: RealClub | undefined, block: TrainingBlock): FmCareerState =>
+  (opponent ? playAgainst(state, day, mapId, opponent, block)
+    : growPairs(learnBook(state, mapId, INTERNAL_LESSON), startersOf(getUserClub(state)).map((p) => p.id), 1.5));
 
 const isWork = (kind: TrainingBlockKind): boolean => kind !== 'DESCANSO' && kind !== 'MEDIA_DAY';
 
@@ -391,7 +383,7 @@ function runBlock(state: FmCareerState, block: TrainingBlock, day: number): FmCa
     case 'SCRIM': {
       // A agenda se repete: o adversário marcado pode ter virado o da semana. Aí a scrim é interna.
       const opponent = block.opponentId && canScrimAgainst(state, block.opponentId).ok ? state.clubs.find((c) => c.id === block.opponentId) : undefined;
-      next = playScrim(next, day, mapId, opponent);
+      next = playScrim(next, day, mapId, opponent, block);
       break;
     }
     case 'UTILITARIO':
@@ -441,7 +433,10 @@ export function settleBlock(state: FmCareerState, block: TrainingBlock): Trainin
   const { playId, ...open } = block, play = livePlay(state, playId);
   const fixed: TrainingBlock = { ...(play || !playId ? block : open), ...(usesMap(block.kind) ? { mapId: play?.mapId ?? block.mapId ?? state.selectedMapId } : {}) };
   if (fixed.kind === 'UTILITARIO') fixed.playId ??= weakestPlay(state, fixed.mapId!);
-  if (fixed.opponentId && !canScrimAgainst(state, fixed.opponentId).ok) delete fixed.opponentId;
+  if (fixed.opponentId && !canScrimAgainst(state, fixed.opponentId).ok) {
+    delete fixed.opponentId;
+    delete fixed.scrim;
+  }
   return fixed;
 }
 

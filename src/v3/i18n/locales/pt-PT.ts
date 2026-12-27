@@ -8732,5 +8732,14 @@ const catalog: Catalog = {
   "chem.pair.POUCO": "Ainda conviveram pouco",
   "chem.plan.two": "Só uma dupla",
   "fm.note.outing": "Fora do servidor: {what}",
+  "career.treinos": "Treinos",
+  "fm.stop.date": "Treino contra {tag}",
+  "fm.event.date": "Hoje há treino contra {tag}",
+  "fm.detail.date": "Assiste no grupo e intervém quando quiseres, ou deixa com a equipa técnica: ela joga as 24 rondas com o que foi combinado.",
+  "fm.choice.dateStaff": "Deixar com a equipa técnica",
+  "fm.choice.dateOff": "Desmarcar e descansar",
+  "training.dated": "Marcado com {club}. Trocar o treino do dia desmarca e custa reputação.",
+  "training.group": "Abrir os grupos de treino",
+  "prep.card.pistolOn": "Pistola treinada",
 };
 export default catalog;

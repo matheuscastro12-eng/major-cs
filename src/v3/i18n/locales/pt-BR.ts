@@ -8731,4 +8731,13 @@ export default {
   "chem.pair.POUCO": "Ainda conviveram pouco",
   "chem.plan.two": "Só uma dupla",
   "fm.note.outing": "Fora do servidor: {what}",
+  "career.treinos": "Treinos",
+  "fm.stop.date": "Treino contra {tag}",
+  "fm.event.date": "Hoje tem treino contra {tag}",
+  "fm.detail.date": "Assista no grupo e intervenha quando quiser, ou deixe com a comissão: ela joga os 24 rounds com o que foi combinado.",
+  "fm.choice.dateStaff": "Deixar com a comissão",
+  "fm.choice.dateOff": "Desmarcar e descansar",
+  "training.dated": "Marcado com {club}. Trocar o treino do dia desmarca e custa reputação.",
+  "training.group": "Abrir grupos de treino",
+  "prep.card.pistolOn": "Pistol treinado",
 } as const;

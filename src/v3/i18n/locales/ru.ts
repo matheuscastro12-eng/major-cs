@@ -8732,5 +8732,14 @@ const catalog: Catalog = {
   "chem.pair.POUCO": "Пока мало времени провели вместе",
   "chem.plan.two": "Только один дуэт",
   "fm.note.outing": "Вне сервера: {what}",
+  "career.treinos": "Скримы",
+  "fm.stop.date": "Скрим против {tag}",
+  "fm.event.date": "Сегодня скрим против {tag}",
+  "fm.detail.date": "Смотрите его из группы и вмешивайтесь, когда нужно, или доверьте штабу: он сыграет 24 раунда по договорённости.",
+  "fm.choice.dateStaff": "Доверить штабу",
+  "fm.choice.dateOff": "Отменить и отдохнуть",
+  "training.dated": "Договорились с {club}. Смена тренировки дня отменит скрим и ударит по репутации.",
+  "training.group": "Открыть группы скримов",
+  "prep.card.pistolOn": "Пистолетки отработаны",
 };
 export default catalog;

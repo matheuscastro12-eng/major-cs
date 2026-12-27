@@ -41,8 +41,8 @@ const learned = (state: FmCareerState, key: string, amount: number): number => {
   return round1(pct(level + amount * (1 + getStaffAttributes(state).tatica / 200) * (1 - level / 120)));
 };
 export const learnCall = (state: FmCareerState, key: string, amount: number): FmCareerState => (isDrillKey(key) ? save(state, { [key]: learned(state, key, amount) }) : state);
-/** No bootcamp passa-se por todas, um pouco cada. */
-export const learnCalls = (state: FmCareerState): FmCareerState => save(state, Object.fromEntries(DRILL_KEYS.map((key) => [key, learned(state, key, CAMP_LESSON)])));
+/** No bootcamp e na scrim de calls passa-se por todas, um pouco cada. */
+export const learnCalls = (state: FmCareerState, amount = CAMP_LESSON): FmCareerState => save(state, Object.fromEntries(DRILL_KEYS.map((key) => [key, learned(state, key, amount)])));
 
 /** Depois do mapa: cada chamada do banco que saiu ensina um pouco. */
 export const creditCallDrills = (state: FmCareerState, calls: readonly CallRecord[] = []): FmCareerState =>

@@ -8732,5 +8732,14 @@ const catalog: Catalog = {
   "chem.pair.POUCO": "Ils ont encore passé peu de temps ensemble",
   "chem.plan.two": "Un seul duo",
   "fm.note.outing": "Hors du serveur : {what}",
+  "career.treinos": "Scrims",
+  "fm.stop.date": "Scrim contre {tag}",
+  "fm.event.date": "Scrim contre {tag} aujourd’hui",
+  "fm.detail.date": "Suivez-le depuis le groupe et intervenez quand vous voulez, ou laissez le staff jouer les 24 manches avec ce qui a été convenu.",
+  "fm.choice.dateStaff": "Laisser le staff gérer",
+  "fm.choice.dateOff": "Annuler et se reposer",
+  "training.dated": "Prévu avec {club}. Changer la séance du jour l’annule et coûte de la réputation.",
+  "training.group": "Ouvrir les groupes de scrim",
+  "prep.card.pistolOn": "Pistolets travaillés",
 };
 export default catalog;

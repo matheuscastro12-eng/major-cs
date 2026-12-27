@@ -19,6 +19,7 @@ import { firstDayOf, getDiary, trainedDays, withDiary } from './diary.ts';
 import { mapPlays, playCards } from './playCards.ts';
 import type { PlayOn, RehearsedCall } from './playCards.ts';
 import { ANSWER_SHARE, isPlanReady, planFocus, TOPIC_BLOCK } from './review.ts';
+import type { ScrimSetup } from './scrim/types.ts';
 import { rivalRoutine } from './rivalForm.ts';
 import { absWeek, drawPrefix, startersOf } from './shared.ts';
 import { storyCards } from './story/effects.ts';
@@ -220,11 +221,19 @@ export const BLOCK_SHARPENS: Partial<Record<TrainingBlockKind, { when: MatchTopi
   BOOTCAMP: [{ when: 'RETAKE', share: 0.5 }, { when: 'EXECUTE', share: 0.5 }, { when: 'TRADES', share: 0.5 }],
 };
 /** O mesmo para um bloco marcado. O dia de jogada afia o que ela faz: a entrada de TR, a retomada ou o primeiro duelo de CT. */
-export function sharpensOf(state: FmCareerState, { kind, playId, callId }: TrainingBlock): { when: MatchTopic; share: number }[] {
+export function sharpensOf(state: FmCareerState, { kind, playId, callId, scrim }: TrainingBlock): { when: MatchTopic; share: number }[] {
   // Ensaio de chamada rende quando o técnico chama, e não na média do mapa.
   if (callId) return [];
+  const aim = scrim && scrimTopic(state, scrim);
+  // O dia é um só: metade no que se combinou, metade nas trocas que toda scrim cobra.
+  if (aim) return aim === 'PISTOL' ? [{ when: 'TRADES', share: 0.5 }] : [{ when: aim, share: 0.5 }, { when: 'TRADES', share: 0.5 }];
   const play = kind === 'UTILITARIO' ? playOf(state, playId) : undefined;
   return play?.side === 'CT' ? [{ when: play.kind === 'RETAKE' ? 'RETAKE' : 'OPENING', share: 1 }] : BLOCK_SHARPENS[kind] ?? [];
+}
+/** O assunto extra de uma scrim combinada. Livro, calls, dupla e reserva cobram só a troca. */
+function scrimTopic(state: FmCareerState, { aim, playId }: ScrimSetup): MatchTopic | 'PISTOL' | null {
+  if (aim === 'PLAY') return sharpensOf(state, { kind: 'UTILITARIO', playId })[0].when;
+  return aim === 'RETAKE' ? 'RETAKE' : aim === 'ECO' ? 'ANTI_ECO' : aim === 'PISTOL' ? 'PISTOL' : null;
 }
 /**
  * O que os dias do mesmo assunto rendem, em pontos por round na média do mapa. Um dia já entra em campo, o segundo é o
@@ -316,16 +325,24 @@ function daysOf(state: FmCareerState): (topic: MatchTopic) => { days: number; la
   };
 }
 
+/** O que os treinos de pistol desta semana somam em cada round de pistol. `more`: treinos ainda por contar. */
+export function pistolDrillPp(state: FmCareerState, more = 0): number {
+  const kept = getDiary(state).weekTraining;
+  const done = kept?.weekAbs === absWeek(state) ? kept.applied.filter((b) => b.scrim?.aim === 'PISTOL').length : 0;
+  return round1(worth('PISTOL', sharpnessOf((done + more) * 0.5)));
+}
+
 /** O treino da semana e o nível dos fundamentos, por situação. `ask` é o assunto que vale em dobro, quando se sabe. */
 function trainingCards(state: FmCareerState, ask: MatchTopic | null): WeekCard[] {
   const days = daysOf(state);
-  return DRILLS.map(({ when, side, level, sharpened, steady, weak }) => {
+  const pistol = pistolDrillPp(state);
+  return [...(pistol ? [trained(card('drill-PISTOL', 'TRAINING', 'PISTOL', pistol, 'Pistol treinado'))] : []), ...DRILLS.map(({ when, side, level, sharpened, steady, weak }) => {
     const done = days(when);
     const sharp = sharpnessOf(done.days) * (when === ask ? ASKED : 1);
     const base = level ? ((state.weeklyPlan.proficiency[level] - 50) / 50) * FUNDAMENTAL : 0;
     const value = base + sharp;
     return trained(card(`drill-${when}`, 'TRAINING', when, worth(when, value, side), value < 0 ? weak : sharp ? sharpened : steady, { ...(side && { side }), ...(sharp > 0 && { day: done.last }) }));
-  });
+  })];
 }
 
 /** Um assunto da agenda da semana: dias que ela dá a ele e quanto ele vale no jogo, na hora dele. */

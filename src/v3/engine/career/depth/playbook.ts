@@ -229,6 +229,17 @@ export function creditPlays(state: FmCareerState, mapId: MapId, calls: readonly 
   return savePlaybook(state, { ...book, mastery, seen, tally });
 }
 
+/** Parte do que se mostra num treino que chega às demos dos outros. */
+const GOSSIP = 0.25;
+/** As jogadas que saíram num treino ficam um pouco menos novas para todo mundo. */
+export function showPlays(state: FmCareerState, mapId: MapId, shown: Record<string, number>): FmCareerState {
+  if (!Object.keys(shown).length) return state;
+  const book = getMapPlaybook(state, mapId);
+  const seen = { ...book.seen };
+  for (const [id, times] of Object.entries(shown)) seen[id] = round1((seen[id] ?? 0) + times * GOSSIP);
+  return savePlaybook(state, { ...book, seen });
+}
+
 /** Parte do que o time aprendeu além do que já sabia que se perde numa semana, e quanto da demo ainda interessa na seguinte. */
 const RUST = 0.05;
 const REMEMBERED = 0.6;

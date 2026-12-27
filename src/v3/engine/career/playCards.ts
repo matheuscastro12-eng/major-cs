@@ -17,6 +17,7 @@ import { getMapPlaybook, hasStudied, levelOf, playCast } from './depth/playbook.
 import type { MapPlaybook } from './depth/types.ts';
 import { bookShare, rivalStyle } from './prepCards.ts';
 import type { WeekCard } from './prepCards.ts';
+import { seenInScrims } from './scrim/play.ts';
 import { getUserClub, mean, startersOf } from './shared.ts';
 import type { FmCareerState, MapZone, OpponentHeatmap, ViceKind } from './types.ts';
 
@@ -223,10 +224,12 @@ const REHEARSED_LEVEL = 45;
 export function mapPlays(state: FmCareerState, opponent: RealClub | null, mapId: MapId, rehearsed?: RehearsedCall, book: MapPlaybook = getMapPlaybook(state, mapId)): PlayOn[] {
   const starters = startersOf(getUserClub(state));
   const heat = opponent && readHeatmap(state, opponent, mapId);
+  const shown = opponent ? seenInScrims(state, opponent.id, mapId) : {};
   const rounds = CALLED_ROUNDS * (opponent ? bookShare(state, opponent.id) : 1);
   // Copiar uma jogada batida não a deixa nova: quem viu a original já conhece a cópia.
   const twins = ownPlays(state).some((p) => p.mapId === mapId);
-  const seenOf = (play: Play) => Object.entries(book.seen ?? {}).reduce((most, [id, times]) => (id === play.id || (twins && (isOwnPlay(id) || isOwnPlay(play.id)) && sameIdea(playOf(state, id), play)) ? Math.max(most, times) : most), 0);
+  const known = Object.entries(shown).reduce<Record<string, number>>((all, [id, times]) => ({ ...all, [id]: (all[id] ?? 0) + times }), { ...book.seen });
+  const seenOf = (play: Play) => Object.entries(known).reduce((most, [id, times]) => (id === play.id || (twins && (isOwnPlay(id) || isOwnPlay(play.id)) && sameIdea(playOf(state, id), play)) ? Math.max(most, times) : most), 0);
   return SIDES.flatMap((side) => {
     const all = poolOf(state, mapId, side);
     const answer = rehearsed && all.filter(rehearsed);
