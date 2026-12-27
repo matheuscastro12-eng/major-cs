@@ -28,12 +28,12 @@ describe('o que vai para o R2', () => {
     expect(forUpload('models/a.glb', noise)).toBe(noise);
   });
 
-  it('json, webp e png nunca são comprimidos', () => {
-    for (const path of ['maps3d/a.json', 'models/a.webp', 'models/a.png']) expect(forUpload(path, mesh)).toBe(mesh);
+  it('json, webp, png e ogg nunca são comprimidos', () => {
+    for (const path of ['maps3d/a.json', 'models/a.webp', 'models/a.png', 'audio/sfx/a.ogg']) expect(forUpload(path, mesh)).toBe(mesh);
   });
 
   it('Content-Type por extensão, sem Content-Encoding; extensão nova é erro', () => {
-    expect(['a.bin', 'a.glb', 'a.json', 'a.webp', 'a.png'].map(contentType)).toEqual(['application/octet-stream', 'model/gltf-binary', 'application/json', 'image/webp', 'image/png']);
+    expect(['a.bin', 'a.glb', 'a.json', 'a.webp', 'a.png', 'a.ogg', 'CREDITS.txt', 'README.md'].map(contentType)).toEqual(['application/octet-stream', 'model/gltf-binary', 'application/json', 'image/webp', 'image/png', 'audio/ogg', 'text/plain; charset=utf-8', 'text/markdown; charset=utf-8']);
     expect(uploadHeaders('a.bin')).toEqual({ 'Content-Type': 'application/octet-stream', 'Cache-Control': 'public, max-age=31536000, immutable' });
     expect(() => contentType('a.ktx2')).toThrow('a.ktx2');
   });
@@ -77,7 +77,7 @@ describe('envio, contra um bucket de mentira', () => {
     sync({ root, creds: { accessKeyId: 'a', secretAccessKey: 'b', endpoint: `http://127.0.0.1:${(server.address() as AddressInfo).port}` }, dryRun: false, prune: false, log: () => {}, ...options });
 
   beforeAll(async () => {
-    for (const [path, data] of [['maps3d/a.bin', mesh], ['maps3d/a_dress.bin', zipped], ['models/props/b.glb', noise], ['models/c.json', '{}']] as const) {
+    for (const [path, data] of [['maps3d/a.bin', mesh], ['maps3d/a_dress.bin', zipped], ['models/props/b.glb', noise], ['models/c.json', '{}'], ['audio/sfx/d.ogg', mesh]] as const) {
       mkdirSync(join(root, path, '..'), { recursive: true });
       writeFileSync(join(root, path), data);
     }
@@ -90,12 +90,14 @@ describe('envio, contra um bucket de mentira', () => {
   beforeEach(() => void (writes.length = 0));
 
   it('--dry-run não envia nada; o envio põe tudo na chave certa, sem Content-Encoding, e não mexe em public/', async () => {
-    expect((await run({ dryRun: true })).changed).toHaveLength(4);
+    expect((await run({ dryRun: true })).changed).toHaveLength(5);
     expect(writes).toEqual([]);
     await run();
-    expect([...objects.keys()].sort()).toEqual(['maps3d/a.bin', 'maps3d/a_dress.bin', 'models/c.json', 'models/props/b.glb']);
+    expect([...objects.keys()].sort()).toEqual(['audio/sfx/d.ogg', 'maps3d/a.bin', 'maps3d/a_dress.bin', 'models/c.json', 'models/props/b.glb']);
     expect(gunzipSync(objects.get('maps3d/a.bin')!.data).equals(mesh)).toBe(true);
     expect(objects.get('models/props/b.glb')!.data.equals(noise)).toBe(true);
+    expect(objects.get('audio/sfx/d.ogg')!.data.equals(mesh)).toBe(true);
+    expect(objects.get('audio/sfx/d.ogg')!.headers['content-type']).toBe('audio/ogg');
     for (const { headers } of objects.values()) expect(headers).not.toHaveProperty('content-encoding');
     expect(readFileSync(join(root, 'maps3d/a.bin')).equals(mesh)).toBe(true);
   });
@@ -110,15 +112,15 @@ describe('envio, contra um bucket de mentira', () => {
     expect(writes.sort()).toEqual(['PUT maps3d/a_dress.bin', 'PUT models/c.json']);
   });
 
-  it('avisa do que sobra no bucket e só apaga com --prune, sem sair das duas pastas', async () => {
+  it('avisa do que sobra no bucket e só apaga com --prune, sem sair das pastas do jogo', async () => {
     await run();
-    for (const key of ['maps3d/velho.bin', 'models/velho.glb', 'outra/coisa.txt']) objects.set(key, { data: noise, headers: {} });
+    for (const key of ['maps3d/velho.bin', 'models/velho.glb', 'audio/velho.ogg', 'outra/coisa.txt']) objects.set(key, { data: noise, headers: {} });
     writes.length = 0;
-    expect((await run()).orphans).toEqual(['maps3d/velho.bin', 'models/velho.glb']);
+    expect((await run()).orphans).toEqual(['maps3d/velho.bin', 'models/velho.glb', 'audio/velho.ogg']);
     await run({ dryRun: true, prune: true });
     expect(writes).toEqual([]);
     await run({ prune: true });
-    expect(writes.sort()).toEqual(['DELETE maps3d/velho.bin', 'DELETE models/velho.glb']);
+    expect(writes.sort()).toEqual(['DELETE audio/velho.ogg', 'DELETE maps3d/velho.bin', 'DELETE models/velho.glb']);
     expect(objects.has('outra/coisa.txt')).toBe(true);
   });
 

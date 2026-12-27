@@ -1,4 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 type Engine = typeof import('./soundEngine.ts');
@@ -46,7 +47,7 @@ class Context {
   createBufferSource = () => new Node();
   createOscillator = () => { oscillators++; return new Node(); };
   createBuffer = (_: number, length: number) => ({ getChannelData: () => new Float32Array(length) });
-  decodeAudioData = async (data: { id: string }) => ({ id: data.id, duration: 13 });
+  decodeAudioData = async (data: ArrayBuffer) => ({ id: new TextDecoder().decode(data), duration: 13 });
 }
 
 /** Motor novo a cada teste: ele guarda contexto e gravações no módulo. */
@@ -56,7 +57,7 @@ async function engine(serve?: (id: string) => boolean): Promise<Engine> {
   vi.stubGlobal('window', { location: { protocol: 'https:' } });
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
     const id = /audio\/sfx\/(\w+)\.ogg/.exec(url)![1];
-    return { ok: serve?.(id) ?? true, headers: new Headers({ 'content-type': 'audio/ogg' }), arrayBuffer: async () => ({ id }) };
+    return { ok: serve?.(id) ?? true, headers: new Headers({ 'content-type': 'audio/ogg' }), arrayBuffer: async () => new TextEncoder().encode(id).buffer };
   }));
   return import('./soundEngine.ts');
 }
@@ -104,6 +105,18 @@ describe('catálogo de gravações', () => {
     audio.playRadio();
     expect(fetch).toHaveBeenCalledTimes(audio.SFX_FILES.length);
     expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\/audio\/sfx\/ui_tick\.ogg/));
+  });
+});
+
+describe('formato do arquivo', () => {
+  it('gravação que venha em gzip sem Content-Encoding toca do mesmo jeito', async () => {
+    const audio = await engine();
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(gzipSync(/(\w+)\.ogg/.exec(url)![1]), { headers: { 'content-type': 'audio/ogg' } })));
+    audio.playUiTick();
+    await vi.waitFor(() => {
+      audio.playUiTick();
+      expect(started[0]?.id).toBe('ui_tick');
+    });
   });
 });
 

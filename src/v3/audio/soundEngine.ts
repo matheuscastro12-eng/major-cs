@@ -2,7 +2,7 @@
 // Gravação que ainda não chegou, ou que falhou, é silêncio. Só a música do karaokê (playSong) é sintetizada.
 // Sem AudioContext (SSR, teste, navegador bloqueado) toda função vira um no-op silencioso.
 
-import { assetUrl } from '../assets.ts';
+import { assetBytes, assetUrl } from '../assets.ts';
 import type { VenueThemeId } from '../data/tournaments.ts';
 import type { WeaponId } from '../types.ts';
 
@@ -207,7 +207,7 @@ function requestSamples(ctx: AudioContext): void {
   if (typeof window === 'undefined' || typeof fetch !== 'function' || !/^(https?|tauri):$/.test(window.location?.protocol ?? '')) return;
   for (const id of SFX_FILES) {
     loads.set(id, fetch(assetUrl(`audio/sfx/${id}.ogg`))
-      .then((r) => (r.ok && !r.headers.get('content-type')?.includes('text/html') ? r.arrayBuffer() : Promise.reject(new Error(id))))
+      .then((r) => (r.ok && !r.headers.get('content-type')?.includes('text/html') ? assetBytes(r) : Promise.reject(new Error(id))))
       .then((data) => ctx.decodeAudioData(data))
       .then((buffer) => void samples.set(id, buffer))
       // Sem rede, ou num Safari antigo que não lê ogg: este efeito fica em silêncio.

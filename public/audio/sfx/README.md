@@ -4,6 +4,8 @@ Todos os efeitos desta pasta são **gravações reais** em `.ogg` (Vorbis, 44,1 
 
 Se um arquivo não carregar, aquele efeito simplesmente fica em silêncio. O jogo não volta a apitar com som sintetizado.
 
+O site baixa estes arquivos do Cloudflare R2, e não da Vercel; o launcher leva os dele no pacote. **Trocou, criou ou apagou um `.ogg`? Rode `npm run r2:sync` antes do deploy** (regras e credenciais no `CLAUDE.md` da raiz). Sem isso, o som novo não chega ao jogo.
+
 ## Como trocar um som
 
 1. Escolha a gravação nova (de preferência CC0 ou com licença que permita uso comercial).
@@ -15,6 +17,7 @@ Se um arquivo não carregar, aquele efeito simplesmente fica em silêncio. O jog
 
 3. Substitua o arquivo em `public/audio/sfx/` mantendo o nome.
 4. Anote a fonte e a licença na tabela abaixo e em `CREDITS.txt`.
+5. Rode `npm run r2:sync -- --dry-run` para conferir e `npm run r2:sync` para enviar, antes do deploy.
 
 ## Mapa dos arquivos
 

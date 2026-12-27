@@ -50,16 +50,16 @@ describe("arquivos pesados da partida", () => {
   });
 });
 
-describe("mapas e modelos no R2", () => {
+describe("mapas, modelos e sons no R2", () => {
   afterEach(() => vi.unstubAllEnvs());
   const versions = { "maps3d/de_mirage": "abc", models: "def", textures: "ghi", audio: "jkl" };
 
-  it("no site, mapas e modelos saem do R2 com a versão; texturas e sons continuam na origem", () => {
+  it("no site, mapas, modelos e sons saem do R2 com a versão; texturas continuam na origem", () => {
     const url = (path: string) => assetUrl(path, versions, R2_URL);
     expect(url("maps3d/de_mirage.bin")).toBe(`${R2_URL}/maps3d/de_mirage.bin?v=abc`);
     expect(url("models/weapons/awp.glb")).toBe(`${R2_URL}/models/weapons/awp.glb?v=def`);
     expect(url("textures/sky.webp")).toBe("/textures/sky.webp?v=ghi");
-    expect(url("audio/sfx/a.ogg")).toBe("/audio/sfx/a.ogg?v=jkl");
+    expect(url("audio/sfx/a.ogg")).toBe(`${R2_URL}/audio/sfx/a.ogg?v=jkl`);
     // O worker pede pelo endereço completo (publicUrl): a base da página não pode entrar nele.
     expect(new URL(url("maps3d/de_mirage.bin"), "https://roadtomajor.com.br/jogar").href).toBe(url("maps3d/de_mirage.bin"));
   });
@@ -68,6 +68,7 @@ describe("mapas e modelos no R2", () => {
     expect(remoteHost(undefined)).toBe(R2_URL);
     expect(remoteHost("https://cdn.example/")).toBe("https://cdn.example");
     expect(assetUrl("maps3d/de_mirage.bin", versions, remoteHost(""))).toBe("/maps3d/de_mirage.bin?v=abc");
+    expect(assetUrl("audio/sfx/a.ogg", versions, "")).toBe("/audio/sfx/a.ogg?v=jkl");
   });
 
   it("só o build do site aponta para o R2: desenvolvimento e launcher continuam locais", async () => {
@@ -81,6 +82,7 @@ describe("mapas e modelos no R2", () => {
     const site = await remote("build");
     expect(site.host).toBe(R2_URL);
     expect(site.sizes["maps3d/de_mirage.bin"]).toBeGreaterThan(1e6);
+    expect(site.sizes["audio/sfx/ui_tick.ogg"]).toBeGreaterThan(0);
     expect(await remote("build", { VITE_R2_ASSETS_URL: "" })).toEqual({ host: "", sizes: {} });
     expect(await remote("build", { VITE_DESKTOP_LAUNCHER: "1" })).toBeUndefined();
     expect(await remote("serve")).toBeUndefined();
@@ -94,14 +96,14 @@ describe("mapas e modelos no R2", () => {
     expect(remoteSize("https://roadtomajor.com.br/maps3d/de_mirage.bin", { host: "", sizes })).toBe(0);
   });
 
-  it("o deploy perde mapas e modelos, e mais nada", () => {
+  it("o deploy perde mapas, modelos e sons, e mais nada", () => {
     const out = mkdtempSync(join(root, "dist-"));
     for (const file of ["maps3d/a.bin", "models/b.glb", "textures/c.webp", "audio/d.ogg"]) {
       mkdirSync(join(out, file, ".."), { recursive: true });
       writeFileSync(join(out, file), "x");
     }
-    expect(remoteSizes(out)).toEqual({ "maps3d/a.bin": 1, "models/b.glb": 1 });
+    expect(remoteSizes(out)).toEqual({ "maps3d/a.bin": 1, "models/b.glb": 1, "audio/d.ogg": 1 });
     dropRemote(out);
-    expect(["maps3d", "models", "textures/c.webp", "audio/d.ogg"].map((file) => existsSync(join(out, file)))).toEqual([false, false, true, true]);
+    expect(["maps3d", "models", "textures/c.webp", "audio/d.ogg"].map((file) => existsSync(join(out, file)))).toEqual([false, false, true, false]);
   });
 });
