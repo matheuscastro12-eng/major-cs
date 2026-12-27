@@ -1,6 +1,7 @@
 // O dinheiro do atleta: quatro compras, com o que cada uma faz e por quanto tempo.
 import { formatCurrency, td, useI18n } from "../../i18n";
 import * as S from "../../engine/solo/soloCareer";
+import NumberShift from "../motion/NumberShift";
 import { ChoiceHead, SoloEffects } from "./SoloReceipts";
 
 export default function SoloShop({ s, set }: { s: S.SoloCareerState; set: (s: S.SoloCareerState) => void }) {
@@ -15,7 +16,7 @@ export default function SoloShop({ s, set }: { s: S.SoloCareerState; set: (s: S.
   };
   return (
     <section className="routine solo-shop">
-      <h2>{t("solo.buy.title")}{" "}<b>{formatCurrency(s.wealth)}</b></h2>
+      <h2>{t("solo.buy.title")}{" "}<b><NumberShift value={s.wealth} format={(n) => formatCurrency(Math.round(n))} place="below" /></b></h2>
       <div className="choices">
         {(Object.keys(S.SOLO_BUYS) as S.SoloBuyId[]).map((id) => {
           const bought = S.soloBuyWait(s, id) !== 0,

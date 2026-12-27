@@ -32,7 +32,7 @@
 .rc-list [data-tone="bad"] strong { color: var(--negative); }
 .rc-head small { flex: none; color: var(--gray); font: 500 13px/18px var(--sans); text-transform: none; letter-spacing: 0; }
 .rc-list li > p { margin: 2px 0 0; color: var(--gray); font: 500 14px/20px var(--sans); }
-.rc-rows { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(176px, 100%), 1fr)); gap: 10px 16px; margin: 12px 0 0; }
+.rc-rows { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr)); gap: 10px 16px; margin: 12px 0 0; }
 .rc-rows > div { min-width: 0; }
 .rc-rows dt { color: var(--gray); font: 500 13px/18px var(--sans); }
 .soloShell .rc-rows small { color: var(--gray); font: 500 13px/18px var(--sans); text-transform: none; letter-spacing: 0; }
@@ -43,37 +43,62 @@
 .rc-notes { margin-top: 10px; }
 .rc-notes li { padding: 3px 0; color: var(--text); font: 600 14px/20px var(--sans); }
 
-/* A semana: o jogo e o que fazer à esquerda; à direita, o botão principal sempre no mesmo canto e a chance embaixo dele. */
-.solo-week { display: flex; flex-direction: column; gap: 16px; }
-.solo-stage { display: grid; grid-template-columns: minmax(0, 1fr) 420px; grid-template-rows: auto minmax(0, 1fr); border: 1px solid var(--line); background: var(--panel); }
-.solo-stage > * { min-width: 0; padding: 16px 24px; }
-.solo-stage > :is(.solo-chance, .solo-why, .solo-skills, .solo-go) { border-inline-start: 1px solid var(--line); }
-.solo-stage > :is(.solo-chance, .solo-why, .solo-skills) { grid-area: 2 / 2; }
-.solo-stage > :not(.solo-head, .solo-go) { border-top: 1px solid var(--line); }
-.soloShell :is(.solo-stage, .solo-skills, .solo-rep, .solo-income, .solo-tier, .solo-athlete) h2 { justify-content: flex-start; align-items: baseline; gap: 4px 12px; min-height: 0; margin: 0; padding: 0; border: 0; font: 700 24px/28px var(--display); }
-.soloShell :is(.solo-stage, .solo-tier) h2 small { color: var(--gray); font: 500 14px/20px var(--sans); text-align: start; text-transform: none; letter-spacing: 0; }
-.solo-stage p { margin: 0; color: var(--gray); font: 500 14px/20px var(--sans); }
+/* A semana: o jogo no palco, o que fazer agora com a chance ao lado, e embaixo o que vem depois. */
+.solo-week { padding-bottom: 24px; }
+.solo-week > .solo-asks { margin-top: 16px; }
+.solo-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(360px, 0.62fr); align-items: start; gap: 24px 40px; margin-top: 24px; }
+.solo-body > * { min-width: 0; }
+.solo-more { display: grid; grid-template-columns: minmax(0, 1fr) minmax(360px, 0.62fr); align-items: start; gap: 24px 40px; margin-top: 32px; }
+.solo-more > div { display: grid; gap: 24px; min-width: 0; }
+.soloShell :is(.solo-now, .solo-chance, .solo-why, .solo-skills, .solo-rep, .solo-income, .solo-tier, .solo-athlete, .solo-asks) h2 { justify-content: flex-start; align-items: baseline; gap: 4px 12px; min-height: 0; margin: 0; padding: 0; border: 0; font: 700 24px/28px var(--display); }
+.soloShell :is(.solo-now, .solo-chance, .solo-tier) h2 small { color: var(--gray); font: 500 14px/20px var(--sans); text-align: start; text-transform: none; letter-spacing: 0; }
+.solo-now p { margin: 0; color: var(--gray); font: 500 14px/20px var(--sans); }
 
-.solo-head { grid-area: 1 / 1; display: flex; align-items: center; gap: 18px; min-height: 128px; }
-/* A maquete recortada, sem o chão escuro da grande, que no tema claro virava uma mancha. Nome comprido encolhe a maquete. */
-.solo-map { flex: 1 1 0; width: 0; max-width: 176px; height: 104px; margin-inline-start: auto; object-fit: contain; object-position: right center; }
-.soloShell .solo-head .crest { flex: none; width: 68px; height: 68px; }
-.solo-head h1 { margin: 2px 0 4px; font-size: 40px; line-height: 42px; }
-.solo-head h1:focus-visible, .solo-now h2:focus-visible { outline: 0; }
-.solo-head > b { flex: none; margin-inline-start: auto; color: var(--white); font: 800 44px/44px var(--display); text-align: end; }
-.solo-head > b small { display: block; color: var(--gray); font: 500 13px/18px var(--sans); text-transform: none; letter-spacing: 0; }
+/* O palco: a foto do mapa atrás, ele de um lado, o adversário do outro. */
+.soloShell .solo-head { position: relative; isolation: isolate; display: grid; grid-template-columns: minmax(180px, 0.8fr) minmax(360px, 1.5fr) minmax(216px, 0.8fr); align-items: center; gap: 12px 28px; min-height: 184px; padding: 18px 24px; border: 0; border-radius: 6px; background: var(--panel); }
+.solo-head::before { content: ""; position: absolute; z-index: -1; inset: 0; border-radius: inherit; background: linear-gradient(90deg, var(--panel) 12%, color-mix(in srgb, var(--panel) 62%, transparent) 36% 60%, var(--panel) 82%); }
+.solo-head[data-empty]::before { display: none; }
+.soloShell .solo-head[data-empty] { grid-template-columns: minmax(0, 1fr); min-height: 96px; }
+.soloShell .solo-head h2 { margin: 0 0 6px; font: 800 30px/31px var(--display); text-wrap: balance; }
+.solo-when p::first-letter { text-transform: uppercase; }
+.solo-when p { margin: 0; color: var(--text); font: 500 14px/20px var(--sans); }
+.solo-duel { min-width: 0; }
+.solo-duel .fm-duel { min-height: 84px; }
+.solo-duel .fm-duel-side { --badge-size: 72px; min-width: 0; }
+.solo-duel .fm-duel-side > b { font-size: 38px; line-height: 38px; }
+.solo-duel .fm-duel-side > small { align-self: start; }
+/* O placar toma o meio: nome e escudo cedem, e o nick nunca se parte em dois. */
+.solo-duel .fm-duel-side[data-side="me"] > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.solo-duel .fm-duel:has(.fm-duel-score) .fm-duel-side { --badge-size: 52px; }
+.solo-duel .fm-duel:has(.fm-duel-score) .fm-duel-side > b { font-size: 28px; line-height: 32px; }
+.solo-face { overflow: hidden; grid-row: 1 / 3; grid-column: 2; width: var(--badge-size); height: var(--badge-size); border-radius: 6px; background: var(--raised); }
+.solo-face .portrait { width: 100%; height: 100%; margin: 0; border: 0; }
+/* Mix da madrugada não tem escudo: o nome ocupa o lado inteiro. */
+.solo-duel .fm-duel-side[data-side="rival"]:not(:has(.fm-crest)) { grid-template-columns: minmax(0, 1fr); }
+.solo-duel .fm-duel-side[data-side="rival"]:not(:has(.fm-crest)) > b { font-size: 28px; line-height: 30px; white-space: normal; }
+.solo-duel .fm-estimate { margin-top: 6px; }
+.solo-duel-line { margin: 8px 0 0; color: var(--text); font: 500 13px/18px var(--sans); text-align: center; }
+.solo-head .cup-stakes { gap: 10px 0; }
+.solo-head .cup-stakes > div { display: block; }
+.solo-head .cup-stakes dt { margin-bottom: 3px; }
+.solo-head .cup-stakes strong { display: block; margin-bottom: 3px; font: 700 17px/21px var(--display); }
+.solo-head .cup-stakes .fm-effects { display: flex; }
+.solo-rating > b { font: 800 56px/52px var(--display); }
+.solo-rating > small { display: block; margin-top: 4px; color: var(--text); font: 500 14px/20px var(--sans); }
 
-/* Duas alturas fixas: com uma ação só, a outra fica vazia e nada muda de lugar. */
-.solo-go { grid-area: 1 / 2; display: grid; grid-template-rows: 56px 44px; align-content: start; gap: 4px; }
-.solo-go > b { display: none; }
-.solo-go > .action { grid-row: 1; font-size: 20px; }
-.soloShell .solo-quiet { grid-row: 2; border-color: transparent; background: none; color: var(--gray); font: 600 14px/20px var(--sans); }
+.soloShell .solo-quiet { min-height: 44px; border-color: transparent; background: none; color: var(--gray); font: 600 14px/20px var(--sans); }
 .soloShell .solo-quiet:hover:enabled { color: var(--white); text-decoration: underline; text-underline-offset: 4px; }
-.solo-quiet > span + span { display: none; }
-/* No momento a resposta é a escolha ao lado: adiar é a única saída, e ganha o lugar do principal sem a cor dele. */
-.soloShell .solo-go > .solo-quiet:not(.action ~ *) { grid-row: 1; border-color: var(--line); color: var(--text); }
+.solo-week h1:focus-visible, .solo-now h2:focus-visible { outline: 0; }
 
-.solo-now { grid-area: 2 / 1; }
+/* O vestiário em resumo: os cinco, a química e a conversa da semana. */
+.soloShell .solo-room { margin: 0; padding: 0; border: 0; background: none; }
+.solo-room ul { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin: 4px 0 10px; padding: 0; list-style: none; }
+.solo-room li { display: grid; gap: 4px; min-width: 0; }
+.solo-room li .portrait { width: 100%; max-width: 76px; }
+.solo-room li > span { overflow: hidden; font: 600 13px/18px var(--sans); text-overflow: ellipsis; white-space: nowrap; }
+.solo-room p { display: flex; gap: 8px; margin: 0; color: var(--gray); font: 500 14px/20px var(--sans); }
+.solo-room p > b { color: var(--white); font-weight: 600; }
+
 /* A saída de quem não quer treinar mora na linha do título e não aumenta a altura dela. */
 .solo-title { display: flex; align-items: center; justify-content: space-between; gap: 0 12px; }
 .solo-title > h2 { flex: none; white-space: nowrap; }
@@ -149,15 +174,16 @@
 .solo-skills > p { margin: 0; color: var(--gray); font: 500 13px/18px var(--sans); }
 
 /* A partida passada numa linha: o placar e o rating; aberta, a conta inteira. */
-.solo-rest { display: grid; gap: 16px; }
-.solo-match { border: 1px solid var(--line); border-inline-start: 3px solid var(--line); background: var(--panel); }
+.solo-match { border-inline-start: 3px solid var(--line); border-radius: 0 6px 6px 0; background: var(--panel); }
 .solo-match[data-tone="good"] { border-inline-start-color: var(--positive); }
 .solo-match[data-tone="bad"] { border-inline-start-color: var(--negative); }
-.soloShell .solo-match > summary { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto 12px; align-items: baseline; gap: 2px 16px; min-height: 56px; padding: 12px 20px; background: none; color: var(--gray); font: 500 14px/20px var(--sans); list-style: none; }
+.soloShell .solo-match > summary { display: grid; grid-template: "last score chevron" auto "name score chevron" auto "where score chevron" auto / minmax(0, 1fr) auto 12px; align-items: center; gap: 0 16px; min-height: 56px; padding: 12px 20px; background: none; color: var(--gray); font: 500 14px/20px var(--sans); list-style: none; }
 .solo-match > summary::-webkit-details-marker { display: none; }
-.solo-match > summary::after { content: ""; align-self: center; width: 8px; height: 8px; border: solid var(--gray); border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); }
+.solo-match > summary > b { grid-area: score; }
+.solo-match > summary::after { content: ""; grid-area: chevron; align-self: center; width: 8px; height: 8px; border: solid var(--gray); border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); }
 .solo-match[open] > summary::after { transform: translateY(2px) rotate(225deg); }
 .solo-match > summary:hover { background: var(--raised); }
+.solo-match summary > span { overflow: hidden; text-overflow: ellipsis; }
 .soloShell .solo-match summary small { color: var(--gray); font: 500 14px/20px var(--sans); text-transform: none; letter-spacing: 0; }
 .solo-match summary strong { color: var(--white); font: 700 22px/26px var(--display); text-transform: uppercase; }
 .solo-match summary > b { color: var(--white); font: 800 26px/28px var(--display); }
@@ -173,24 +199,22 @@
 .rc-causes b { color: var(--text); font: 600 14px/20px var(--sans); }
 .soloShell .rc-causes .fm-effects { margin: 0; }
 
-/* O resto da semana: cada assunto numa linha, com o caminho para a aba dele. */
-.solo-lines { display: flex; flex-wrap: wrap; gap: 1px; margin: 0; padding: 1px; background: var(--line); list-style: none; }
-.solo-lines > li { flex: 1 1 30%; min-width: 280px; background: var(--panel); }
-.solo-lines > li[data-ask] { flex-basis: 40%; }
-/* De duas em duas; a que sobra fica com a linha toda e não se mistura com os próximos passos. */
-.solo-lines > li:nth-child(odd of [data-ask]):not(:has(~ [data-ask])) { flex-basis: 100%; }
-/* Quatro assuntos: dois e dois, e não três e um. */
-.solo-lines[data-lines="4"] > li:not([data-ask]) { flex-basis: 40%; }
-.soloShell .solo-lines :is(a, button) { display: grid; grid-template: "label note" auto "text text" auto / minmax(0, 1fr) auto; align-content: start; gap: 2px 12px; width: 100%; height: 100%; min-height: 64px; padding: 12px 20px; border: 0; background: none; color: var(--text); text-align: start; }
+/* Cada assunto numa linha, com o caminho para a página dele. */
+.solo-lines { margin: 0; padding: 0; list-style: none; }
+.solo-lines > li { border-top: 1px solid var(--line); }
+.soloShell .solo-lines :is(a, button) { display: grid; grid-template: "label note" auto "text note" auto / minmax(0, 1fr) auto; align-items: center; gap: 1px 16px; width: 100%; min-height: 56px; padding: 8px 4px; border: 0; border-radius: 0; background: none; color: var(--text); text-align: start; }
 .soloShell .solo-lines :is(a, button):hover { background: var(--raised); }
 .soloShell .solo-lines small { grid-area: label; color: var(--gray); font: 500 13px/18px var(--sans); text-transform: none; letter-spacing: 0; }
 .solo-lines strong { grid-area: text; min-width: 0; color: var(--white); font: 600 15px/20px var(--sans); letter-spacing: 0; }
-.solo-lines span { grid-area: note; color: var(--text); font: 700 13px/18px var(--sans); font-variant-numeric: tabular-nums; }
-.soloShell .solo-lines [data-ask] :is(a, button) { grid-template: "label note" auto "text note" auto / minmax(0, 1fr) auto; align-content: center; align-items: center; }
-.solo-lines [data-ask] span { color: var(--orange); }
+.solo-lines span { grid-area: note; color: var(--text); font: 700 14px/18px var(--sans); font-variant-numeric: tabular-nums; }
+.solo-lines [data-ask] span { color: var(--accent); }
+.soloShell .solo-path { margin: 0; padding: 0; border: 0; background: none; }
+/* Quem espera resposta fica logo abaixo do jogo. */
+.soloShell .solo-asks { padding: 12px 20px 4px; border: 0; border-inline-start: 3px solid var(--accent); border-radius: 0 6px 6px 0; background: var(--raised); }
+.solo-asks > .solo-lines { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 0 32px; margin-top: 4px; }
 
 /* As notícias dele fecham a semana. */
-.soloShell .fm-ov-news { --accent: var(--orange); margin: 0; padding: 8px 20px; }
+.soloShell .fm-ov-news { margin: 0; padding: 0; border: 0; background: none; }
 .soloShell .fm-news-text > span { -webkit-line-clamp: 3; }
 .soloShell .fm-ov-news .fm-ov-head { justify-content: space-between; align-items: center; }
 .soloShell .fm-ov-news .fm-ov-head h2 { min-height: 0; padding: 0; border: 0; font: 700 24px/28px var(--display); }
@@ -213,8 +237,6 @@
 .solo-warn { margin: 0; padding: 10px 12px; border-inline-start: 3px solid var(--negative); background: var(--raised); font: 600 14px/20px var(--sans); }
 
 /* O que ele compra e, na coluna da direita, o que entra por semana, com o patrocínio que vem depois. */
-.solo-money { display: grid; gap: 16px; align-items: start; }
-.solo-money > section { margin: 0; }
 .soloShell .solo-income h2 { justify-content: space-between; }
 .solo-income h2 b { font: 800 30px/32px var(--display); }
 .solo-income ul { margin: 12px 0 0; padding: 0; list-style: none; }
@@ -223,14 +245,8 @@
 .solo-income [data-next], .solo-income [data-next] b { color: var(--gray); }
 .solo-income .m-fill { grid-column: 1 / -1; height: 4px; }
 
-/* A corrida do ano: vinte linhas numa tela só. */
-.soloShell .solo-races li { gap: 14px; padding: 3px 12px; }
-.soloShell .solo-races li > b:first-child { font-size: 20px; }
-.soloShell .solo-races .portrait.sm { width: 38px; }
-.soloShell .solo-races .who b { font-size: 15px; }
-
 /* O jogador: rosto, habilidades e como ele está. */
-.solo-athlete { display: grid; grid-template-columns: 200px minmax(0, 1fr) 380px; align-items: start; gap: 32px; margin: 16px 0; padding: 20px 24px; border: 1px solid var(--line); background: var(--panel); }
+.solo-athlete { display: grid; grid-template-columns: minmax(180px, 0.7fr) minmax(0, 1.7fr) minmax(260px, 1fr); align-items: start; gap: 32px; }
 .solo-athlete > .portrait { width: 100%; }
 .solo-athlete .solo-skills li { padding: 10px 0; }
 
@@ -241,7 +257,6 @@
 .solo-rep dt { color: var(--gray); font: 500 14px/20px var(--sans); }
 .solo-rep dd { margin: 0; color: var(--white); font: 800 20px/24px var(--display); }
 .solo-rep [data-bad] dd { color: var(--negative); }
-.solo-rep > p { margin: 12px 0 0; color: var(--gray); font: 500 14px/20px var(--sans); }
 .solo-tier ul { margin: 12px 0 0; padding: 0; list-style: none; }
 .solo-tier li { display: grid; grid-template-columns: 32px minmax(0, 220px) 130px minmax(60px, 1fr) 52px minmax(0, 220px); align-items: center; gap: 4px 16px; min-height: 48px; border-top: 1px solid var(--line); }
 .solo-tier .crest { width: 28px; height: 28px; }
@@ -252,11 +267,123 @@
 .solo-tier li > b + span { color: var(--gray); font: 500 13px/18px var(--sans); }
 .solo-tier [data-ready] > :is(b, b + span) { color: var(--positive); }
 .solo-tier:not([data-next]) .m-fill > i { --fill: var(--gray); }
-.solo-tier[data-next] { border-inline-start: 3px solid var(--orange); }
+
+/* As páginas de dentro: título com os números que importam, e os assuntos sem moldura. */
+.solo-page { padding-bottom: 32px; }
+.soloShell .solo-page section { margin: 0; padding: 0; border: 0; background: none; }
+.soloShell .solo-page :is(section, .solo-shape) > :is(h2, .fm-ov-head > h2) { min-height: 0; margin: 0 0 8px; padding: 0; border: 0; font: 700 24px/28px var(--display); }
+.solo-page section > p { margin: 0 0 8px; max-width: 74ch; color: var(--gray); font: 500 14px/20px var(--sans); }
+.soloShell .solo-page > .solo-receipts { margin-bottom: 24px; }
+.solo-facts { display: flex; flex-wrap: wrap; gap: 4px 28px; margin: 0; margin-inline-start: auto; }
+.solo-facts dt, .solo-terms dt, .solo-contract dt, .solo-deal-strip dt { color: var(--gray); font: 500 13px/18px var(--sans); }
+.solo-facts dd { margin: 0; font: 800 24px/26px var(--display); font-variant-numeric: lining-nums tabular-nums; }
+.solo-shape .bar { margin-bottom: 10px; }
+
+/* Função: quanto ele vale em cada uma e de quem é a vaga. */
+.solo-roles ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.soloShell .solo-roles li > button { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 2px; width: 100%; height: 100%; min-height: 96px; padding: 10px 12px; background: var(--panel); text-align: start; }
+.solo-roles b { font: 600 14px/18px var(--sans); }
+.solo-roles strong { color: var(--white); font: 800 30px/32px var(--display); }
+.soloShell .solo-roles small { color: var(--gray); font: 500 12px/16px var(--sans); }
+.soloShell .solo-roles button:disabled { opacity: 1; }
+.soloShell .solo-roles button[aria-current] { border-color: var(--accent); background: var(--selected); }
+.solo-role-ask { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-top: 12px; }
+.soloShell .solo-role-ask .fm-effects { margin: 0; }
+.solo-role-ask .fm-outline { min-height: 44px; white-space: normal; }
+.solo-contract dl { margin: 8px 0 0; }
+.solo-contract dl > div { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 8px 0; border-top: 1px solid var(--line); }
+.solo-contract dd { margin: 0; font: 700 18px/22px var(--display); }
+
+/* Os últimos jogos: resultado, adversário, placar e o que ele fez. */
+.solo-last ul { margin: 0; padding: 0; list-style: none; }
+.solo-last li { display: grid; grid-template-columns: 24px 28px minmax(0, 1fr) 56px 56px 48px; align-items: center; gap: 12px; min-height: 52px; border-top: 1px solid var(--line); }
+.solo-last li > :is(.V, .D) { font: 700 14px/20px var(--sans); }
+.solo-last .V { color: var(--positive); }
+.solo-last .D { color: var(--negative); }
+.solo-last .crest { width: 28px; height: 28px; padding: 2px; border-radius: 3px; background: #f4f7fc; object-fit: contain; }
+.solo-last .crest[data-light] { background: #141b26; }
+.solo-last b { display: block; overflow: hidden; font: 600 15px/20px var(--sans); text-overflow: ellipsis; white-space: nowrap; }
+.soloShell .solo-last small { display: block; overflow: hidden; color: var(--gray); font: 500 13px/18px var(--sans); text-overflow: ellipsis; white-space: nowrap; }
+.solo-last strong { font: 700 18px/22px var(--display); text-align: end; }
+.solo-last strong + span { color: var(--gray); font: 500 14px/20px var(--sans); text-align: end; }
+
+/* A árvore: uma coluna por caminho, e o fio mostra o que abre o quê. */
+.solo-tree { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: auto; gap: 24px 16px; }
+.solo-tree > ol { display: grid; grid-template-rows: subgrid; margin: 0; padding: 0; list-style: none; }
+.solo-tree li { position: relative; display: grid; }
+.solo-tree ol > li + li::before { content: ""; position: absolute; top: -24px; left: 24px; width: 2px; height: 24px; background: var(--control-edge); }
+.solo-tree ol > li[data-linked]::before { background: var(--accent); }
+.soloShell .solo-perk { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 4px; width: 100%; padding: 12px 14px; border: 1px solid var(--line); border-radius: 6px; background: none; color: var(--text); text-align: start; }
+.soloShell .solo-perk:disabled { opacity: 1; }
+.solo-perk > strong { color: var(--white); font: 700 21px/24px var(--display); }
+.soloShell .solo-perk > small { color: var(--gray); font: 500 13px/18px var(--sans); }
+.soloShell .solo-perk .fm-effects > span:not([data-tone]) { padding: 0; background: none; color: var(--text); font: 600 13px/18px var(--sans); }
+.soloShell .solo-perk .fm-effects { flex-direction: column; align-items: flex-start; gap: 2px; margin: 4px 0 6px; }
+.solo-perk > b { margin-top: auto; padding-top: 6px; color: var(--gray); font: 600 13px/18px var(--sans); }
+.solo-perk > .m-fill { width: 100%; height: 4px; margin-top: auto; }
+.solo-perk > .m-fill + b { margin-top: 0; }
+.soloShell .solo-perk[data-open] { background: var(--panel); }
+.soloShell .solo-perk:enabled { border-color: var(--accent); background: var(--panel); }
+.solo-perk:enabled > b { color: var(--accent); font-weight: 700; }
+.soloShell .solo-perk:enabled:hover { background: var(--selected); color: var(--text); }
+.soloShell .solo-perk.on { border-color: transparent; background: var(--selected); }
+.solo-perk.on > b { color: var(--accent); }
+.soloShell .solo-page .solo-tree > .solo-shelf { grid-area: 3 / 2 / 5 / -1; padding: 0 0 0 16px; }
+.solo-shelf ul { columns: 2; column-gap: 32px; margin: 0; padding: 0; list-style: none; }
+.solo-shelf li { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); break-inside: avoid; }
+.solo-shelf li b { font: 600 14px/20px var(--sans); }
+.soloShell .solo-shelf small { flex: none; color: var(--gray); font: 500 13px/18px var(--sans); }
+
+/* As corridas do ano: vinte em duas colunas, e o Major ao lado. */
+.solo-races { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 24px 40px; margin-top: 32px; }
+.solo-races > section:first-child > ol { columns: 2; column-gap: 32px; }
+.soloShell .solo-races li { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 2px 8px; border: 0; border-top: 1px solid var(--line); background: none; break-inside: avoid; }
+.soloShell .solo-races li.mine { background: var(--selected); box-shadow: inset 3px 0 var(--accent); }
+.soloShell .solo-races li > b:first-child { width: 26px; color: var(--gray); font: 700 18px/22px var(--display); }
+.soloShell .solo-races li > b:last-child { font: 700 18px/22px var(--display); }
+.soloShell .solo-races .portrait.sm { width: 38px; }
+.soloShell .solo-races .who b { font: 600 15px/20px var(--sans); }
+
+/* O contrato numa faixa, e o extrato linha a linha. */
+.soloShell .solo-page .solo-deal-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding: 16px 20px; border-radius: 6px; background: var(--panel); }
+.solo-deal-strip > p { margin: 0; }
+.solo-deal-strip .fm-crest + div { margin-inline-end: auto; }
+.soloShell .solo-deal-strip h2 { margin: 0; padding: 0; border: 0; min-height: 0; font: 800 26px/28px var(--display); }
+.solo-deal-strip div > p { margin: 2px 0 0; color: var(--gray); font: 500 14px/20px var(--sans); }
+.solo-deal-strip dl { display: flex; flex-wrap: wrap; align-items: start; gap: 8px 32px; margin: 0; }
+.solo-deal-strip dd { margin: 0; font: 700 22px/26px var(--display); }
+.soloShell .solo-deal-strip dd small { display: block; max-width: 232px; margin-top: 2px; color: var(--gray); font: 500 13px/18px var(--sans); }
+.soloShell .solo-page .solo-statement { margin-top: 32px; }
+.solo-statement ul { margin: 0; padding: 0; list-style: none; }
+.solo-statement li { display: grid; grid-template-columns: 92px minmax(0, 1fr) auto; align-items: baseline; gap: 4px 16px; padding: 10px 0; border-top: 1px solid var(--line); }
+.soloShell .solo-statement small { color: var(--gray); font: 500 13px/18px var(--sans); }
+.solo-statement b { font: 600 15px/20px var(--sans); }
+.soloShell .solo-statement .fm-effects { margin: 0 0 0 10px; }
+.solo-statement strong { color: var(--positive); font: 700 20px/22px var(--display); font-variant-numeric: lining-nums tabular-nums; }
+.solo-statement strong[data-out] { color: var(--white); }
+
+/* A mesa de propostas: quem chama, os números com os de hoje embaixo, e as três respostas. */
+.solo-offer { padding: 20px 24px; border-radius: 6px; background: var(--panel); }
+.solo-offer + .solo-offer { margin-top: 12px; }
+.solo-offer-who { display: flex; align-items: center; gap: 16px; }
+.solo-offer-who .fm-crest { width: 64px; height: 64px; }
+.solo-offer-who .crest { width: 52px; height: 52px; }
+.soloShell .solo-offer h3 { margin: 0; font: 800 32px/32px var(--display); }
+.solo-offer p { margin: 0; color: var(--gray); font: 500 14px/20px var(--sans); }
+.soloShell .solo-offer .solo-pitch { margin: 14px 0; max-width: 62ch; color: var(--text); font: 600 17px/25px var(--sans); }
+.solo-terms { display: flex; flex-wrap: wrap; gap: 12px 44px; margin: 0 0 12px; }
+.solo-terms dd { margin: 0; font: 800 28px/30px var(--display); }
+.soloShell .solo-terms small { display: block; color: var(--gray); font: 500 13px/18px var(--sans); }
+.solo-offer > .solo-warn { margin: 10px 0; color: var(--text); }
+.solo-offer-go { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 16px; }
+.solo-offer-go > button { min-height: 48px; }
+.solo-offer-go > .action { min-width: 180px; }
+.soloShell .solo-page .solo-rep { margin-top: 32px; }
+.solo-tiers { display: grid; gap: 28px; margin-top: 28px; }
 
 /* Negociar: as três saídas, na largura da chance de cada uma. */
-.offer-odds { margin: 14px 0; }
-.offer-odds > h3 { margin: 0 0 8px; color: var(--white); font: 700 15px/20px var(--sans); text-transform: none; letter-spacing: 0; }
+.offer-odds { max-width: 760px; margin: 18px 0; }
+.soloShell .offer-odds > h3 { margin: 0 0 8px; color: var(--white); font: 700 15px/20px var(--sans); text-transform: none; letter-spacing: 0; }
 .offer-odds > div { display: flex; gap: 2px; height: 8px; }
 .offer-odds > div > i { display: block; width: auto; height: 100%; margin: 0; border-radius: 0; animation: none; background: var(--gray); }
 .offer-odds [data-odds="better"] { --odds: var(--positive); }
@@ -268,38 +395,54 @@
 .offer-odds li { color: var(--text); font: 500 14px/19px var(--sans); }
 .offer-odds > p { margin: 8px 0 0; color: var(--gray); font: 500 13px/18px var(--sans); }
 
-/* Estreito: uma coluna, e o botão principal preso embaixo, com a chance do lado. */
-@media (max-width: 1079px) {
-  /* O respiro do fim da página subiria a barra presa: ela encosta embaixo também no fim da rolagem. */
-  .solo-week { margin-bottom: -80px; }
-  .solo-stage { display: contents; }
-  .solo-stage > * { border: 1px solid var(--line); background: var(--panel); }
-  .solo-stage > :is(.solo-chance, .solo-why, .solo-skills, .solo-go) { border-inline-start: 1px solid var(--line); }
-  .solo-head { min-height: 0; }
-  .solo-map { display: none; }
-  .solo-go { position: sticky; bottom: 0; z-index: 3; order: 1; display: flex; align-items: center; gap: 8px 14px; margin-inline: calc(-1 * var(--gutter)); padding: 8px var(--gutter) max(8px, env(safe-area-inset-bottom, 0px)); border-width: 1px 0 0; }
-  .soloShell .solo-go { border-inline: 0; }
-  .solo-go > b { display: block; flex: none; color: var(--white); font: 800 28px/32px var(--display); font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
-  .solo-go > .action { flex: 1 1 auto; min-height: 56px; padding: 6px 12px; font-size: 18px; line-height: 21px; }
-  .soloShell .solo-quiet { flex: 0 1 auto; padding: 8px 6px; }
-  /* Tela de 320: os dois encolhem, até a palavra mais comprida de cada um. */
-  .soloShell .solo-go > :is(.action, .solo-quiet) { min-width: min-content; overflow-wrap: break-word; }
-  .soloShell .solo-go > .solo-quiet:not(.action ~ *) { flex: 1 1 auto; min-height: 56px; }
-  .solo-athlete { grid-template-columns: 180px minmax(0, 1fr); }
+/* Estreito: uma coluna. O comando segue na barra. */
+@container fm-work (width < 960px) {
+  .soloShell .solo-head { grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.4fr); }
+  .solo-head > :is(.cup-stakes, .solo-rating) { grid-column: 1 / -1; }
+  .solo-head > .cup-stakes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .solo-head > .cup-stakes > div { grid-column: auto; }
+}
+@container fm-work (width < 960px) {
+  .solo-tree { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .soloShell .solo-page .solo-tree > .solo-shelf { grid-area: auto / 1 / auto / -1; padding: 0; }
+  .solo-races { grid-template-columns: minmax(0, 1fr); }
+  .solo-athlete { grid-template-columns: 200px minmax(0, 1fr); }
   .solo-athlete > div:last-child { grid-column: 1 / -1; }
+  .solo-body, .solo-more { grid-template-columns: minmax(0, 1fr); }
+}
+@container fm-work (width < 720px) {
+  .solo-facts { flex-basis: 100%; gap: 4px 24px; margin: 4px 0 8px; }
+  .solo-last li { grid-template-columns: 18px 28px minmax(0, 1fr) auto auto; gap: 10px; }
+  .solo-last strong + span { display: none; }
+  .solo-statement li { grid-template-columns: minmax(0, 1fr) auto; }
+  .solo-statement li > small { grid-column: 1 / -1; }
+  .soloShell .solo-statement .fm-effects { display: flex; margin: 4px 0 0; }
+  .solo-offer { padding: 16px; }
+  .solo-offer-go > button { flex: 1 1 100%; }
+  .solo-terms { gap: 12px 28px; }
+  .solo-terms dd { font-size: 24px; }
+  .soloShell .solo-head { grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 14px; }
+  .solo-head::before { background: color-mix(in srgb, var(--panel) 84%, transparent); }
+  .soloShell .solo-head h2 { font-size: 26px; line-height: 28px; }
+  .solo-duel .fm-duel-side { --badge-size: 52px; }
+  .solo-duel .fm-duel-side > b { font-size: 26px; line-height: 28px; }
+  .solo-duel .fm-duel:has(.fm-duel-score) .fm-duel-side { --badge-size: 36px; }
+  .solo-duel .fm-duel:has(.fm-duel-score) .fm-duel-side > b { font-size: 22px; line-height: 26px; }
+  .solo-head > .cup-stakes { grid-template-columns: minmax(0, 1fr); }
+  .solo-body { gap: 24px; margin-top: 16px; }
+  .soloShell .solo-asks { padding: 10px 12px 2px; }
+}
+@media (max-width: 1079px) {
   .solo-tier li { grid-template-columns: 32px minmax(0, 1fr) 100px 52px minmax(0, 200px); }
   .solo-tier li > small { display: none; }
 }
+@container fm-work (width < 560px) {
+  .solo-tree { grid-template-columns: minmax(0, 1fr); }
+  .solo-tree > ol { grid-row: auto !important; grid-template-rows: none; gap: 16px; }
+  .solo-tree ol > li + li::before { top: -16px; height: 16px; }
+  .solo-shelf ul, .solo-races > section:first-child > ol { columns: 1; }
+}
 @media (max-width: 760px) {
-  .solo-week { gap: 12px; }
-  .solo-stage > * { padding: 14px 16px; }
-  .solo-go { padding: 8px var(--gutter) max(8px, env(safe-area-inset-bottom, 0px)); }
-  .solo-quiet > span:has(+ span) { display: none; }
-  .solo-quiet > span + span { display: inline; }
-  .soloShell .solo-head .crest { width: 48px; height: 48px; }
-  .solo-head { gap: 12px; }
-  .solo-head h1 { font-size: 28px; line-height: 30px; }
-  .solo-head > b { font-size: 34px; line-height: 34px; }
   .soloShell .solo-pick { grid-template: "name points" auto "note note" auto "climb climb" auto "fx mark" auto / minmax(0, 1fr) auto; gap: 5px 12px; padding: 10px 12px; }
   .soloShell .solo-pick:not(:has(> .solo-climb)) > .fm-effects { grid-row: 4; }
   /* Com o caminho da habilidade e o que mexe na linha, a frase só repetiria os dois. */
@@ -309,16 +452,8 @@
   .solo-chance > h2 b { font-size: 38px; }
   .solo-chance dl > div { grid-template-columns: minmax(0, 2.4fr) minmax(0, 1fr) 48px; gap: 10px; min-height: 30px; }
   .solo-stake { padding: 10px 0; }
-  .soloShell .solo-match > summary { grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; padding: 8px 16px; }
-  .soloShell .solo-match summary small { grid-column: 1; }
-  .solo-match summary strong { grid-area: 2 / 1; font-size: 20px; line-height: 24px; }
-  .solo-match summary > b { grid-area: 1 / 2 / 3; align-self: center; }
-  .solo-match summary > span { grid-column: 1 / -1; font-size: 13px; line-height: 18px; }
-  .solo-match > summary::after { display: none; }
   .solo-match > div { padding: 12px 16px 16px; }
-  .solo-lines > li, .solo-lines > li[data-ask] { flex-basis: 100%; }
-  .soloShell .solo-lines :is(a, button) { min-height: 54px; padding: 7px 16px; }
-  .solo-athlete { grid-template-columns: minmax(0, 1fr); gap: 20px; padding: 16px; }
+  .solo-athlete { grid-template-columns: minmax(0, 1fr); gap: 20px; }
   .solo-athlete > .portrait { width: 140px; margin-inline: auto; }
   .solo-skills ul { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
   .solo-tier li { grid-template: "logo name pct" auto "logo bar bar" auto "logo note note" auto / 32px minmax(0, 1fr) auto; gap: 3px 12px; padding: 9px 0; }
@@ -332,13 +467,7 @@
   .offer-odds > ul { grid-template-columns: minmax(0, 1fr); gap: 6px; }
   .offer-odds li { display: grid; grid-template-columns: 56px minmax(0, 1fr); align-items: center; }
 }
-/* Mesmo corte do respiro do main. */
-@media (max-width: 700px) {
-  .solo-week { margin-bottom: -42px; }
-}
 @media (min-width: 1080px) {
-  .solo-money { grid-template-columns: minmax(0, 1fr) 420px; }
-  .solo-money > .solo-receipts { grid-column: 1 / -1; }
   .solo-match > div:has(> .rc-causes) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (prefers-reduced-motion: reduce) {

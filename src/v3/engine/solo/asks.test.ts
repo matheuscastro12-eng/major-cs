@@ -43,7 +43,7 @@ describe('uma coisa por vez', () => {
         expect([undefined, 'OFERTA']).toContain(getSoloWeekAsk(after)?.kind);
       }
     });
-    expect([...seen].sort()).toEqual(['CELULAR', 'DILEMA', 'ENTREVISTA', 'OFERTA']);
+    expect([...seen].sort()).toEqual(['CELULAR', 'CENA', 'DILEMA', 'ENTREVISTA', 'OFERTA']);
   });
 
   it('a proposta toma a cena só na semana em que chega, e depois espera na lista', () => {

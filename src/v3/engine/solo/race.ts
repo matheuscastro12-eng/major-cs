@@ -7,7 +7,7 @@ import { opensTwoWeeks } from '../../data/tournaments.ts';
 import type { Tournament } from '../../data/tournaments.ts';
 import { clamp } from '../career.ts';
 import type {
-  HltvRaceEntry, HltvRaceTally, HltvRaceView, HltvRival, MajorMvpEntry, SoloCareerState, SoloClubStanding,
+  HltvRaceEntry, HltvRaceTally, HltvRaceView, HltvRival, MajorMvpEntry, SoloCareerState, SoloClubStanding, SoloMatchRecord,
 } from './types.ts';
 
 const RACE_SIZE = 70;
@@ -153,4 +153,14 @@ export function computeMajorMvpRace(state: SoloCareerState): MajorMvpEntry[] {
     entries.push({ playerId: player.id, nick: player.nick, clubId: contract?.clubId ?? '', rating: mine.majorRatingSum / mine.majorWeeks, isUser: true });
   }
   return entries.sort((a, b) => b.rating - a.rating).slice(0, 10).map((e, i) => ({ ...e, rank: i + 1, rating: round2(e.rating) }));
+}
+
+/** Rating que rende menção de EVP num mata-mata de Tier 1 ou 2. */
+export const EVP_AT = 1.3;
+/** O jogo da semana valeu EVP: foi longe, jogou muito e o MVP foi de outra pessoa. No Major, vale a campanha. Um por campeonato e temporada. */
+export function isSoloEvp(state: SoloCareerState, r: SoloMatchRecord | undefined, mvpId: string | null): boolean {
+  if (!r?.clubId || r.fixture.kind !== 'OFICIAL' || r.fixture.tier > 2 || r.fixture.phase === 'GRUPOS' || mvpId === state.player.id) return false;
+  const { majorWeeks, majorRatingSum } = state.seasonStats;
+  const rating = r.fixture.tournamentKind === 'MAJOR' && majorWeeks ? majorRatingSum / majorWeeks : r.rating;
+  return rating >= EVP_AT && !state.awards.some((a) => a.kind === 'EVP_EVENTO' && a.season === state.season && a.label === r.fixture.tournamentName);
 }

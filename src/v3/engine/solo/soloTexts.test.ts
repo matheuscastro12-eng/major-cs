@@ -33,6 +33,8 @@ const eco = (before: number): Scene => (m) => ({
   ...m, ecoSide: m.userSide, roundElapsedSec: 8, scoreTR: 3, scoreCT: 5,
   solo: { ...m.solo!, resolved: Array.from({ length: before }, (_, i) => ({ kind: 'ECO_DEAGLE', round: m.round - 8 * (before - i) }) as SoloMomentResult) },
 });
+/** O round do pistol é fixo: quem varia é a partida. */
+const pistol = (round: 1 | 13): Scene => (m) => ({ ...m, id: `${m.id}-${m.round}`, round, roundElapsedSec: 8, scoreTR: round === 1 ? 0 : 7, scoreCT: round === 1 ? 0 : 5 });
 /** Cada gatilho e cada conjunto de escolhas. */
 const SCENES: [SoloMomentKind, PlayerRole, Scene][] = [
   ['CLUTCH', 'ENTRY', (m) => executing(against(2, true)(m))], ['CLUTCH', 'ENTRY', (m) => planted(against(2, true)(m))],
@@ -42,6 +44,9 @@ const SCENES: [SoloMomentKind, PlayerRole, Scene][] = [
   ['CALL_IGL', 'IGL', (m) => ({ ...m, scoreTR: 11, scoreCT: 11 })],
   ['PICK_AWP', 'AWP', (m) => ({ ...m, roundElapsedSec: 16, units: m.units.map((u) => (u.id === SOLO_PLAYER_ID ? { ...u, weapon: 'AWP' } : u)) })],
   ['LURK', 'LURKER', executing], ['ANCORA', 'ANCHOR', (m) => executing(asCt(m))],
+  ['PISTOL', 'ENTRY', pistol(1)], ['PISTOL', 'ENTRY', pistol(13)],
+  ['MATCH_POINT', 'ENTRY', (m) => ({ ...m, roundElapsedSec: 8, scoreTR: 12, scoreCT: 7 })], ['MATCH_POINT', 'ENTRY', (m) => ({ ...m, roundElapsedSec: 8, scoreTR: 9, scoreCT: 12 })],
+  ['PRORROGACAO', 'ENTRY', (m) => ({ ...m, roundElapsedSec: 8, round: 25, scoreTR: 12, scoreCT: 12, id: `${m.id}-${m.round}` })],
 ];
 const ROUNDS = Array.from({ length: 60 }, (_, i) => i + 1);
 
@@ -64,9 +69,9 @@ function momentTexts(): string[] {
       }
     }
   }
-  // Oito momentos, certo e errado, duas falas cada: o teste só vale se todas saíram.
+  // Onze momentos, certo e errado, duas falas cada: o teste só vale se todas saíram.
   expect([...called].map(([key, lines]) => [key, lines.size]).filter(([, n]) => n !== 2)).toEqual([]);
-  expect(called.size).toBe(16);
+  expect(called.size).toBe(22);
   return [...texts, ...[...called.values()].flatMap((lines) => [...lines])];
 }
 

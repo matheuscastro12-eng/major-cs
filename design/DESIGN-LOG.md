@@ -55,6 +55,18 @@
 - Não testado: celular e leitor de tela reais, zoom de 200%.
 - Barra lateral (pedido do Matheus na mesma sessão, feita pelo Opus porque os créditos do Astra acabaram): 13 destinos em quatro grupos (semana, Time, Clube, Mundo), clube em bloco compacto, sede, tema, som, idioma e perfil numa linha de ícones, Novo Save no menu do logo. Em 1280×800 tudo aparece sem rolar; antes a lista cortava no oitavo item em 1440×900.
 
+## 26/12/2026: Road to Pro · casca, semana e telas do atleta (modo autônomo)
+- Pedido do Matheus (CEN-306): levar o Road to Pro ao mesmo nível de imersão e composição do Modo Carreira, sem perder nenhuma função central. Sem direções nem mockups para escolha: a sessão rodou sem o Matheus na conversa.
+- Mantido: Inter e Barlow Condensed, os tokens e os componentes de `cabine.css`, claro e escuro. A referência é o próprio Manager. Criação e assinatura ficaram como estavam.
+- Casca: `.fm-shell` com menu por assunto (Semana e Celular, Você, Time, Carreira, Mundo), trilho e gaveta nas telas menores. O cabeçalho global some no Solo; tema, som, idioma e perfil passam para o rodapé do menu.
+- Régua: os sete dias saem do que o atleta faz na semana (dois treinos, vestiário, imprensa, celular, jogo, mercado) e cada um leva ao lugar dele. Os dias não travam a ordem do jogo.
+- Comando: um só botão principal, no canto do Avançar do Manager, com o próximo passo da semana. "Deixar para depois" fica no mesmo lugar, sem o peso do principal.
+- Semana: mapa e confronto em cena, com o que muda na vitória e na derrota antes do jogo. Abaixo, o que espera resposta, a rotina e a chance explicada parte por parte.
+- Jogador, Habilidades, Dinheiro e Radar: contrato e troca de função com prévia, habilidades por caminho com o requisito visível, propostas comparadas em mesa, olheiros com o que falta.
+- Corrigido na revisão: rosto cortado no celular, comando passando da largura em 390, nick partido no resultado, rótulos da régua cortados entre 768 e 1099, estilo global de `header` vazando na proposta.
+- Revisão: 1440, 1280, 820 e 390 em claro e escuro nas cinco telas, sem rolagem lateral; alvos de 44 px no celular (no Radar o alvo é a linha inteira) e contraste medido.
+- Não testado: celular e leitor de tela reais, zoom de 200%. `/unslop` não foi rodado.
+
 ## 26/12/2026: carreiras salvas, limite do plano e parada da temporada 2 (modo autônomo)
 - Pedido: até cinco carreiras lado a lado, com o limite de cada plano à vista, e a recuperação do save que não abriu. Não é redesign: fontes, tokens, botões e a barra/miolo/rodapé da escolha de clube ficam como estão.
 - Público e uso: quem já joga e volta para trocar de história. A primeira coisa a ver é qual carreira está aberta e onde cada uma parou.

@@ -9,6 +9,7 @@ import { Logo } from "../PlayerJerseyPortrait";
 import SoloReceipts, { SoloAnswer, SoloEffects } from "./SoloReceipts";
 import { oddsText, offerLine, roleText, salaryText } from "./soloText";
 import type { SoloPanel } from "./SoloWeek";
+import "../career/overview.css";
 import "./solo.css";
 
 const ANSWER = { ACEITAR: "solo.aceitar", NEGOCIAR: "solo.negociar", RECUSAR: "solo.recusar" } as const;
@@ -41,6 +42,23 @@ function OfferOdds({ s, offer }: { s: S.SoloCareerState; offer: S.SoloOffer }) {
     </div>
   );
 }
+/** A proposta em números, cada um com o de hoje embaixo. */
+function Terms({ s, o }: { s: S.SoloCareerState; o: S.SoloOffer }) {
+  const { t } = useI18n(),
+    now = s.contract,
+    rows = [
+      [t("mkt.col.salary"), t("solo.cr.pay", { value: salaryText(o.salaryK) }), now && salaryText(now.salaryK)],
+      [t("solo.cr.term"), t("rp.ui.months", { n: o.monthsLeft }), now && t("rp.ui.months", { n: now.monthsLeft })],
+      [t("solo.cr.place"), roleText(o.rolePromise), now && roleText(now.rolePromise)],
+      ...(o.signingBonus > 0 ? [[t("rp.ui.bonus"), formatCurrency(o.signingBonus), null] as const] : []),
+    ] as const;
+  return (
+    <dl className="solo-terms">
+      {rows.map(([name, value, today]) => <div key={name}><dt>{name}</dt><dd>{value}{today && <small>{t("rp.ui.today", { value: today })}</small>}</dd></div>)}
+    </dl>
+  );
+}
+
 /** O que assinar faz com o Major que está na mesa. */
 export function MajorMove({ s, clubId }: { s: S.SoloCareerState; clubId: string }) {
   const { t } = useI18n();
@@ -88,53 +106,49 @@ export default function SoloRadar({ s, set }: SoloPanel) {
       return offer || answer ? [{ o: offer ?? old, open: !!offer, answer }] : [];
     });
   return (
-    <>
-      <h1>{t("solo.radarDeOlheiros")}</h1>
-      {s.offers.length > 1 && <p>{t("solo.offer.dropsOthers")}</p>}
-      {cards.map(({ o, open, answer }) => !open ? (
-        <section className="mine" key={o.id}>
-          <h2>
-            <span>
-              <Logo id={o.clubId} /> <ClubLink id={o.clubId} base={SOLO_PORTAL}>{o.clubName}</ClubLink>
-            </span>
-          </h2>
-          <SoloAnswer s={s} r={answer!} lead />
-        </section>
-      ) : (
-        <section className="mine" key={o.id}>
-          <h2>
-            <span>
-              <Logo id={o.clubId} /> <ClubLink id={o.clubId} base={SOLO_PORTAL}>{o.clubName}</ClubLink>
-            </span>
-          </h2>
-          <p>{offerLine(s, o)}</p>
-          <p className="solo-deal">{t("solo.kMesMeses", { salaryK: salaryText(o.salaryK), monthsLeft: o.monthsLeft, rolePromise: roleText(o.rolePromise) })}</p>
-          <p>
-            {td(S.soloOfferPitch(o))}
-            {o.signingBonus > 0 && (" " + t("solo.luvasDe", { signingBonus: formatCurrency(o.signingBonus) }))}
-          </p>
-          {!s.liveMatch && (
-            <p>
-              {t("solo.offer.onSign")} <SoloEffects rows={S.previewSoloSigning(s, o.id)} />
-            </p>
-          )}
-          <MajorMove s={s} clubId={o.clubId} />
-          {answer ? <SoloAnswer s={s} r={answer} /> : !s.liveMatch && !o.negotiated && <OfferOdds s={s} offer={o} />}
-          <div className="flex">
-            {(["ACEITAR", "NEGOCIAR", "RECUSAR"] as const).map((k) => (
-              <button
-                key={k}
-                className={k === "ACEITAR" ? "action" : ""}
-                disabled={!!s.liveMatch || (k === "NEGOCIAR" && o.negotiated)}
-                onClick={() => set(S.respondSoloOffer(s, o.id, k))}
-              >
-                {k === "NEGOCIAR" && o.negotiated ? t("solo.jaNegociada") : t(ANSWER[k])}
-              </button>
-            ))}
-          </div>
-          {s.liveMatch && <p>{t("solo.termineAPartidaAbertaParaResponder")}</p>}
-        </section>
-      ))}
+    <div className="solo-page">
+      <div className="fm-ov-title">
+        <h1>{t("solo.radarDeOlheiros")}</h1>
+        <div className="fm-day-line"><p>{wait ? t(wait === 1 ? "solo.rd.waitOne" : "solo.rd.wait", { n: wait }) : t("solo.com100DeInteresseENada")}</p></div>
+      </div>
+      <section className="solo-table" aria-labelledby="solo-table">
+        <h2 id="solo-table">{t("rp.ui.table")}</h2>
+        {!cards.length && <p>{t("rp.ui.tableNone")}</p>}
+        {s.offers.length > 1 && <p>{t("solo.offer.dropsOthers")}</p>}
+        {cards.map(({ o, open, answer }) => (
+          <article key={o.id} className="solo-offer" data-closed={!open || undefined}>
+            <div className="solo-offer-who">
+              <span className="fm-crest"><Logo id={o.clubId} /></span>
+              <div>
+                <h3><ClubLink id={o.clubId} base={SOLO_PORTAL}>{o.clubName}</ClubLink></h3>
+                {open && <p>{offerLine(s, o)}</p>}
+              </div>
+            </div>
+            {!open ? <SoloAnswer s={s} r={answer!} lead /> : (
+              <>
+                <p className="solo-pitch">{td(S.soloOfferPitch(o))}</p>
+                <Terms s={s} o={o} />
+                {!s.liveMatch && <p>{t("solo.offer.onSign")} <SoloEffects rows={S.previewSoloSigning(s, o.id)} /></p>}
+                <MajorMove s={s} clubId={o.clubId} />
+                {answer ? <SoloAnswer s={s} r={answer} /> : !s.liveMatch && !o.negotiated && <OfferOdds s={s} offer={o} />}
+                <div className="solo-offer-go">
+                  {(["ACEITAR", "NEGOCIAR", "RECUSAR"] as const).map((k) => (
+                    <button
+                      key={k}
+                      className={k === "ACEITAR" ? "action" : k === "NEGOCIAR" ? "fm-outline" : "solo-quiet"}
+                      disabled={!!s.liveMatch || (k === "NEGOCIAR" && o.negotiated)}
+                      onClick={() => set(S.respondSoloOffer(s, o.id, k))}
+                    >
+                      {k === "NEGOCIAR" && o.negotiated ? t("solo.jaNegociada") : t(ANSWER[k])}
+                    </button>
+                  ))}
+                </div>
+                {s.liveMatch && <p>{t("solo.termineAPartidaAbertaParaResponder")}</p>}
+              </>
+            )}
+          </article>
+        ))}
+      </section>
       <SoloReceipts s={s} list={talks.filter((r) => !cards.some((c) => c.answer === r))} />
       <section className="solo-rep">
         <h2>{t("solo.rd.reputation")} <b>{formatDecimal(rep.total, 1)}</b></h2>
@@ -146,9 +160,10 @@ export default function SoloRadar({ s, set }: SoloPanel) {
             </div>
           ))}
         </dl>
-        <p>{wait ? t(wait === 1 ? "solo.rd.waitOne" : "solo.rd.wait", { n: wait }) : t("solo.com100DeInteresseENada")}</p>
       </section>
-      {tiers.map((tier) => <Tier key={tier} list={radar.filter((r) => r.tier === tier)} next={tier === goal} />)}
-    </>
+      <div className="solo-tiers" role="group" aria-label={t("rp.ui.scouts")}>
+        {tiers.map((tier) => <Tier key={tier} list={radar.filter((r) => r.tier === tier)} next={tier === goal} />)}
+      </div>
+    </div>
   );
 }

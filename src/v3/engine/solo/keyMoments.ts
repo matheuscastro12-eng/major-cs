@@ -3,7 +3,7 @@ import { makeRng, pick } from '../../../engine/rng.ts';
 import type { LiveMatchState, LiveQuickCall, LiveUnit, MapMeta, PlayerAttributes } from '../../types.ts';
 import { ATTR, clamp, hashSeed } from '../career.ts';
 import {
-  addLiveComm, applyLiveQuickCall, applyScriptedKills, getOpponentScore, getUserScore, nudgeTilt, tickLiveMatch,
+  addLiveComm, applyLiveQuickCall, applyScriptedKills, getOpponentScore, getUserScore, isPistolRound, nudgeTilt, tickLiveMatch,
 } from '../liveMatch.ts';
 import {
   computeClutchHeartbeat, createFlickChallenge, createHoldChallenge, createSprayChallenge, recordFeat,
@@ -13,8 +13,9 @@ import type {
 } from '../minigames/matchMinigames.ts';
 import { SOLO_PERKS, START_MORALE } from './content.ts';
 import { stagePoints } from './home.ts';
+import { isMapPoint, opensHalf, REGULATION_ROUNDS, roundsToWin } from '../overtime.ts';
 import type {
-  SoloCareerState, SoloKeyMoment, SoloMomentChoice, SoloMomentKind, SoloMomentResult, SoloPlayer, SoloRisk,
+  SoloCareerState, SoloKeyMoment, SoloMomentChoice, SoloMomentKind, SoloMomentResult, SoloPlayer, SoloRisk, SoloStake,
 } from './types.ts';
 
 export const MAX_MOMENTS_PER_MATCH = 7;
@@ -135,6 +136,21 @@ const MOMENT_CHOICES: Record<SoloMomentKind, (m: LiveMatchState) => ChoiceSpec[]
     { id: 'crossfire', label: 'Crossfire com o parceiro', description: 'Quem olhar para um morre para o outro.', risk: 'MEDIO', attributes: [POSICIONAMENTO, COMUNICACAO], base: 56, win: { kills: 2, tilt: 12, trust: 4, hype: 4 }, lose: { dies: true, tilt: -7, trust: -1, hype: 0 } },
     { id: 'molotov', label: 'Molotov e recuar', description: 'Dez segundos de fogo valem uma rotação.', risk: 'BAIXO', attributes: [UTILITARIO, CONSISTENCIA], base: 72, win: { call: 'ROTACIONAR', teamPct: 9, tilt: 4, trust: 3, hype: 0 }, lose: { teamPct: -4, tilt: -3, trust: -1, hype: 0 } },
   ],
+  PISTOL: () => [
+    { id: 'correria', label: 'Correr para cima deles', description: 'Cinco pistolas na mesma porta, antes que alguém se arrume.', risk: 'ALTO', attributes: [REFLEXO, AIM], base: 46, win: { kills: 2, teamPct: 6, tilt: 18, trust: 2, hype: 6 }, lose: { dies: true, tilt: -8, trust: -2, hype: 0 } },
+    { id: 'mira', label: 'Esperar com a mira na cabeça', description: 'Sem capacete, um tiro resolve. Dos dois lados.', risk: 'MEDIO', attributes: [AIM, POSICIONAMENTO], base: 57, win: { kills: 1, teamPct: 6, tilt: 10, trust: 2, hype: 3 }, lose: { dies: true, tilt: -6, trust: -1, hype: 0 } },
+    { id: 'dupla', label: 'Andar colado no parceiro', description: 'Quem derrubar um dos dois morre para o outro.', risk: 'BAIXO', attributes: [COMUNICACAO, CONSISTENCIA], base: 71, win: { teamPct: 9, tilt: 4, trust: 3, hype: 0 }, lose: { teamPct: -4, tilt: -3, trust: 0, hype: 0 } },
+  ],
+  MATCH_POINT: () => [
+    { id: 'decidir', label: 'Buscar o abate que decide', description: 'Se for para acabar, que acabe na sua mira.', risk: 'ALTO', attributes: [AIM, MENTAL], base: 44, win: { kills: 2, teamPct: 6, tilt: 22, trust: 3, hype: 9 }, lose: { dies: true, tilt: -12, trust: -4, hype: 0 } },
+    { id: 'flash', label: 'Combinar a flash e abrir junto', description: 'Dois ângulos ao mesmo tempo. Eles só olham um.', risk: 'MEDIO', attributes: [UTILITARIO, COMUNICACAO, REFLEXO], base: 57, win: { kills: 1, teamPct: 9, tilt: 11, trust: 4, hype: 3 }, lose: { dies: true, tilt: -8, trust: -1, hype: 0 } },
+    { id: 'calma', label: 'Pedir calma no comms', description: 'O básico bem feito, sem ninguém querendo ser herói.', risk: 'BAIXO', attributes: [MENTAL, COMUNICACAO], base: 70, win: { teamPct: 9, tilt: 6, trust: 3, hype: 0 }, lose: { teamPct: -4, tilt: -4, trust: -1, hype: 0 } },
+  ],
+  PRORROGACAO: () => [
+    { id: 'espaco', label: 'Tomar espaço na frente de todos', description: 'Todo mundo cansado. Quem anda primeiro manda.', risk: 'ALTO', attributes: [REFLEXO, MENTAL, AIM], base: 45, win: { kills: 2, teamPct: 7, tilt: 20, trust: 3, hype: 8 }, lose: { dies: true, tilt: -11, trust: -3, hype: 0 } },
+    { id: 'guardada', label: 'Abrir a jogada guardada', description: 'Ficou no caderno o jogo inteiro. É agora.', risk: 'MEDIO', attributes: [LIDERANCA, UTILITARIO, COMUNICACAO], base: 56, win: { teamPct: 14, tilt: 10, trust: 5, hype: 3 }, lose: { teamPct: -7, tilt: -7, trust: -2, hype: 0 } },
+    { id: 'folego', label: 'Respirar e dividir os ângulos', description: 'Água, dez segundos de silêncio e cada um no seu canto.', risk: 'BAIXO', attributes: [CONSISTENCIA, MENTAL], base: 70, win: { teamPct: 9, tilt: 6, trust: 3, hype: 0 }, lose: { teamPct: -3, tilt: -3, trust: 0, hype: 0 } },
+  ],
 };
 
 const signed = (v: number) => (v > 0 ? `+${v}` : `${v}`);
@@ -188,6 +204,8 @@ const soloUnit = (m: LiveMatchState, id: string) => m.units.find((u) => u.id ===
 const enemiesOf = (m: LiveMatchState) => m.units.filter((u) => u.alive && u.side !== m.userSide);
 const chance = (m: LiveMatchState, kind: SoloMomentKind, pct: number) => hashSeed(`${m.id}-${m.round}-${kind}`) % 100 < pct;
 
+const PISTOLS: string[] = ['Glock-18', 'USP-S'];
+
 /** O momento que a situação atual pede, sem olhar limites. */
 function detectKind(m: LiveMatchState, unit: LiveUnit): SoloMomentKind | null {
   const planted = m.c4State === 'planted';
@@ -198,6 +216,11 @@ function detectKind(m: LiveMatchState, unit: LiveUnit): SoloMomentKind | null {
     // Dá tempo de a tela mostrar a compra e a saída do spawn.
     if (m.roundElapsedSec < 6) return null;
     if (m.ecoSide === m.userSide) return 'ECO_DEAGLE';
+    const [us, them] = [getUserScore(m), getOpponentScore(m)];
+    if (isMapPoint(us, them)) return chance(m, 'MATCH_POINT', 70) ? 'MATCH_POINT' : null;
+    // Na prorrogação, a cena é a da volta do intervalo. No pistol, só com a pistola inicial na mão.
+    if (m.round > REGULATION_ROUNDS && opensHalf(m.round) && us + them === m.round - 1) return 'PRORROGACAO';
+    if (isPistolRound(m.round) && PISTOLS.includes(unit.weapon) && us + them === m.round - 1 && chance(m, 'PISTOL', 45)) return 'PISTOL';
     if (unit.weapon === 'AWP' && m.roundElapsedSec >= 14 && chance(m, 'PICK_AWP', unit.role === 'AWP' ? 45 : 20)) return 'PICK_AWP';
     return null;
   }
@@ -208,6 +231,18 @@ function detectKind(m: LiveMatchState, unit: LiveUnit): SoloMomentKind | null {
   if (m.userSide === 'CT') return chance(m, 'ANCORA', unit.role === 'ANCHOR' ? 55 : 20) ? 'ANCORA' : null;
   if (unit.role === 'LURKER') return chance(m, 'LURK', 50) ? 'LURK' : null;
   return chance(m, 'ENTRY', unit.role === 'ENTRY' ? 55 : 22) ? 'ENTRY' : null;
+}
+
+/** O que está em jogo além do round, do mais raro para o mais comum. */
+function stakeOf({ solo, units }: LiveMatchState): SoloStake | undefined {
+  if (!solo) return undefined;
+  const { fixture, rivalId, debut } = solo;
+  const major = fixture.tournamentKind === 'MAJOR';
+  if (fixture.kind === 'OFICIAL' && fixture.phase === 'FINAL') return major ? 'FINAL_MAJOR' : 'FINAL';
+  if (rivalId && units.some((u) => u.id === rivalId && u.alive)) return 'RIVAL';
+  if (major) return 'MAJOR';
+  if (debut) return 'ESTREIA';
+  return fixture.lan && fixture.pressure === 'MAXIMA' ? 'ARENA' : undefined;
 }
 
 function describeMoment(kind: SoloMomentKind, m: LiveMatchState, enemies: number): [title: string, situation: string, seconds: number] {
@@ -229,6 +264,16 @@ function describeMoment(kind: SoloMomentKind, m: LiveMatchState, enemies: number
     case 'PICK_AWP': return ['A linha da AWP está aberta', 'O primeiro abate do round pode sair da sua mira.', 10];
     case 'LURK': return ['Timing nas costas', `O time faz barulho no ${site}. Ninguém sabe onde você está.`, 10];
     case 'ANCORA': return [`Âncora sob ataque no ${site}`, 'Smokes fechando, passos em cima. A rotação ainda demora.', 10];
+    case 'PISTOL': return m.round === 1
+      ? ['Pistol: o primeiro round', 'Ninguém tem dinheiro, ninguém tem desculpa. Quem levar este compra primeiro.', 12]
+      : ['Pistol da virada', `Lados trocados e ${getUserScore(m)}–${getOpponentScore(m)} no placar. A economia de todo mundo volta ao zero.`, 12];
+    case 'MATCH_POINT': {
+      const [us, them] = [getUserScore(m), getOpponentScore(m)];
+      return us > them
+        ? [`Match point: ${us}–${them}`, 'Falta um round para fechar. O comms ficou educado de repente.', 13]
+        : [`Match point deles: ${us}–${them}`, 'Mais um round perdido e acabou. Ninguém quer ser o último a cair.', 13];
+    }
+    case 'PRORROGACAO': return ['Prorrogação', `${getUserScore(m)}–${getOpponentScore(m)}. Ganha quem chegar a ${roundsToWin(getUserScore(m), getOpponentScore(m))}, e a mão já pesa.`, 14];
   }
 }
 
@@ -254,8 +299,9 @@ export function generateSoloKeyMoment(match: LiveMatchState, soloPlayer: SoloPla
   const repeated = seen >= 0 && track.resolved.length - 1 - seen < REPEAT_AFTER.others && match.round - track.resolved[seen].round < REPEAT_AFTER.rounds;
   if (alreadyHere || (!decisive && (tooSoon || repeated))) return null;
   const [title, situation, timeLimitSec] = describeMoment(kind, match, enemies);
+  const stake = stakeOf(match);
   return {
-    id: `${match.id}-r${match.round}-${kind}`, kind, round: match.round, title, situation, enemiesAlive: enemies, timeLimitSec,
+    id: `${match.id}-r${match.round}-${kind}`, kind, round: match.round, title, situation, enemiesAlive: enemies, timeLimitSec, ...(stake && { stake }),
     choices: MOMENT_CHOICES[kind](match).map((spec): SoloMomentChoice => ({
       id: spec.id, label: spec.label, description: spec.description, risk: spec.risk, attributes: spec.attributes,
       successPct: successChance(spec, kind, match, unit, soloPlayer, enemies),
@@ -288,7 +334,7 @@ export function tickSoloMatch(match: LiveMatchState, soloPlayer: SoloPlayer, dtS
 // ─── Mini-games ──────────────────────────────────────────────────────────────
 
 /** Escolha que se decide na cabeça, sem gesto. */
-const NO_GESTURE = ['guardar', 'tempo', 'stack', 'ousada', 'fake', 'padrao', 'info', 'trade', 'cobertura'];
+const NO_GESTURE = ['guardar', 'tempo', 'stack', 'ousada', 'fake', 'padrao', 'info', 'trade', 'cobertura', 'dupla', 'calma', 'guardada', 'folego'];
 
 /** Mini-game que executa a escolha, ou null quando ela é só decisão. */
 export function minigameForChoice(match: LiveMatchState, moment: SoloKeyMoment, choiceId: string): MinigameKind | null {
@@ -335,6 +381,9 @@ const WIN_LINES: Record<SoloMomentKind, ((n: string) => string)[]> = {
   PICK_AWP: [(n) => `Um tiro, um buraco na defesa! ${n} de AWP!`, (n) => `${n} já abriu o round e nem suou!`],
   LURK: [(n) => `De onde saiu ${n}?! Nas costas de todo mundo!`, (n) => `Timing perfeito de ${n}. Isso não se ensina.`],
   ANCORA: [(n) => `${n} é um muro! Ninguém entra nesse bomb!`, (n) => `Seguraram! ${n} comprou o tempo que o time precisava!`],
+  PISTOL: [(n) => `De pistola na mão, ${n} abre a metade do jeito certo!`, (n) => `O pistol tem dono! ${n} põe o time na frente da economia!`],
+  MATCH_POINT: [(n) => `Com o mapa na mesa, ${n} não treme!`, (n) => `${n} aparece no round que todo mundo vai lembrar!`],
+  PRORROGACAO: [(n) => `Pernas cansadas, cabeça no lugar. ${n} manda na prorrogação!`, (n) => `${n} achou fôlego onde ninguém mais tinha!`],
 };
 const LOSE_LINES: Record<SoloMomentKind, ((n: string) => string)[]> = {
   CLUTCH: [(n) => `Não deu para ${n}. Faltou um passo.`, (n) => `${n} tentou. O round escapa.`],
@@ -345,6 +394,9 @@ const LOSE_LINES: Record<SoloMomentKind, ((n: string) => string)[]> = {
   PICK_AWP: [(n) => `${n} abre e não acha ninguém onde esperava.`, (n) => `Bala no ar. ${n} dá a posição de graça.`],
   LURK: [(n) => `Passo na hora errada. ${n} é descoberto.`, (n) => `O corredor não estava vazio para ${n}.`],
   ANCORA: [(n) => `O bomb cai. ${n} ficou sozinho tempo demais.`, (n) => `Fumaça demais, gente demais para ${n}.`],
+  PISTOL: [(n) => `O pistol começa torto para ${n}.`, (n) => `Uma bala antes da hora, e ${n} fica pelo caminho.`],
+  MATCH_POINT: [(n) => `O round pesou na mão de ${n}.`, (n) => `Era o round para ${n}. Não foi desta vez.`],
+  PRORROGACAO: [(n) => `A prorrogação cobra de ${n} cada minuto de jogo.`, (n) => `${n} chega meio segundo atrasado. Na prorrogação, isso é tudo.`],
 };
 
 export interface ResolvedMoment {
@@ -403,7 +455,7 @@ export function resolveSoloKeyMoment(
     tiltDelta: Math.round(soloUnit(m, playerId)!.tilt - soloUnit(match, playerId)!.tilt),
     coachTrustDelta: outcome.trust, hypeDelta: outcome.hype,
     xp: success ? { BAIXO: 25, MEDIO: 45, ALTO: 75 }[spec.risk] : 10,
-    chance: successPct, roll,
+    chance: successPct, roll, enemies: moment.enemiesAlive,
   };
   m = { ...m, solo: { ...match.solo, pending: null, resolved: [...match.solo.resolved, result] } };
   const { careerStats } = soloState;
