@@ -84,7 +84,7 @@ export default {
     'offgame.boliche.how': 'Двигайте, чтобы выбрать место, держите для силы и отпустите на зелёном.',
     'offgame.boliche.keys': 'Стрелки двигают. Пробел держит и отпускает.',
     'offgame.boliche.likes': 'Любит боулинг',
-    'offgame.boliche.soso': 'Пойдёт, если позовут',
+    'offgame.boliche.soso': 'Не против',
     'offgame.boliche.dislikes': 'Не любит',
     'offgame.boliche.unknown': 'Никто не знает',
     'offgame.boliche.steady': 'Прицел твёрдый. Вечер даст обычное, +{n}%.',

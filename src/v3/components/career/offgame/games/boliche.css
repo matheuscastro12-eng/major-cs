@@ -61,6 +61,7 @@
   .og-boliche-duo { left: 0; width: 184px; }
   .og-boliche-duo > span { width: 70px; transform: translateX(calc(var(--s) * var(--far) * 20px)); }
   .og-boliche-duo .portrait { width: 50px; }
+  .og-boliche-duo b { padding-inline: 4px; font-size: 15px; line-height: 19px; }
   .og-boliche-card { right: 8px; }
   .og-boliche-card li { min-width: 38px; padding-inline: 4px; }
   .og-boliche-card [data-total] { min-width: 48px; }
