@@ -9,14 +9,14 @@ import { PlayerJerseyPortrait } from "../../../PlayerJerseyPortrait";
 import "./escape.css";
 
 type Say = (key: string, params?: TranslationParams) => string;
-/** O que toda tranca recebe. `help` guarda o próximo passo certo, para quem pede ajuda. */
+/** O que toda tranca recebe. `helpRef` guarda o próximo passo certo, para quem pede ajuda. */
 interface LockProps<K extends G.LockKind> {
   lock: Extract<G.Lock, { kind: K }>;
   say: Say;
   guests: GameGuest[];
   fail: () => void;
   solve: () => void;
-  help: RefObject<() => void>;
+  helpRef: RefObject<() => void>;
 }
 const TINT: Record<G.Color, string> = { red: "#ff5a4c", blue: "#4d9bff", yellow: "#f7cb45", green: "#46c98b", white: "#f4f7fc", purple: "#b583ff" };
 /** Porta abrindo, em ms: dá para ver o que aconteceu sem segurar o relógio. */
@@ -40,9 +40,9 @@ function Voices({ lines, guests }: { lines: Line[]; guests: GameGuest[] }) {
     </ul>
   );
 }
-function useHelp(help: RefObject<() => void>, act: () => void) {
+function useHelp(helpRef: RefObject<() => void>, act: () => void) {
   useEffect(() => {
-    help.current = act;
+    helpRef.current = act;
   });
 }
 /** Balança a peça errada; a chave nova refaz a animação. */
@@ -51,7 +51,7 @@ function useShake() {
   return { bad, shake: (at: number) => set((b) => ({ at, n: (b?.n ?? 0) + 1 })) };
 }
 
-function Wires({ lock, say, guests, fail, solve, help }: LockProps<"wires">) {
+function Wires({ lock, say, guests, fail, solve, helpRef }: LockProps<"wires">) {
   const [cut, setCut] = useState(0), done = lock.order.slice(0, cut), { bad, shake } = useShake();
   const snip = (c: G.Color) => {
     if (done.includes(c) || cut >= lock.order.length) return;
@@ -60,7 +60,7 @@ function Wires({ lock, say, guests, fail, solve, help }: LockProps<"wires">) {
     setCut(cut + 1);
     if (cut + 1 === lock.order.length) solve();
   };
-  useHelp(help, () => snip(lock.order[cut]));
+  useHelp(helpRef, () => snip(lock.order[cut]));
   const chip = (c: G.Color) => <b className="og-escape-chip" style={{ "--tint": TINT[c] } as CSSProperties}>{say(`color.${c}`)}</b>;
   /** A frase vem do catálogo; as cores entram pintadas no lugar dos marcadores. */
   const phrase = (c: G.Clue) => say(`clue.${c.kind}`, c.b ? { a: "\u0001", b: "\u0002" } : { a: "\u0001" }).split(/([\u0001\u0002])/).map((part, i) => <span key={i}>{part === "\u0001" ? chip(c.a) : part === "\u0002" ? chip(c.b!) : part}</span>); // eslint-disable-line no-control-regex
@@ -82,7 +82,7 @@ function Wires({ lock, say, guests, fail, solve, help }: LockProps<"wires">) {
   );
 }
 
-function Safe({ lock, say, guests, fail, solve, help }: LockProps<"safe">) {
+function Safe({ lock, say, guests, fail, solve, helpRef }: LockProps<"safe">) {
   const [dial, setDial] = useState([1, 1, 1]), [fixed, setFixed] = useState<number[]>([]), { bad, shake } = useShake(), over = useRef(false);
   const turn = (i: number, to: number) => {
     if (fixed.includes(i) || over.current) return;
@@ -95,7 +95,7 @@ function Safe({ lock, say, guests, fail, solve, help }: LockProps<"safe">) {
     over.current = true;
     solve();
   };
-  useHelp(help, () => {
+  useHelp(helpRef, () => {
     const i = dial.findIndex((v, n) => v !== lock.code[n]);
     if (i < 0) { open(dial); return; }
     const next = dial.map((v, n) => (n === i ? lock.code[n] : v));
@@ -139,7 +139,7 @@ function Safe({ lock, say, guests, fail, solve, help }: LockProps<"safe">) {
   );
 }
 
-function Lights({ lock, say, guests, solve, help }: LockProps<"lights">) {
+function Lights({ lock, say, guests, solve, helpRef }: LockProps<"lights">) {
   const [on, setOn] = useState(lock.start);
   const press = (i: number) => {
     if (on.every(Boolean)) return;
@@ -148,7 +148,7 @@ function Lights({ lock, say, guests, solve, help }: LockProps<"lights">) {
     setOn(next);
     if (next.every(Boolean)) solve();
   };
-  useHelp(help, () => press(G.lightsLeft(on)[0]));
+  useHelp(helpRef, () => press(G.lightsLeft(on)[0]));
   return (
     <>
       <Voices guests={guests} lines={[{ key: "0", by: lock.by, text: say("lightsDo") }]} />
@@ -160,7 +160,7 @@ function Lights({ lock, say, guests, solve, help }: LockProps<"lights">) {
 }
 
 const END = ["M32 32V-1", "M32 32H65", "M32 32V65", "M32 32H-1"];
-function Pipes({ lock, say, guests, solve, help }: LockProps<"pipes">) {
+function Pipes({ lock, say, guests, solve, helpRef }: LockProps<"pipes">) {
   const [tiles, setTiles] = useState(lock.tiles), [told, setTold] = useState<readonly number[]>([]), over = useRef(false), now = tiles.map((t) => ({ ...t, turn: t.turn % 4 }));
   const lit = G.flow(lock.size, now, lock.from), out = G.powered(lock.size, now, lock.from, lock.to);
   const spin = (by: ReadonlyMap<number, number>) => {
@@ -170,7 +170,7 @@ function Pipes({ lock, say, guests, solve, help }: LockProps<"pipes">) {
     setTiles(next);
     if (G.powered(lock.size, next.map((t) => ({ ...t, turn: t.turn % 4 })), lock.from, lock.to)) { over.current = true; solve(); }
   };
-  useHelp(help, () => {
+  useHelp(helpRef, () => {
     // Três peças de uma vez, marcadas: uma só não vale os segundos que a ajuda custa.
     const off = tiles.flatMap((t, i) => (t.fit.length > 0 && !t.fit.includes(t.turn % 4) ? [i] : [])).slice(0, 3);
     setTold((was) => [...was, ...off]);
@@ -209,7 +209,7 @@ function Glyph({ sign }: { sign: G.Sign }) {
     </svg>
   );
 }
-function Calls({ lock, say, guests, fail, solve, help }: LockProps<"calls">) {
+function Calls({ lock, say, guests, fail, solve, helpRef }: LockProps<"calls">) {
   const [n, setN] = useState(0), round = lock.rounds[n], [heard, hear] = useState(0), [out, setOut] = useState<number[]>([]), [hit, setHit] = useState(false), { bad, shake } = useShake();
   useEffect(() => {
     const timers = round.calls.map((c, i) => setTimeout(() => { audio.playRadio(); hear(i + 1); }, c.at * 1000));
@@ -226,7 +226,7 @@ function Calls({ lock, say, guests, fail, solve, help }: LockProps<"calls">) {
     else next.current = window.setTimeout(() => { setN(n + 1); hear(0); setOut([]); setHit(false); }, 380);
   };
   // Ajuda: metade das placas erradas apaga.
-  useHelp(help, () => setOut((o) => [...o, ...round.tiles.map((_, i) => i).filter((i) => i !== round.answer && !o.includes(i)).filter((_, i) => i % 2 === 0)]));
+  useHelp(helpRef, () => setOut((o) => [...o, ...round.tiles.map((_, i) => i).filter((i) => i !== round.answer && !o.includes(i)).filter((_, i) => i % 2 === 0)]));
   const spoken = round.calls.slice(0, heard), text = (c: G.SignCall) => say(`${c.feature}.${c.value}`);
   return (
     <>
@@ -257,7 +257,7 @@ export default function Escape({ setup, done }: GameProps) {
   const room = useMemo(() => G.create(setup), [setup]);
   const [phase, setPhase] = useState<"ask" | "play" | "end">("ask"), [door, setDoor] = useState(0), [lock, setLock] = useState<G.Lock | null>(null), [opening, setOpening] = useState(false),
     [left, setLeft] = useState(G.LIMIT), [cost, setCost] = useState<{ n: number; by: number } | null>(null), [end, setEnd] = useState<{ result: GameResult; run: G.EscapeRun } | null>(null);
-  const clock = useRef(G.LIMIT), run = useRef<G.EscapeRun>({ solved: [], left: 0, errors: 0, hints: 0, stuck: null }), over = useRef(false), help = useRef<() => void>(() => {}), body = useRef<HTMLDivElement>(null), root = useRef<HTMLDivElement>(null), byKey = useRef(false), close = useRef<HTMLButtonElement>(null), wait = useRef(0);
+  const clock = useRef(G.LIMIT), run = useRef<G.EscapeRun>({ solved: [], left: 0, errors: 0, hints: 0, stuck: null }), over = useRef(false), helpRef = useRef<() => void>(() => {}), body = useRef<HTMLDivElement>(null), root = useRef<HTMLDivElement>(null), byKey = useRef(false), close = useRef<HTMLButtonElement>(null), wait = useRef(0);
   const finish = (stuck: string | null) => {
     if (over.current) return;
     over.current = true;
@@ -325,7 +325,7 @@ export default function Escape({ setup, done }: GameProps) {
     run.current.hints++;
     audio.playRadio();
     pay(G.HINT_COST);
-    help.current();
+    helpRef.current();
   };
   const start = () => { audio.playRoundStart(); setLock(room.doors[0][0]); setPhase("play"); };
   const keys = (e: KeyboardEvent) => {
@@ -341,7 +341,7 @@ export default function Escape({ setup, done }: GameProps) {
     e.preventDefault();
   };
   const { guests } = setup, nick = (id: string) => guests.find((g) => g.id === id)?.nick ?? "";
-  const shared = { say, guests, fail, solve, help }, id = `${door}-${lock?.kind}`;
+  const shared = { say, guests, fail, solve, helpRef }, id = `${door}-${lock?.kind}`;
   const seconds = Math.ceil(left);
   return (
     <div className="og-escape" role="group" aria-label={say("title")} data-phase={phase} ref={root} tabIndex={-1} onKeyDown={keys} onPointerDown={() => { byKey.current = false; }}>

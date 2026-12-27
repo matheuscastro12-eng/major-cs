@@ -48,6 +48,8 @@ function Face({ id, guests }: { id: string; guests: readonly GameGuest[] }) {
 type Phase = "ask" | "learn" | "link" | "call" | "end";
 interface Drag { side: "left" | "right"; id: G.WordId; x: number; y: number; moved: boolean }
 
+/** Segundos desde um instante do relógio da página. */
+const since = (at: number) => (performance.now() - at) / 1000;
 export default function Idioma({ setup, done }: GameProps) {
   const { t, locale } = useI18n(),
     say = (key: string, params?: TranslationParams) => t(`offgame.idioma.${key}` as TranslationKey, params);
@@ -86,7 +88,7 @@ export default function Idioma({ setup, done }: GameProps) {
   const reply = useCallback((pick: number) => {
     const c = deck.calls[mode][turn];
     if (!c || run.current.answers.length > turn) return;
-    const ok = pick === c.answer, spare = ok ? Math.max(0, 1 - (performance.now() - opened.current) / 1000 / c.window) : 0;
+    const ok = pick === c.answer, spare = ok ? Math.max(0, 1 - since(opened.current) / c.window) : 0;
     run.current.answers.push({ ok, spare });
     setAnswer({ pick, ok });
     if (ok) audio.playKillDink(spare > 0.6); else audio.playCallTurn("bad");

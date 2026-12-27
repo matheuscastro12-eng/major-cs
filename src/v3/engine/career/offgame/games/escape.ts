@@ -180,7 +180,7 @@ function calls(rng: Rng, hard: number, by: string, voice: () => string): Lock {
   const count = hard < 0.34 ? 6 : 9, slip = hard < 0.2 ? 1 : Math.floor(rng() * 2) + 1;
   const rounds = [0, 1, 2].map((n): CallRound => {
     const target: Sign = { shape: any(rng, SHAPES), fill: any(rng, FILLS), mark: any(rng, MARKS) };
-    const other = <K extends keyof Sign>(k: K): Sign => ({ ...target, [k]: any(rng, ({ shape: SHAPES, fill: FILLS, mark: MARKS }[k] as readonly Sign[K][]).filter((v) => v !== target[k])) });
+    const other = <K extends keyof Sign>(k: K): Sign => ({ ...target, [k]: any(rng, ({ shape: SHAPES, fill: FILLS, mark: MARKS }[k] as unknown as readonly Sign[K][]).filter((v) => v !== target[k])) });
     // Quem erra a primeira fala aponta para uma placa que existe: a pressa cobra.
     const wrong = any(rng, ['shape', 'fill', 'mark'] as const), trap = other(wrong), tiles = [target, trap];
     for (let tries = 0; tiles.length < count && tries < 400; tries++) {
