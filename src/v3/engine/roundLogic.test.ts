@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { LiveMatchState, LiveUnit, MapId, MapMeta, PlayerRole } from '../types.ts';
 import { MAP_UNIT_POSITIONS } from '../data/maps.ts';
-import { createLiveMatchFromLineups, getUnitPosition, tickLiveMatch } from './liveMatch.ts';
+import { allIn, createLiveMatchFromLineups, getUnitPosition, tickLiveMatch } from './liveMatch.ts';
 import { getDemoPlaybook } from './tactics/demoPlaybooks.ts';
 
 const ROLES: PlayerRole[] = ['IGL', 'AWP', 'ENTRY', 'LURKER', 'ANCHOR'];
@@ -284,6 +284,27 @@ describe('ritmo do meio do round', () => {
     expect(saves).toBeGreaterThan(8);
     // Antes, 8 em 10 rounds assim acabavam no tempo com o TR intacto no spawn; caçando, metade.
     expect(clock / saves).toBeLessThan(0.65);
+  });
+
+  it('no último round da metade e no match point deles ninguém guarda a arma', () => {
+    let [last, down, hid] = [0, 0, 0];
+    for (const id of ['de_mirage', 'de_nuke'] as MapId[]) {
+      const meta = metaOf(id);
+      for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) play(id, seed * 7_919 + 3, meta, (m, before) => {
+        if (m.roundPhase === 'ended') return;
+        if (allIn(m, 'TR')) {
+          if (m.round !== before.round) last++;
+          if (m.trSaving) hid++;
+        }
+        if (m.roundPhase !== 'postplant' || !allIn(m, 'CT') || m.retakeAtC4Sec !== null) return;
+        const team = alive(m, 'CT');
+        if (team.length + 2 <= alive(m, 'TR').length) down++;
+        if (team.some((u) => u.route.at(-1) === 'CTSpawn')) hid++;
+      });
+    }
+    expect(last).toBeGreaterThan(20);
+    expect(down).toBeGreaterThan(20);
+    expect(hid).toBe(0);
   });
 
   it('CT sem chance na retomada guarda a arma em vez de entrar para morrer', () => {

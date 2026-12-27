@@ -6458,6 +6458,7 @@ export default {
   "live.fact.wait": "Gasta {sec} s do relógio",
   "live.fact.noWait": "Sem relógio para esperar",
   "live.fact.saveNow": "É a melhor saída agora",
+  "live.fact.allIn": "Último round: arma não passa",
   "live.fact.boom": "Explode em {sec} s",
   "live.fact.near": "Perto: deles {theirs}, nossos {ours}",
   "live.fact.habit": "Foram lá em {count} de {total} rounds",

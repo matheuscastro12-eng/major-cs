@@ -6459,6 +6459,7 @@ const catalog: Catalog = {
   "live.fact.wait": "Coûte {sec} s au chrono",
   "live.fact.noWait": "Plus de temps pour attendre",
   "live.fact.saveNow": "La meilleure issue maintenant",
+  "live.fact.allIn": "Dernière manche : les armes ne suivent pas",
   "live.fact.boom": "Explose dans {sec} s",
   "live.fact.near": "Tout près : eux {theirs}, nous {ours}",
   "live.fact.habit": "Ils y sont allés {count} rounds sur {total}",

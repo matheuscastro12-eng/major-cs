@@ -6459,6 +6459,7 @@ const catalog: Catalog = {
   "live.fact.wait": "時計を{sec}秒使う",
   "live.fact.noWait": "待つ時間がない",
   "live.fact.saveNow": "今はこれが最善",
+  "live.fact.allIn": "最終ラウンド：武器は持ち越せない",
   "live.fact.boom": "爆発まで{sec}秒",
   "live.fact.near": "付近：敵{theirs}、味方{ours}",
   "live.fact.habit": "{total}ラウンド中{count}回そこへ来た",

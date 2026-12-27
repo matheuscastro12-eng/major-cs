@@ -6459,6 +6459,7 @@ const catalog: Catalog = {
   "live.fact.wait": "Сағаттан {sec} с кетеді",
   "live.fact.noWait": "Күтуге уақыт қалмады",
   "live.fact.saveNow": "Қазір ең дұрыс жол осы",
+  "live.fact.allIn": "Соңғы раунд: қару келесіге өтпейді",
   "live.fact.boom": "Жарылуға {sec} с",
   "live.fact.near": "Маңында: олар {theirs}, біз {ours}",
   "live.fact.habit": "{total} раундтың {count} рет сонда барды",

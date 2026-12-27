@@ -1,5 +1,5 @@
 import type { GuideDuty, LiveMatchState } from "../types";
-import { callTarget } from "../engine/liveMatch";
+import { allIn, callTarget } from "../engine/liveMatch";
 import { callWait, openCall } from "../engine/calls";
 import { callLines, callName, callOptions } from "../engine/callStory";
 import type { CallLine, CallOption, CallText } from "../engine/callStory";
@@ -46,11 +46,12 @@ export function callsView(m: LiveMatchState, closed: boolean, open = false, live
     options: callOptions(m, side).map((o) => {
       // Enquanto o time cumpre, o botão guarda o nome da chamada que saiu; depois volta a oferecer a próxima.
       const on = !shut && wait > 0 && call!.call === o.call && call!.planted === planted && (!o.wanted || call!.site === o.wanted);
-      const ready = !shut && (!wait || o.call === "SAVE");
+      const save = o.call === "SAVE", noNext = save && !shut && allIn(m, side);
+      const ready = !shut && !noNext && (!wait || save);
       return {
         ...o, on, ready, name: callName(on ? call! : { side, call: o.call, planted, ...callTarget(m, side, o.call, o.wanted) }),
         // Enquanto o time cumpre a última, o motivo da próxima só ocuparia lugar.
-        fact: ready && !on ? callFact(m, side, o) : null, guns: ready && o.call === "SAVE" ? gunsWorth(m, side) || null : null,
+        fact: (ready || noNext) && !on ? callFact(m, side, o) : null, guns: ready && save ? gunsWorth(m, side) || null : null,
       };
     }),
     lines: call ? callLines(m, call) : [],

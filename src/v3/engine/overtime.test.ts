@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { makeRng } from '../../engine/rng.ts';
-import { isMapOver, isMapPoint, mapScore, opensHalf, OVERTIME_MONEY, roundsToWin, swapsBy } from './overtime.ts';
+import { isLastChance, isMapOver, isMapPoint, mapScore, opensHalf, OVERTIME_MONEY, roundsToWin, swapsBy } from './overtime.ts';
 import { drawRounds, quickRounds } from './career/quickMatch.ts';
 import { raceChance } from './matchStory.ts';
 import { career } from './career/depth/testKit.ts';
@@ -14,6 +14,9 @@ describe('prorrogação', () => {
     expect([[13, 12], [15, 15], [16, 15], [12, 12]].some(([a, b]) => isMapOver(a, b))).toBe(false);
     expect([[12, 11], [15, 14], [18, 16]].every(([a, b]) => isMapPoint(a, b))).toBe(true);
     expect([[12, 12], [15, 15], [13, 12]].some(([a, b]) => isMapPoint(a, b))).toBe(false);
+    // Último da metade, match point deles e último da prorrogação: a arma não passa. No match point de quem ganha, passa.
+    expect([[12, 6, 5], [18, 5, 12], [24, 12, 11], [24, 11, 12], [27, 13, 13], [28, 12, 15]].every(([r, a, b]) => isLastChance(r, a, b))).toBe(true);
+    expect([[1, 0, 0], [11, 5, 5], [13, 6, 6], [18, 12, 5], [23, 11, 11], [25, 12, 12]].some(([r, a, b]) => isLastChance(r, a, b))).toBe(false);
   });
 
   it('troca de lado no 13, no meio de cada prorrogação e nunca na abertura dela', () => {

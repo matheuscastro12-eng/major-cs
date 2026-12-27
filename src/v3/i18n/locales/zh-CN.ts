@@ -6459,6 +6459,7 @@ const catalog: Catalog = {
   "live.fact.wait": "消耗{sec}秒时间",
   "live.fact.noWait": "没有时间再等",
   "live.fact.saveNow": "现在这是最好的选择",
+  "live.fact.allIn": "最后一回合：武器无法保留",
   "live.fact.boom": "{sec}秒后爆炸",
   "live.fact.near": "附近：对方{theirs}，我方{ours}",
   "live.fact.habit": "{total}回合里去了{count}次",
