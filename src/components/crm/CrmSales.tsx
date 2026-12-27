@@ -1,8 +1,10 @@
-import { useCallback } from 'react';
+// O dinheiro: o que entrou no período, dia a dia, e o que deve entrar.
+import { useState, type CSSProperties } from 'react';
 import type { RevenueData } from '../../state/adminAccounts';
-import { loading, money, useApi, useLoad } from './api';
+import { money } from './api';
 import { forecast, HORIZONS, salesByDay, type DaySales } from './forecast';
-import { count, num, percent, share, sum } from './labels';
+import { count, methodName, num, percent, share, sum } from './labels';
+import { Choice, Columns, Roll } from './motion';
 import { Stats } from './parts';
 const signed = (n: number) =>
   n.toLocaleString('pt-BR', {
@@ -10,86 +12,122 @@ const signed = (n: number) =>
     maximumFractionDigits: 1,
     signDisplay: 'exceptZero',
   });
-function Today({ days }: { days: DaySales[] }) {
-  const today = days[days.length - 1],
-    last = (n: number) => money(sum(days.slice(-n).map((d) => d.totalCents))),
-    part = (cents: number) =>
-      today.totalCents
-        ? share(cents, today.totalCents) + ' do dia'
-        : 'Nada vendido ainda';
+const SPLITS = {
+  produto: [
+    ['Contas', 'accountCents'],
+    ['Coins', 'coinsCents'],
+    ['Passe', 'passCents'],
+  ],
+  metodo: [
+    ['Pix', 'pixCents'],
+    ['Cartão', 'cardCents'],
+  ],
+} as const;
+/** A receita do período escolhido, e como ela se divide. */
+function Period({ days: all, span }: { days: DaySales[]; span: number }) {
+  const [by, split] = useState<keyof typeof SPLITS>('produto');
+  const days = all.slice(-span),
+    // Compara só dias inteiros: hoje ainda não acabou. Com 60 dias não há período anterior.
+    full = span - 1,
+    closed = all.slice(-span, -1),
+    before = all.length >= 2 * span ? all.slice(-span - full, -span) : [],
+    total = (rows: DaySales[], key: keyof Omit<DaySales, 'day'>) => sum(rows.map((d) => d[key])),
+    cents = total(days, 'totalCents'),
+    sold = total(days, 'sold'),
+    seen = total(days, 'visitors'),
+    sub = before.length ? `contra os ${full} dias de antes, sem hoje` : `${span} dias, hoje incluído`,
+    versus = (key: keyof Omit<DaySales, 'day'>): [number, number] => [total(closed, key), total(before, key)];
   return (
-    <Stats
-      label="Hoje"
-      stats={[
-        {
-          name: 'Receita de hoje',
-          value: money(today.totalCents),
-          sub: 'Contas, coins e passe',
-          main: true,
-        },
-        {
-          name: 'Contas vendidas hoje',
-          value: num(today.sold),
-          sub: 'Sem contar cortesias',
-        },
-        {
-          name: 'Pix hoje',
-          value: money(today.pixCents),
-          sub: part(today.pixCents),
-        },
-        {
-          name: 'Cartão hoje',
-          value: money(today.cardCents),
-          sub: part(today.cardCents),
-        },
-        { name: 'Últimos 7 dias', value: last(7), sub: 'Hoje incluído' },
-        { name: 'Últimos 30 dias', value: last(30), sub: 'Hoje incluído' },
-      ]}
-    />
+    <>
+      <Stats
+        label="Período"
+        stats={[
+          { name: 'Receita', value: money(cents), sub, versus: versus('totalCents'), main: true },
+          { name: 'Contas vendidas', value: num(sold), sub, versus: versus('sold') },
+          { name: 'Visitantes', value: num(seen), sub, versus: versus('visitors') },
+          {
+            name: 'Visitantes que compram',
+            value: seen ? percent(sold / seen) : '—',
+            sub: 'Contas vendidas por visitante do dia',
+          },
+        ]}
+      />
+      <section>
+        <div className="crm-row">
+          <h2>Receita por dia</h2>
+          <Choice
+            label="Dividir por"
+            options={[
+              ['produto', 'Por produto'],
+              ['metodo', 'Por método'],
+            ]}
+            value={by}
+            pick={split}
+          />
+        </div>
+        <div className="crm-tools crm-legend">
+          {SPLITS[by].map(([name, key], i) => (
+            <span key={name} style={{ '--serie': `var(--t-serie-${i + 1})` } as CSSProperties}>
+              {name}{' '}
+              <b>
+                <Roll>{money(total(days, key))}</Roll>
+              </b>
+            </span>
+          ))}
+        </div>
+        <Columns
+          key={span}
+          reais
+          today
+          days={days.map((d) => d.day)}
+          series={SPLITS[by].map(([name, key]) => [name, days.map((d) => d[key])])}
+        />
+      </section>
+    </>
   );
 }
 function Forecast({ days }: { days: DaySales[] }) {
+  const [ahead, look] = useState(30);
   const f = forecast(days);
   if (!f.enough)
     return (
       <section>
-        <h2>Previsão de receita</h2>
+        <h2>Quanto deve entrar</h2>
         Ainda não há visitantes e vendas nos últimos 28 dias para prever.
       </section>
     );
   const people = (n: number) => num(Math.round(n));
+  const at = HORIZONS.indexOf(ahead),
+    most = Math.max(...f.scenarios.map((x) => x.cents[at]));
   return (
-    <>
       <section>
-        <h2>Previsão de receita</h2>
-        <div className="crm-wide" tabIndex={0}>
-          <table>
-            <thead>
-              <tr>
-                <th>Cenário</th>
-                {HORIZONS.map((h) => (
-                  <th key={h} className="num">
-                    Próximos {h} dias
-                  </th>
-                ))}
-                <th className="num">Crescimento em 14 dias</th>
-              </tr>
-            </thead>
-            <tbody>
-              {f.scenarios.map((s) => (
-                <tr key={s.name}>
-                  <th scope="row">{s.name}</th>
-                  {s.cents.map((c, i) => (
-                    <td key={HORIZONS[i]} className="num">
-                      {money(c)}
-                    </td>
-                  ))}
-                  <td className="num">{signed(s.growth)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="crm-row">
+          <h2>Quanto deve entrar</h2>
+          <Choice
+            label="Horizonte"
+            options={HORIZONS.map((h) => [h, `${h} dias`] as const)}
+            value={ahead}
+            pick={look}
+          />
         </div>
+        <ol className="crm-steps three">
+          {f.scenarios.map((x, i) => (
+            <li key={x.name} style={{ '--i': i } as CSSProperties}>
+              <small>{x.name}</small>
+              <strong>
+                <Roll>{money(x.cents[at])}</Roll>
+              </strong>
+              <div className="level" aria-hidden>
+                <i style={{ '--p': x.cents[at] / (most || 1) } as CSSProperties} />
+              </div>
+              <small>{x.growth ? `Visitantes ${signed(x.growth)} a cada 14 dias` : 'Visitantes no ritmo de hoje'}</small>
+            </li>
+          ))}
+        </ol>
+        <p>
+          Parte de {people(f.month.visitors)} visitantes por dia, {percent(f.month.conversion)} deles comprando e{' '}
+          {money(Math.round(f.perSale))} por conta, na média de 28 dias.
+        </p>
         <details>
           <summary>Como a previsão é feita</summary>
           <p>
@@ -106,32 +144,6 @@ function Forecast({ days }: { days: DaySales[] }) {
           </p>
         </details>
       </section>
-      <Stats
-        label="De onde sai a previsão"
-        stats={[
-          {
-            name: 'Visitantes por dia',
-            value: people(f.month.visitors),
-            sub: `Média de 28 dias · ${people(f.week.visitors)} em 7 dias`,
-          },
-          {
-            name: 'Tendência',
-            value: signed(f.trend),
-            sub: '14 dias contra os 14 anteriores',
-          },
-          {
-            name: 'Conversão',
-            value: percent(f.month.conversion),
-            sub: `28 dias · ${percent(f.week.conversion)} em 7 dias`,
-          },
-          {
-            name: 'Receita por conta',
-            value: money(Math.round(f.perSale)),
-            sub: '28 dias, com coins e passe',
-          },
-        ]}
-      />
-    </>
   );
 }
 /** A receita, primeiro por método e depois por produto. */
@@ -171,8 +183,8 @@ function ByDay({ data, days }: { data: RevenueData; days: DaySales[] }) {
     </tr>
   );
   return (
-    <section>
-      <h2>Vendas por dia · {days.length} dias</h2>
+    <details className="crm-fold">
+      <summary>Ver dia a dia</summary>
       <div className="crm-wide" tabIndex={0}>
         <table>
           <thead>
@@ -216,19 +228,79 @@ function ByDay({ data, days }: { data: RevenueData; days: DaySales[] }) {
           ` ${money(estimated)} são contas vendidas antes de o valor pago ser gravado: valem o preço de hoje, ${money(data.vitPriceCents)}.`}
         {!data.visitorsAvailable && ' A telemetria de visitas está fora do ar.'}
       </small>
-    </section>
+    </details>
   );
 }
-export function CrmSales() {
-  const api = useApi(),
-    data = useLoad(useCallback(() => api.getRevenue(api.password()), [api]));
-  if (!data) return <p>{loading(data)}</p>;
-  const days = salesByDay(data);
+const PRODUCTS: Record<string, string> = {
+  contas: 'Contas',
+  coins: 'Coins',
+  passe: 'Passe',
+};
+const order = (o: { product: string }) =>
+  Object.keys(PRODUCTS).indexOf(o.product);
+/** Tudo o que já entrou, por produto e método. */
+function AllTime({ data: r }: { data: RevenueData }) {
+  return (
+    <details className="crm-fold">
+      <summary>Receita desde o começo</summary>
+        <table>
+          <thead>
+            <tr>
+              <th>Produto</th>
+              <th>Método</th>
+              <th className="num">Vendas</th>
+              <th className="num">Receita</th>
+            </tr>
+          </thead>
+          <tbody>
+            {[
+              ...r.allTime.vitByMethod.map((m) => ({
+                product: 'contas',
+                method: m.method,
+                orders: m.n,
+                cents: m.cents,
+              })),
+              ...r.allTime.orders,
+            ]
+              .sort((a, b) => order(a) - order(b) || b.cents - a.cents)
+              .map((o) => (
+                <tr key={o.product + o.method}>
+                  <td>{PRODUCTS[o.product] ?? o.product}</td>
+                  <td>{methodName(o.method)}</td>
+                  <td className="num">{num(o.orders)}</td>
+                  <td className="num">{money(o.cents)}</td>
+                </tr>
+              ))}
+          </tbody>
+          <tfoot>
+            <tr>
+              <th scope="row" colSpan={3}>
+                Receita total
+              </th>
+              <td className="num">{money(r.allTime.totalCents)}</td>
+            </tr>
+          </tfoot>
+        </table>
+    </details>
+  );
+}
+const SPANS = [
+  [7, '7 dias'],
+  [30, '30 dias'],
+  [60, '60 dias'],
+] as const;
+export function CrmSales({ data }: { data: RevenueData }) {
+  const [span, pick] = useState<number>(30),
+    days = salesByDay(data);
   return (
     <>
-      <Today days={days} />
+      <div className="crm-tools">
+        <Choice label="Período" options={SPANS} value={span} pick={pick} />
+      </div>
+      <Period days={days} span={span} />
+      <ByDay data={data} days={days.slice(-span)} />
       <Forecast days={days} />
-      <ByDay data={data} days={days.slice(-30)} />
+      <AllTime data={data} />
     </>
   );
 }

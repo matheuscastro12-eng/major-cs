@@ -125,3 +125,14 @@ const SOURCES: Record<string, string> = {
   leaderboard: 'Ranking',
 };
 export const sourceName = (s: string) => SOURCES[s] ?? s;
+export function relative(s: string | null) {
+  if (!s) return 'Sem atividade';
+  const m = Math.max(0, Math.floor((Date.now() - Date.parse(s)) / 60000));
+  return m < 1
+    ? 'Agora'
+    : m < 60
+      ? 'Há ' + m + ' min'
+      : m < 1440
+        ? 'Há ' + Math.floor(m / 60) + ' h'
+        : 'Há ' + Math.floor(m / 1440) + ' d';
+}

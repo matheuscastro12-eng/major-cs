@@ -172,6 +172,22 @@ const readOnly = async () => ({
   ok: false,
   error: 'Demonstração · alterações administrativas desativadas.',
 });
+/** Cada atualização depois da primeira traz uma venda, para ver o painel se mexer. */
+let asked = 0;
+function sell() {
+  if (!asked++) return;
+  const buyer = people[593 + asked],
+    today = days[days.length - 1];
+  if (!buyer || asked > 5) return;
+  const now = new Date().toISOString();
+  Object.assign(buyer, { paid: true, paidAt: now, method: 'pix', paymentMethod: 'pix' });
+  today.vitPix++;
+  today.vitCents += 3500;
+  kpis.posLancamento = {
+    compras: kpis.posLancamento.compras + 1,
+    cents: kpis.posLancamento.cents + 3500,
+  };
+}
 export const demoApi: typeof live = {
   password: () => '',
   grantAccess: readOnly,
@@ -192,6 +208,7 @@ export const demoApi: typeof live = {
       pageSize = 20,
     } = {},
   ) {
+    if (pageSize === 12 && filter === 'todos') sell();
     const matches = people.filter((a) =>
       (a.email + ' ' + a.nick).toLowerCase().includes(query.toLowerCase()),
     );
@@ -238,7 +255,7 @@ export const demoApi: typeof live = {
           signups: 5 + ((i * 7) % 11),
           sales: d.vitPix + d.vitStripe,
         })),
-      kpis,
+      kpis: { ...kpis },
     };
   },
   async getAccountDetails(_, email) {
@@ -338,10 +355,17 @@ export const demoApi: typeof live = {
           ['v3-campeonatos', 510, 131],
           ['v3-online', 160, 26],
         ].flatMap(([src, views, opens]) =>
-          [
-            { type: 'paywall_view', n: Number(views) },
-            { type: 'checkout_open', n: Number(opens) },
-          ].map((e) => ({ day: ago(1), src: String(src), ...e })),
+          days.slice(-28).flatMap(({ day }, i) =>
+            [
+              { type: 'paywall_view', n: Number(views) },
+              { type: 'checkout_open', n: Number(opens) },
+            ].map((e) => ({
+              type: e.type,
+              src: String(src),
+              day,
+              n: Math.round((e.n * (20 + i)) / 938),
+            })),
+          ),
         ),
         ab: (
           [
