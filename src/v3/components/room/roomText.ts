@@ -64,7 +64,7 @@ export const PT = {
   duel: {
     title: "Clássico", record: (w: number, l: number) => `${w} a ${l}`, official: "Oficiais", maps: "Mapas", never: "Vocês ainda não se enfrentaram.", history: "Confrontos", friendly: "Amistoso", play: "Chamar para um amistoso", bestOf: "Formato",
     note: "Vale só para o placar de vocês: não mexe em ranking, caixa nem cansaço. Até três por semana.", open: "Convite enviado. O jogo sai quando o seu amigo aceitar.", got: (n: number) => `Convite para um amistoso, melhor de ${n}.`, accept: "Aceitar e jogar", refuse: "Recusar", cancel: "Cancelar convite",
-    plan: "Seu plano para o clássico", planNote: "Serve para o próximo amistoso e para o jogo oficial entre vocês. O seu amigo não vê.", ban: "Vetar primeiro", pick: "Escolher primeiro", auto: "O assistente decide", style: "Jeito de jogar", save: "Guardar plano", saved: "Plano guardado",
+    plan: "Seu plano para o clássico", planNote: "Serve para o próximo amistoso e para o jogo oficial entre vocês. O seu amigo não vê.", ban: "Vetar primeiro", pick: "Escolher primeiro", auto: "Assistente", style: "Jeito de jogar", save: "Guardar plano", saved: "Plano guardado",
     styles: { PADRAO: "Padrão", AGRESSIVO: "Agressivo", LENTO: "Lento", ANTI_STRAT: "Anti-strat" },
     beats: { PADRAO: "Não ganha nem perde de nenhum outro.", AGRESSIVO: "Pega o lento desarmado. Sofre contra anti-strat.", LENTO: "Fura o anti-strat. Sofre contra o agressivo.", ANTI_STRAT: "Lê o agressivo. Sofre contra o lento." },
     ban2: "vetou", pick2: "escolheu", decider: "Decisivo", you: "Você", best: (n: string, r: string) => `Melhor em campo: ${n}, ${r}`, veto: "Veto",
@@ -135,7 +135,7 @@ export const EN: RoomText = {
   },
   duel: {
     title: "Derby", record: (w, l) => `${w} to ${l}`, official: "Official", maps: "Maps", never: "You have not met yet.", history: "Meetings", friendly: "Friendly", play: "Challenge to a friendly", bestOf: "Format", note: "It only counts for your head-to-head: ranking, balance and fatigue stay the same. Up to three a week.", open: "Challenge sent. The match is played when your friend accepts.", got: (n) => `Friendly challenge, best of ${n}.`, accept: "Accept and play", refuse: "Refuse", cancel: "Cancel challenge",
-    plan: "Your derby plan", planNote: "Used in the next friendly and in official matches between you. Your friend cannot see it.", ban: "Ban first", pick: "Pick first", auto: "The assistant decides", style: "Style", save: "Save plan", saved: "Plan saved",
+    plan: "Your derby plan", planNote: "Used in the next friendly and in official matches between you. Your friend cannot see it.", ban: "Ban first", pick: "Pick first", auto: "Assistant", style: "Style", save: "Save plan", saved: "Plan saved",
     styles: { PADRAO: "Default", AGRESSIVO: "Aggressive", LENTO: "Slow", ANTI_STRAT: "Anti-strat" }, beats: { PADRAO: "Neither beats nor loses to any other.", AGRESSIVO: "Catches a slow team off guard. Struggles against anti-strat.", LENTO: "Gets through anti-strat. Struggles against aggression.", ANTI_STRAT: "Reads aggression. Struggles against a slow team." },
     ban2: "banned", pick2: "picked", decider: "Decider", you: "You", best: (n, r) => `Best player: ${n}, ${r}`, veto: "Veto",
   },

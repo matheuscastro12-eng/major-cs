@@ -16,7 +16,7 @@
 .sala small { color: var(--gray); font: 500 13px/18px var(--sans); }
 .sala :is(dt) { color: var(--gray); font: 500 13px/18px var(--sans); }
 .sala dd { font: 600 16px/22px var(--sans); font-variant-numeric: tabular-nums; }
-.sala .fm-cta { justify-content: center; width: auto; min-height: 48px; padding-inline: 22px; text-align: center; }
+.sala .fm-cta { justify-content: center; width: auto; min-height: 48px; padding-inline: 24px; text-align: center; }
 .sala .fm-choice { justify-content: center; font: var(--control); }
 .sala .fm-choice[aria-pressed="true"] { border-color: var(--accent); background: var(--selected); box-shadow: inset 0 0 0 1px var(--accent); }
 .sala .fm-choice[data-danger] { border-color: var(--negative); color: var(--negative); }
@@ -37,20 +37,20 @@
 .sala-versus > p { display: grid; gap: 2px; text-align: center; }
 .sala-versus > p b { color: var(--gray); font: 500 14px/20px var(--sans); }
 .sala-versus > p span { font: var(--score); font-variant-numeric: tabular-nums; }
-.sala-side { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.sala-side { display: flex; align-items: center; gap: 16px; min-width: 0; }
 .sala-side:last-child { flex-direction: row-reverse; text-align: right; }
 .sala-side .sala-crest { width: 60px; height: 60px; border-radius: 6px; }
 .sala-side > div { min-width: 0; }
 .sala-side strong { display: block; font: 700 28px/30px var(--display); }
 .sala-side > div > span { color: var(--gray); font: 500 14px/20px var(--sans); }
-.sala-side em { flex: none; padding: 5px 10px; border: 1px solid var(--control-edge); border-radius: 4px; color: var(--muted); font: 600 13px/18px var(--sans); }
+.sala-side em { flex: none; padding: 4px 12px; border: 1px solid var(--control-edge); border-radius: 4px; color: var(--muted); font: 600 13px/18px var(--sans); }
 .sala-side em[data-ready] { border-color: var(--positive); background: var(--up-bg); color: var(--positive); }
 .sala-short { display: none; }
-.rtm .sala-tabs { display: flex; justify-content: start; gap: 4px; padding: 0 calc(var(--sala-gutter) - 14px); border-bottom: 1px solid var(--line); background: var(--panel); overflow-x: auto; scrollbar-width: none; }
-.sala-tabs button { display: inline-flex; flex: none; align-items: center; gap: 8px; min-height: 48px; padding: 0 14px; border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; color: var(--muted); font: 600 15px/20px var(--sans); }
+.rtm .sala-tabs { display: flex; justify-content: start; gap: 4px; padding: 0 calc(var(--sala-gutter) - 16px); border-bottom: 1px solid var(--line); background: var(--panel); overflow-x: auto; scrollbar-width: none; }
+.sala-tabs button { display: inline-flex; flex: none; align-items: center; gap: 8px; min-height: 48px; padding: 0 16px; border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; color: var(--muted); font: 600 15px/20px var(--sans); }
 .sala-tabs button:hover:enabled { color: var(--text); }
 .sala-tabs button[aria-current] { border-color: var(--accent); color: var(--text); }
-.sala-badge { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: var(--cta); color: var(--on-cta); font: 700 12px/1 var(--sans); }
+.sala-badge { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 4px; border-radius: 10px; background: var(--cta); color: var(--on-cta); font: 700 12px/1 var(--sans); }
 
 .rtm .sala-body { display: grid; flex: 1; align-content: start; gap: 28px; width: 100%; max-width: none; margin: 0; padding: 28px var(--sala-gutter) 40px; }
 .sala-foot { position: sticky; z-index: 5; bottom: 0; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px var(--sala-gutter) calc(12px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--line); background: var(--panel); }
@@ -66,7 +66,7 @@
 .sala-row-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .sala-row-head input { width: min(320px, 100%); }
 .sala .sala-empty { color: var(--gray); }
-.sala .sala-note { padding: 10px 14px; border: 1px solid var(--accent); border-radius: 4px; background: var(--selected); }
+.sala .sala-note { padding: 12px 16px; border: 1px solid var(--accent); border-radius: 4px; background: var(--selected); }
 .sala .sala-note[data-tone="bad"] { border-color: var(--negative); background: var(--down-bg); }
 .sala [data-tone="bad"] { color: var(--negative); }
 .sala-note[data-tone="bad"] { color: var(--text) !important; }
@@ -75,7 +75,7 @@
 .sala .sala-hint { color: var(--gray); }
 
 .sala-list { border-top: 1px solid var(--line); }
-.sala-list > li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; min-height: 60px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.sala-list > li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; min-height: 60px; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .sala-block[data-hot] .sala-list { border: 0; }
 .sala-block[data-hot] .sala-list > li:last-child { border: 0; }
 .sala-list > li > p { flex: 1 1 220px; min-width: 0; }
@@ -101,7 +101,7 @@
 .sala-games li b { font: 600 15px/20px var(--sans); }
 .sala-score { color: var(--negative); font: 700 22px/24px var(--display); font-variant-numeric: tabular-nums; }
 .sala-games [data-won] .sala-score { color: var(--positive); }
-.sala-games dl { display: grid; gap: 4px; padding-top: 10px; border-top: 1px solid var(--line); }
+.sala-games dl { display: grid; gap: 4px; padding-top: 12px; border-top: 1px solid var(--line); }
 .sala-games dl > div { display: flex; justify-content: space-between; gap: 12px; }
 .sala-games dd { font-size: 15px; text-align: right; }
 
@@ -112,9 +112,11 @@
 .sala-table [data-num] { font-variant-numeric: tabular-nums; text-align: right; }
 @media (min-width: 641px) { .sala-table [data-num] + :not([data-num]) { padding-left: 28px; } }
 .sala-table tbody th { font-weight: 600; }
-.sala-table tbody th > .sala-crest { margin-right: 10px; vertical-align: middle; }
+.sala-table tbody th > .sala-crest { margin-right: 12px; vertical-align: middle; }
 .sala-table [data-seat] :is(th, td) { background: var(--selected); }
-.sala-table [data-seat] td:first-child { padding-left: 8px; box-shadow: inset 3px 0 var(--accent); }
+.sala-table:has([data-seat]) :is(th, td):first-child { padding-left: 8px; }
+.sala-table:has([data-seat]) :is(th, td):last-child { padding-right: 8px; }
+.sala-table [data-seat] td:first-child { box-shadow: inset 3px 0 var(--accent); }
 .sala-table [data-seat="friend"] td:first-child { box-shadow: inset 3px 0 var(--control-edge); }
 .sala-table td > small { display: block; }
 .sala-table tbody th:has(> span > small) { display: flex; align-items: center; gap: 12px; height: auto; min-height: 60px; }
@@ -129,13 +131,13 @@
 
 .sala-mail { border-top: 1px solid var(--line); }
 .sala-mail li { border-bottom: 1px solid var(--line); }
-.sala-mail summary { display: grid; gap: 2px; padding: 10px 0; background: none; color: var(--text); font: 600 15px/20px var(--sans); list-style: none; }
+.sala-mail summary { display: grid; gap: 2px; padding: 12px 0; background: none; color: var(--text); font: 600 15px/20px var(--sans); list-style: none; }
 .sala-mail summary::-webkit-details-marker { display: none; }
 .sala-mail p { padding: 0 0 12px; color: var(--muted); }
 
 .sala-money { display: grid; grid-template-columns: repeat(6, auto); justify-content: space-between; gap: 12px 24px; padding-bottom: 20px !important; border-bottom: 1px solid var(--line) !important; }
 .sala-money dd { font: var(--section); }
-.sala-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+.sala-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; }
 .sala-filters > input { flex: 1 1 240px; max-width: 360px; }
 .sala-filters label, .sala-trade label { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; color: var(--text); font: 500 15px/20px var(--sans); }
 .sala-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
@@ -147,7 +149,7 @@
 .sala-sheet::backdrop { background: #060a0dcd; }
 .sala-sheet form { display: grid; gap: 16px; }
 .sala dialog.sala-sheet h2 { font: 700 26px/30px var(--display); text-transform: none; }
-.sala dialog.sala-sheet button { margin: 0; padding: 8px 18px; }
+.sala dialog.sala-sheet button { margin: 0; padding: 8px 20px; }
 .sala dialog.sala-sheet .fm-cta { background: var(--cta); }
 .sala-sheet .sala-acts { justify-content: end; }
 .sala-trade { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
@@ -157,12 +159,12 @@
 .sala-h2h { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 4px 28px; }
 .sala-h2h > span { font: 700 26px/28px var(--display); text-align: right; }
 .sala-h2h > span:nth-of-type(2) { text-align: left; }
-.sala-h2h > strong { gap: 14px; font: 800 72px/72px var(--display); font-variant-numeric: tabular-nums; }
+.sala-h2h > strong { gap: 16px; font: 800 72px/72px var(--display); font-variant-numeric: tabular-nums; }
 .sala-h2h strong > span { color: var(--gray); font: 600 32px/1 var(--display); }
 .sala-h2h dl { display: flex; grid-column: 1 / -1; justify-content: center; gap: 32px; text-align: center; }
 .sala-duels { border-top: 1px solid var(--line); }
 .sala-duels > li { border-bottom: 1px solid var(--line); }
-.sala-duels summary { display: flex; align-items: center; gap: 18px; min-height: 60px; padding: 8px 0; background: none; color: var(--text); }
+.sala-duels summary { display: flex; align-items: center; gap: 20px; min-height: 60px; padding: 8px 0; background: none; color: var(--text); }
 .sala-duels summary > b { min-width: 64px; color: var(--negative); font: 700 28px/30px var(--display); font-variant-numeric: tabular-nums; }
 .sala-duels > [data-won] summary > b { color: var(--positive); }
 .sala-duels summary > span { flex: 1; min-width: 0; font: 600 15px/20px var(--sans); }
@@ -184,17 +186,17 @@
 .sala-clubs button > small { width: 26px; font-variant-numeric: tabular-nums; }
 .sala-clubs button > b { flex: 1; min-width: 0; font: 700 19px/21px var(--display); }
 .sala-clubs em { color: var(--gray); font: 500 12px/16px var(--sans); }
-.sala-code { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
+.sala-code { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
 .sala-code input { width: 160px; letter-spacing: 0.12em; }
 .sala-alone { justify-items: start; }
 .sala-alone h1 { max-width: 24ch; }
 .sala-lobby { grid-template-columns: minmax(0, 1.3fr) minmax(280px, 1fr); gap: 40px 64px !important; }
-.sala-invite { display: grid; justify-items: start; gap: 18px; }
+.sala-invite { display: grid; justify-items: start; gap: 20px; }
 .sala-invite > p { max-width: 56ch; color: var(--muted); }
 .sala-invite dd { font: 800 64px/64px var(--display); letter-spacing: 0.06em; }
 .sala-invite > input { width: min(460px, 100%); color: var(--muted); }
 .sala-seats { display: grid; align-content: start; gap: 12px; }
-.sala-seats li { display: flex; align-items: center; gap: 16px; padding: 18px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
+.sala-seats li { display: flex; align-items: center; gap: 16px; padding: 20px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
 .sala-seats .sala-crest { width: 60px; height: 60px; }
 .sala-seats strong { display: block; font: 700 24px/28px var(--display); }
 .sala-seats div > span { color: var(--gray); font: 500 14px/20px var(--sans); }
@@ -207,7 +209,7 @@
 }
 @media (max-width: 640px) {
   .rtm .sala-body { gap: 24px; padding-block: 20px 28px; }
-  .rtm .sala-versus { gap: 8px; padding-block: 14px; }
+  .rtm .sala-versus { gap: 8px; padding-block: 16px; }
   .sala-side, .sala-side:last-child { flex-flow: row wrap; gap: 8px; }
   .sala-side:last-child { flex-direction: row-reverse; }
   .sala-side .sala-crest { width: 40px; height: 40px; }
@@ -235,19 +237,18 @@
   /* Tabela com comandos vira ficha: o jogador em cima, os números numa linha e os botões embaixo. */
   :is(.sala-squad, .sala-market, .sala-rival) thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   :is(.sala-squad, .sala-market, .sala-rival) :is(tbody, tr) { display: block; }
-  :is(.sala-squad, .sala-market, .sala-rival) tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 16px; padding: 10px 0 14px; border-bottom: 1px solid var(--line); }
+  :is(.sala-squad, .sala-market, .sala-rival) tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 16px; padding: 12px 0 16px; border-bottom: 1px solid var(--line); }
   :is(.sala-squad, .sala-market, .sala-rival) tbody :is(td, th, td[data-num], [data-num] + td) { height: auto; min-height: 0; padding: 0; border: 0; background: none; text-align: left; }
   :is(.sala-squad, .sala-market, .sala-rival) tbody th:has(> span > small) { flex: 1 1 100%; min-height: 48px; margin-bottom: 6px; }
   :is(.sala-squad, .sala-market, .sala-rival) td[data-label]::before { content: attr(data-label); display: block; color: var(--gray); font: 500 12px/16px var(--sans); }
-  :is(.sala-squad, .sala-market, .sala-rival) td.sala-acts { display: flex; flex: 1 1 100%; flex-wrap: wrap; padding-top: 8px; }
+  :is(.sala-squad, .sala-market, .sala-rival) tbody td.sala-acts { display: flex; flex: 1 1 100%; flex-wrap: wrap; padding-top: 8px; }
   :is(.sala-squad, .sala-market, .sala-rival) td.sala-acts > * { margin: 0; }
   :is(.sala-squad, .sala-market, .sala-rival) td.sala-acts > button { flex: 1 1 auto; }
   /* No mercado são dezenas de fichas: o comando sobe para a linha do nome. */
-  .sala-market td.sala-acts { flex: 0 1 45%; order: 1; justify-content: end; padding: 0; }
-  .sala-market tbody th:has(> span > small) { flex: 1 1 40%; }
-  .sala-market tr { align-items: center; }
-  .sala-market td:not(.sala-acts) { order: 2; }
+  .sala-market tbody tr { display: grid; grid-template-columns: 36px 80px 92px minmax(0, 1fr); align-items: end; gap: 4px 12px; }
+  .sala-market tbody th:has(> span > small) { grid-column: 1 / span 3; }
+  .sala-market tbody td.sala-acts { grid-column: 4; grid-row: 1; align-self: center; justify-content: end; padding: 0; }
   .sala .sala-market td.sala-acts > button { flex: none; }
-  .sala-table tr[data-hot] { padding-inline: 10px; background: var(--down-bg); box-shadow: inset 3px 0 var(--negative); }
+  .sala-table tr[data-hot] { padding-inline: 12px; background: var(--down-bg); box-shadow: inset 3px 0 var(--negative); }
   .sala-table [data-hot] :is(th, td) { background: none; }
 }

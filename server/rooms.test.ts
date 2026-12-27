@@ -177,6 +177,19 @@ describe('entre os dois', () => {
     expect(mine.money).toEqual(before.money);
   });
 
+  test('o placar geral conta os confrontos que já saíram da lista', async () => {
+    const { a, b } = await open();
+    const id = (await a('desafiar', { bestOf: 3 })).body.panel.duels[0].id;
+    await b('desafio', { id, reply: 'ACEITAR' });
+    const one = (await a('ver')).body.panel.h2h;
+    await pg.query(`INSERT INTO room_duels (id, code, week, seat_a, seat_b, kind, status, best_of, season, season_week, result, created_at)
+      SELECT id || g, code, week, seat_a, seat_b, 'OFICIAL', status, best_of, season, season_week, result, created_at - g * interval '1 minute' FROM room_duels, generate_series(1, 69) g WHERE id = $1`, [id]);
+    const [mine, theirs] = [(await a('ver')).body.panel, (await b('ver')).body.panel];
+    expect(mine.duels).toHaveLength(60);
+    expect(mine.h2h).toEqual({ wins: one.wins * 70, losses: one.losses * 70, official: [one.wins * 69, one.losses * 69], maps: one.maps.map((n) => n * 70) });
+    expect(theirs.h2h).toMatchObject({ wins: mine.h2h.losses, losses: mine.h2h.wins, maps: [...mine.h2h.maps].reverse() });
+  });
+
   test('troca: contraproposta e aceite, com as duas mesas gravadas juntas', async () => {
     const { a, b } = await open();
     const { squad, friend } = (await a('ver')).body.panel;

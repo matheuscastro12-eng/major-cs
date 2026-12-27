@@ -5,7 +5,7 @@ export interface RoomDuel {
   id: string; week: number; seatA: number; seatB: number; kind: string; status: string; bestOf: number;
   orders: object | null; result: object | null; season: number; seasonWeek: number; event: string | null;
 }
-export interface Table { room: { world: object; seats: object[] }; offers: RoomOffer[]; duels: RoomDuel[]; last: object | null }
+export interface Table { room: { world: object; seats: object[] }; offers: RoomOffer[]; duels: RoomDuel[]; last: object | null; past?: object }
 export type Outcome = { table: Table } | { refusal: string };
 export declare const ENGINE_REV: number;
 export declare function isClub(id: unknown): id is string;

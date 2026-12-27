@@ -58,7 +58,15 @@ const DB = {
              'seenAgo', EXTRACT(EPOCH FROM now() - seen_at)::int) ORDER BY seat) FROM room_seats s WHERE s.code = r.code) AS seats,
            (SELECT json_agg(json_build_object('id', id, 'week', week, 'seat', seat, 'playerId', player_id, 'kind', kind, 'terms', terms, 'status', status, 'note', note) ORDER BY created_at, id)
              FROM room_offers o WHERE o.code = r.code AND (o.status = 'ABERTA' OR o.week > (r.season - 1) * 26 + r.week - ${OFFER_WEEKS})) AS offers,
-           (SELECT json_agg(d ORDER BY created_at DESC, id) FROM (SELECT * FROM room_duels d WHERE d.code = r.code ORDER BY created_at DESC, id LIMIT ${DUELS}) d) AS duels
+           (SELECT json_agg(d ORDER BY created_at DESC, id) FROM (SELECT * FROM room_duels d WHERE d.code = r.code ORDER BY created_at DESC, id LIMIT ${DUELS}) d) AS duels,
+           -- O placar geral conta também os que saíram da lista, sem trazer os jogos.
+           (SELECT json_build_object(
+               'wins', json_build_array(count(*) FILTER (WHERE a > b), count(*) FILTER (WHERE b > a)),
+               'official', json_build_array(count(*) FILTER (WHERE a > b AND kind = 'OFICIAL'), count(*) FILTER (WHERE b > a AND kind = 'OFICIAL')),
+               'maps', json_build_array(COALESCE(sum(a), 0), COALESCE(sum(b), 0)))
+             FROM (SELECT kind, (result->'score'->>(CASE WHEN home THEN 0 ELSE 1 END))::int AS a, (result->'score'->>(CASE WHEN home THEN 1 ELSE 0 END))::int AS b
+               FROM (SELECT d.kind, d.result, d.result->'clubIds'->>0 = (SELECT club_id FROM room_seats s WHERE s.code = d.code AND s.seat = 0) AS home
+                 FROM room_duels d WHERE d.code = r.code ORDER BY d.created_at DESC, d.id OFFSET ${DUELS}) old WHERE result IS NOT NULL) tally) AS past
          FROM rooms r WHERE code = $1`,
   // Tudo ou nada: se a versão andou, nenhuma linha muda.
   save: `WITH r AS (
@@ -102,7 +110,7 @@ async function load(query: Query, code: string): Promise<Loaded | null> {
   }));
   return {
     code, version: Number(row.version), due: row.due === true, deadline: row.deadline as string | null, seats: seats.map(({ seat, nick, clubId, readyWeek, seenAgo }) => ({ seat, nick, clubId, readyWeek, seenAgo })),
-    table: { room: { world, seats: seats.map((s) => unpack<object>(s.desk)) }, offers, duels, last },
+    table: { room: { world, seats: seats.map((s) => unpack<object>(s.desk)) }, offers, duels, last, past: row.past as object },
   };
 }
 

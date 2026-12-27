@@ -79,5 +79,5 @@
 - Idiomas: português e inglês. Os outros oito mostram o inglês até a tradução.
 - Revisão: os dois técnicos jogando de verdade no navegador, contra um Postgres em memória, em 1440×900 e 390×844, claro e escuro, sem rolagem lateral e sem erro no console. O contraste de todo texto à vista nas cinco abas foi medido nos dois temas: nada abaixo de 4,5:1.
 - Corrigido na revisão: ponto solto no placar do Clássico, coluna do contrato colada na anterior, números desalinhados e última aba cortada no celular, caixas de seleção na cor da sede e campo do código escondido depois dos 160 clubes.
-- `/unslop` não foi rodado como passo à parte: a linguagem visual não mudou.
+- `/unslop`: ok, em modo polimento. Achados e corrigidos: preço e salário que mudavam de coluna a cada ficha do mercado no celular, botões colados nos números das fichas, "O assistente decide" cortado nos seletores do plano, número do ranking fora da coluna nas linhas marcadas e espaçamentos fora da grade de 4 px. Exceções do sistema: Barlow em peso 700 e 800 nos títulos e placares.
 - Não testado: celular e leitor de tela reais, e as telas em inglês (só a paridade dos textos).

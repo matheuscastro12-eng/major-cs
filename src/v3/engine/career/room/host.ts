@@ -8,7 +8,7 @@ import { resolveDuel } from './duel.ts';
 import { acceptTrade, offerBlocker } from './offers.ts';
 import type { OfferRefusal, RoomOffer } from './offers.ts';
 import { marketOf, panelOf } from './panel.ts';
-import type { MarketRow, RoomDuel, SeatPanel } from './panel.ts';
+import type { MarketRow, PastDuels, RoomDuel, SeatPanel } from './panel.ts';
 import { viewOf } from './state.ts';
 import type { DuelOrders, Room } from './state.ts';
 import { advanceRoomWeek, createRoom } from './turn.ts';
@@ -18,13 +18,13 @@ import type { TurnReport } from './turn.ts';
 export const ENGINE_REV = 1;
 
 /** Tudo o que a sala é entre uma gravação e outra. */
-export interface Table { room: Room; offers: RoomOffer[]; duels: RoomDuel[]; last: TurnReport | null }
+export interface Table { room: Room; offers: RoomOffer[]; duels: RoomDuel[]; last: TurnReport | null; past?: PastDuels }
 export type Outcome = { table: Table } | { refusal: OfferRefusal | CommandRefusal | 'LIMITE_AMISTOSO' };
 
 export const isClub = (id: unknown): id is string => typeof id === 'string' && REAL_CLUBS.some((c) => c.id === id);
 export const openTable = (seed: string, clubIds: readonly string[]): Table => ({ room: createRoom(seed, clubIds), offers: [], duels: [], last: null });
 export const weekOf = ({ room }: Table) => ({ season: room.world.season, week: room.world.week, absWeek: absWeek(room.world) });
-export const panel = (t: Table, seat: number): SeatPanel => panelOf(t.room, t.offers, t.duels, t.last, seat);
+export const panel = (t: Table, seat: number): SeatPanel => panelOf(t.room, t.offers, t.duels, t.last, seat, t.past);
 export const market = (t: Table, seat: number): MarketRow[] => marketOf(t.room, t.offers, seat);
 
 export function command(table: Table, seat: number, raw: unknown): Outcome {
@@ -104,5 +104,5 @@ export function turnWeek(table: Table, assisted: readonly number[], newId: () =>
   const official = report.duels.map((result, i): RoomDuel => ({
     id: newId(), week: now, seatA: 0, seatB: 1, kind: 'OFICIAL', status: 'JOGADO', bestOf: result.bestOf, orders: null, result, season: report.season, seasonWeek: report.week, event: events[i] ?? null,
   }));
-  return { room, offers, duels: [...official.reverse(), ...table.duels], last: report };
+  return { ...table, room, offers, duels: [...official.reverse(), ...table.duels], last: report };
 }

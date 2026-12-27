@@ -29,6 +29,9 @@ export interface RoomDuel {
   season: number; seasonWeek: number; event: string | null;
 }
 
+/** Vitórias por assento nos confrontos antigos demais para a lista: [todas, oficiais, mapas], cada uma na ordem dos assentos. */
+export interface PastDuels { wins: [number, number]; official: [number, number]; maps: [number, number] }
+
 export interface PlayerRow { id: string; nick: string; nationality: string; role: PlayerRole; age: number; overall: number; potential: number; isStarter: boolean; salaryK: number }
 export interface SquadRow extends PlayerRow {
   morale: number; fatigue: number; contractMonths: number; rating: number;
@@ -81,7 +84,7 @@ function duelRow(d: RoomDuel, seat: number, clubId: string): DuelRow {
 /** O amigo vê a troca que recebeu e a multa que ameaça o elenco dele. Lance em clube de fora e agente livre ficam fechados. */
 const canSee = (o: RoomOffer, seat: number): boolean => o.seat === seat || o.kind === 'TROCA' || o.kind === 'MULTA';
 
-export function panelOf(room: Room, offers: readonly RoomOffer[], duels: readonly RoomDuel[], last: TurnReport | null, seat: number): SeatPanel {
+export function panelOf(room: Room, offers: readonly RoomOffer[], duels: readonly RoomDuel[], last: TurnReport | null, seat: number, past?: PastDuels): SeatPanel {
   const view = viewOf(room, seat), other = 1 - seat, theirs = viewOf(room, other);
   const club = getUserClub(view), rival = getUserClub(theirs);
   const everyone = new Map([...view.clubs.flatMap((c) => c.players), ...view.freeAgents].map((p) => [p.id, p]));
@@ -92,7 +95,9 @@ export function panelOf(room: Room, offers: readonly RoomOffer[], duels: readonl
   })).reverse();
   const played = duels.map((d) => duelRow(d, seat, club.id)), done = played.filter((d) => d.score);
   const wins = (list: DuelRow[]): [number, number] => [list.filter((d) => d.score![0] > d.score![1]).length, list.filter((d) => d.score![0] < d.score![1]).length];
-  const maps = done.flatMap((d) => d.maps!), all = wins(done);
+  const maps = done.flatMap((d) => d.maps!);
+  const plus = ([a, b]: [number, number], old: [number, number] = [0, 0]): [number, number] => [a + old[seat], b + old[other]];
+  const all = plus(wins(done), past?.wins);
   const ranked = [...view.clubs].sort((a, b) => a.vrsRank - b.vrsRank);
   const raid = (p: RealPlayer): RivalRow => {
     const raidK = raidPriceK(theirs, p);
@@ -121,7 +126,7 @@ export function panelOf(room: Room, offers: readonly RoomOffer[], duels: readonl
       id: o.id, kind: o.kind, mine: o.seat === seat, week: o.week, status: o.status, note: o.note ?? null, terms: o.terms, playerId: o.playerId, nick: (o.playerId && everyone.get(o.playerId)?.nick) || null,
     })),
     duels: played, orders: room.seats[seat].orders,
-    h2h: { wins: all[0], losses: all[1], official: wins(done.filter((d) => d.kind === 'OFICIAL')), maps: [maps.filter((m) => m.score[0] > m.score[1]).length, maps.filter((m) => m.score[0] < m.score[1]).length] },
+    h2h: { wins: all[0], losses: all[1], official: plus(wins(done.filter((d) => d.kind === 'OFICIAL')), past?.official), maps: plus([maps.filter((m) => m.score[0] > m.score[1]).length, maps.filter((m) => m.score[0] < m.score[1]).length], past?.maps) },
     ranking: ranked.filter((c, i) => i < 12 || c.id === club.id || c.id === rival.id)
       .map((c) => ({ clubId: c.id, name: c.name, tag: c.tag, rank: c.vrsRank, points: Math.round(c.vrsPoints), seat: c.id === club.id ? seat : c.id === rival.id ? other : null })),
     // Carta que pede resposta é das telas da carreira solo: aqui ela vence sozinha.
