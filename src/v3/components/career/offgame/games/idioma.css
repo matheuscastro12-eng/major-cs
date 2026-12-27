@@ -1,0 +1,162 @@
+/* Aula de calls: a palavra é o cenário. Letra grande, um desenho por sentido e a linha que liga os dois. */
+.og-idioma { width: 100%; max-width: 1080px; margin-inline: auto; color: var(--text); container-type: inline-size; }
+/* O foco fica na aula para o teclado valer; quem mostra onde ele está é a peça. */
+.og-idioma:focus-visible { outline: 0; }
+.og-idioma-stage { position: relative; display: grid; min-height: clamp(440px, 62dvh, 580px); overflow: hidden; border-radius: 4px; background: #12233b; color: #f4f7fc; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.og-idioma .og-idioma-stage ul { margin: 0; padding: 0; list-style: none; }
+.og-idioma .og-idioma-stage li { margin: 0; }
+.og-idioma .og-idioma-stage button { border: 0; border-radius: 6px; background: #1f3657; color: #f4f7fc; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.og-idioma .og-idioma-stage button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.og-idioma-stage .portrait { display: block; background: none; }
+.og-idioma-draw { fill: none; stroke: #f4be50; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.og-idioma-stage kbd { color: #c4d0de; font: 600 14px/18px var(--font-ui); }
+
+/* ── A escolha ── */
+.og-idioma-ask { display: grid; align-content: center; gap: 30px; padding: 24px 28px; }
+.og-idioma-pair { display: flex; align-items: center; justify-content: center; gap: 22px; }
+.og-idioma-pair .portrait { width: 112px; height: 104px; }
+.og-idioma .og-idioma-pair p { margin: 0; }
+.og-idioma-pair p b { display: block; font: 800 42px/44px var(--font-display); }
+.og-idioma-pair p span { color: #c4d0de; font: 600 18px/24px var(--font-ui); }
+.og-idioma-pair > svg { width: 84px; fill: none; stroke: #f4be50; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+.og-idioma-modes { display: grid; grid-template-columns: repeat(2, minmax(0, 380px)); justify-content: center; gap: 18px; }
+.og-idioma .og-idioma-modes button { display: grid; justify-items: center; align-content: start; gap: 6px; min-height: 200px; padding: 18px 18px 20px; text-align: center; }
+.og-idioma .og-idioma-modes button:hover { background: #2a4870; color: #f4f7fc; }
+.og-idioma-faces { display: flex; justify-content: center; }
+.og-idioma-faces .portrait { width: 68px; height: 62px; }
+.og-idioma-faces .portrait + .portrait { margin-left: -14px; }
+.og-idioma-modes strong { font: 800 32px/34px var(--font-display); }
+.og-idioma-modes button > span:last-child { max-width: 34ch; color: #d3deeb; font: 500 15px/21px var(--font-ui); }
+
+/* ── Guardar ── */
+.og-idioma .og-idioma-stage .og-idioma-card { display: grid; place-content: center; justify-items: center; gap: 10px; width: 100%; border-radius: 0; background: none; animation: og-idioma-in 240ms var(--m-out); }
+@keyframes og-idioma-in { from { opacity: 0; transform: translateX(46px); } }
+.og-idioma-card .og-idioma-draw { width: 112px; height: 112px; }
+.og-idioma-card strong { font: 800 clamp(64px, 14cqw, 148px)/1.02 var(--font-display); }
+.og-idioma-card > span { display: grid; gap: 2px; }
+.og-idioma-card > span b { color: #f4be50; font: 700 36px/40px var(--font-display); }
+.og-idioma-card small { color: #c4d0de; font: 500 17px/22px var(--font-ui); }
+.og-idioma-card > u, .og-idioma-time { position: absolute; z-index: 1; inset: 0 0 auto; height: 8px; background: #83bbff; transform-origin: 0 50%; animation: og-idioma-drain linear both; }
+@keyframes og-idioma-drain { to { transform: scaleX(0); } }
+.og-idioma-time[data-stop] { animation-play-state: paused; }
+.og-idioma .og-idioma-steps { position: absolute; inset: auto 0 18px; display: flex; justify-content: center; gap: 8px; margin: 0; padding: 0; list-style: none; pointer-events: none; }
+.og-idioma-steps li { width: 34px; height: 6px; border-radius: 3px; background: #3e5678; }
+.og-idioma-steps li[data-state="on"] { background: #f4f7fc; }
+.og-idioma-steps li[data-state="past"] { background: #83bbff; }
+.og-idioma-steps li[data-state="right"] { background: #69dda9; }
+.og-idioma-steps li[data-state="wrong"] { background: #ff8b7d; }
+
+/* ── Ligar ── */
+.og-idioma-board { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 3fr) minmax(0, 5fr); padding: 30px 28px 24px; touch-action: none; }
+.og-idioma-board ul { display: grid; grid-template-rows: repeat(var(--n), minmax(0, 1fr)); }
+.og-idioma-board li { display: grid; padding: 5px 0; }
+.og-idioma .og-idioma-board button { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 14px; min-height: 48px; padding: 4px 18px; touch-action: none; translate: none; }
+.og-idioma .og-idioma-left button { grid-template-columns: minmax(0, 1fr) auto; text-align: end; }
+.og-idioma .og-idioma-left button kbd { grid-area: 1 / 1; justify-self: start; }
+.og-idioma .og-idioma-left button > span { grid-area: 1 / 1 / auto / -1; padding-left: 20px; }
+.og-idioma .og-idioma-right button { text-align: start; }
+.og-idioma-board button b { font: 700 28px/30px var(--font-display); }
+.og-idioma-board button small { display: block; color: #c4d0de; font: 500 14px/18px var(--font-ui); }
+.og-idioma-board .og-idioma-draw { width: 38px; height: 38px; }
+.og-idioma .og-idioma-board button:hover { background: #2a4870; color: #f4f7fc; }
+.og-idioma .og-idioma-board button[data-held] { background: #f4f7fc; color: #101c30; }
+.og-idioma-board button[data-held] :is(kbd, small) { color: #495c73; }
+.og-idioma-board button[data-held] .og-idioma-draw { stroke: #885500; }
+.og-idioma .og-idioma-board button[data-tied] { background: #162a45; box-shadow: inset 0 -4px var(--line); }
+.og-idioma .og-idioma-left button[data-tied="ok"] { animation: og-idioma-pop 260ms var(--m-out); }
+@keyframes og-idioma-pop { from { transform: scale(1.05); } }
+.og-idioma .og-idioma-left button[data-tied="taught"] { animation: og-idioma-shake 340ms; }
+@keyframes og-idioma-shake { 20%, 60% { transform: translateX(-7px); } 40%, 80% { transform: translateX(7px); } }
+.og-idioma-board > svg { width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.og-idioma-board > svg path { fill: none; stroke-width: 6; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.og-idioma-board > svg path[data-tied="taught"] { stroke-dasharray: 2 12; }
+
+/* ── Valendo ── */
+.og-idioma .og-idioma-live { place-self: center; margin: 0; }
+.og-idioma-live b { display: block; font: 800 clamp(80px, 16cqw, 168px)/1 var(--font-display); animation: og-idioma-slam 380ms var(--m-out); }
+@keyframes og-idioma-slam { from { opacity: 0; transform: scale(1.5); } }
+.og-idioma-call { display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 14px; padding: 26px 28px 46px; }
+.og-idioma-radio { display: flex; align-items: center; justify-content: center; gap: 24px; animation: og-idioma-in 200ms var(--m-out); }
+.og-idioma-radio .portrait { flex: none; width: 128px; height: 118px; }
+.og-idioma .og-idioma-radio p { margin: 0; padding: 10px 24px 12px; border-radius: 8px; background: #f4f7fc; color: #101c30; }
+.og-idioma-radio small { display: flex; align-items: center; gap: 10px; color: #495c73; font: 600 15px/20px var(--font-ui); }
+.og-idioma .og-idioma-radio em { padding: 1px 8px; border-radius: 3px; background: #a12736; color: #fff; font-weight: 600; }
+.og-idioma-radio strong { display: block; font: 800 clamp(40px, 8cqw, 84px)/1.05 var(--font-display); }
+.og-idioma-radio[data-noise] p { animation: og-idioma-noise 420ms steps(4) 3; }
+@keyframes og-idioma-noise { 25% { transform: translate(3px, -2px); } 50% { transform: translate(-4px, 1px); } 75% { transform: translate(2px, 2px); } }
+.og-idioma-options { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.og-idioma-options li { display: grid; }
+.og-idioma .og-idioma-options button { position: relative; display: grid; justify-items: center; align-content: center; gap: 6px; min-height: 164px; padding: 12px 8px; text-align: center; }
+.og-idioma .og-idioma-options button:hover { background: #2a4870; color: #f4f7fc; }
+.og-idioma-draws { display: flex; gap: 10px; }
+.og-idioma-options .og-idioma-draw { width: 58px; height: 58px; }
+.og-idioma-draws svg + svg, .og-idioma-draws:has(svg + svg) svg { width: 46px; height: 46px; }
+.og-idioma-options button > span:nth-child(2) { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 10px; }
+.og-idioma-options b { display: block; font: 700 25px/28px var(--font-display); }
+.og-idioma-options small { display: block; color: #c4d0de; font: 500 14px/18px var(--font-ui); }
+.og-idioma-options kbd { position: absolute; top: 8px; left: 11px; }
+.og-idioma .og-idioma-options button[data-state="right"] { background: #1d6b49; animation: og-idioma-pop 260ms var(--m-out); }
+.og-idioma .og-idioma-options button[data-state="wrong"] { background: #8d2620; animation: og-idioma-shake 340ms; }
+.og-idioma .og-idioma-options button[data-state="off"] { opacity: 0.35; }
+.og-idioma .og-idioma-verdict { position: absolute; inset: 20px 0 auto; margin: 0; text-align: center; pointer-events: none; }
+.og-idioma-verdict b { display: inline-block; padding: 4px 16px; border-radius: 4px; background: #f4be50; color: #1c1406; font: 800 28px/32px var(--font-display); animation: og-idioma-slam 200ms var(--m-out); }
+.og-idioma-verdict b[data-ok] { background: #69dda9; color: #06251a; }
+
+/* ── Fim ── */
+.og-idioma-end { display: flex; align-items: center; justify-content: center; gap: 48px; padding: 24px 28px; }
+.og-idioma-end > .portrait { flex: none; width: 260px; height: 240px; }
+.og-idioma-end ul { display: grid; gap: 6px; width: min(100%, 460px); }
+.og-idioma-end li { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; gap: 16px; padding: 8px 16px; border-radius: 4px; background: #1f3657; animation: og-idioma-in 300ms var(--m-out) calc(var(--i) * 60ms) backwards; }
+.og-idioma-end li[data-known] { background: #1d5a45; }
+.og-idioma-end .og-idioma-draw { width: 32px; height: 32px; }
+.og-idioma-end b { font: 700 27px/30px var(--font-display); }
+.og-idioma-end li > span { color: #d3deeb; font: 500 16px/22px var(--font-ui); }
+
+.og-idioma-foot { display: flex; align-items: center; justify-content: space-between; gap: 28px; min-height: 104px; padding: 16px 0 0; }
+.og-idioma-foot > div { flex: 1; }
+.og-idioma .og-idioma-foot h2 { display: block; min-height: 0; margin: 0 0 4px; padding: 0; border: 0; color: var(--text); font: 800 30px/32px var(--font-display); }
+.og-idioma-foot p { max-width: 74ch; margin: 0 0 4px; color: var(--muted); font: 400 15px/22px var(--font-ui); }
+.og-idioma-foot p b { color: var(--text); font-weight: 600; }
+.og-idioma-foot dl { display: flex; flex-wrap: wrap; gap: 4px 22px; margin: 6px 0 0; }
+.og-idioma-foot dl div { display: flex; align-items: baseline; gap: 7px; }
+.og-idioma-foot dt { color: var(--muted); font: 500 14px/20px var(--font-ui); }
+.og-idioma-foot dd { margin: 0; color: var(--text); font: 700 22px/24px var(--font-display); }
+.og-idioma :is(.og-idioma-go, .og-idioma-go:hover:enabled) { flex: none; min-height: 52px; padding: 0 26px; border: 0; border-radius: 4px; background: var(--cta, var(--accent)); color: var(--on-cta, #08182a); font: 800 20px/24px var(--font-display); }
+.og-idioma .og-idioma-go:hover:enabled { filter: brightness(1.08); }
+.og-idioma .og-idioma-next { flex: none; min-height: 52px; padding: 0 26px; border: 1px solid var(--control-edge); border-radius: 4px; background: var(--raised); color: var(--text); font: 800 20px/24px var(--font-display); }
+
+@container (width < 620px) {
+  .og-idioma-stage { min-height: clamp(460px, 64dvh, 560px); }
+  .og-idioma-ask { gap: 18px; padding: 16px 12px; }
+  .og-idioma-pair { gap: 10px; }
+  .og-idioma-pair .portrait { width: 72px; height: 66px; }
+  .og-idioma-pair p b { font-size: 25px; line-height: 28px; }
+  .og-idioma-pair p span { font-size: 15px; line-height: 20px; }
+  .og-idioma-pair > svg { flex: none; width: 40px; }
+  .og-idioma-modes { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .og-idioma .og-idioma-modes button { min-height: 0; padding: 12px 12px 14px; }
+  .og-idioma-faces .portrait { width: 52px; height: 48px; }
+  .og-idioma-modes strong { font-size: 27px; line-height: 30px; }
+  .og-idioma-board { grid-template-columns: minmax(0, 5fr) minmax(0, 2fr) minmax(0, 6fr); padding: 22px 10px 14px; }
+  .og-idioma .og-idioma-board button { gap: 8px; padding: 4px 10px; }
+  .og-idioma-board button b { font-size: 21px; line-height: 23px; }
+  .og-idioma-board .og-idioma-draw { width: 28px; height: 28px; }
+  .og-idioma-stage kbd { display: none; }
+  .og-idioma .og-idioma-left button > span { padding-left: 0; }
+  .og-idioma-call { gap: 10px; padding: 22px 12px 40px; }
+  .og-idioma-radio { gap: 12px; }
+  .og-idioma-radio .portrait { width: 76px; height: 70px; }
+  .og-idioma .og-idioma-radio p { padding: 8px 14px 10px; }
+  .og-idioma-options { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .og-idioma .og-idioma-options button { min-height: 128px; }
+  .og-idioma-options b { font-size: 21px; line-height: 24px; }
+  .og-idioma-end { flex-direction: column; gap: 10px; padding: 14px 12px; }
+  .og-idioma-end > .portrait { width: 120px; height: 110px; }
+  .og-idioma-end li { padding: 6px 12px; }
+  .og-idioma-end b { font-size: 22px; line-height: 26px; }
+  .og-idioma-foot { flex-direction: column; align-items: stretch; gap: 12px; padding-top: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  /* A barra do tempo fica: ela é informação. */
+  .og-idioma *:not(.og-idioma-time, .og-idioma-card > u) { animation-duration: 1ms !important; transition-duration: 1ms !important; }
+}
