@@ -11,8 +11,8 @@ export default function PlanPanel({ used }: { used: number }) {
     { paid, saves } = usePlan(),
     up = useOffer((o) => o.up),
     price = usePriceTag(),
-    // Trava desligada, a temporada 2 abre para todo mundo: a tabela não anuncia um limite que não existe.
-    seasons = usePaywallGate(true),
+    // Trava desligada, a carreira segue para todo mundo: a tabela não anuncia um limite que não existe.
+    cups = usePaywallGate(true),
     full = used >= saves,
     count = (n: number) => (Number.isFinite(n) ? formatNumber(n) : t("saves.noLimit"));
   // Sem a barra do jogo, ninguém perguntou ainda se este endereço vende a conta, nem por quanto.
@@ -27,7 +27,7 @@ export default function PlanPanel({ used }: { used: number }) {
         </thead>
         <tbody>
           <tr><th scope="row">{t("saves.planSaves")}</th><td>{count(PLANS.free.saves)}</td><td>{count(PLANS.paid.saves)}</td></tr>
-          {seasons && <tr><th scope="row">{t("saves.planSeasons")}</th><td>{count(PLANS.free.seasons)}</td><td>{count(PLANS.paid.seasons)}</td></tr>}
+          {cups && <tr><th scope="row">{t("saves.planSeasons")}</th><td>{count(PLANS.free.cups)}</td><td>{count(PLANS.paid.cups)}</td></tr>}
         </tbody>
       </table>
       {up && (

@@ -79,8 +79,9 @@ export function saveName(slot: string) {
 const SOURCES: Record<string, string> = {
   direto: 'Sem origem',
   'v3-hub': 'Início · convite para criar conta',
-  'v3-campanha': 'Fim de Major ou título · guardar a campanha',
+  'v3-campanha': 'Fim de campeonato · guardar a campanha',
   'v3-conta': 'Tela de compra',
+  'v3-campeonatos': 'Trava · depois de 3 campeonatos',
   'v3-temporada-2': 'Trava · segunda temporada do clube',
   'v3-solo-semana-4': 'Trava · quarta semana do atleta',
   'v3-online': 'Trava · partidas online',

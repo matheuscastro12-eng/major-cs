@@ -335,7 +335,7 @@ export const demoApi: typeof live = {
         days: [
           ['v3-hub', 1180, 164],
           ['v3-campanha', 320, 58],
-          ['v3-temporada-2', 510, 131],
+          ['v3-campeonatos', 510, 131],
           ['v3-online', 160, 26],
         ].flatMap(([src, views, opens]) =>
           [
