@@ -1,5 +1,6 @@
 // Contratos, transferências, comissão e base.
-import { noteGrad } from './academy/trade.ts';
+import { academySize } from './academy/desk.ts';
+import { MAX_ACADEMY, noteGrad } from './academy/trade.ts';
 import { ACADEMY_PROSPECTS_POOL, marketBuyoutK, marketSalaryK } from '../../data/realTeams.ts';
 import type { RealClub, RealPlayer, RegionId } from '../../data/realTeams.ts';
 import { clamp, formatMoneyK } from '../career.ts';
@@ -322,10 +323,13 @@ export const missionPlan = (state: FmCareerState, region?: RegionId): { weeks: n
   return { weeks: Math.max(1, 3 - Math.floor(level / 2) + reach), names: 2 + Math.floor(level / 3) };
 };
 
-/** Até duas missões ao mesmo tempo, uma por região. Sem caixa ou região esgotada, não muda nada. */
+/** Vagas no academy. O que o olheiro acha também mora lá. */
+export const academyRoom = (state: FmCareerState): number => Math.max(0, MAX_ACADEMY - academySize(state));
+
+/** Até duas missões ao mesmo tempo, uma por região. Sem caixa, sem vaga no academy ou com a região esgotada, não muda nada. */
 export function launchScoutingMission(state: FmCareerState, region: RegionId): FmCareerState {
   const blocked = state.scoutingMissions.length >= MAX_MISSIONS || state.scoutingMissions.some((m) => m.region === region)
-    || getUserClub(state).balanceK < SCOUTING_COST_K || !hiddenProspects(state, region).length;
+    || !academyRoom(state) || getUserClub(state).balanceK < SCOUTING_COST_K || !hiddenProspects(state, region).length;
   if (blocked) return state;
   const { weeks: weeksLeft } = missionPlan(state, region);
   const mission: ScoutingMission = { id: `scout-${state.nextSerial}`, region, weeksLeft, costK: SCOUTING_COST_K };
@@ -340,8 +344,14 @@ export function advanceScouting(state: FmCareerState): FmCareerState {
   const missions = state.scoutingMissions.map((m) => ({ ...m, weeksLeft: m.weeksLeft - 1 }));
   let next: FmCareerState = { ...state, scoutingMissions: missions.filter((m) => m.weeksLeft > 0) };
   for (const mission of missions.filter((m) => m.weeksLeft <= 0)) {
+    const room = academyRoom(next);
+    // Encheu com o olheiro na estrada: ele espera uma vaga em vez de perder a viagem.
+    if (!room) {
+      next = { ...next, scoutingMissions: [...next.scoutingMissions, { ...mission, weeksLeft: 1 }] };
+      continue;
+    }
     const rng = rngFor(next, mission.id);
-    const count = missionPlan(next).names + (mission.again ? 1 : 0);
+    const count = Math.min(room, missionPlan(next).names + (mission.again ? 1 : 0));
     const found = hiddenProspects(next, mission.region)
       .map((p) => ({ p, order: rng() })).sort((a, b) => (mission.again ? b.p.potential - a.p.potential : 0) || a.order - b.order).slice(0, count)
       .map(({ p }) => structuredClone(p));

@@ -407,18 +407,19 @@ function Target({ s, x, open, toggle, offer }: { s: F.FmCareerState; x: F.Academ
 /** Olheiros por região: trazem nomes que não estão em academy nenhum. */
 function Scouts({ s, set }: Props) {
   const { t } = useI18n(),
-    cash = F.getUserClub(s).balanceK;
+    cash = F.getUserClub(s).balanceK,
+    full = !F.academyRoom(s);
   return (
     <div className="mkt-block">
       <h2>{t("academy.scouts")} <small>{t("market.missaoDeOlheiroK", { scoutingCostK: moneyK(F.SCOUTING_COST_K) })}</small></h2>
-      <p className="fm-note">{t("market.missaoTraz", F.missionPlan(s))}</p>
+      <p className="fm-note">{full ? t("academy.block.FULL") : t("market.missaoTraz", F.missionPlan(s))}</p>
       <div className="fm-choices">
         {REGIONS.map((r) => {
           const mission = s.scoutingMissions.find((m) => m.region === r),
             next = F.launchScoutingMission(s, r);
           return (
             <button key={r} type="button" className="fm-choice" disabled={next === s} onClick={() => set(next)}>
-              <b>{r}</b> {mission ? t("market.voltaEmSem", { weeksLeft: mission.weeksLeft }) : next !== s ? t("market.enviarOlheiro") : cash < F.SCOUTING_COST_K ? t("market.semCaixa") : s.scoutingMissions.length ? t("market.olheirosOcupados") : t("market.jaMapeada")}
+              <b>{r}</b> {mission ? t("market.voltaEmSem", { weeksLeft: mission.weeksLeft }) : next !== s ? t("market.enviarOlheiro") : full ? t("academy.block.FULL") : cash < F.SCOUTING_COST_K ? t("market.semCaixa") : s.scoutingMissions.length ? t("market.olheirosOcupados") : t("market.jaMapeada")}
             </button>
           );
         })}

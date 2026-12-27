@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { advance, atDesk, career, patch, quiet, ranked, starters } from '../depth/testKit.ts';
 import * as F from '../fmCareer.ts';
+import { advanceScouting } from '../market.ts';
 import type { TrainingBlock } from '../depth/types.ts';
 import type { FmCareerState } from '../types.ts';
 
@@ -205,5 +206,33 @@ describe('a taxa do empréstimo', () => {
     // Empréstimo feito por nós, sem taxa: nada a devolver.
     const free = F.loanAcademyProspect(s0, kid.id, club.id, 12);
     expect(us(F.recallAcademyProspect(free, kid.id))).toBe(us(free));
+  });
+});
+
+describe('olheiro e vagas do academy', () => {
+  const [mold] = s0.academy;
+  const filled = (s: FmCareerState, size: number): FmCareerState => ({ ...s, academy: [...s.academy, ...Array.from({ length: size - F.academySize(s) }, (_, i) => ({ ...mold, id: `cheio-${i}`, nick: `cheio${i}` }))] });
+  const region = F.getUserClub(s0).region, sent = F.launchScoutingMission(s0, region), { weeks } = F.missionPlan(s0, region);
+  const due = (s: FmCareerState): FmCareerState => ({ ...s, scoutingMissions: s.scoutingMissions.map((m) => ({ ...m, weeksLeft: 1 })) });
+
+  it('sem vaga, a missão nem sai nem cobra', () => {
+    expect(sent.scoutingMissions).toHaveLength(1);
+    expect(weeks).toBeGreaterThan(0);
+    const full = filled(s0, F.MAX_ACADEMY);
+    expect(F.launchScoutingMission(full, region)).toBe(full);
+  });
+
+  it('traz só quem cabe', () => {
+    expect(F.academySize(advanceScouting(due(filled(sent, F.MAX_ACADEMY - 1))))).toBe(F.MAX_ACADEMY);
+  });
+
+  it('encheu no caminho: espera a vaga e entrega quando ela abre', () => {
+    const waiting = advanceScouting(due(filled(sent, F.MAX_ACADEMY)));
+    expect(F.academySize(waiting)).toBe(F.MAX_ACADEMY);
+    expect(waiting.scoutingMissions).toEqual([{ ...sent.scoutingMissions[0], weeksLeft: 1 }]);
+    const open = { ...waiting, academy: waiting.academy.slice(0, -2) }, back = advanceScouting(open);
+    expect(back.scoutingMissions).toHaveLength(0);
+    expect(back.academy.length).toBeGreaterThan(open.academy.length);
+    expect(F.academySize(back)).toBeLessThanOrEqual(F.MAX_ACADEMY);
   });
 });
