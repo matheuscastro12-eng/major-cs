@@ -629,7 +629,7 @@ export default async function handler(
   }
 
   // invite: abre ou lê o link de indicação. inviteGift: dá uma conta de presente.
-  // Regras em server/referrals.ts. Sem a migration, responde 503 e o jogo esconde o painel.
+  // Regras em server/referrals.ts. Sem a migration, responde off e o jogo esconde o painel.
   if (action === 'invite' || action === 'inviteGift') {
     if (await limited('invite')) return;
     const em = body.token ? await verifyToken(String(body.token)) : null;
@@ -652,7 +652,7 @@ export default async function handler(
       if (r) res.status(r.status).json(r.body);
     } catch (e) {
       if (!referralsOff(e)) throw e;
-      res.status(503).json({ error: 'A indicação ainda não está ligada.', off: true });
+      res.status(200).json({ off: true }); // desligada não é erro: não suja o console de quem joga
     }
     return;
   }

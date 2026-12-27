@@ -11,6 +11,12 @@ export const useInvite = create<{
   on: boolean | null;
 }>(() => ({ mine: readMine(), on: null }));
 
+/** Sem a migration, o servidor responde que a indicação está desligada. */
+async function ask(body: Parameters<typeof askAccount>[0]): Promise<Record<string, unknown>> {
+  const d = await askAccount(body);
+  if (d.off) throw new AccountError("", 503, { off: true });
+  return d;
+}
 const payer = () => {
   const { account } = useAccountStore.getState();
   return account?.paid && getToken() ? account.email : null;
@@ -27,11 +33,11 @@ export async function refreshInvite(): Promise<void> {
   const email = payer(),
     { mine } = useInvite.getState();
   try {
-    if (email) return hold(take(await askAccount({ action: "invite", token: getToken() }), email));
-    if (mine?.secret) return hold(take(await askAccount({ action: "invite", code: mine.code, secret: mine.secret }), mine.email, mine.secret));
+    if (email) return hold(take(await ask({ action: "invite", token: getToken() }), email));
+    if (mine?.secret) return hold(take(await ask({ action: "invite", code: mine.code, secret: mine.secret }), mine.email, mine.secret));
     // Link de uma conta que saiu deste aparelho: não é de quem está aqui agora.
     if (mine) hold(null);
-    await askAccount({ action: "invite" });
+    await ask({ action: "invite" });
     useInvite.setState({ on: true });
   } catch (e) {
     if (e instanceof AccountError && e.data.off) useInvite.setState({ on: false });
@@ -48,14 +54,14 @@ export const wakeInvite = () => void (useInvite.getState().mine?.secret && refre
 
 export async function makeInvite(email: string, src: string): Promise<void> {
   const to = email.trim().toLowerCase(),
-    d = await askAccount({ action: "invite", email: to });
+    d = await ask({ action: "invite", email: to });
   hold(take(d, to, String(d.secret)));
   track("invite_link", { src });
 }
 export async function giveAccount(friend: string): Promise<void> {
   const email = payer();
   if (!email) throw new AccountError("", 401);
-  hold(take(await askAccount({ action: "inviteGift", token: getToken(), email: friend.trim().toLowerCase() }), email));
+  hold(take(await ask({ action: "inviteGift", token: getToken(), email: friend.trim().toLowerCase() }), email));
 }
 
 /** Temporadas que os amigos liberaram além da primeira, para quem não tem conta. Quem tem não passa por trava. */

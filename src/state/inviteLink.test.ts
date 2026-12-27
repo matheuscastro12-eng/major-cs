@@ -1,7 +1,7 @@
 // O link do amigo no aparelho: vale 30 dias, o primeiro fica, e o próprio link não conta.
 import { beforeEach, expect, it, vi } from "vitest";
 import { invitedBy, keepMine, noteInvite, readMine } from "./inviteLink";
-import { shareLink, useInvite, withLink } from "./invite";
+import { makeInvite, refreshInvite, shareLink, useInvite, withLink } from "./invite";
 import type { Mine } from "./inviteLink";
 
 const DAY = 86_400_000,
@@ -40,4 +40,13 @@ it("o endereço do jogo nos textos leva o link de quem tem um", () => {
   expect(shareLink()).toBe("roadtomajor.com.br/?ref=a-eee222");
   expect(withLink("Joga: roadtomajor.com.br")).toBe("Joga: roadtomajor.com.br/?ref=a-eee222");
   useInvite.setState({ mine: null });
+});
+
+it("servidor sem a migration: o convite some, e criar link não inventa um", async () => {
+  vi.stubGlobal("fetch", async () => new Response('{"off":true}'));
+  useInvite.setState({ mine: null, on: null });
+  await refreshInvite();
+  expect(useInvite.getState()).toEqual({ mine: null, on: false });
+  await expect(makeInvite("eu@teste.com", "tela")).rejects.toThrow();
+  expect(readMine()).toBeNull();
 });

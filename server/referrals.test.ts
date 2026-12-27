@@ -77,7 +77,7 @@ test('a migration roda duas vezes sem perder nada', async () => {
 
 test('sem a migration a indicação responde desligada, e cadastro, exportação e exclusão seguem iguais', async () => {
   await db.exec('DROP TABLE rtm_referral_codes, rtm_referrals, rtm_settings');
-  expect(await call({ action: 'invite' })).toEqual({ code: 503, body: { error: expect.any(String), off: true } });
+  expect(await call({ action: 'invite' })).toEqual({ code: 200, body: { off: true } });
   expect((await call({ action: 'emailSignup', email: 'novo@x.com', setupKey: KEY, invite: 'a-222222' })).code).toBe(200);
   const token = await lifetime('pago@x.com');
   expect((await call({ action: 'export', token })).body.invites).toBeNull();
