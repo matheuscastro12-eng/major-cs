@@ -121,6 +121,13 @@ function serviceUp(play: (output: Output) => void): boolean {
   return false;
 }
 
+let paused = false;
+/** Segura tudo o que já está marcado para tocar, e solta de onde parou. */
+export function pauseAudio(on: boolean): void {
+  paused = on;
+  if (context) void (on ? context.suspend() : context.resume()).catch(() => undefined);
+}
+
 /** O contexto nasce no primeiro som. */
 function withAudio(play: (output: Output) => void): void {
   if (muted) return;
@@ -138,7 +145,7 @@ function withAudio(play: (output: Output) => void): void {
       veil.frequency.value = muffled ? MUFFLED_HZ : OPEN_HZ;
       master.connect(veil).connect(context.destination);
     }
-    if (context.state === 'suspended') void context.resume().catch(() => undefined);
+    if (context.state === 'suspended' && !paused) void context.resume().catch(() => undefined);
     play({ ctx: context, out: master!, now: context.currentTime });
   } catch {
     // Som é enfeite: nunca derruba a partida.
@@ -400,11 +407,11 @@ export interface Song { bpm: number; length: number; root: number; chords: reado
  * Toca a música inteira a partir de agora e devolve como parar. Tudo é sintetizado: bumbo, caixa, chimbal, baixo, acorde e o guia das vozes.
  * Vai marcando compasso a compasso, para sair no meio não deixar meio minuto de som na fila.
  */
-export function playSong({ bpm, length, root, chords, chorus, notes }: Song): () => void {
-  const beat = 60 / bpm, bar = beat * 4, hz = (semi: number) => root * 2 ** (semi / 12), begun = performance.now();
+export function playSong({ bpm, length, root, chords, chorus, notes }: Song, now: () => number): () => void {
+  const beat = 60 / bpm, bar = beat * 4, hz = (semi: number) => root * 2 ** (semi / 12), begun = now();
   let next = 0;
   const lay = () => {
-    const past = (performance.now() - begun) / 1000;
+    const past = (now() - begun) / 1000;
     while (next < chords.length && next * bar < past + bar * 0.75 && next * bar < length) {
       const b = next++, from = b * bar - past, sung = chorus.includes(b), chord = chords[b] - 12;
       withAudio((o) => {

@@ -4,14 +4,23 @@ dialog.og-dialog { position: fixed; inset: 0; width: 100%; max-width: none; heig
 .og-dialog > header::before { content: none; }
 .fm-shell .og-dialog > header { position: static; height: auto; padding: 0; border: 0; background: none; white-space: normal; display: flex; align-items: center; justify-content: space-between; gap: 16px; max-width: 1080px; min-height: 44px; margin: 0 auto 10px; }
 .og-dialog > header b { font: 700 20px/26px var(--font-display); }
-.og-dialog > header p { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin: 0; font: 500 14px/20px var(--font-ui); }
 .og-dialog :is(header, .og-dialog-note) button { min-height: 44px; padding: 0 16px; border: 1px solid var(--control-edge); border-radius: 4px; background: var(--panel); color: var(--text); font: 600 14px/20px var(--font-ui); cursor: pointer; }
+.og-dialog button:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
+/* Parado: nada do jogo à vista, e nenhuma animação anda. */
+.og-dialog-game[data-held] { visibility: hidden; }
+.og-dialog-game[data-held], .og-dialog-game[data-held] * { animation-play-state: paused !important; }
+.og-dialog-game[data-held] * { visibility: hidden !important; }
+.og-dialog div.og-dialog-note { position: absolute; z-index: 5; inset-inline: 0; margin: 14vh auto 0; padding: 0 16px; }
+.og-dialog div.og-dialog-note p { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 0 0 20px; font: inherit; }
 .og-dialog-note { max-width: 60ch; margin: 20vh auto; font: 500 16px/24px var(--font-ui); text-align: center; }
 @media (max-width: 620px) {
   dialog.og-dialog { padding-inline: 10px; }
   .og-dialog > header { gap: 8px; }
-  /* Na pergunta o título sai: ela e os dois botões precisam da linha toda. */
-  .og-dialog > header:has([role="alert"]) > b { display: none; }
-  .og-dialog > header [role="alert"] { flex: 1; display: grid; grid-template-columns: 1fr 1fr; }
-  .og-dialog > header [role="alert"] span { grid-column: 1 / -1; }
+}
+/* Celular deitado: o palco de quem joga contra o relógio cabe inteiro, senão a bola e a carne ficam abaixo da dobra. */
+@media (max-height: 500px) {
+  dialog.og-dialog { padding-block: 6px; }
+  .fm-shell .og-dialog > header { min-height: 36px; margin-bottom: 6px; }
+  .og-dialog > header button { min-height: 36px; }
+  .og-dialog :is(.og-boliche-stage, .og-churrasco-stage, .og-kart-stage, .og-karaoke .og-kit-stage, .og-jogos .og-kit-stage) { height: max(300px, 100dvh - 54px); }
 }

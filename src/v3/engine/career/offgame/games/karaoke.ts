@@ -1,6 +1,7 @@
 // Karaokê em dupla: cada um canta a sua pista e o refrão é dos dois. A música é composta aqui, sem letra e sem nada de fora. Regra pura.
 import { makeRng } from '../../../../../engine/rng.ts';
 import { hashSeed } from '../../../career.ts';
+import { grade } from './grade.ts';
 import { levelOf } from './jogos.ts';
 import type { GameResult, GameSetup } from './types.ts';
 
@@ -82,7 +83,7 @@ export function score(game: SongGame, run: SongRun, setup: Pick<GameSetup, 'gues
   const ids = setup.pair ?? setup.guests.slice(0, 2).map((g) => g.id), nick = (id?: string) => setup.guests.find((g) => g.id === id)?.nick ?? '';
   const stars = ids.filter((_, i) => voice[i] >= 0.85), cold = ids.filter((_, i) => voice[i] < 0.45);
   return {
-    score: 0.35 + 0.65 * raw, ...(stars.length && { stars }), ...(cold.length && { cold }),
+    score: grade(raw, 1.9), ...(stars.length && { stars }), ...(cold.length && { cold }),
     story: { key: raw >= 0.8 ? 'offgame.karaoke.story.encore' : raw >= 0.45 ? 'offgame.karaoke.story.fine' : 'offgame.karaoke.story.rough', params: { a: nick(ids[0]), b: nick(ids[1]), streak: run.best } },
   };
 }

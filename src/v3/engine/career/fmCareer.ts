@@ -127,6 +127,7 @@ export { loanEnd,
 } from './market.ts';
 export { askedRank, BUILD_WEEKS, completeWithYouths, LINE_SIZE, lineSlots, openRoles, syncRebuild, weeksLeft } from './rebuild/rebuild.ts';
 export type { LineSlot } from './rebuild/rebuild.ts';
+export { getTeamworkBonus } from './depth/lockerRoom.ts';
 export { drawOf } from './rebuild/will.ts';
 export type { Draw } from './rebuild/will.ts';
 export { absWeek, brokenPromises, computeFmTeamRating, getUserClub, isBuilding, MAX_ROSTER, staffLevel, toClubInfo } from './shared.ts';
@@ -164,7 +165,7 @@ export type { PairLevel, PairRead, PairTip, PairWhy } from './chem/chem.ts';
 export type { ChemNote, ChemWhy } from './chem/types.ts';
 export { OUTING_IDS, OUTINGS } from './offgame/catalog.ts';
 export {
-  dropOuting, gameSetup, knownTaste, MAX_OUTINGS, outingBlock, outingDays, outingFade, outingForecast, outingLevel, outingToday, outingToll, planOuting, runOuting, setOutingAuto, STAFF_SCORE, suggestGuests, TWIST_TOLL, weekOutings,
+  dropOuting, gameSetup, knownTaste, MAX_OUTINGS, outingBlock, outingDays, outingFade, outingForecast, outingLevel, outingToday, outingToll, planBlock, planOuting, runOuting, setOutingAuto, STAFF_SCORE, suggestGuests, TWIST_TOLL, weekOutings,
 } from './offgame/outings.ts';
 export type { OutingBlock } from './offgame/outings.ts';
 export type { OutingDay, OutingId, OutingNight, OutingPlan, Taste } from './offgame/types.ts';

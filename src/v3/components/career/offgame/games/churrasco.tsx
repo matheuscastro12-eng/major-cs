@@ -8,6 +8,7 @@ import { useI18n } from "../../../../i18n";
 import type { TranslationKey, TranslationParams } from "../../../../i18n";
 import { calm } from "../../../motion/tokens";
 import { PlayerJerseyPortrait } from "../../../PlayerJerseyPortrait";
+import { isHeld, useEnded } from "../kitText";
 import "./churrasco.css";
 
 type Rgb = readonly [number, number, number];
@@ -101,7 +102,7 @@ function backdrop(b: Box, dpr: number): HTMLCanvasElement {
   return c;
 }
 
-export default function Churrasco({ setup, done }: GameProps) {
+export default function Churrasco({ setup, ended, done }: GameProps) {
   const { t } = useI18n(),
     say = (key: string, params?: TranslationParams) => t(`offgame.churrasco.${key}` as TranslationKey, params);
   const game = useMemo(() => G.create(setup), [setup]), n = game.orders.length;
@@ -269,7 +270,7 @@ export default function Churrasco({ setup, done }: GameProps) {
     };
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame);
-      const dt = Math.min(0.05, (now - last) / 1000), b = box.current;
+      const dt = isHeld() ? 0 : Math.min(0.05, (now - last) / 1000), b = box.current;
       last = now;
       if (!b || !bed) return;
       clock += dt;
@@ -449,6 +450,7 @@ export default function Churrasco({ setup, done }: GameProps) {
   }, [phase]);
 
   const f = phase === "ask" ? null : shown, result = phase === "end" && f ? G.score(game, f) : null, shy = game.orders.find((o) => o.shy);
+  useEnded(result, ended);
   const [kind, slot] = note.split(":"), who = game.orders[Number(slot)];
   const line = kind === "flare" ? say("flare", { nick: who.nick }) : kind === "told" ? say("told", { nick: who.nick, point: say(who.point) }) : "";
   const spoken = (i: number) => (G.told(game, f, special, i) ? say(game.orders[i].point) : say("silent"));
@@ -512,7 +514,7 @@ export default function Churrasco({ setup, done }: GameProps) {
             <h2>{say(result.score >= 0.85 ? "endGreat" : result.score >= 0.6 ? "endGood" : "endBad")}</h2>
             {result.story && <p>{t(result.story.key as TranslationKey, result.story.params)}</p>}
           </div>
-          <button type="button" ref={next} className="og-churrasco-go" onClick={() => done(result)}>{say("done")}</button>
+          <button type="button" ref={next} className="og-churrasco-go" onClick={() => done()}>{say("done")}</button>
         </div>
       )}
     </div>

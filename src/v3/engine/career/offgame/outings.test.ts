@@ -69,6 +69,25 @@ describe('atividades fora do jogo', () => {
     const week = closeOutingWeek(F.planOuting(at(), 'jogos', starters(at()).map((p) => p.id), 3));
     expect([F.chemOf(week).nights.length, F.chemOf(week).plans.length]).toEqual([1, 0]);
   });
+  it('noite que não dá mais para acontecer diz por quê, antes de a pessoa jogar, e some sem cobrar', () => {
+    const ids = starters(at()).map((p) => p.id), s = F.planOuting(at(), 'jogos', ids, 1), [plan] = F.weekOutings(s).plans;
+    expect(F.planBlock(s, plan)).toBeNull();
+    const club = (edit: (c: F.FmCareerState['clubs'][number]) => object): F.FmCareerState => ({ ...s, clubs: s.clubs.map((c) => (c.id === s.userClubId ? { ...c, ...edit(c) } : c)) });
+    const sold = club((c) => ({ players: c.players.filter((p) => !ids.slice(0, 3).includes(p.id)) })), broke = club(() => ({ balanceK: 0 }));
+    for (const [x, why] of [[sold, 'FEW'], [broke, 'CASH']] as const) {
+      expect(F.planBlock(x, plan)).toBe(why);
+      const next = F.runOuting(x, plan, { score: 1 });
+      expect([F.chemOf(next).nights.length, F.chemOf(next).plans.length, next.chemistry, F.getUserClub(next).balanceK]).toEqual([0, 0, x.chemistry, F.getUserClub(x).balanceK]);
+    }
+    // Um convidado a menos, com gente suficiente: a noite acontece com quem ficou.
+    const four = club((c) => ({ players: c.players.filter((p) => p.id !== ids[0]) }));
+    expect(F.planBlock(four, plan)).toBeNull();
+    expect(F.chemOf(F.runOuting(four, plan, { score: 1 })).nights[0].ids).toEqual(ids.slice(1));
+    // Atividade que saiu do jogo: não derruba o save.
+    const gone = { ...plan, what: 'antiga' as OutingId };
+    expect(F.planBlock(s, gone)).toBeNull();
+    expect(F.runOuting(s, gone, null).chemistry).toBe(s.chemistry);
+  });
   it('gosto: ninguém sabe até conviver', () => {
     const s = at(), [p] = starters(s);
     expect(F.knownTaste(s, p, 'kart')).toBeNull();

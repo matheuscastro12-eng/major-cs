@@ -1,6 +1,7 @@
 // Churrasco: cada carne tem dois lados e um ponto pedido. Vira quando o lado chega no ponto, serve quando o outro chega.
 import { makeRng, shuffle } from '../../../../../engine/rng.ts';
 import { hashSeed } from '../../../career.ts';
+import { grade } from './grade.ts';
 import type { GameResult, GameSetup } from './types.ts';
 
 export type PointId = 'rare' | 'mrare' | 'medium' | 'mwell' | 'well';
@@ -37,6 +38,8 @@ export interface Churrasco {
   cools: number;
   /** No nível fácil a carne avisa que chegou. */
   hint: boolean;
+  /** A dificuldade, de 0 a 1: no fácil a nota pede mais capricho. */
+  hard: number;
 }
 export interface Steak { sides: [number, number]; side: 0 | 1; state: 'wait' | 'on' | 'served' | 'burnt' }
 export interface Fire { t: number; steaks: Steak[]; cooling: number; cools: number; special: string | null }
@@ -57,7 +60,7 @@ export function create(setup: GameSetup): Churrasco {
   }));
   const count = 1 + Math.round(hard * 2);
   const flares = orders.length ? Array.from({ length: count }, (_, i): Flare => ({ at: 6 + i * (7 - hard * 2) + rng() * 3, slot: Math.floor(rng() * orders.length) })) : [];
-  return { orders, tol: 0.085 - hard * 0.037, flares, cools: hard > 0.66 ? 1 : 2, hint: hard < 0.34 };
+  return { orders, tol: 0.05 - hard * 0.02, flares, cools: hard > 0.66 ? 1 : 2, hint: hard < 0.34, hard };
 }
 
 export const light = (game: Churrasco, special: string | null): Fire => ({
@@ -122,7 +125,7 @@ export function cool(fire: Fire): boolean {
 export function quality(game: Churrasco, fire: Fire, slot: number): number {
   const s = fire.steaks[slot], { target } = game.orders[slot];
   if (s.state !== 'served') return 0;
-  const side = (v: number) => clamp01(1 - Math.max(0, Math.abs(v - target) - game.tol) / 0.26);
+  const side = (v: number) => clamp01(1 - Math.max(0, Math.abs(v - target) - game.tol) / 0.24);
   return (side(s.sides[0]) + side(s.sides[1])) / 2;
 }
 export function gradeOf(game: Churrasco, fire: Fire, slot: number): Grade {
@@ -142,5 +145,5 @@ export function score(game: Churrasco, fire: Fire): GameResult {
     : shy && shy.q >= 0.7 ? { key: 'offgame.churrasco.story.shy', params: { nick: shy.o.nick } }
     : burnt ? { key: 'offgame.churrasco.story.burnt', params: { nick: burnt.o.nick } }
     : best ? { key: 'offgame.churrasco.story.plain', params: { nick: best.o.nick } } : undefined;
-  return { score: 0.35 + 0.65 * mean ** 1.25, stars, cold, ...(story && { story }) };
+  return { score: grade(mean, 4.1 - 1.7 * game.hard), stars, cold, ...(story && { story }) };
 }

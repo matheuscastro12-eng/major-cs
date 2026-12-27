@@ -2,6 +2,7 @@
 import { makeRng } from '../../../../../engine/rng.ts';
 import { FREE_AGENTS, REAL_CLUBS } from '../../../../data/realTeams.ts';
 import { hashSeed } from '../../../career.ts';
+import { grade } from './grade.ts';
 import { levelOf, shuffled } from './jogos.ts';
 import type { GameGuest, GameResult, GameSetup } from './types.ts';
 
@@ -91,7 +92,7 @@ export function score(game: GuessGame, answers: readonly GuessAnswer[]): GameRes
   const known = [...new Set(game.rounds.filter((_, i) => got[i] > 0.8).map((r) => r.who))].slice(0, 2);
   const missed = [...new Set(game.rounds.filter((_, i) => !got[i]).map((r) => r.who))].filter((id) => !known.includes(id)).slice(0, 1);
   return {
-    score: 0.35 + 0.65 * (got.reduce((a, b) => a + b, 0) / Math.max(1, game.rounds.length)), ...(known.length && { stars: known }), ...(missed.length && { cold: missed }),
+    score: grade(got.reduce((a, b) => a + b, 0) / Math.max(1, game.rounds.length), [2, 1.2, 1][game.level]), ...(known.length && { stars: known }), ...(missed.length && { cold: missed }),
     story: { key: 'offgame.quem.story', params: { right, rounds: game.rounds.length } },
   };
 }

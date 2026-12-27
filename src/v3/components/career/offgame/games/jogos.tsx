@@ -5,7 +5,7 @@ import * as audio from "../../../../audio/soundEngine";
 import * as G from "../../../../engine/career/offgame/games/jogos";
 import type { GameProps, GameResult } from "../../../../engine/career/offgame/games/types";
 import { Face, Frame } from "../kit";
-import { clock, useSay } from "../kitText";
+import { clock, later, useSay } from "../kitText";
 import type { Phase } from "../kit";
 import "./jogos.css";
 
@@ -21,7 +21,7 @@ const DRAW = [
   "M8 3 4 6v7l2 1v7h12v-7l2-1V6l-4-3c0 3-1.5 4.5-4 4.5S8 6 8 3ZM12 7.5V21M8 15h1.5M14.5 15H16",
 ];
 
-export default function Jogos({ setup, done }: GameProps) {
+export default function Jogos({ setup, ended, done }: GameProps) {
   const say = useSay("jogos"), game = useMemo(() => G.create(setup), [setup]);
   const [phase, setPhase] = useState<Phase>("ask"), [run, setRun] = useState(G.deal), [peek, setPeek] = useState(false), [result, setResult] = useState<GameResult | null>(null), [told, tell] = useState("");
   const grid = useRef<HTMLDivElement>(null), bar = useRef<HTMLElement>(null), begun = useRef(0), live = useRef(run);
@@ -34,11 +34,13 @@ export default function Jogos({ setup, done }: GameProps) {
   useEffect(() => {
     if (phase !== "play") return;
     let raf = 0;
-    const hide = setTimeout(() => {
+    const hide = later(() => {
       setPeek(false);
       audio.playSmokePop(0.5);
       begun.current = clock();
       const tick = () => {
+        // Mesa fechada: o resultado já está dado, falta só a pausa de ver o último par.
+        if (G.isDone(game, live.current)) return;
         const gone = (clock() - begun.current) / 1000;
         if (bar.current) bar.current.style.transform = `scaleX(${Math.max(0, 1 - gone / game.limit)})`;
         if (gone >= game.limit) return finish(live.current, game.limit);
@@ -47,13 +49,12 @@ export default function Jogos({ setup, done }: GameProps) {
       raf = requestAnimationFrame(tick);
     }, game.peek * 1000);
     const finish = (r: G.MemoryRun, seconds: number) => { setResult(G.score(game, r, seconds)); setPhase("end"); };
-    return () => { clearTimeout(hide); cancelAnimationFrame(raf); };
+    return () => { hide(); cancelAnimationFrame(raf); };
   }, [phase, game]);
   // O par errado fica à mostra o tempo de guardar na cabeça.
   useEffect(() => {
     if (run.open.length < 2) return;
-    const id = setTimeout(() => setRun(G.cover), 850);
-    return () => clearTimeout(id);
+    return later(() => setRun(G.cover), 850);
   }, [run]);
 
   function begin() {
@@ -74,7 +75,7 @@ export default function Jogos({ setup, done }: GameProps) {
     tell(matched ? say("match", { name: nick(game.cards[i].key) ?? say(`obj.${game.cards[i].key.slice(4)}`) }) : label(i, true));
     if (G.isDone(game, next)) {
       setResult(G.score(game, next, (clock() - begun.current) / 1000));
-      setTimeout(() => setPhase("end"), 700);
+      later(() => setPhase("end"), 700);
     }
   }
   const label = (i: number, up: boolean) => {
@@ -90,7 +91,7 @@ export default function Jogos({ setup, done }: GameProps) {
     all[at < 0 ? 0 : (at + by + all.length) % all.length].focus();
   }
   return (
-    <Frame id="jogos" phase={phase} level={game.level} begin={begin} result={result} done={done} onKeyDown={keys}
+    <Frame id="jogos" phase={phase} level={game.level} begin={begin} result={result} ended={ended} done={done} onKeyDown={keys}
       foot={<><p className="og-kit-score"><b>{run.found.length}/{game.pairs}</b>{say("pairs")}</p><p>{say(peek ? "look" : "keys")}</p></>}>
       <div className="og-jogos-grid" ref={grid} style={{ "--count": game.cards.length } as CSSProperties} data-count={game.cards.length}>
         {game.cards.map((c, i) => {

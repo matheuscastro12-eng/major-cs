@@ -6,6 +6,7 @@ import type { GameGuest, GameProps, GameResult } from "../../../../engine/career
 import { useI18n } from "../../../../i18n";
 import type { TranslationKey, TranslationParams } from "../../../../i18n";
 import { PlayerJerseyPortrait } from "../../../PlayerJerseyPortrait";
+import { clock as gameNow, isHeld, later, useEnded } from "../kitText";
 import "./escape.css";
 
 type Say = (key: string, params?: TranslationParams) => string;
@@ -212,18 +213,18 @@ function Glyph({ sign }: { sign: G.Sign }) {
 function Calls({ lock, say, guests, fail, solve, helpRef }: LockProps<"calls">) {
   const [n, setN] = useState(0), round = lock.rounds[n], [heard, hear] = useState(0), [out, setOut] = useState<number[]>([]), [hit, setHit] = useState(false), { bad, shake } = useShake();
   useEffect(() => {
-    const timers = round.calls.map((c, i) => setTimeout(() => { audio.playRadio(); hear(i + 1); }, c.at * 1000));
-    return () => timers.forEach(clearTimeout);
+    const timers = round.calls.map((c, i) => later(() => { audio.playRadio(); hear(i + 1); }, c.at * 1000));
+    return () => timers.forEach((drop) => drop());
   }, [round]);
-  const next = useRef(0);
-  useEffect(() => () => clearTimeout(next.current), []);
+  const next = useRef(() => {});
+  useEffect(() => () => next.current(), []);
   const tap = (i: number) => {
     if (hit || out.includes(i)) return;
     if (i !== round.answer) { shake(i); setOut((o) => [...o, i]); fail(); return; }
     audio.playKillDink(false);
     setHit(true);
     if (n + 1 === lock.rounds.length) solve();
-    else next.current = window.setTimeout(() => { setN(n + 1); hear(0); setOut([]); setHit(false); }, 380);
+    else next.current = later(() => { setN(n + 1); hear(0); setOut([]); setHit(false); }, 380);
   };
   // Ajuda: metade das placas erradas apaga.
   useHelp(helpRef, () => setOut((o) => [...o, ...round.tiles.map((_, i) => i).filter((i) => i !== round.answer && !o.includes(i)).filter((_, i) => i % 2 === 0)]));
@@ -251,13 +252,13 @@ const ICON: Record<G.LockKind, string> = {
 };
 const Mark = ({ kind }: { kind: G.LockKind }) => <svg viewBox="0 0 32 32" className="og-escape-icon" aria-hidden="true"><path d={ICON[kind]} /></svg>;
 
-export default function Escape({ setup, done }: GameProps) {
+export default function Escape({ setup, ended, done }: GameProps) {
   const { t, formatNumber } = useI18n(),
     say: Say = (key, params) => t(`offgame.escape.${key}` as TranslationKey, params);
   const room = useMemo(() => G.create(setup), [setup]);
   const [phase, setPhase] = useState<"ask" | "play" | "end">("ask"), [door, setDoor] = useState(0), [lock, setLock] = useState<G.Lock | null>(null), [opening, setOpening] = useState(false),
     [left, setLeft] = useState(G.LIMIT), [cost, setCost] = useState<{ n: number; by: number } | null>(null), [end, setEnd] = useState<{ result: GameResult; run: G.EscapeRun } | null>(null);
-  const clock = useRef(G.LIMIT), run = useRef<G.EscapeRun>({ solved: [], left: 0, errors: 0, hints: 0, stuck: null }), over = useRef(false), helpRef = useRef<() => void>(() => {}), body = useRef<HTMLDivElement>(null), root = useRef<HTMLDivElement>(null), byKey = useRef(false), close = useRef<HTMLButtonElement>(null), wait = useRef(0);
+  const clock = useRef(G.LIMIT), run = useRef<G.EscapeRun>({ solved: [], left: 0, errors: 0, hints: 0, stuck: null }), over = useRef(false), helpRef = useRef<() => void>(() => {}), body = useRef<HTMLDivElement>(null), root = useRef<HTMLDivElement>(null), byKey = useRef(false), close = useRef<HTMLButtonElement>(null), wait = useRef(() => {}), since = useRef(0);
   const finish = (stuck: string | null) => {
     if (over.current) return;
     over.current = true;
@@ -278,7 +279,7 @@ export default function Escape({ setup, done }: GameProps) {
       const now = performance.now(), dt = Math.min(0.3, (now - last) / 1000);
       last = now;
       // A porta já cedeu: esse instante não conta.
-      if (live.current.opening) return;
+      if (live.current.opening || isHeld()) return;
       clock.current = Math.max(0, clock.current - dt);
       setLeft(clock.current);
       if (clock.current <= 10 && now - beep > audio.c4BeepIntervalSec(clock.current * 3) * 1000) { beep = now; audio.playC4Beep(clock.current * 3); }
@@ -286,7 +287,9 @@ export default function Escape({ setup, done }: GameProps) {
     }, 100);
     return () => clearInterval(id);
   }, [phase, room]);
-  useEffect(() => () => clearTimeout(wait.current), []);
+  useEffect(() => () => wait.current(), []);
+  useEffect(() => { since.current = gameNow(); }, [phase, door, lock]);
+  useEnded(end?.result, ended);
   // O teclado continua de onde a tela está: a primeira peça da tranca nova já vem com o foco.
   useEffect(() => {
     if (phase === "play" && !opening) ((byKey.current && body.current?.querySelector<HTMLElement>("[data-first], [data-n]")) || root.current)?.focus({ preventScroll: true });
@@ -313,7 +316,7 @@ export default function Escape({ setup, done }: GameProps) {
     setOpening(true);
     const at = door + 1;
     if (at === G.DOORS) run.current.left = clock.current;
-    wait.current = window.setTimeout(() => {
+    wait.current = later(() => {
       setOpening(false);
       if (at === G.DOORS) { finish(null); return; }
       setDoor(at);
@@ -344,7 +347,9 @@ export default function Escape({ setup, done }: GameProps) {
   const shared = { say, guests, fail, solve, helpRef }, id = `${door}-${lock?.kind}`;
   const seconds = Math.ceil(left);
   return (
-    <div className="og-escape" role="group" aria-label={say("title")} data-phase={phase} ref={root} tabIndex={-1} onKeyDown={keys} onPointerDown={() => { byKey.current = false; }}>
+    <div className="og-escape" role="group" aria-label={say("title")} data-phase={phase} ref={root} tabIndex={-1} onKeyDown={keys} onPointerDown={() => { byKey.current = false; }}
+      // O segundo toque de um duplo caía na tela nova, em cima de um cabo ou da ajuda, e custava segundos.
+      onClickCapture={(e) => { if (e.detail > 1 && gameNow() - since.current < 400) e.stopPropagation(); }}>
       <div className="og-escape-stage" data-late={(phase === "play" && left <= 10) || undefined}>
         <svg width="0" height="0" aria-hidden="true"><pattern id="og-escape-stripes" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0h3.500v8H0z" fill="#f4f7fc" /></pattern></svg>
         {phase === "play" && (
@@ -402,7 +407,7 @@ export default function Escape({ setup, done }: GameProps) {
               {end.result.story && <p>{t(end.result.story.key as TranslationKey, end.result.story.params)}</p>}
               <dl><div><dt>{say("left")}</dt><dd>{say("seconds", { n: formatNumber(Math.round(end.run.left)) })}</dd></div><div><dt>{say("errors")}</dt><dd>{end.run.errors}</dd></div><div><dt>{say("hints")}</dt><dd>{end.run.hints}</dd></div></dl>
             </div>
-            <button type="button" className="og-escape-go" ref={close} onClick={() => done(end.result)}>{say("close")}</button>
+            <button type="button" className="og-escape-go" ref={close} onClick={() => done()}>{say("close")}</button>
           </>
         )}
       </div>

@@ -1,6 +1,7 @@
 // Corrida de kart com o elenco. Regra pura: a mesma semente e os mesmos comandos dão a mesma corrida, em passos fixos.
 import { makeRng } from '../../../../../engine/rng.ts';
 import { hashSeed } from '../../../career.ts';
+import { grade } from './grade.ts';
 import type { GameResult, GameSetup } from './types.ts';
 
 export const STEP = 1 / 60;
@@ -105,7 +106,7 @@ export function create(setup: GameSetup): Race {
   const rng = makeRng(hashSeed(`kart-${setup.seed}`)), hard = clamp(setup.difficulty, 0, 1);
   const kart = (id: string, s: number, x: number): Kart => ({ id, s, x, vx: 0, v: 0, boost: 0, spin: 0, charge: 0, anger: 0, pace: 1, lane: 0, nextBoost: 0 });
   // Quem gosta de kart anda um pouco mais. Sem gosto conhecido, a semente decide.
-  const rivals = setup.guests.map((g) => ({ g, pace: 0.94 + 0.055 * hard + 0.03 * (g.taste ?? rng()) + 0.02 * rng(), lane: rng() * 0.7 - 0.35, nextBoost: 5 + rng() * 9 }))
+  const rivals = setup.guests.map((g) => ({ g, pace: 0.93 + 0.055 * hard + 0.03 * (g.taste ?? rng()) + 0.02 * rng(), lane: rng() * 0.7 - 0.35, nextBoost: 5 + rng() * 9 }))
     .sort((a, b) => b.pace - a.pace);
   const karts = [kart(ME, -4 - rivals.length * 4.5, rivals.length % 2 ? 0.42 : -0.42)];
   rivals.forEach((r, i) => karts.push({ ...kart(r.g.id, -4 - i * 4.5, i % 2 ? 0.42 : -0.42), pace: r.pace, lane: r.lane, nextBoost: r.nextBoost }));
@@ -190,7 +191,7 @@ function clash(race: Race, k: Kart, events: KartEvent[]): void {
     return;
   }
   // No bolo da largada ninguém roda.
-  const push = race.t > 3 && ds > 2.2 && Math.abs(dx) < 0.3 && me.v - k.v > (me.boost > 0 ? 3 : 6), slam = race.t > 3 && Math.abs(ds) < 2.4 && (me.vx - outward(race, me)) * side > 1.5;
+  const push = race.t > 3 && ds > 2.2 && Math.abs(dx) < 0.3 && me.v - k.v > (me.boost > 0 ? 6 : 8), slam = race.t > 3 && Math.abs(ds) < 2.4 && (me.vx - outward(race, me)) * side > 1.5;
   // Quem acabou de rodar ainda está se ajeitando: encostar de novo é só encostar.
   if ((push || slam) && k.anger < 11) {
     race.shoves[k.id] = (race.shoves[k.id] ?? 0) + 1;
@@ -259,7 +260,7 @@ export function score(race: Race): GameResult {
   // Sem pegar no volante não houve corrida com ninguém.
   const drove = Math.min(1, race.touched / 4);
   const fun = Math.min(1, (race.passes + race.turbos * 0.7) / 5);
-  const quality = drove * (0.12 + 0.5 * (1 - (place - 1) / field) + 0.38 * fun) * Math.max(0.35, 1 - 0.15 * shoves);
+  const quality = drove * (0.12 + 0.5 * (1 - (place - 1) / field) + 0.38 * fun) * Math.max(0.5, 1 - 0.1 * Math.max(0, shoves - 1));
   const [rival, swaps] = Object.entries(race.duels).sort((a, b) => b[1] - a[1])[0] ?? [null, 0];
   const grudge = shoved.filter(([, n]) => n >= 2).map(([id]) => id), best = order.find((id) => id !== ME);
   const cold = [...new Set([...grudge, ...(race.tangle && !shoves ? [race.tangle[0]] : [])])];
@@ -270,5 +271,5 @@ export function score(race: Race): GameResult {
     : swaps >= 3 && rival ? { key: 'offgame.kart.story.duel', params: { nick: nick(rival), n: swaps } }
     : race.tangle ? { key: 'offgame.kart.story.tangle', params: { a: nick(race.tangle[0]), b: nick(race.tangle[1]) } }
     : best ? { key: 'offgame.kart.story.lost', params: { nick: nick(best), place } } : undefined;
-  return { score: 0.35 + 0.65 * clamp(quality, 0, 1), stars, cold, story };
+  return { score: grade(quality, 1.1), stars, cold, story };
 }
