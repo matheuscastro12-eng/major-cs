@@ -375,12 +375,31 @@ export interface TeamBoard {
   anchors?: { A: string | null; B: string | null };
   /** O que o time trabalhou para esta partida, com a vantagem em logit quando a situação aparece. */
   focus?: { topic: MatchTopic; logit: number };
+  /** Quanto o time domina cada chamada do meio do round, de 0 a 100. Presente, até as quatro de sempre dependem de quem ouve. */
+  drills?: Record<string, number>;
 }
 
 export type CoachTimeoutSpeech = 'ACALMAR' | 'COBRAR' | 'MOTIVAR' | 'AJUSTE_FRIO';
-export type LiveQuickCall = 'ROTACIONAR' | 'FAKE' | 'SEGURAR_BOMB' | 'SAVE';
-/** O que a chamada mandou cada um fazer. */
-export type CallDuty = 'GO' | 'BAIT' | 'HOLD' | 'SAVE';
+/** As do livro de chamadas: cada uma de um lado só, com treino próprio. */
+export type BookCall =
+  | 'EXECUTAR' | 'SPLIT' | 'CONTATO' | 'MEIO' | 'PICK' | 'LURK' | 'POS_CRUZADO' | 'JOGAR_BOMBA'
+  | 'AVANCO' | 'CEDER' | 'INFO' | 'ROTACAO_CEDO' | 'CRUZADO' | 'DOBRAR_AWP' | 'CACAR_ECO';
+export type LiveQuickCall = 'ROTACIONAR' | 'FAKE' | 'SEGURAR_BOMB' | 'SAVE' | BookCall;
+/** O que a chamada mandou cada um fazer. POST: vai a um posto e fica nele. */
+export type CallDuty = 'GO' | 'BAIT' | 'HOLD' | 'SAVE' | 'POST';
+/** Como ele recebeu a ordem: na hora, atrasado, no meio de um duelo, sem ouvir, ou de teimosia. */
+export type CallMood = 'NOW' | 'LATE' | 'DUEL' | 'DEAF' | 'STUBBORN';
+export interface CallOrder {
+  unitId: string;
+  duty: CallDuty;
+  to: string;
+  /** Quem obedece no próprio tempo: como recebeu, o segundo em que sai, e o caminho que ainda não começou. */
+  mood?: CallMood;
+  starts?: number;
+  way?: string[];
+  /** Para onde ele volta quando a saída acaba. */
+  back?: string;
+}
 /** Uma chamada no meio do round e o que ela causou. Alimenta a tela, o desfecho do round e o resumo da partida. */
 export interface CallRecord {
   id: string;
@@ -393,7 +412,7 @@ export interface CallRecord {
   site: 'A' | 'B' | null;
   decoy: 'A' | 'B' | null;
   planted: boolean;
-  orders: { unitId: string; duty: CallDuty; to: string }[];
+  orders: CallOrder[];
   /** Segundo do round em que a isca vai à prova, quando ela foi, e quem acreditou nela. */
   baitAt?: number;
   testedAt: number | null;
@@ -411,6 +430,18 @@ export interface CallRecord {
   rehearsed?: boolean;
   /** O plano da pausa entrou no lugar dela. */
   dropped?: boolean;
+  /** Em que passo a do livro está e desde quando, quem puxa e quem cobre, e o segundo em que ela acabou. */
+  stage?: number;
+  stageAt?: number;
+  star?: string;
+  mate?: string;
+  doneAt?: number;
+  /** Quanto o outro lado já conhecia esta chamada, de 0 a 1. */
+  heat?: number;
+  /** 1: chamada na hora certa. -1: na errada. */
+  fit?: number;
+  /** Abates e baixas do time entre a chamada e o fim do round. */
+  swing?: { kills: number; deaths: number };
 }
 /** O que o técnico pediu a um jogador só, no meio do round. */
 export type GuideDuty = 'AVANCA' | 'SEGURA' | 'APOIA';

@@ -1,6 +1,7 @@
 // O que o time leva da sala de tática para dentro do servidor: o livro do mapa e o ritmo de cada lado.
 import type { RealClub } from '../../data/realTeams.ts';
 import type { MapId, Side, TeamBoard } from '../../types.ts';
+import { callDrills } from './callDrill.ts';
 import { getMapPlaybook } from './depth/playbook.ts';
 import { stampPrep } from './diary.ts';
 import { boardPlays } from './playCards.ts';
@@ -32,5 +33,5 @@ export function setFmSidePlan(state: FmCareerState, mapId: MapId, side: Side, { 
 /** O livro deste mapa contra este adversário, e quem é dono de cada bomb. O que isso rende está nas fichas. */
 export function resolveTeamBoard(state: FmCareerState, mapId: MapId, opponent: RealClub): TeamBoard {
   const book = getMapPlaybook(state, mapId);
-  return { plays: boardPlays(playsAgainst(state, opponent, mapId), book), anchors: book.ctAnchors };
+  return { plays: boardPlays(playsAgainst(state, opponent, mapId), book), anchors: book.ctAnchors, drills: callDrills(state) };
 }

@@ -258,6 +258,8 @@ export interface TrainingBlock {
   playerId?: string;
   /** UTILITARIO: a jogada do mapa que o dia ensaia. Sem ela, a menos dominada do livro. */
   playId?: string;
+  /** UTILITARIO: a chamada do meio do round que o dia ensaia, no lugar da jogada. */
+  callId?: string;
 }
 export type WeekBlocks = [TrainingBlock, TrainingBlock, TrainingBlock, TrainingBlock, TrainingBlock];
 
@@ -696,6 +698,8 @@ export interface FmDepthState {
   promises: PlayerPromise[];
 
   playbooks: Partial<Record<MapId, MapPlaybook>>;
+  /** Domínio de cada chamada do meio do round, de 0 a 100. Só as que já mudaram: leia com callLevel. */
+  callDrills?: Record<string, number>;
   /** Mais recente primeiro; no máximo um ATIVO. */
   antiStratPlans: AntiStratPlan[];
 

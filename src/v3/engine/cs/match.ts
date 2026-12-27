@@ -4,6 +4,7 @@ import { weightedIndex } from '../../../engine/rng.ts';
 import { MAP_UNIT_POSITIONS } from '../../data/maps.ts';
 import type { LethalNade, LiveMatchState, LiveUnit, Side, UtilityId } from '../../types.ts';
 import { callInForce, isBait, isFooled, isSent } from '../calls.ts';
+import { callPose } from '../callPlays.ts';
 import { guideNow } from '../guide.ts';
 import { craftOf } from '../plays.ts';
 import { tradeChance } from '../roleplay.ts';
@@ -227,11 +228,14 @@ function order(m: LiveMatchState, s: Sim, st: Stage, u: LiveUnit, b: Bot, wait: 
   b.wait = door >= 0 ? b.arrived : wait;
   // Execução, retomada e troca são correndo; o resto do round respeita o barulho.
   // Troca de bomb por chamada é no shift até o CT perceber; quem faz barulho corre, e quem acreditou nele também.
-  const quiet = m.hushed === true && u.side === 'TR' && !isBait(m, u);
+  const pose = duty ? null : callPose(m, u);
+  const quiet = (m.hushed === true && u.side === 'TR' && !isBait(m, u)) || pose === 'QUIET';
   b.rush = u.fleeing !== undefined || (execute && u.side === 'TR' && !quiet) || (planted && u.side === 'CT' && m.retakeAtC4Sec === null) || (u.side === 'CT' && !b.arrived && (m.ctRotated || isFooled(m, u) || isSent(m, u)));
   // A orientação do técnico para este jogador passa na frente do ritmo do time.
-  b.still = duty === 'SEGURA';
+  b.still = duty === 'SEGURA' || pose === 'STILL';
   if (duty) b.rush = duty !== 'SEGURA';
+  if (pose === 'STILL' && !m.ctRotated) b.rush = false;
+  if (pose === 'PUSH') b.brave = Math.max(b.brave, s.t + 1);
   if (duty && duty !== 'SEGURA') b.brave = Math.max(b.brave, s.t + 1);
   if (!duty && u.side === 'CT' && execute && !planted && alone(m, s, st, b)) b.wait = true;
   if (!duty && u.side === 'TR' && execute && s.t < s.pack.TR && !b.toss && b.foe < 0 && w.distance(w.field(w.anchor(site)), b.cell) < 30) b.wait = true;

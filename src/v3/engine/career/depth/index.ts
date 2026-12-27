@@ -4,6 +4,7 @@ import { getActiveTournamentForWeek } from '../../../data/tournaments.ts';
 import type { Tournament } from '../../../data/tournaments.ts';
 import { ageGrowthFactor, getUserClub, mean, rngFor, startersOf, updateUserPlayers } from '../shared.ts';
 import type { FmCareerState, FmMatchRecord } from '../types.ts';
+import { rustCalls } from '../callDrill.ts';
 import { advanceDeals, payMajorBonuses, payPrizeShares, settleBenchCuts } from './deals.ts';
 import { advanceLockerRoom, evaluatePromisesWeekly, getLanguageAdaptation, growPairs, languagePenalty } from './lockerRoom.ts';
 import { advanceGrowPlans } from './growPlan.ts';
@@ -79,7 +80,7 @@ function breakThrough(state: FmCareerState): FmCareerState {
 
 /** Fim da semana, ainda no calendário dela. */
 export const closeDepthWeek = (state: FmCareerState): FmCareerState =>
-  rustPlays(coolRivalries(pruneTies(advanceDeals(advanceScouts(breakThrough(advanceGrowPlans(advanceCondition(advanceLockerRoom(closeStoryWeek(chargeRiders(endRest(settleStay(evaluatePromisesWeekly(state))))))))))))));
+  rustCalls(rustPlays(coolRivalries(pruneTies(advanceDeals(advanceScouts(breakThrough(advanceGrowPlans(advanceCondition(advanceLockerRoom(closeStoryWeek(chargeRiders(endRest(settleStay(evaluatePromisesWeekly(state)))))))))))))));
 
 /** Começo da semana nova, com adversário definido. */
 export function openDepthWeek(state: FmCareerState, isNewMonth: boolean): FmCareerState {

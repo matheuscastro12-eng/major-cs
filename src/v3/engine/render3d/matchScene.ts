@@ -675,6 +675,16 @@ export async function createMatchScene(
   const bombLight = new THREE.PointLight(0xe23b32, 0, 9 * metre);
   scene.add(bomb, bombLight);
   markers.add(pulse);
+  /** Para onde a chamada manda cada um: um aro no chão do posto, até ele chegar. */
+  const goalGeometry = flatDisc(new THREE.RingGeometry(0.72, 1, 32));
+  const goalMaterials = { TR: flat(COLOR.TR, 0.85), CT: flat(COLOR.CT, 0.85) };
+  const goals = Array.from({ length: 5 }, () => {
+    const mesh = new THREE.Mesh(goalGeometry, goalMaterials.TR);
+    mesh.visible = false;
+    mesh.renderOrder = 7;
+    markers.add(mesh);
+    return mesh;
+  });
 
   // ── Estado do quadro ──
   let shown: LiveMatchState | null = null;
@@ -1299,6 +1309,25 @@ export async function createMatchScene(
     }
   }
 
+  function syncGoals(m: LiveMatchState): void {
+    const call = openCall(m, m.userSide);
+    const orders = !call || onTape || m.roundPhase === 'ended' || call.doneAt !== undefined ? [] : call.orders.filter((o) => {
+      const u = o.mood && o.mood !== 'STUBBORN' && o.duty !== 'HOLD' && meta.landmarks[o.to] ? m.units.find((x) => x.id === o.unitId) : undefined;
+      return u?.alive && (o.way || u.progress < 1 || u.route.length > 0);
+    });
+    goals.forEach((mesh, i) => {
+      const order = orders[i];
+      mesh.visible = !!order;
+      if (!order) return;
+      mesh.material = goalMaterials[m.userSide];
+      const at = ground(order.to);
+      // Dois no mesmo posto: um aro dentro do outro.
+      const inner = orders.slice(0, i).filter((o) => o.to === order.to).length;
+      mesh.position.copy(at).setY(at.y + 0.3);
+      mesh.scale.setScalar((order.way ? 1.6 : 2.4) * (1 - inner * 0.22));
+    });
+  }
+
   function syncBomb(m: LiveMatchState): void {
     const tape = onTape ? playback.bomb : null;
     const on = tape ? tape.planted && tape.live : !onTape && m.c4State === 'planted' && m.c4Site !== undefined;
@@ -1417,10 +1446,11 @@ export async function createMatchScene(
     }
     if (m.roundElapsedSec - call.at > 4) return null;
     const first = call.call === 'FAKE' ? 'BAIT' : 'GO';
-    const [index] = standing([...call.orders].sort((a, b) => Number(b.duty === first) - Number(a.duty === first)).map((o) => o.unitId));
+    const rank = (o: (typeof call.orders)[number]) => Number(o.unitId === call.star) * 2 + Number(o.duty === first || (!call.star && o.duty === 'POST'));
+    const [index] = standing([...call.orders].sort((a, b) => rank(b) - rank(a)).map((o) => o.unitId));
     if (index === undefined) return null;
     const tr = call.side === 'TR';
-    const reason = { ROTACIONAR: tr ? `Rodando para o ${call.site}` : `Reforço no ${call.site}`, FAKE: tr ? `Isca no ${call.decoy}` : `Armadilha no ${call.site}`, SEGURAR_BOMB: 'Segurando posição', SAVE: 'Guardando as armas' }[call.call];
+    const reason = { ROTACIONAR: tr ? `Rodando para o ${call.site}` : `Reforço no ${call.site}`, FAKE: tr ? `Isca no ${call.decoy}` : `Armadilha no ${call.site}`, SEGURAR_BOMB: 'Segurando posição', SAVE: 'Guardando as armas' }[call.call as 'SAVE'] ?? 'Cumprindo a chamada';
     return { id: call.id, index, reason: call.planted && call.call !== 'SAVE' ? `C4 no ${call.site}` : reason };
   }
 
@@ -1940,6 +1970,7 @@ export async function createMatchScene(
       syncUtility(m, previous, jumped || clip !== null);
     }
     syncBomb(m);
+    syncGoals(m);
     const { climax } = props;
     if (climax && !clip && climax.round === m.round && struck !== `${climax.round}:${climax.t}`) {
       const since = screenClock(m) - climax.t;

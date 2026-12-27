@@ -1,5 +1,6 @@
 // O que pesa em cada chamada agora: quem está lá, se dá tempo e o que ela custa. Só o que a transmissão já mostra.
-import type { LiveMatchState, LiveUnit, Side } from '../types.ts';
+import type { BookCall, LiveMatchState, LiveUnit, Side } from '../types.ts';
+import { bookBlocker, bookSuits, CALL_BOOK } from './callBook.ts';
 import type { CallOption, CallText } from './callStory.ts';
 import { habitSite, knowsHabit } from './habits.ts';
 import { callTarget, DEFUSE_SECONDS, FAKE_CHANCE, FAKE_CHANCE_EARLY, HOLD_SECONDS, KEEP_PRICE, LATE_ROUND_SECONDS, metresTo, PLANT_SECONDS, RUN_SPEED, siteLandmark, TRAP_CHANCE, WEAPONS } from './liveMatch.ts';
@@ -119,4 +120,12 @@ function saveNow(m: LiveMatchState, side: Side): boolean {
   const fewer = short(m, side);
   if (side === 'CT' && m.c4State === 'planted') return fewer >= HOPELESS || retakeSpare(m, false) < 0;
   return fewer > HOPELESS || (fewer === HOPELESS && living(m, side).length === 1);
+}
+
+/** O que dizer de uma chamada do livro: por que não sai agora, por que é a hora, ou por que custa caro. No meio-termo, nada. */
+export function bookFact(m: LiveMatchState, side: Side, call: BookCall, site?: 'A' | 'B'): CallFact | null {
+  const blocker = bookBlocker(m, side, call, site);
+  if (blocker) return blocker === 'PHASE' || blocker === 'MAP' ? null : fact('flat', `calls.block.${blocker}`, { men: CALL_BOOK[call].men });
+  const suits = bookSuits(m, side, call, site);
+  return suits === 'flat' ? null : fact(suits, `calls.${suits}.${call}`);
 }

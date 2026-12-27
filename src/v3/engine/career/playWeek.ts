@@ -46,7 +46,7 @@ function spareDays(state: FmCareerState, playId: string): FmWorkday[] {
   const duty = restDuty(state);
   const rests = duty?.have ?? blocks.filter((b) => b.kind === 'DESCANSO').length;
   const idle = rests > Math.max(RESTS_KEPT, duty?.promise.target ?? 0);
-  return openDays(state).filter((d) => !kept.includes(d) && (idle || blocks[d].kind !== 'DESCANSO') && !blocks[d].playId && !blocks[d].playerId && !blocks[d].opponentId)
+  return openDays(state).filter((d) => !kept.includes(d) && (idle || blocks[d].kind !== 'DESCANSO') && !blocks[d].playId && !blocks[d].callId && !blocks[d].playerId && !blocks[d].opponentId)
     .sort((a, b) => Number(blocks[b].kind === 'UTILITARIO') - Number(blocks[a].kind === 'UTILITARIO') || a - b);
 }
 
@@ -129,6 +129,10 @@ export function playLessons(state: FmCareerState): PlayLesson[] {
   let at = state;
   return openDays(state).flatMap((day): PlayLesson[] => {
     const block = blocks[day];
+    if (block.callId) {
+      if (!closed) at = runScheduleDay(at, day);
+      return [];
+    }
     const mapId = playById(block.playId)?.mapId ?? block.mapId ?? state.selectedMapId;
     const playId = block.playId ?? weakestPlay(at, mapId);
     const from = levelOf(getMapPlaybook(at, mapId), playId);
@@ -141,7 +145,7 @@ export function playLessons(state: FmCareerState): PlayLesson[] {
 
 // ─── Assistente ──────────────────────────────────────────────────────────────
 
-const sameBlock = (a: TrainingBlock, b: TrainingBlock) => a.kind === b.kind && a.mapId === b.mapId && a.playId === b.playId && a.opponentId === b.opponentId;
+const sameBlock = (a: TrainingBlock, b: TrainingBlock) => a.kind === b.kind && a.mapId === b.mapId && a.playId === b.playId && a.callId === b.callId && a.opponentId === b.opponentId;
 
 /** O mapa e a semana como o assistente deixaria: as jogadas da casa, os homens, o ritmo e o treino para o próximo jogo. */
 export const withAssistant = (state: FmCareerState, mapId: MapId): FmCareerState =>
