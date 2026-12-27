@@ -152,7 +152,7 @@
   color: var(--soft);
   font: 500 15px/22px var(--sans);
 }
-.run-keep > p > b {
+.run-price b {
   color: var(--ink);
   font: 800 26px/30px var(--display);
 }
@@ -170,6 +170,13 @@
 }
 .rtm .run-keep > a:hover {
   background: #fff;
+}
+.run-keep :is(.price-was, .promo-note) {
+  color: var(--soft);
+}
+.rtm .run-keep .promo-note {
+  max-width: 34ch;
+  color: var(--ink);
 }
 @media (max-width: 860px) {
   .run-keep {

@@ -636,3 +636,31 @@
   .mkt-lines > li > b { grid-column: 2; grid-row: 2; }
   .mkt-lines > li > .fm-choice { grid-column: 3; grid-row: 1 / span 2; }
 }
+
+/* Comparador: a bandeja acompanha a lista enquanto se escolhe, e a tabela abre por cima. */
+.fm-shell .mkt-side { min-height: 36px; margin: 0; font-size: 14px; }
+.fm-shell .mkt-side[aria-pressed="true"] { color: var(--accent); }
+.fm-shell .mkt-side:disabled { opacity: 0.45; }
+.cmp-tray { position: sticky; bottom: 12px; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: 100%; padding: 10px 12px; border: 1px solid var(--control-edge); border-radius: 6px; background: var(--raised); }
+.fm-shell .cmp-tray button:not(.fm-cta) { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin: 0; padding: 0 12px; border: 1px solid var(--control-edge); border-radius: 6px; background: var(--panel); color: var(--text); font: 600 15px/20px var(--sans); text-transform: none; }
+.cmp-tray > span { color: var(--muted); font: 400 14px/20px var(--sans); }
+.fm-shell .cmp-tray .fm-cta { width: auto; min-height: 44px; margin: 0 0 0 auto; padding-inline: 20px; }
+.fm-shell dialog.sheet.cmp { width: min(760px, 100vw - 24px); max-height: calc(100dvh - 24px); padding: 20px 24px 24px; overflow: auto; }
+.cmp-head { display: flex; align-items: center; justify-content: space-between; }
+.fm-shell .cmp-head button { min-width: 44px; min-height: 44px; margin: 0; }
+.cmp-table { width: 100%; table-layout: fixed; }
+.fm-shell .cmp-table :is(th, td) { padding: 9px 0 9px 12px; overflow-wrap: anywhere; }
+.fm-shell .cmp-table :is(tbody th, thead td) { width: 26%; padding-left: 0; }
+.fm-shell .cmp-table td { font-weight: 400; }
+.fm-shell .cmp-table thead th { vertical-align: bottom; }
+.cmp-table thead .portrait { margin: 0 0 6px auto; }
+.cmp-table thead a { color: var(--text); text-decoration: underline; text-decoration-color: var(--control-edge); text-underline-offset: 3px; }
+/* Quem ganha a linha, em cor e em peso. */
+.fm-shell .cmp-table td[data-best] { color: var(--positive); font-weight: 700; }
+@media (max-width: 600px) {
+  .fm-shell dialog.sheet.cmp { padding: 12px 16px 20px; }
+  .mkt :is(.cmp-table) { font-size: 14px; line-height: 20px; }
+  .fm-shell .cmp-table :is(th, td) { padding-left: 8px; }
+  .cmp-table thead a { font-size: 13px; }
+  .fm-shell .cmp-tray .fm-cta { flex: 1 1 100%; justify-content: center; }
+}

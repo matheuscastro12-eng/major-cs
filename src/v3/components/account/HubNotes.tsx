@@ -2,10 +2,11 @@
 // houve com os saves dela.
 import { useEffect, useState } from "react";
 import { useAccount } from "../../../state/account";
-import { setCheckoutSrc, trackPaywallView } from "../../../state/track";
+import { trackPaywallCta, trackPaywallView } from "../../../state/track";
 import { useI18n } from "../../i18n";
 import { useOffer, usePriceTag } from "./offer";
 import { oldSavesHere } from "./oldSaves";
+import { Was } from "./Price";
 import "./account.css";
 
 const READ = "rtm-v3-saves-antigos";
@@ -50,7 +51,7 @@ export default function HubNotes({ has }: { /** Há algum save desta versão nes
       {alone && (
         <p className="hub-note">
           <span>{t("account.onlyHere")}</span>
-          <a className="second" href="#entrar/criar" onClick={() => setCheckoutSrc("v3-hub")}>{t("saves.buy")}{price && ` · ${price}`}</a>
+          <a className="second" href="#entrar/criar" onClick={() => trackPaywallCta("v3-hub")}><span>{t("offer.cloud")}{price && <> · <Was />{price}</>}</span></a>
           <a className="second" href="#convite">{t("invite.open")}</a>
         </p>
       )}

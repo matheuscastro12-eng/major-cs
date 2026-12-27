@@ -2,7 +2,7 @@
 import { useEffect } from "react";
 import { useAccount } from "../../../state/account";
 import type { Account } from "../../../state/account";
-import { askOffer, useOffer, usePriceTag } from "./offer";
+import { askOffer, useOffer } from "./offer";
 
 export interface Plan {
   /** Carreiras de Manager guardadas ao mesmo tempo. */
@@ -13,10 +13,12 @@ export interface Plan {
   dress: boolean;
   /** A história inteira: o time de cada campeonato, quem mais jogou e a imagem para postar. */
   history: boolean;
+  /** Até três nomes do mercado lado a lado. Só junta o que a lista e o dossiê já mostram a todo mundo. */
+  compare: boolean;
 }
 export const PLANS = {
-  free: { saves: 1, cups: 3, dress: false, history: false },
-  paid: { saves: 5, cups: Infinity, dress: true, history: true },
+  free: { saves: 1, cups: 3, dress: false, history: false, compare: false },
+  paid: { saves: 5, cups: Infinity, dress: true, history: true, compare: true },
 } as const satisfies Record<string, Plan>;
 
 /** Quem paga é quem o servidor diz que pagou. Sem rede, vale a última resposta dele neste aparelho. */
@@ -27,11 +29,10 @@ export function usePlan(): Plan & { paid: boolean } {
 }
 
 /** Um benefício da conta, para quem está jogando agora. Endereço que não vende a conta não tranca nada. */
-export function usePerk(perk: "dress" | "history"): { open: boolean; price: string } {
+export function usePerk(perk: "dress" | "history" | "compare"): boolean {
   const plan = usePlan(),
-    up = useOffer((o) => o.up),
-    price = usePriceTag();
+    up = useOffer((o) => o.up);
   // A tela da carreira não passa pela porta da conta, que costuma perguntar.
   useEffect(() => void askOffer(), []);
-  return { open: plan[perk] || up === false, price };
+  return plan[perk] || up === false;
 }

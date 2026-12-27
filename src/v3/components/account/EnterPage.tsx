@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { confirmPasswordReset, hasSetupKey, login, requestPasswordReset, setInitialPassword, useAccount } from "../../../state/account";
 import type { Account } from "../../../state/account";
+import type { FmCareerState } from "../../engine/career/fmCareer";
 import { priceCents } from "../../../state/price";
 import { useI18n } from "../../i18n";
 import { Icon } from "../CsIcons";
@@ -10,6 +11,7 @@ import { go } from "../motion/screen";
 import "../motion/wayBack.css";
 import Buy from "./Buy";
 import type { Method } from "./Buy";
+import CareerStage from "./CareerStage";
 import { useCard } from "./card";
 import { useCloud } from "./cloud";
 import Field from "./Field";
@@ -21,7 +23,7 @@ import Stage from "./Stage";
 import { clock, day, useNow } from "./time";
 import Title from "./Title";
 import { EMAIL, PASSWORD_MIN, SUPPORT } from "./trouble";
-import { openAccount, say } from "./ui";
+import { inHurry, openAccount, say } from "./ui";
 import { useAsk } from "./useAsk";
 import "./account.css";
 
@@ -247,13 +249,15 @@ function Receipt({ by, account }: { by: Method; account: Account }) {
   );
 }
 
-export default function EnterPage({ tab, back, cards, nick }: {
+export default function EnterPage({ tab, back, cards, nick, career }: {
   tab: string;
   /** De onde a pessoa veio. */
   back: string;
   cards: Cards;
   /** O nome que ela já usa no jogo. */
   nick: string;
+  /** A carreira de onde ela saiu para comprar. */
+  career: FmCareerState | null;
 }) {
   const { t } = useI18n(),
     { account } = useAccount(),
@@ -279,8 +283,8 @@ export default function EnterPage({ tab, back, cards, nick }: {
     const at = document.activeElement,
       free = came.current || !at || at === document.body || at.tagName === "H1";
     came.current = false;
-    // No toque, o teclado taparia a tela antes de a pessoa ler.
-    if (free && matchMedia("(pointer: fine)").matches) [...page.current!.querySelectorAll<HTMLInputElement>("form input:not([hidden])")].find((x) => !x.value)?.focus({ preventScroll: true });
+    // No toque, o teclado taparia a tela antes de a pessoa ler. Quem vem do botão da trava já leu.
+    if ((view === "buy" && inHurry()) || (free && matchMedia("(pointer: fine)").matches)) [...page.current!.querySelectorAll<HTMLInputElement>("form input:not([hidden])")].find((x) => !x.value)?.focus({ preventScroll: true });
   }, [view]);
   return (
     <main className="enter" ref={page} data-shell-in>
@@ -324,7 +328,7 @@ export default function EnterPage({ tab, back, cards, nick }: {
           </>
         )}
       </div>
-      <Stage cards={cards} />
+      {view === "buy" && career ? <CareerStage s={career} /> : <Stage cards={cards} />}
     </main>
   );
 }

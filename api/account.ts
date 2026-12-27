@@ -16,15 +16,15 @@ import {
   checkoutHasExpectedPrice,
   checkoutIsPaid,
   accountCheckoutUrl,
-  accountPriceCents,
+  accountPriceOut,
   accountPixChargeUse,
   accountPixCorrelations,
   ACCOUNT_PIX_EXPIRES_SEC,
-  checkoutUrl,
   cleanEnv,
   COIN_TIERS,
   findPaidCheckoutForEmail,
   paidMethodEvidence,
+  legacyCheckoutUrl,
   passTier,
   PASS_PRICE_CENTS,
   retrieveCheckout,
@@ -40,9 +40,11 @@ import { findReusableCharge, rememberCharge } from '../server/order-settle.js';
 import { exportReferrals, giveAccount, inviteStatus, openInvite, recordReferral, referralsOff, settleDue } from '../server/referrals.js';
 
 // [preço] cobrança de cartão da vitalícia (signup, login e checkout): Checkout
-// Session com PIX_PRICE_CENTS; Stripe ausente ou com erro → Payment Link legado.
-async function safeCheckoutUrl(email: string, origin: unknown): Promise<string> {
-  try { return await accountCheckoutUrl(email, origin); } catch { return checkoutUrl(email); }
+// Session com o preço de agora; Stripe ausente ou com erro → Payment Link legado.
+// null: na promoção o link legado cobraria outro valor, então não há cartão.
+async function safeCheckoutUrl(email: string, origin: unknown): Promise<string | null> {
+  try { return await accountCheckoutUrl(email, origin); } catch { /* segue para o link legado */ }
+  try { return legacyCheckoutUrl(email); } catch (e) { console.error('[checkout]', e instanceof Error ? e.message : e); return null; }
 }
 import { loadAccountSummary } from '../server/account-summary.js';
 import { nickProblem, nickTaken, normalizeNick } from '../server/nick.js';
@@ -205,11 +207,11 @@ export default async function handler(
     if (/[?&]price=1(&|$)/.test(String(req.url ?? ''))) {
       res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=60, stale-while-revalidate=300');
       // accounts: sem banco (link de teste da Vercel) não há conta, e o jogo esconde a porta em vez de provocar um erro.
-      res.status(200).json({ priceCents: accountPriceCents(), accounts: !!cleanEnv(process.env.DATABASE_URL) });
+      res.status(200).json({ ...accountPriceOut(), accounts: !!cleanEnv(process.env.DATABASE_URL) });
       return;
     }
     const dbUrl = cleanEnv(process.env.DATABASE_URL);
-    if (!dbUrl) { res.status(500).json({ error: 'indisponível', priceCents: accountPriceCents() }); return; }
+    if (!dbUrl) { res.status(500).json({ error: 'indisponível', ...accountPriceOut() }); return; }
     try {
       if (!foundersCache || Date.now() - foundersCache.at > 60_000) {
         const sql = neon(dbUrl);
@@ -224,8 +226,8 @@ export default async function handler(
         foundersCache = { at: Date.now(), founders: Number(r[0]?.founders ?? 0), managers: Number(r[0]?.managers ?? 0) };
       }
       res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=300, stale-while-revalidate=600');
-      res.status(200).json({ founders: foundersCache.founders, managers: foundersCache.managers, limit: FOUNDER_LIMIT, priceCents: accountPriceCents() });
-    } catch { res.status(500).json({ error: 'indisponível', priceCents: accountPriceCents() }); }
+      res.status(200).json({ founders: foundersCache.founders, managers: foundersCache.managers, limit: FOUNDER_LIMIT, ...accountPriceOut() });
+    } catch { res.status(500).json({ error: 'indisponível', ...accountPriceOut() }); }
     return;
   }
 
@@ -608,13 +610,13 @@ export default async function handler(
       // nunca disparava e "pagar com cartão" falhava com "Faça login antes de
       // pagar"). Agora devolve 200 com pending:true e paid:false.
       const p = await sql`SELECT nick, pass_hash FROM rtm_pending_signups WHERE email=${em}`;
-      if (p.length) { res.status(200).json({ email: em, nick: p[0].nick, paid: false, pending: true, needsPassword: isSetupHash(p[0].pass_hash), founder: false, founderNo: null, admin: false, priceCents: accountPriceCents() }); return; }
+      if (p.length) { res.status(200).json({ email: em, nick: p[0].nick, paid: false, pending: true, needsPassword: isSetupHash(p[0].pass_hash), founder: false, founderNo: null, admin: false, ...accountPriceOut() }); return; }
       res.status(401).json({ error: 'Conta não encontrada.' }); return;
     }
     await ensureReference(em);
     // dupla chave: token antigo (reserva) válido → devolve um assinado com a APP_SECRET
     const refreshed = accountTokenNeedsRefresh(String(body.token ?? '')) ? { token: issueAccountToken(em, r[0].pass_hash) } : {};
-    res.status(200).json({ email: em, nick: r[0].nick, paid, needsPassword: isSetupHash(r[0].pass_hash), priceCents: accountPriceCents(), ...(await founderOf(em)), ...refreshed });
+    res.status(200).json({ email: em, nick: r[0].nick, paid, needsPassword: isSetupHash(r[0].pass_hash), ...accountPriceOut(), ...(await founderOf(em)), ...refreshed });
     return;
   }
 
@@ -700,8 +702,10 @@ export default async function handler(
     }
     await recordReferral(sql, em, body.invite); // cadastro feito antes de abrir o link do amigo
     await holdPending(em);
-    // [preço] sessão dinâmica com PIX_PRICE_CENTS; falha no Stripe → Payment Link legado.
-    res.status(200).json({ paid: false, priceCents: accountPriceCents(), url: await safeCheckoutUrl(em, body.origin) });
+    // [preço] sessão dinâmica com o preço de agora; falha no Stripe → Payment Link legado (fora da promoção).
+    const url = await safeCheckoutUrl(em, body.origin);
+    if (!url) { res.status(502).json({ error: 'O cartão não respondeu. Tente de novo ou pague no Pix.', ...accountPriceOut() }); return; }
+    res.status(200).json({ paid: false, ...accountPriceOut(), url });
     return;
   }
 
@@ -719,11 +723,12 @@ export default async function handler(
     await holdPending(em);
     const appId = cleanEnv(process.env.OPENPIX_APP_ID);
     if (!appId) { res.status(500).json({ error: 'Pix indisponível: OPENPIX_APP_ID não configurada.' }); return; }
-    // valor em CENTAVOS (padrão 2000 = R$20). Fonte única: PIX_PRICE_CENTS (mesma do Stripe e do front).
-    const value = accountPriceCents();
+    // valor em CENTAVOS: o mesmo do Stripe e da tela (server/payments.ts, accountChargeCents).
+    const price = accountPriceOut();
+    const value = price.priceCents;
     const chargeOut = (c: Record<string, unknown>, expiresIn: unknown, extra: Record<string, unknown> = {}) => ({
       paid: false,
-      priceCents: value,
+      ...price,
       qrCodeImage: c.qrCodeImage ?? null,
       brCode: c.brCode ?? null,
       paymentLinkUrl: c.paymentLinkUrl ?? null,

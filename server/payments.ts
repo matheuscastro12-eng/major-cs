@@ -122,9 +122,10 @@ export function checkoutIsPaid(session: Stripe.Checkout.Session): boolean {
 export function checkoutHasExpectedPrice(session: Stripe.Checkout.Session): boolean {
   const expectedPrice = cleanEnv(process.env.STRIPE_ACCOUNT_PRICE_ID) || DEFAULT_PRICE_ID;
   if (session.line_items?.data.some((item) => item.price?.id === expectedPrice)) return true;
+  // vale o preço de quando a sessão nasceu: quem abriu o cartão na promoção e pagou depois dela entra
   return session.metadata?.kind === ACCOUNT_CHECKOUT_KIND
     && session.currency === 'brl'
-    && Number(session.amount_total ?? 0) >= accountPriceCents();
+    && Number(session.amount_total ?? 0) >= accountAcceptedCents(session.created ? session.created * 1000 : Date.now());
 }
 
 export async function retrieveCheckout(stripe: Stripe, sessionId: string): Promise<Stripe.Checkout.Session> {
@@ -163,16 +164,42 @@ export const COIN_TIERS: Record<string, { cents: number; coins: number; label: s
   p30: { cents: 3000, coins: 120000, label: 'Pacote Lendário' },
 };
 
-// Preço da conta vitalícia em CENTAVOS — FONTE ÚNICA (Pix, Stripe, receita do
-// admin e o texto do front via GET /api/account → priceCents). Env
+// Preço CHEIO da conta vitalícia em CENTAVOS (receita estimada do admin e termos).
+// O que se COBRA hoje, com a promoção, é accountChargeCents, logo abaixo. Env
 // PIX_PRICE_CENTS (nome legado; vale pra todos os meios). Padrão R$ 20,00.
 export const DEFAULT_ACCOUNT_PRICE_CENTS = 2000;
 export const accountPriceCents = (): number => {
   const n = Math.round(Number(cleanEnv(process.env.PIX_PRICE_CENTS)));
   return Number.isFinite(n) && n >= 100 ? n : DEFAULT_ACCOUNT_PRICE_CENTS;
 };
-/** @deprecated alias de accountPriceCents (o preço não é mais só do Pix). */
-export const pixAccountPriceCents = accountPriceCents;
+
+// ── Promoção da 1ª semana de lançamento da v3 ───────────────────────────────
+// Único lugar com o valor e o fim da promoção: Pix, cartão, webhooks e a tela
+// (GET /api/account → priceCents + promo) saem daqui. Ela acaba sozinha em
+// endsAt (3/1/2027, 23:59:59 em Brasília) e o preço volta para PIX_PRICE_CENTS.
+// Para encerrar antes: troque endsAt pelo momento do deploy. NÃO apague a
+// constante nem ponha data anterior a cobranças já feitas: é ela que faz o
+// webhook e o login aceitarem R$ 30 de quem gerou a cobrança na promoção e
+// pagou depois.
+export const LAUNCH_PROMO = { cents: 3000, endsAt: '2027-01-04T02:59:59.000Z' } as const;
+
+/** O valor cobrado de quem gera a cobrança em `at`: o da promoção, se ela vale e é menor que o cheio. */
+export function accountChargeCents(at = Date.now()): number {
+  const full = accountPriceCents();
+  return at < Date.parse(LAUNCH_PROMO.endsAt) ? Math.min(LAUNCH_PROMO.cents, full) : full;
+}
+/** O preço como toda resposta da conta o manda. promo null: não há desconto, e a tela não risca valor nenhum. */
+export function accountPriceOut(at = Date.now()): { priceCents: number; promo: { fullCents: number; endsAt: string } | null } {
+  const priceCents = accountChargeCents(at), fullCents = accountPriceCents();
+  return { priceCents, promo: priceCents < fullCents ? { fullCents, endsAt: LAUNCH_PROMO.endsAt } : null };
+}
+/** O mínimo que libera a conta para uma cobrança gerada em `at`. Os dez minutos cobrem a virada: o preço é lido antes de o Woovi ou o Stripe datarem a cobrança. */
+export const accountAcceptedCents = (at = Date.now()): number => accountChargeCents(at - 600_000);
+/** Quando a cobrança Pix da conta foi gerada: o sufixo do correlationID ("rtm-<email>-<unix>"), ou o início da janela dela. */
+export function accountPixChargedAt(corr: string): number {
+  const sec = Number(/-(\d+)$/.exec(corr)?.[1]);
+  return Number.isFinite(sec) && sec > 0 ? sec * 1000 : Date.now();
+}
 
 // ── Pix da conta vitalícia: a MESMA cobrança enquanto ela vale ──────────────
 // Antes cada abertura do modal criava uma cobrança nova no Woovi
@@ -202,9 +229,10 @@ export function accountPixCorrelations(email: string, nowMs: number): { previous
 export type AccountPixUse = { use: 'reuse' | 'paid' | 'stale'; expiresIn: number } | null;
 export function accountPixChargeUse(charge: Record<string, unknown> | null | undefined, priceCents: number, nowMs: number): AccountPixUse {
   if (!charge || !Object.keys(charge).length) return null;
-  if (Math.round(Number(charge.value)) !== priceCents) return { use: 'stale', expiresIn: 0 };
   const status = String(charge.status ?? '').toUpperCase();
+  // antes do valor: quem pagou R$ 30 no fim da promoção não recebe uma segunda cobrança, de R$ 35
   if (status === 'COMPLETED') return { use: 'paid', expiresIn: 0 };
+  if (Math.round(Number(charge.value)) !== priceCents) return { use: 'stale', expiresIn: 0 };
   if (status && status !== 'ACTIVE') return { use: 'stale', expiresIn: 0 };
   let endMs = Date.parse(String(charge.expiresDate ?? ''));
   if (!Number.isFinite(endMs)) endMs = Date.parse(String(charge.createdAt ?? '')) + Number(charge.expiresIn) * 1000;
@@ -230,14 +258,25 @@ export const stripeBrlPresentation = {
   payment_intent_data: { statement_descriptor_suffix: STRIPE_STATEMENT_SUFFIX },
 } satisfies Pick<Stripe.Checkout.SessionCreateParams, 'adaptive_pricing' | 'locale' | 'payment_intent_data'>;
 
+/** O Payment Link legado tem preço próprio, fixo no painel do Stripe. Na promoção ele cobraria outro valor: melhor falhar. */
+export function legacyCheckoutUrl(email: string): string {
+  if (accountPriceOut().promo) throw new Error('cartão indisponível: o Payment Link não cobra o preço da promoção');
+  return checkoutUrl(email);
+}
+
 // Checkout de cartão da vitalícia com o preço configurado (price_data em BRL,
 // igual coins/passe). Sem chave do Stripe, cai no Payment Link legado.
 export async function accountCheckoutUrl(email: string, origin?: unknown): Promise<string> {
   let stripe: Stripe;
-  try { stripe = stripeClient(); } catch { return checkoutUrl(email); }
+  try { stripe = stripeClient(); } catch { return legacyCheckoutUrl(email); }
+  const session = await stripe.checkout.sessions.create(accountCheckoutParams(email, checkoutBase(origin)));
+  return session.url || legacyCheckoutUrl(email);
+}
+
+/** O que o Stripe recebe para cobrar a conta. */
+export function accountCheckoutParams(email: string, base: string) {
   const em = normalizeEmail(email);
-  const base = checkoutBase(origin);
-  const session = await stripe.checkout.sessions.create({
+  return {
     ...stripeBrlPresentation,
     mode: 'payment',
     customer_email: em,
@@ -246,15 +285,14 @@ export async function accountCheckoutUrl(email: string, origin?: unknown): Promi
       quantity: 1,
       price_data: {
         currency: 'brl',
-        unit_amount: accountPriceCents(),
+        unit_amount: accountChargeCents(),
         product_data: { name: 'Road to Major · Conta vitalícia', description: 'Campeonatos sem limite, 5 carreiras salvas e história completa, pagamento único' },
       },
     }],
     metadata: { kind: ACCOUNT_CHECKOUT_KIND, email: em },
     success_url: `${base}/jogar?conta=ok&cs={CHECKOUT_SESSION_ID}`,
     cancel_url: `${base}/jogar?conta=cancelada`,
-  });
-  return session.url || checkoutUrl(email);
+  } satisfies Stripe.Checkout.SessionCreateParams;
 }
 
 // Base do success_url/cancel_url do checkout (O0-40/ECON-11). Antes qualquer

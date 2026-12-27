@@ -19,6 +19,7 @@ import { clubOf, dayFull, deskLine } from "../fmText";
 import { decimal, moneyK } from "../fmWeek";
 import { ROLE } from "../roles";
 import { feedText, moneyRange, needText, whyText } from "./marketText";
+import Compare, { MOST } from "./Compare";
 import { HOUSE, narrowed, OPEN, seek, SORT, sortBy } from "./seek";
 import type { Look, SortKey } from "./seek";
 import "./market.css";
@@ -155,6 +156,8 @@ function Finder({ s, set }: Props) {
     kept = `mercado/${s.userClubId}/${hunt}`,
     [look, keep] = useKept<Look>(kept, { ...OPEN, role: hunt }),
     [pages, more] = useMore(`${kept}/mais`, JSON.stringify(look)),
+    // Os nomes para pôr lado a lado: continuam escolhidos quando o filtro muda.
+    [picked, pick] = useKept<readonly string[]>(`mercado/${s.userClubId}/lado-a-lado`, []),
     needs = useMemo(() => F.squadNeeds(s), [s]),
     // O nome do país muda com o idioma.
     { list, nations } = useMemo(() => seek(s, look), [s, look, locale]), // eslint-disable-line react-hooks/exhaustive-deps
@@ -244,20 +247,22 @@ function Finder({ s, set }: Props) {
                 <th scope="col"><span className="fm-sr">{t("mesa.sit")}</span></th>
               </tr>
             </thead>
-            <tbody>{list.slice(0, pages * PAGE).map((x) => <Row key={x.player.id} s={s} set={set} x={x} held={held} />)}</tbody>
+            <tbody>{list.slice(0, pages * PAGE).map((x) => <Row key={x.player.id} s={s} set={set} x={x} held={held} picked={picked} pick={pick} />)}</tbody>
           </table>
         ) : <p className="fm-note" role="status">{t(searching ? "market.ninguemComEsseNomeTenteO" : "mkt.none")}</p>}
         {list.length > pages * PAGE && <button type="button" className="fm-choice" onClick={more}>{t("market.mostrarMais")}</button>}
+        <Compare s={s} picked={picked} pick={pick} />
       </div>
     </>
   );
 }
 
-function Row({ s, set, x: { player: p, club, view, priceK, salaryK, will, interests, blocker }, held }: Props & { x: F.MarketTarget; held?: F.TableBlocker | null }) {
+function Row({ s, set, x: { player: p, club, view, priceK, salaryK, will, interests, blocker }, held, picked, pick }: Props & { x: F.MarketTarget; held?: F.TableBlocker | null; picked: readonly string[]; pick: (ids: readonly string[]) => void }) {
   const { t } = useI18n();
   const [low, high] = F.arrivalRange(s, p, mid(salaryK)),
     talk = F.tableFor(s, p.id),
-    keen = will.reasons.find((r) => r.delta > 0);
+    keen = will.reasons.find((r) => r.delta > 0),
+    side = picked.includes(p.id);
   return (
     <tr>
       <th scope="row">
@@ -291,6 +296,8 @@ function Row({ s, set, x: { player: p, club, view, priceK, salaryK, will, intere
             {!talk && blocker && blocker !== held && <small>{blockText(s, blocker, p.id)}</small>}
           </>
         )}
+        <button type="button" className="fm-textlink mkt-side" aria-pressed={side} aria-label={t("cmp.addOf", { nick: p.nick })} disabled={!side && picked.length >= MOST}
+          onClick={() => pick(side ? picked.filter((id) => id !== p.id) : [...picked, p.id])}>{t(side ? "cmp.added" : "cmp.add")}</button>
       </td>
     </tr>
   );

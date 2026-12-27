@@ -23,9 +23,9 @@ const ALLOWED_TYPES = new Set([
   'share_card',
   'presence',
   // funil de conversão da vitalícia (iter39): visão de paywall → checkout → abandono
-  'paywall_view',     // {src} — superfície de venda vista (1x/sessão/src no cliente)
+  'paywall_view',     // {src, placement, moment?} — superfície de venda vista (1x/sessão/src/momento no cliente)
   'checkout_open',    // {src, method} — Stripe redirect ou QR Pix aberto (substitui o antigo checkout_start)
-  'checkout_abandon', // {src, method, secondsOpen, step?, copied?, copyFailed?} — QR Pix fechado sem pagar; step = vista na hora ('gerando'|'qr'|'espera'|'expirou'|'erro')
+  'checkout_abandon', // {src, from, closed, method, secondsOpen, step?, copied?, copyFailed?} — QR Pix fechado sem pagar; step = vista na hora ('gerando'|'qr'|'espera'|'expirou'|'erro')
   'pix_copy_click',   // {src, ok} — tocou em "Copiar código Pix" (ok=false: o navegador bloqueou); 1 de cada por abertura do QR
   // dado real (28d): checkout_open Stripe converte ~9% em pago contra ~70% do
   // Pix — e o startCheckout() do App.tsx não tinha try/catch: beginCheckout()
@@ -41,6 +41,18 @@ const ALLOWED_TYPES = new Set([
   // Carreira: {step: 'created'|'week', far, paid} — até que semana a pessoa joga; far = semanas corridas desde a criação do
   // calendário (27 = semana 1 da segunda temporada). Só em marcos, no máximo uma dúzia por temporada
   'career_step',
+  // Da trava ao Pix. src = primeiro lugar da sessão que mostrou a conta; from = o último, de onde a pessoa saiu para a compra.
+  // Todo evento leva mobile (tela com menos de 720 px), posto em src/state/track.ts.
+  'paywall_cta_clicked',   // {src, from, placement, moment?} — clicou para comprar. placement é o do paywall_view: v3-campeonatos (trava), v3-menu, v3-selo,
+                           // v3-visao, v3-resultado, v3-campanha, v3-vaga, v3-carreiras, v3-nuvem, v3-comparador, v3-historia, v3-escudo, v3-hub
+  'checkout_view',         // {src, from} — abriu a tela de compra (1x/sessão/from)
+  'checkout_form_abandon', // {src, from, secondsOpen, typed} — saiu dela sem gerar cobrança
+  'pix_charge_created',    // {src, from} — o Pix foi gerado (1x por código). O par é pix_confirmed, e no servidor purchase_done
+  // Primeiros passos, um de cada por carreira neste aparelho
+  'career_hub_opened',     // {} — abriu a Visão Geral de uma carreira nova
+  'first_match_started',   // {} — entrou na primeira partida
+  'first_match_finished',  // {won, live} — a primeira partida acabou; live=false: simulada, sem abrir a partida
+  'week_2_reached',        // {} — virou a primeira semana
   // [U02] funil do Ultimate: {step, mode?, won?, product_kind?, src?, method?, orderId?} — marcos por sessão, sem evento por round
   'ult_funnel',
   // Medição do Modo Major e da ativação (out/2026). Sem dado pessoal: só sid,
@@ -61,7 +73,7 @@ const ALLOWED_TYPES = new Set([
   'support_view', 'support_click', 'support_done', 'support_later',
   // indicação: criou o próprio link. {src}
   'invite_link',
-  'pix_confirmed',    // {src, secondsOpen, where} — o polling viu a conta paga com o QR na tela
+  'pix_confirmed',    // {src, from, secondsOpen, where} — o polling viu a conta paga com o QR na tela
 ]);
 
 const clean = (v?: string) => v?.replace(new RegExp('^\\uFEFF'), '').trim();

@@ -144,10 +144,15 @@ function Game() {
   const match = (
     mode === "carreira" ? f : mode === "solo" ? s : mode === "ut" ? u : null
   )?.liveMatch;
+  // De onde a pessoa foi entrar na conta: é para lá que ela volta.
+  const carded = useCard((c) => c.from),
+    [stop, stopAt] = useState(() => carded ?? "#hub"),
+    // Quem sai da carreira para comprar continua nela: a mesma sede e o mesmo clube na tela.
+    fromCareer = mode === "entrar" && stop.startsWith("#carreira") ? f : null;
   const venue =
     p.venuePreview ??
     match?.venueContext?.venueId ??
-    (mode === "carreira" && f ? F.getCurrentVenueTheme(f).id : "rio");
+    (mode === "carreira" && f ? F.getCurrentVenueTheme(f).id : fromCareer ? F.getCurrentVenueTheme(fromCareer).id : "rio");
   const soloFixture = s && mode === "solo" ? S.getSoloFixture(s) : null;
   const theme = VENUE_THEMES[venue];
   const nextMode = p.colorMode === "dark" ? "Claro" : "Escuro";
@@ -235,7 +240,7 @@ function Game() {
   const leadsTo = (m: LiveMatchState) =>
     mode === "solo" ? t("solo.semana") : mode === "ut" ? utPageName(utHome(m.id)) : closeFm(m)?.next.name;
   useSaves({ desk, p, s, u, profile, solo, ut, playing: broadcasting });
-  useFunnel({ mode, career: f, solo: s, ut: u, match: broadcasting ? match : null });
+  useFunnel({ mode, tab, career: f, solo: s, ut: u, match: broadcasting ? match : null });
   useEffect(() => void settleCard(), []);
   useEffect(() => {
     wakeInvite();
@@ -243,10 +248,7 @@ function Game() {
   }, []);
   const gate = useGate({ mode, tab: tab === "partida" && !match ? "" : tab, manager: f, solo: s }),
     cards = cardsOf(careers, f, s, u),
-    entering = mode === "entrar",
-    // De onde a pessoa foi entrar na conta: é para lá que ela volta.
-    carded = useCard((c) => c.from),
-    [stop, stopAt] = useState(() => carded ?? "#hub");
+    entering = mode === "entrar";
   // O cartaz do site não é um lugar do jogo, e a central por onde a volta do cartão passa também não conta.
   if (!entering && mode !== "convite" && hash && !carded && stop !== hash) stopAt(hash);
   const door = <AccountDoor here={entering} />;
@@ -460,7 +462,7 @@ function Game() {
           />
         </MatchLoading>
       ) : entering ? (
-        <EnterPage tab={tab} back={stop} cards={cards} nick={p.nick === P.createProfile().nick ? "" : p.nick} />
+        <EnterPage tab={tab} back={stop} cards={cards} nick={p.nick === P.createProfile().nick ? "" : p.nick} career={fromCareer} />
       ) : gate ? (
         <GateStop at={gate} cards={cards} career={f} />
       ) : mode === "convite" ? (
