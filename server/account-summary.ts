@@ -29,7 +29,7 @@ export async function loadAccountSummary(sql: NeonQueryFunction<false, false>, e
     sql`SELECT correlation_id AS corr, min(created_at) AS at FROM rtm_webhook_events WHERE provider='woovi' AND correlation_id LIKE 'rtm-%'
       AND lower(regexp_replace(correlation_id, '-[0-9]+$', '')) = 'rtm-' || ${email}::text GROUP BY correlation_id`,
     sql`SELECT correlation_id AS corr, tier, cents, method, COALESCE(paid_at, created_at) AS at FROM rtm_coin_orders WHERE email=${email} AND status IN ('paid', 'claimed')`,
-    sql`SELECT slot, updated_at::float8 AS ms, octet_length(data) AS bytes FROM rtm_saves WHERE email=${email} AND data <> '' ORDER BY slot`,
+    sql`SELECT slot, updated_at::float8 AS ms, CASE WHEN data LIKE 'gz1:%' THEN split_part(left(data, 16), ':', 2)::int ELSE octet_length(data) END AS bytes FROM rtm_saves WHERE email=${email} AND data <> '' ORDER BY slot`,
   ], { readOnly: true });
   if (!accounts.length) return null;
 

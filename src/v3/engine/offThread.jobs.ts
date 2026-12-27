@@ -1,5 +1,6 @@
 // O que os workers de offThread.ts sabem fazer. Tudo aqui é função pura: entra dado, sai vetor, e o resultado é o mesmo em qualquer thread.
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
+import { assetBytes } from '../assets.ts';
 import { buildWorld, EngineWorld } from './cs/world.ts';
 import type { WorldParts } from './cs/world.ts';
 import { trianglesOf, unpackWorld } from './cs/worldFormat.ts';
@@ -40,7 +41,7 @@ export const JOBS = {
   async sky(url: string): Promise<{ data: Uint16Array<ArrayBuffer>; width: number; height: number }> {
     const res = await fetch(url);
     if (!res.ok) throw new Error(`${url}: ${res.status}`);
-    const { data, width, height } = new HDRLoader().parse(await res.arrayBuffer()) as unknown as { data: Uint16Array<ArrayBuffer>; width: number; height: number };
+    const { data, width, height } = new HDRLoader().parse(await assetBytes(res)) as unknown as { data: Uint16Array<ArrayBuffer>; width: number; height: number };
     return { data, width, height };
   },
   hand(): { geometry: PackedGeometry; inverse: number[][] } {

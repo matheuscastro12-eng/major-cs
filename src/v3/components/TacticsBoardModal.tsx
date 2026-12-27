@@ -1,3 +1,4 @@
+import { assetUrl } from "../assets";
 import { formatNumber, useI18n, td } from "../i18n";
 import { useEffect, useState, useRef } from "react";
 import type { LiveMatchState, MapMeta, UtilityId } from "../types";
@@ -79,7 +80,7 @@ export default function Board({
     <dialog ref={dialog} className="huddle" data-side={m.userSide} aria-labelledby="huddle-title" onCancel={close}>
         <div className="radar">
           <img
-            src={"/maps3d/" + m.mapId + "_radar.png"}
+            src={assetUrl(`maps3d/${m.mapId}_radar.png`)}
             draggable={false}
             alt={t("tactics.radar")}
           />

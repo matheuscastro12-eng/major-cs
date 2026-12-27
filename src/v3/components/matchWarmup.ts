@@ -1,4 +1,5 @@
 // Adianta o que a partida vai pedir enquanto a pessoa ainda está no pré-jogo ou no veto.
+import { assetUrl } from "../assets";
 import { stageArt } from "../data/tournaments";
 import type { VenueThemeId } from "../data/tournaments";
 import { sceneSignal } from "../engine/matchLoad";
@@ -31,7 +32,7 @@ let waiting: Wanted[] = [],
 /** O navegador baixa com a menor prioridade e guarda; quem pedir depois encontra pronto, mesmo no meio do caminho. */
 function ahead(group: keyof typeof ORDER, paths: readonly string[]) {
   for (const path of paths) {
-    const href = path.startsWith("/") ? path : `${import.meta.env.BASE_URL}${path}`;
+    const href = path.startsWith("/") ? path : assetUrl(path);
     if (asked.has(href)) continue;
     asked.add(href);
     waiting.push({ href, rank: ORDER[group] });

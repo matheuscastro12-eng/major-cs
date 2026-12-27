@@ -1,6 +1,7 @@
 // Som em Web Audio: procedural, com gravações CC0 por cima nos tiros, passos e na C4. A UI chama; a engine nunca importa este módulo.
 // Sem AudioContext (SSR, teste, navegador bloqueado) toda função vira um no-op silencioso.
 
+import { assetUrl } from '../assets.ts';
 import type { VenueThemeId } from '../data/tournaments.ts';
 import type { WeaponId } from '../types.ts';
 
@@ -217,7 +218,7 @@ function requestSamples(ctx: AudioContext): void {
   samplesAsked = true;
   if (typeof window === 'undefined' || typeof fetch !== 'function' || !/^https?:$/.test(window.location?.protocol ?? '')) return;
   for (const id of SFX_FILES) {
-    void fetch(`${import.meta.env?.BASE_URL ?? '/'}audio/sfx/${id}.ogg`)
+    void fetch(assetUrl(`audio/sfx/${id}.ogg`))
       .then((r) => (r.ok && !r.headers.get('content-type')?.includes('text/html') ? r.arrayBuffer() : Promise.reject(new Error(id))))
       .then((data) => ctx.decodeAudioData(data))
       .then((buffer) => samples.set(id, buffer))

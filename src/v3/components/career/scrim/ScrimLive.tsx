@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { CSSProperties } from "react";
+import { assetUrl } from "../../../assets";
 import * as F from "../../../engine/career/fmCareer";
 import { useI18n } from "../../../i18n";
 import { fillScrim } from "../../../i18n/scrims";
@@ -23,7 +24,7 @@ const TOTAL = F.REGULATION_ROUNDS;
 /** O radar com os dez. Cada um é um ponto da cor do lado; os nossos têm o miolo cheio. */
 function Radar({ map, dots, step }: { map: MapId; dots: ReturnType<typeof dotsOf>; step: number }) {
   const board = boardOf(map),
-    image = `${import.meta.env.BASE_URL}maps3d/${map}_radar`,
+    image = (floor = "") => assetUrl(`maps3d/${map}_radar${floor}.png`),
     { siteA, siteB } = MAP_UNIT_POSITIONS[map];
   return (
     <div className="sc-radar" style={{ "--ratio": board.w / board.h } as CSSProperties}>
@@ -32,8 +33,8 @@ function Radar({ map, dots, step }: { map: MapId; dots: ReturnType<typeof dotsOf
           <clipPath id="sc-up"><rect x={4} y={4} width={992} height={992} /></clipPath>
           {board.lower && <clipPath id="sc-low"><rect x={board.lower[0] - 8} y={board.lower[1] - 8} width={board.lower[2] - board.lower[0] + 16} height={board.lower[3] - board.lower[1] + 16} /></clipPath>}
         </defs>
-        <image clipPath="url(#sc-up)" href={`${image}.png`} width={1000} height={1000} />
-        {board.lower && <g transform={`translate(${shiftOf(map)} 0)`}><image clipPath="url(#sc-low)" href={`${image}_lower.png`} width={1000} height={1000} /></g>}
+        <image clipPath="url(#sc-up)" href={image()} width={1000} height={1000} />
+        {board.lower && <g transform={`translate(${shiftOf(map)} 0)`}><image clipPath="url(#sc-low)" href={image("_lower")} width={1000} height={1000} /></g>}
         {[["A", siteA], ["B", siteB]].map(([letter, spot]) => {
           const p = pointOf(map, spot);
           return <text key={letter} x={p.x} y={p.y} className="sc-site">{letter}</text>;

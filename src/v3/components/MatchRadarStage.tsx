@@ -1,5 +1,6 @@
 import { useEffect, useImperativeHandle, useRef, useState } from "react";
 import type { Ref } from "react";
+import { assetUrl } from "../assets";
 import { useI18n } from "../i18n";
 import { EnginePlayback } from "../engine/cs/playback";
 import { loadStagedMeta } from "../engine/cs/stage";
@@ -24,11 +25,10 @@ const SPREAD = 0.007;
 type Ready = { mapId: MapId; meta: MapMeta; nav: NavPaths; metre: number };
 
 async function loadNav(mapId: MapId): Promise<Ready> {
-  const base = `${import.meta.env.BASE_URL}maps3d/${mapId}`;
   const [meta, nav] = await Promise.all([
     loadStagedMeta(mapId, false),
     // Sem os corredores os pontos andam em linha reta: pior, mas a partida segue.
-    fetch(`${base}_nav.json`).then((r) => (r.ok ? (r.json() as Promise<MapNavData>) : null)).catch(() => null),
+    fetch(assetUrl(`maps3d/${mapId}_nav.json`)).then((r) => (r.ok ? (r.json() as Promise<MapNavData>) : null)).catch(() => null),
   ]);
   return { mapId, meta, nav: new NavPaths(meta, nav), metre: 100 / (meta.radarTransform.scale * 1024) / 0.0254 };
 }

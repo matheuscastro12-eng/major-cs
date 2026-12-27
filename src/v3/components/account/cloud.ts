@@ -4,7 +4,7 @@ import { deleteAccount, getToken, logoutAccount, refreshAccount, useAccountStore
 import type { Account } from "../../../state/account";
 import { CloudSync, SLOTS } from "../../../state/cloudSync";
 import type { SlotId, Views } from "../../../state/cloudSync";
-import { CloudError, print, pullSave, pushSave } from "../../../state/cloudWire";
+import { CloudError, print, pullTogether, pushSave } from "../../../state/cloudWire";
 import { keepSave } from "../../../state/saveKept";
 import { makeRoom } from "../../../state/saveSpace";
 import { browserName } from "../report/reportText";
@@ -124,7 +124,7 @@ export const cloud = new CloudSync(
       ]),
     ) as ConstructorParameters<typeof CloudSync>[0]["slots"],
     ledger: { read: (slot) => disk(`rtm-v3-cloud-${slot}`), write: (slot, text) => void makeRoom(() => put(`rtm-v3-cloud-${slot}`, text)) },
-    pull: async (slot, since) => pullSave(token(), `v3-${slot}`, since),
+    pull: async (slot, since) => pullTogether(token(), `v3-${slot}`, since),
     push: async (slot, data, base, leaving) => pushSave(token(), `v3-${slot}`, data, base, leaving),
     keep: (slot, text, { device, when }) => keepSave({ slot, text, device, when, at: Date.now() }),
     // Sem o cadeado do navegador (Safari antigo), duas abas ainda se entendem pela versão que o servidor confere.
@@ -221,7 +221,12 @@ export function connect(to: Game): () => void {
     };
   seen.at = Date.now();
   const leave = useAccountStore.subscribe((now, was) => {
-    if (now.account !== was.account || now.status !== was.status) follow();
+    if (now.account === was.account && now.status === was.status) return;
+    // O servidor confirmou quem já estava aqui, e os saves dessa conta já estão conferidos ou a caminho: falta só o que tropeçou.
+    if (was.status !== "offline" && now.status === "online" && was.account?.paid && now.account?.paid && was.account.email === now.account.email) {
+      useCloud.setState({ ended: false, last: now.account.email });
+      void cloud.flush();
+    } else follow();
   });
   follow();
   if (getToken()) void confirmAccount();

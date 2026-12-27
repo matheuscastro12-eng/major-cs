@@ -31,6 +31,7 @@ import {
   stripeClient,
   stripeBrlPresentation,
 } from '../server/payments.js';
+import { openSave } from '../server/cloud-save-codec.js';
 import { eraseAccount } from '../server/erase-account.js';
 import { claimPaidOrders } from '../server/paid-credit.js';
 import { ultEconomySchemaQueries, type SqlTag } from '../server/ultimate-economy.js';
@@ -282,7 +283,7 @@ export default async function handler(
           founderNo: accounts[0].founder_no != null ? Number(accounts[0].founder_no) : null,
           createdAt: accounts[0].created_at,
         },
-        cloudSaves: saves.map((row) => ({ slot: row.slot, data: row.data, updatedAt: Number(row.updated_at ?? 0) })),
+        cloudSaves: saves.map((row) => ({ slot: row.slot, data: typeof row.data === 'string' ? openSave(row.data) : row.data, updatedAt: Number(row.updated_at ?? 0) })),
         ranking: ranking[0] ?? null,
         seasonHistory: seasons,
         paymentReferences: payments,

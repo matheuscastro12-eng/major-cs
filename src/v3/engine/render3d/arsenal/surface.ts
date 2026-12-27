@@ -1,6 +1,7 @@
 // Material PBR das armas e das luvas: MeshStandardMaterial com relevo triplanar em centímetros (não precisa de UV), quina gasta e oclusão por vértice.
 // O atributo `surf` leva, por vértice: oclusão, desgaste da quina, número do acabamento e tom da peça. Malha sem ele sai neutra.
 import * as THREE from 'three';
+import { assetUrl } from '../../../assets.ts';
 import { DETAIL_LAYERS, FINISH_NAMES, finishIndex, FINISHES } from './finishes.ts';
 import type { DetailLayer, Finish } from './finishes.ts';
 import { canLoadImages } from '../textures.ts';
@@ -29,7 +30,7 @@ let loading: Promise<void> | null = null;
 export function loadArsenalTextures(): Promise<void> {
   if (!canLoadImages()) return Promise.resolve();
   loading ??= (async () => {
-    const response = await fetch(`${import.meta.env?.BASE_URL ?? '/'}textures/arsenal/detail.webp`);
+    const response = await fetch(assetUrl('textures/arsenal/detail.webp'));
     if (!response.ok) throw new Error(`detail.webp: ${response.status}`);
     const image = await createImageBitmap(await response.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
     const canvas = document.createElement('canvas');

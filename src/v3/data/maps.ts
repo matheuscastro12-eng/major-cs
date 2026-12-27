@@ -1,3 +1,4 @@
+import { assetBytes, assetUrl } from '../assets.ts';
 import type { MapId, MapMeta, TacticalPlan } from '../types.ts';
 
 export interface ActiveDutyMap {
@@ -498,16 +499,16 @@ async function fetchOk(url: string): Promise<Response> {
 }
 
 async function fetchMapAssets(mapId: MapId): Promise<MapAssets> {
-  const base = `${import.meta.env.BASE_URL}maps3d/${mapId}`;
+  const file = (part: string) => assetUrl(`maps3d/${mapId}${part}`);
   const [meta, buffer] = await Promise.all([
-    fetchOk(`${base}_meta.json`).then((r) => r.json() as Promise<MapMeta>),
-    fetchOk(`${base}.bin`).then((r) => r.arrayBuffer()),
+    fetchOk(file('_meta.json')).then((r) => r.json() as Promise<MapMeta>),
+    fetchOk(file('.bin')).then(assetBytes),
   ]);
   return {
     meta,
     buffer,
-    radarUrl: `${base}_radar.png`,
-    ...(meta.hasLowerRadar ? { radarLowerUrl: `${base}_radar_lower.png` } : {}),
+    radarUrl: file('_radar.png'),
+    ...(meta.hasLowerRadar ? { radarLowerUrl: file('_radar_lower.png') } : {}),
   };
 }
 

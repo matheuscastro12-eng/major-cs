@@ -53,11 +53,12 @@ async function open(tab: string, here: U.UtState, account?: U.UtState | "down") 
   }
   useAccountStore.setState({ account: null, status: there ? "checking" : "anon", ready: !there });
   vi.stubGlobal("fetch", async (url: string, { body }: { body: string }) => {
-    const { action, slot } = JSON.parse(body) as { action: string; slot?: string };
+    const { action, slot, saves } = JSON.parse(body) as { action: string; slot?: string; saves?: { slot: string }[] };
     if (there === "down") throw new TypeError("sem rede");
     if (url === "/api/account") return Response.json({ email: EMAIL, nick: "Faísca", paid: true });
     if (action === "push") return Response.json({ updatedAt: 10 });
-    return Response.json(slot === "v3-ut" ? { updatedAt: version, data: wrap({ device: "Celular", when: WEDNESDAY }, text(there!)) } : { updatedAt: 0, data: null });
+    const one = (id?: string) => (id === "v3-ut" ? { updatedAt: version, data: wrap({ device: "Celular", when: WEDNESDAY }, text(there as U.UtState)) } : { updatedAt: 0, data: null });
+    return Response.json(saves ? { saves: saves.map((x) => ({ slot: x.slot, ...one(x.slot) })) } : one(slot));
   });
   const page = await mount(<Game tab={tab} />),
     asking = () => {
@@ -73,8 +74,8 @@ async function open(tab: string, here: U.UtState, account?: U.UtState | "down") 
     clocks: () => page.box.querySelectorAll(".utv2-countdown").map((n) => n.textContent),
   };
 }
-/** O tempo de a conta responder. */
-const answer = () => act(() => new Promise((ok) => setTimeout(ok, 10)));
+/** O tempo de a conta responder: os pedidos da mesma conferência se juntam por 20 ms (cloudWire). */
+const answer = () => act(() => new Promise((ok) => setTimeout(ok, 40)));
 /** A tela aberta, um segundo de cada vez. */
 async function pass(seconds: number) {
   for (let i = 0; i < seconds; i++) await act(() => vi.advanceTimersByTimeAsync(1_000));

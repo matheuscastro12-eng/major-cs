@@ -28,7 +28,7 @@ async function fetchHandler(request: Request): Promise<Response> {
   const raw = (await request.text()).slice(0, MAX_BODY);
   const reports = cspReportsFromRaw(raw);
   if (!reports.length) return new Response(null, { status: 400 });
-  const fresh = reports.filter((r) => !cspSeenRecently(r.message));
+  const fresh = reports.filter((r) => !r.extension && !cspSeenRecently(r.message));
   if (!fresh.length) return new Response(null, { status: 204 });
   const country = cut(headers['x-vercel-ip-country'], 2).toLowerCase();
   const ua = cut(headers['user-agent'], 300);

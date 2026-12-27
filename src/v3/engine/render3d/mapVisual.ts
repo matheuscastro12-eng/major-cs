@@ -1,5 +1,6 @@
 // Visual texturizado do mapa (scripts/optimize-source2-map.ts). Opcional: sem ele a cena desenha a malha de colisão.
 import * as THREE from 'three';
+import { assetUrl } from '../../assets.ts';
 import type { MapId, MapMeta } from '../../types.ts';
 import { patchMaterial } from './environment.ts';
 import type { LightUniforms } from './environment.ts';
@@ -11,7 +12,7 @@ export async function loadMapVisual(mapId: MapId, meta: MapMeta): Promise<THREE.
     const [{ GLTFLoader }, { MeshoptDecoder }] = await Promise.all([
       import('three/addons/loaders/GLTFLoader.js'), import('three/addons/libs/meshopt_decoder.module.js'),
     ]);
-    const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`${import.meta.env.BASE_URL}maps3d/${mapId}_visual.glb`);
+    const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(assetUrl(`maps3d/${mapId}_visual.glb`));
     return gltf.scene;
   } catch (error) {
     console.warn('Visual do mapa indisponível, segue a malha simples:', error);

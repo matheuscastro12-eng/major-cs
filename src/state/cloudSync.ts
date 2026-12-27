@@ -104,7 +104,7 @@ interface Look {
 export const SAVE_NEAR = 1_500_000;
 /** Da primeira mudança até o envio, e entre dois envios do mesmo save. */
 const QUIET = 2_500,
-  GAP = 30_000;
+  GAP = 60_000;
 const RETRY = [15_000, 30_000, 60_000, 120_000, 300_000];
 /** A conta mudou de novo no meio da passada: confere outra vez, até este tanto. */
 const TURNS = 6;
@@ -183,7 +183,8 @@ export class CloudSync {
     this.held = on;
     for (const slot of SLOTS) {
       if (on) this.unplan(slot);
-      else if (this.views[slot].phase === "waiting") this.plan(slot);
+      // Acabou a partida: é o que a pessoa menos quer perder, e não espera o intervalo entre dois envios.
+      else if (this.views[slot].phase === "waiting") this.plan(slot, QUIET);
     }
   }
 

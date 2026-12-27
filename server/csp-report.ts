@@ -8,7 +8,13 @@
 // isso cada (diretiva, origem bloqueada) grava no máximo 1x a cada 6h por
 // instância — o objetivo é descobrir QUAIS origens faltam, não contar vezes.
 
-export interface CspError { message: string; stack: string; page: string }
+export interface CspError {
+  message: string; stack: string; page: string;
+  /** Veio de uma extensão do navegador, e não do jogo: nada a consertar aqui, e não vale acordar o banco. */
+  extension: boolean;
+}
+
+const EXTENSION = /^(chrome|moz|safari|safari-web|ms-browser)-extension\b/;
 
 const cut = (v: unknown, n: number) => String(v ?? '').slice(0, n);
 
@@ -28,6 +34,7 @@ export function cspReportToError(body: Record<string, unknown>): CspError | null
     message: `CSP ${directive} bloquearia ${blocked}`.slice(0, 500),
     stack: cut(`${cut(rep['source-file'], 200)}:${cut(rep['line-number'], 8)} · ${cut(rep['script-sample'], 80)}`, 2000),
     page: cut(rep['document-uri'], 300).split(/[?#]/)[0],
+    extension: [rep['blocked-uri'], rep['source-file']].some((v) => EXTENSION.test(String(v ?? ''))),
   };
 }
 
