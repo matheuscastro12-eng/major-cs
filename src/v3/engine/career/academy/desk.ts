@@ -63,6 +63,13 @@ export function openAcademies(state: FmCareerState): FmCareerState {
   return { ...filled.state, academies: { ...filled.world, desk } };
 }
 
+/** O time nunca fica com menos de cinco. */
+export function coverAcademy(state: FmCareerState): FmCareerState {
+  if (atAcademy(state).length >= ACADEMY_SIZE) return state;
+  const filled = fillAcademy(state, academyWorld(state), absWeek(state), 0, true);
+  return filled.came.reduce<FmCareerState>((s, p) => setKid(s, p, {}), { ...filled.state, academies: filled.world });
+}
+
 /** O técnico foi embora: os garotos ficam no academy do clube antigo, que segue como o dos outros. */
 export function leaveAcademies(state: FmCareerState): { world?: AcademyWorld; free: RealPlayer[] } {
   if (!state.academies) return { free: [] };

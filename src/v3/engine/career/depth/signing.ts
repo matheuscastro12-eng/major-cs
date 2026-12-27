@@ -326,10 +326,12 @@ export function chargeRiders(state: FmCareerState): FmCareerState {
 export function pruneTies(state: FmCareerState): FmCareerState {
   const now = absWeek(state);
   const mine = new Set(getUserClub(state).players.map((p) => p.id));
+  // Garoto comprado que ainda está no academy também tem conta com o clube de onde veio.
+  const kids = new Set(state.academy.map((p) => p.id));
   const { ties, listed, soldShares } = getDepth(state);
   const keep = <T>(all: Record<string, T>, test: (id: string, value: T) => boolean) => Object.fromEntries(Object.entries(all).filter(([id, v]) => test(id, v)));
   const next = {
-    ties: keep(ties, (id, t) => mine.has(id) || (t.loanEndAbsWeek !== undefined && now - t.loanEndAbsWeek < 52)), listed: keep(listed, (id) => mine.has(id)), soldShares: keep(soldShares, (id) => !mine.has(id) && !!findPlayer(state, id)?.club),
+    ties: keep(ties, (id, t) => mine.has(id) || kids.has(id) || (t.loanEndAbsWeek !== undefined && now - t.loanEndAbsWeek < 52)), listed: keep(listed, (id) => mine.has(id)), soldShares: keep(soldShares, (id) => !mine.has(id) && !!findPlayer(state, id)?.club),
   };
   const same = Object.keys(next.ties).length === Object.keys(ties).length && Object.keys(next.listed).length === Object.keys(listed).length && Object.keys(next.soldShares).length === Object.keys(soldShares).length;
   return same ? state : withDepth(state, next);

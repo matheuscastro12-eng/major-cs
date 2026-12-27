@@ -33,6 +33,8 @@ export interface AcademyKid {
   talk?: number;
   /** Semana em que pediu uma chance. */
   asked?: number;
+  /** Já subiu e voltou; `debut` é a semana em que estreou no principal. */
+  up?: { debut?: number };
 }
 export interface AcademyOffer {
   id: string;

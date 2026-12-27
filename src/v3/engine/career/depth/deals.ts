@@ -2,6 +2,7 @@
 import { FREE_AGENT_CLUB_ID, marketBuyoutK } from '../../../data/realTeams.ts';
 import type { RealClub, RealPlayer } from '../../../data/realTeams.ts';
 import { clamp, formatMoneyK } from '../../career.ts';
+import { coverAcademy, openAcademies } from '../academy/desk.ts';
 import { negotiateContractRenewal, signFreeAgent, STAFF_CATALOG, submitTransferBid, transferAskK, transferBlocker } from '../market.ts';
 import {
   absWeek, ageGrowthFactor, book, changeOverall, ensureFiveStarters, getUserClub, MAX_ROSTER, pushInbox, pushNews, rngFor, shiftChemistry, startersOf,
@@ -12,6 +13,7 @@ import type { FmCareerState, FmDecision, FmMatchRecord } from '../types.ts';
 import { tellDeal, tellSale } from '../news.ts';
 import { marketPull } from '../story/effects.ts';
 import { featOf, rememberPlayers } from '../story/people.ts';
+import { plainSetup } from '../scrim/room.ts';
 import { advanceAcademyFocus } from './academy.ts';
 import { refuseOffer } from './lockerRoom.ts';
 import { getPersonalityTraits, raiseKnowledge, traitLabel, trueCeiling } from './scouting.ts';
@@ -281,10 +283,15 @@ export function forgetPlayer(state: FmCareerState, playerId: string): FmCareerSt
   delete clauses[playerId];
   const bonds = { ...depth.bonds };
   delete bonds[playerId];
+  const listed = { ...depth.listed };
+  delete listed[playerId];
   const who = findPlayer(state, playerId)?.player;
   const open = (b: TrainingBlock): TrainingBlock => {
-    if (b.playerId !== playerId) return b;
-    const rest = { ...b };
+    const { pair = [], bench } = b.scrim ?? {};
+    // O treino marcado em volta dele segue de pé, pelo livro do mapa.
+    const kept: TrainingBlock = [...pair, bench?.inId, bench?.outId].includes(playerId) ? { ...b, scrim: plainSetup(b.scrim!) } : b;
+    if (kept.playerId !== playerId) return kept;
+    const rest = { ...kept };
     delete rest.playerId;
     return rest;
   };
@@ -292,13 +299,18 @@ export function forgetPlayer(state: FmCareerState, playerId: string): FmCareerSt
   // O plano da revisão guarda a semana que tomou emprestada: sem limpar a cópia, o treino voltaria com ela.
   const base = plan?.schedule ? { ...state, workPlan: { ...plan, schedule: { ...plan.schedule, blocks: plan.schedule.blocks.map(open) as typeof plan.schedule.blocks } } } : state;
   return withDepth(base, {
-    clauses, ...(who && { bonds, former: rememberPlayers(state, [who], getUserClub(state).name) }),
+    clauses, listed, ...(who && { bonds, former: rememberPlayers(state, [who], getUserClub(state).name) }),
+    ...(depth.chem && { chem: { ...depth.chem, plans: depth.chem.plans.map((p) => (p.ids.includes(playerId) ? { ...p, ids: p.ids.filter((id) => id !== playerId) } : p)) } }),
     ...(depth.growPlans && { growPlans: depth.growPlans.filter((p) => p.playerId !== playerId) }),
     promises: depth.promises.map((p) => ({
       ...p, ...(p.swapped && { swapped: p.swapped.map(({ day, block }) => ({ day, block: open(block) })) }),
       ...(p.status === 'ATIVA' && p.playerId === playerId && { status: 'CANCELADA' as const, closedAbsWeek: absWeek(state) }),
     })),
-    schedule: { ...depth.schedule, blocks: depth.schedule.blocks.map(open) as typeof depth.schedule.blocks },
+    schedule: {
+      ...depth.schedule, blocks: depth.schedule.blocks.map(open) as typeof depth.schedule.blocks,
+      ...(depth.schedule.back && { back: depth.schedule.back.map((b) => ({ ...b, block: open(b.block) })) }),
+    },
+    ...(depth.scrimRoom && { scrimRoom: { ...depth.scrimRoom, dates: depth.scrimRoom.dates.map((d) => ({ ...d, before: open(d.before) })) } }),
     playbooks: Object.fromEntries(Object.entries(depth.playbooks).map(([id, book]) => [id, {
       ...book, ctAnchors: { A: book.ctAnchors.A === playerId ? null : book.ctAnchors.A, B: book.ctAnchors.B === playerId ? null : book.ctAnchors.B },
     }])),
@@ -308,10 +320,11 @@ export function forgetPlayer(state: FmCareerState, playerId: string): FmCareerSt
 /** Contrato, empréstimo e multa também levam gente embora: na virada da semana, a preparação larga quem não está mais no elenco. */
 export function forgetGone(state: FmCareerState): FmCareerState {
   const mine = new Set(getUserClub(state).players.map((p) => p.id));
-  const { schedule, growPlans = [], promises } = getDepth(state);
+  const { schedule, scrimRoom, growPlans = [], promises, clauses, bonds, playbooks } = getDepth(state);
   const named = [
-    ...[...schedule.blocks, ...(state.workPlan?.schedule?.blocks ?? [])].map((b) => b.playerId),
+    ...[...schedule.blocks, ...(schedule.back ?? []).map((b) => b.block), ...(scrimRoom?.dates ?? []).map((d) => d.before), ...(state.workPlan?.schedule?.blocks ?? [])].map((b) => b.playerId),
     ...growPlans.map((p) => p.playerId), ...promises.filter((p) => p.status === 'ATIVA').map((p) => p.playerId),
+    ...Object.keys(clauses), ...Object.keys(bonds).filter((id) => !mine.has(id) && findPlayer(state, id)), ...Object.values(playbooks).flatMap((b) => [b.ctAnchors.A, b.ctAnchors.B]),
   ];
   return [...new Set(named)].reduce<FmCareerState>((s, id) => (id && !mine.has(id) ? forgetPlayer(s, id) : s), state);
 }
@@ -478,7 +491,8 @@ export function loanAcademyProspect(state: FmCareerState, prospectId: string, cl
   const loan: AcademyLoan = {
     id: `cedido-${state.nextSerial}`, prospectId, prospectNick: prospect.nick, clubId, clubName: club.name, weeksTotal: weeks, weeksLeft: weeks, startOverall: prospect.overall,
   };
-  return pushNews(withDepth({ ...state, nextSerial: state.nextSerial + 1 }, { academyLoans: [...getDepth(state).academyLoans, loan] }), {
+  const lent = withDepth({ ...state, nextSerial: state.nextSerial + 1 }, { academyLoans: [...getDepth(state).academyLoans, loan] });
+  return pushNews(coverAcademy(openAcademies(lent)), {
     category: 'Equipe', title: `${prospect.nick} vai jogar no ${club.name}`, body: `Empréstimo de ${weeks} semanas para ganhar partida oficial.`,
   });
 }

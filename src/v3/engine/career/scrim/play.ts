@@ -13,7 +13,7 @@ import { absWeek, benchOf, clubById, drawKey, getUserClub, lineupStrength, mean,
 import type { FmCareerState } from '../types.ts';
 import { playOf } from '../depth/ownPlays.ts';
 import { callDrills, learnCalls } from '../callDrill.ts';
-import { closeDate, scrimDates } from './room.ts';
+import { closeDate, scrimDates, soundSetup } from './room.ts';
 import { tierOf } from './groups.ts';
 import { repsOf, simulateScrim, spotsOf } from './sim.ts';
 import type { ScrimInput, ScrimSim } from './sim.ts';
@@ -60,8 +60,8 @@ export function scrimOf(state: FmCareerState, day: number): { input: ScrimInput;
   const opponent = block?.scrim && block.opponentId ? clubById(state, block.opponentId) : undefined;
   if (!opponent) return null;
   const mapId = block.mapId ?? state.selectedMapId;
-  const input = scrimInput(state, day, mapId, opponent, block.scrim);
-  return { input, sim: simulateScrim(input), opponent, mapId, setup: block.scrim! };
+  const setup = soundSetup(state, mapId, block.scrim!), input = scrimInput(state, day, mapId, opponent, setup);
+  return { input, sim: simulateScrim(input), opponent, mapId, setup };
 }
 
 /** O número do que se treinou, para mostrar antes e depois. */

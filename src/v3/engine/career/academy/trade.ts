@@ -7,10 +7,11 @@ import { closedDesks, deskLock, heldByMajor } from '../depth/window.ts';
 import { forgetPlayer, getAcademyLoan, interestedClubs, joinRival, loanAcademyProspect, loanDestinations, paySellOn } from '../depth/deals.ts';
 import { getDepth, hash01, withDepth } from '../depth/state.ts';
 import { trimRoster } from '../depth/transfers.ts';
+import { BACK_TOLL } from '../market.ts';
 import { tellDeal } from '../news.ts';
 import { absWeek, book, clubById, ensureFiveStarters, getUserClub, MAX_ROSTER, pushInbox, pushNews, rungOf, startersOf, syncFinances, toFreeAgent, updateClub } from '../shared.ts';
 import type { AcademyOrder, FmCareerState, InboxChoice, ScoutOrder } from '../types.ts';
-import { academyDesk, academyWorld, atAcademy, fillAcademy, giveMinutes, kidLog, omit, openAcademies, patchKid, setKid, withDesk } from './desk.ts';
+import { academyDesk, academyWorld, atAcademy, coverAcademy, giveMinutes, kidLog, omit, openAcademies, patchKid, setKid, withDesk } from './desk.ts';
 import type { AcademyBid, AcademyOffer, AcademyWish, AcademyWorld } from './types.ts';
 import { nextKid, rivalKid, weekRng } from './world.ts';
 
@@ -33,22 +34,16 @@ function dropKid(state: FmCareerState, id: string): FmCareerState {
   next = withDepth(next, { academyLoans: academyLoans.filter((l) => l.prospectId !== id), academyFocus: academyFocus?.prospectId === id ? undefined : academyFocus });
   return coverAcademy(next);
 }
-/** O time nunca fica com menos de cinco. */
-export function coverAcademy(state: FmCareerState): FmCareerState {
-  if (atAcademy(state).length >= ACADEMY_SIZE) return state;
-  const filled = fillAcademy(state, academyWorld(state), absWeek(state), 0, true);
-  return filled.came.reduce((s, p) => setKid(s, p, {}), withWorld(filled.state, filled.world));
-}
 
 // ─── Subir e devolver ────────────────────────────────────────────────────────
 
 /** Subiu: sai da mesa do academy, e a estreia dele passa a ser esperada. */
 export function noteGrad(state: FmCareerState, p: RealPlayer): FmCareerState {
-  const next = dropKid(openAcademies(state), p.id);
-  return withDesk(next, { grads: { ...academyDesk(next).grads, [p.id]: { nick: p.nick, abs: absWeek(state) } } });
+  const open = openAcademies(state), debut = academyDesk(open).kids[p.id]?.up?.debut, next = dropKid(open, p.id);
+  return withDesk(next, { grads: { ...academyDesk(next).grads, [p.id]: { nick: p.nick, abs: absWeek(state), ...(debut && { debut }) } } });
 }
 
-const BACK_AGE = 21, BACK_MORALE = -10;
+const BACK_AGE = 21;
 export type BackBlocker = 'AGE' | 'LOANED' | 'CLOSED' | 'MAJOR' | 'SQUAD' | 'FULL';
 export function backBlocker(state: FmCareerState, id: string): BackBlocker | null {
   const club = getUserClub(state), p = club.players.find((x) => x.id === id);
@@ -63,9 +58,11 @@ export function backBlocker(state: FmCareerState, id: string): BackBlocker | nul
 export function sendToAcademy(input: FmCareerState, id: string): FmCareerState {
   if (backBlocker(input, id)) return input;
   const state = openAcademies(input), club = getUserClub(state), p = club.players.find((x) => x.id === id)!;
-  const kid: AcademyProspect = { ...p, region: club.region, clubId: ACADEMY_POOL_CLUB_ID, isStarter: false, contractMonths: 0, buyoutK: 0, morale: clamp(p.morale + BACK_MORALE, 0, 100) };
+  const kid: AcademyProspect = { ...p, region: club.region, clubId: ACADEMY_POOL_CLUB_ID, isStarter: false, contractMonths: 0, buyoutK: 0, morale: clamp(p.morale - BACK_TOLL, 0, 100) };
   let next = updateClub(forgetPlayer(state, id), club.id, (c) => ensureFiveStarters({ ...c, players: c.players.filter((x) => x.id !== id) }, `a${absWeek(state)}`));
-  next = setKid(withDesk({ ...next, academy: [...next.academy, kid] }, { grads: omit(academyDesk(next).grads, id) }), kid, {});
+  // Quem não subiu por aqui já chegou profissional: não tem estreia por fazer.
+  const { grads } = academyDesk(next), grad = grads[id], debut = grad ? grad.debut : absWeek(state);
+  next = setKid(withDesk({ ...next, academy: [...next.academy, kid] }, { grads: omit(grads, id) }), kid, { up: { ...(debut && { debut }) } });
   return pushNews(syncFinances(next), { category: 'Equipe', title: `${p.nick} volta ao academy`, body: 'Treina e joga por lá até a próxima chance no principal.' });
 }
 
@@ -202,7 +199,7 @@ export function acceptKidOffer(state: FmCareerState, offerId: string): FmCareerS
   const pay = (s: FmCareerState, label: string) => book(updateClub(s, buyer.id, (c) => ({ ...c, balanceK: c.balanceK - offer.priceK })), label, offer.priceK, 'TRANSFERENCIA');
   if (offer.weeks) {
     const gone = loanAcademyProspect(state, p.id, buyer.id, offer.weeks);
-    return gone === state ? state : settleMail(coverAcademy(closeOffer(pay(gone, `Empréstimo do academy: ${p.nick}`), offerId)), offerId, 'Empréstimo fechado.');
+    return gone === state ? state : settleMail(closeOffer(pay(gone, `Empréstimo do academy: ${p.nick}`), offerId), offerId, 'Empréstimo fechado.');
   }
   const player = omit(p, 'region');
   let next = paySellOn(pay(state, `Venda do academy: ${p.nick}`), p.id, p.nick, offer.priceK);

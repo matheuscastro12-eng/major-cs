@@ -274,6 +274,8 @@ export interface WeeklySchedule {
   /** false até o treinador montar a agenda: enquanto isso ela não roda sozinha. */
   active: boolean;
   lastRunAbsWeek: number | null;
+  /** O treino que saiu numa resposta de um dia só: volta na segunda. */
+  back?: { day: number; block: TrainingBlock }[];
 }
 
 export interface ScrimResult {

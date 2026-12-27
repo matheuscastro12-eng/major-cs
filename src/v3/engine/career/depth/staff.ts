@@ -17,7 +17,7 @@ import { addNote, freeDays, getDiary, MATCH_DAY, trainedDays, withDiary } from '
 import type { FmCareerState, FmDiary, FmTrainingFocus, FmWorkday, StaffRole } from '../types.ts';
 import { sharedTier } from '../scrim/groups.ts';
 import { CALL_FATIGUE, playAgainst } from '../scrim/play.ts';
-import { dropBroken, scrimDates, validSetup } from '../scrim/room.ts';
+import { dropBroken, scrimDates, soundSetup, validSetup } from '../scrim/room.ts';
 import { blockGains } from './blockGains.ts';
 import type { BlockGain } from './blockGains.ts';
 import { activePromises, creditIndividualTraining, growPairs, weeklySessions } from './lockerRoom.ts';
@@ -215,14 +215,37 @@ function validBlock(state: FmCareerState, block: TrainingBlock): boolean {
 /** Grava os cinco blocos, de segunda a sexta, e liga a agenda. Bloco inválido devolve o mesmo estado. */
 export function setWeeklySchedule(state: FmCareerState, blocks: TrainingBlock[]): FmCareerState {
   if (blocks.length !== 5 || !blocks.every((b) => validBlock(state, b))) return state;
-  return dropBroken(withDepth(state, { schedule: { ...getWeeklySchedule(state), blocks: blocks.map((b) => ({ ...b })) as WeekBlocks, active: true } }));
+  const now = getWeeklySchedule(state);
+  // Dia que o treinador trocou à mão não volta ao que era.
+  const back = now.back?.filter(({ day }) => JSON.stringify(blocks[day]) === JSON.stringify(now.blocks[day]));
+  return dropBroken(withDepth(state, { schedule: { ...now, ...(back && { back }), blocks: blocks.map((b) => ({ ...b })) as WeekBlocks, active: true } }));
 }
 
 /** Troca um dia (0 = segunda). */
 export const setTrainingBlock = (state: FmCareerState, day: number, block: TrainingBlock): FmCareerState =>
   (Number.isInteger(day) && day >= 0 && day < 5 && validBlock(state, block)
-    ? dropBroken(withDepth(state, { schedule: { ...getWeeklySchedule(state), blocks: getWeeklySchedule(state).blocks.map((b, i) => (i === day ? { ...block } : b)) as WeekBlocks, active: true } }))
+    ? dropBroken(withDepth(state, { schedule: { ...withoutBack(state, day), blocks: getWeeklySchedule(state).blocks.map((b, i) => (i === day ? { ...block } : b)) as WeekBlocks, active: true } }))
     : state);
+
+const withoutBack = (state: FmCareerState, day: number) => {
+  const now = getWeeklySchedule(state);
+  return now.back ? { ...now, back: now.back.filter((b) => b.day !== day) } : now;
+};
+
+/** O treino que se repete naquele dia, por baixo do que vale só nesta semana. */
+function usualBlock(state: FmCareerState, day: number): TrainingBlock {
+  const { back, blocks } = getWeeklySchedule(state), lent = state.workPlan?.schedule;
+  return back?.find((b) => b.day === day)?.block ?? scrimDates(state).find((d) => d.day === day)?.before
+    ?? (lent?.days.includes(day) ? lent.blocks[day] : blocks[day]);
+}
+
+/** A resposta da parada de treino vale para hoje. Na segunda, a agenda que se repete volta. */
+export function swapToday(state: FmCareerState, day: number, block: TrainingBlock): FmCareerState {
+  const usual = usualBlock(state, day), next = setTrainingBlock(state, day, block);
+  if (next === state) return state;
+  const now = getWeeklySchedule(next);
+  return withDepth(next, { schedule: { ...now, back: [...(now.back ?? []), { day, block: usual }] } });
+}
 
 /** A folga combinada numa conversa, contra a agenda que a cumpre. */
 export interface RestDuty {
@@ -267,8 +290,7 @@ export function sessionDuties(state: FmCareerState): { promise: PlayerPromise; b
 export function grantRest(state: FmCareerState): FmCareerState {
   const duty = restDuty(state);
   if (!duty?.swap.length) return state;
-  const { blocks } = getWeeklySchedule(state);
-  const swapped = [...duty.swap.map((day) => ({ day, block: scrimDates(state).find((d) => d.day === day)?.before ?? blocks[day] })), ...(duty.promise.swapped ?? [])];
+  const swapped = [...duty.swap.map((day) => ({ day, block: usualBlock(state, day) })), ...(duty.promise.swapped ?? [])];
   const next = withDepth(state, { promises: getDepth(state).promises.map((p) => (p.id === duty.promise.id ? { ...p, swapped } : p)) });
   return duty.swap.reduce((s, day) => setTrainingBlock(s, day, { kind: 'DESCANSO' }), next);
 }
@@ -437,6 +459,7 @@ export function settleBlock(state: FmCareerState, block: TrainingBlock): Trainin
     delete fixed.opponentId;
     delete fixed.scrim;
   }
+  if (fixed.scrim) fixed.scrim = soundSetup(state, fixed.mapId!, fixed.scrim);
   return fixed;
 }
 
