@@ -6,6 +6,7 @@ import {
   type EntitlementLookupResult,
 } from '../server/desktop-license.js';
 import { parseJsonBody } from '../server/http.js';
+import { sessionEmail } from '../server/session.js';
 import { clientIp, loginRules, rateLimitHit, type RateSql } from '../server/rate-limit.js';
 
 type Sql = NeonQueryFunction<false, false>;
@@ -51,31 +52,6 @@ async function lookupEntitlementFromDb(sql: Sql, email: string): Promise<Entitle
   return { found: true, account: { email: lowerEmail, nick: row.nick ? String(row.nick) : null, plan }, passwordHash: String(row.pass_hash) };
 }
 
-async function lookupViaSupabase(
-  supabaseUrl: string,
-  supabaseKey: string,
-  bearerToken: string,
-  sql: Sql | null,
-): Promise<{ email: string; nick: string | null } | null> {
-  const resp = await fetch(`${supabaseUrl}/auth/v1/user`, {
-    headers: { Authorization: `Bearer ${bearerToken}`, apikey: supabaseKey },
-  });
-  if (!resp.ok) return null;
-  const user = (await resp.json()) as {
-    email?: string;
-    user_metadata?: { nick?: string };
-    app_metadata?: { nick?: string };
-  };
-  if (!user.email) return null;
-  const nick = user.user_metadata?.nick ?? user.app_metadata?.nick ?? null;
-
-  if (sql) {
-    const existing = await lookupEntitlementFromDb(sql, user.email);
-    return { email: user.email, nick: nick ?? existing.account?.nick ?? null };
-  }
-  return { email: user.email, nick };
-}
-
 const STATUS_MAP: Record<string, number> = {
   INVALID_CREDENTIALS: 401,
   NO_PREMIUM: 403,
@@ -116,8 +92,6 @@ export default async function handler(
 
   const dbUrl = process.env.DATABASE_URL?.replace(/^\uFEFF/, '').trim();
   const sql = dbUrl ? neon(dbUrl) : null;
-  const supabaseUrl = process.env.SUPABASE_URL?.replace(/^\uFEFF/, '').trim();
-  const supabaseKey = process.env.SUPABASE_ANON_KEY?.replace(/^\uFEFF/, '').trim();
 
   const parsed = parseJsonBody(req.body);
   if (!parsed) {
@@ -149,9 +123,11 @@ export default async function handler(
           if (!sql) throw new Error('DATABASE_URL não configurada');
           return lookupEntitlementFromDb(sql, email);
         },
-        verifySessionToken: (supabaseUrl && supabaseKey)
+        // O token aceito é o da conta do site, com as mesmas regras de sessão (server/session.ts).
+        verifySessionToken: sql
           ? async (token: string): Promise<{ email: string; nick: string | null } | null> => {
-              return lookupViaSupabase(supabaseUrl, supabaseKey, token, sql);
+              const email = await sessionEmail(sql, token);
+              return email ? { email, nick: null } : null;
             }
           : undefined,
       },
