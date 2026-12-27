@@ -38,13 +38,13 @@
 .cl-figs dt { color: var(--gray); font: 500 13px/18px var(--sans); }
 .cl-figs dd { color: var(--positive); font: 700 18px/40px var(--display); font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
 .fm-shell .cl-figs strong { display: inline; color: var(--white); font: 800 34px/40px var(--display); }
-.cl-days { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
-.fm-shell .cl-days button { display: grid; align-content: start; gap: 2px; width: 100%; min-width: 0; min-height: 78px; margin: 0; padding: 8px 6px; border: 1px solid var(--line); border-radius: 6px; background: none; color: var(--white); text-align: start; }
+.cl-days { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+.fm-shell .cl-days button { display: grid; align-content: start; gap: 2px; width: 100%; min-width: 0; min-height: 78px; margin: 0; padding: 8px 5px; border: 1px solid var(--line); border-radius: 6px; background: none; color: var(--white); text-align: start; }
 .fm-shell .cl-days button:hover:enabled { border-color: var(--control-edge); }
 .fm-shell .cl-days button[aria-pressed="true"] { border-color: var(--accent); background: var(--selected); }
 .fm-shell .cl-days button:disabled { opacity: 0.55; }
 .cl-days b { font: 700 15px/18px var(--display); }
-.fm-shell .cl-days small { overflow: hidden; color: var(--gray); font: 500 13px/16px var(--sans); overflow-wrap: break-word; hyphens: auto; }
+.fm-shell .cl-days small { overflow: hidden; color: var(--gray); font: 500 13px/16px var(--sans); letter-spacing: -0.02em; overflow-wrap: break-word; hyphens: auto; }
 .cl-days em { color: var(--positive); font: 700 14px/18px var(--display); font-style: normal; }
 .cl-days em[data-bad] { color: var(--negative); }
 .cl-keys kbd { margin-inline-start: 4px; padding: 2px 8px; border: 1px solid var(--control-edge); border-radius: 4px; color: var(--white); font: 700 14px/20px var(--sans); }
