@@ -1,6 +1,7 @@
 // Como cada modo e cada conta se chamam na tela.
 import type { Account } from "../../../state/account";
 import { tk } from "../../i18n";
+import { isOpen } from "../../openModes";
 import type { TranslationKey } from "../../i18n";
 import type { Translate } from "../../i18n/types";
 import type { SlotId, Views } from "../../../state/cloudSync";
@@ -20,8 +21,8 @@ export const modeName = (slot: ModeSlot, t: Translate): string => {
   const n = slotNoOf(slot);
   return n ? (n === 1 ? t(MODE_NAME.manager) : t("saves.slotName", { mode: t(MODE_NAME.manager), n })) : t(MODE_NAME[slot as "solo" | "ut"]);
 };
-/** Os modos aparecem sempre. Das vagas extras da Carreira, só as que têm alguma coisa, aqui ou na conta. */
+/** Os modos abertos aparecem sempre. Das vagas extras da Carreira, só as que têm alguma coisa, aqui ou na conta. */
 export const shownModes = (cards: Cards, views?: Views): ModeSlot[] =>
-  MODES.filter((slot) => (slotNoOf(slot) ?? 1) === 1 || !!cards[slot] || (!!views && ["rest", "space", "ask", "newer", "big"].includes(views[slot].phase)));
+  MODES.filter((slot) => (slot === "solo" || slot === "ut") ? isOpen(slot) : slotNoOf(slot) === 1 || !!cards[slot] || (!!views && ["rest", "space", "ask", "newer", "big"].includes(views[slot].phase)));
 
 export const sealName = ({ founder, founderNo }: Pick<Account, "founder" | "founderNo">, t: Translate) => (founder && founderNo ? t("account.founderNo", { n: founderNo }) : t("account.lifetime"));

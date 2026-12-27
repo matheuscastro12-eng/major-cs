@@ -40,6 +40,7 @@ import { utPageName } from "./components/ut/pages";
 import type { UtDone } from "./components/ut/UtReceipt";
 import type { LiveLife } from "./components/LiveMatchScreen";
 import { wakeInvite } from "../state/invite";
+import { isOpen, openHash } from "./openModes";
 import { makeRoom } from "../state/saveSpace";
 import { noteVisit } from "../state/support";
 import AccountDialog from "./components/account/AccountDialog";
@@ -92,7 +93,7 @@ export default function RoadToMajorV3() {
 }
 function Game() {
   const { t } = useI18n();
-  const hash = useScreen(ORDER, OVER),
+  const hash = openHash(useScreen(ORDER, OVER)),
     [p, profile] = useState(() => P.loadProfile()),
     [desk] = useState(() => new CareerDesk({
       room: makeRoom,
@@ -102,8 +103,11 @@ function Game() {
     careers = useCareerDesk(desk),
     { save, slot } = careers,
     { state: f, status: saveStatus } = useManagerSave(save),
-    [s, solo] = useState(() => S.loadSoloCareer()),
-    [u, ut] = useState(() => U.loadUtState()),
+    [soloSave, solo] = useState(() => S.loadSoloCareer()),
+    [utSave, ut] = useState(() => U.loadUtState()),
+    // O save de um modo fechado fica guardado e não aparece em lugar nenhum.
+    s = isOpen("solo") ? soloSave : null,
+    u = isOpen("ut") ? utSave : null,
     [utLast, utDone] = useState<UtDone | null>(null),
     // Com as duas carreiras salvas, o portal do Hub mostra uma de cada vez.
     [lens, see] = useState<"carreira" | "solo">("carreira");

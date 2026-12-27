@@ -2,11 +2,13 @@ import { useI18n, td, tk } from "../i18n";
 import { useState } from "react";
 import { REAL_CLUBS, getClubById } from "../data/realTeams";
 import { LEGAL_PATHS } from "../../legal";
+import { isOpen, oneMode } from "../openModes";
+import type { GameMode } from "../openModes";
 import { Icon } from "./CsIcons";
 import Portrait, { Logo } from "./PlayerJerseyPortrait";
 import "../../legal/legal.css";
 
-const modes = [
+const modes = ([
   [
     "carreira",
     "manager",
@@ -31,27 +33,27 @@ const modes = [
     "Cartas",
     tk("landing.online"),
   ],
-];
-export function Modes({ saves }: { saves?: boolean[] }) {
+] as const).filter(([url]) => isOpen(url));
+export function Modes({ saves }: { saves?: Record<GameMode, boolean> }) {
   const { t } = useI18n();
   return (
-    <div className="modes">
+    <div className="modes" data-one={oneMode || undefined}>
       {modes.map(([url, art, name, desc, icon, type], i) => (
         <article key={url} className={art + "Mode"}>
           <img src={"/art/mode-" + art + ".webp"} alt="" />
           <a href={"#" + url}>
             <span className="modeIndex">
-              <Icon name={icon} size={22} /> 0{i + 1}
+              <Icon name={icon} size={22} /> {!oneMode && `0${i + 1}`}
             </span>
             <small>{td(type)}</small>
             <h3>{td(name)}</h3>
             <span>{td(desc)}</span>
             <b>
-              {saves ? (saves[i] ? t("career.continuarSave") : t("landing.novoSave")) : t("landing.jogar")}{" "}
+              {saves ? (saves[url] ? t("career.continuarSave") : t("landing.novoSave")) : t("landing.jogar")}{" "}
               <Icon name="Avançar" />
             </b>
           </a>
-          {!i && (
+          {url === "carreira" && (
             <a className="journey" href="#carreira/brasil">{t("career.jornadaBrasilMajor")}</a>
           )}
         </article>
@@ -133,7 +135,7 @@ export default function LandingPage() {
         </b>
       </a>
       <main data-screen-in>
-        <h2 className="division">{t("landing.escolhaSeuModo")}{" "}<small>{t("landing.03SavesIndependentes")}</small>
+        <h2 className="division">{oneMode ? t("landing.carreiraDeTecnico") : <>{t("landing.escolhaSeuModo")}{" "}<small>{t("landing.03SavesIndependentes")}</small></>}
         </h2>
         <Modes />
         <h2 className="division">{t("landing.foraDoServidor")}{" "}<small>{t("landing.acessoLivre")}</small>
