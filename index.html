@@ -6,7 +6,7 @@
     <link rel="apple-touch-icon" href="/favicon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#0B1017" />
-    <title>Road to Major</title>
+    <title>Road to Major · jogo de manager de CS2 no navegador</title>
     <!-- O jogo tem dez idiomas próprios, e o tradutor do navegador troca o texto por baixo do React e derruba a tela. -->
     <meta name="google" content="notranslate" />
     <link rel="preload" as="font" type="font/woff2" href="/fonts/inter-latin-wght-normal.woff2" crossorigin />
@@ -17,16 +17,43 @@
     <!-- Cirílico, latim estendido e CJK. O navegador só baixa os blocos que a página usa; media="print" não trava o primeiro quadro. -->
     <link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&amp;family=Noto+Sans:wght@400..700&amp;family=Roboto+Condensed:wght@500..800&amp;display=swap" />
     <link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400..800&amp;family=Noto+Sans+JP:wght@400..800&amp;display=swap" />
-    <meta name="description" content="Road to Major: comande um clube do circuito mundial de CS2, monte a line, treine as jogadas e dispute o Major." />
+    <meta name="description" content="Seja o técnico de um clube de CS2: escolha entre 160 times, treine, contrate, faça o veto e chegue ao Major. Grátis para começar, sem instalar e sem conta." />
     <!-- Os endereços do site antigo abrem esta mesma página (vercel.json): para o Google, ela é uma só. -->
     <link rel="canonical" href="https://roadtomajor.com.br/" />
-    <meta property="og:title" content="Road to Major" />
-    <meta property="og:description" content="Do primeiro veto ao último clutch. Comande um clube de CS2 e escreva seu nome na história do Major." />
+    <meta property="og:site_name" content="Road to Major" />
+    <meta property="og:locale" content="pt_BR" />
+    <meta property="og:title" content="Road to Major · jogo de manager de CS2 no navegador" />
+    <meta property="og:description" content="Escolha entre 160 clubes de CS2, monte a line, faça o veto e dispute o Major. Grátis para começar, sem instalar." />
     <meta property="og:image" content="https://roadtomajor.com.br/og.jpg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="A marca do Road to Major: uma estrada que leva à taça" />
     <meta property="og:type" content="website" />
-    <meta property="og:url" content="https://roadtomajor.com.br" />
+    <meta property="og:url" content="https://roadtomajor.com.br/" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <!-- Bloco de dados, para o Google: o navegador não executa, e a CSP não pede resumo dele. -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          { "@type": "WebSite", "@id": "https://roadtomajor.com.br/#site", "name": "Road to Major", "url": "https://roadtomajor.com.br/", "inLanguage": "pt-BR" },
+          {
+            "@type": ["VideoGame", "WebApplication"],
+            "name": "Road to Major",
+            "url": "https://roadtomajor.com.br/",
+            "description": "Jogo de manager de CS2 no navegador: comande um clube, treine, contrate, faça o veto e dispute o Major.",
+            "image": "https://roadtomajor.com.br/og.jpg",
+            "genre": ["Manager", "Simulação", "Esports"],
+            "gamePlatform": "Navegador",
+            "applicationCategory": "GameApplication",
+            "operatingSystem": "Qualquer um com navegador",
+            "playMode": "https://schema.org/SinglePlayer",
+            "inLanguage": ["pt-BR", "pt-PT", "en", "es", "fr", "de", "ru", "kk", "zh-CN", "ja"],
+            "offers": { "@type": "Offer", "price": "0", "priceCurrency": "BRL", "description": "Primeira temporada da Carreira, sem conta" }
+          }
+        ]
+      }
+    </script>
     <!-- Abertura: a marca aparece antes do CSS e do jogo, no fundo do tema salvo. main.tsx a tira quando a primeira tela está de pé. -->
     <style>
       html { --boot: #0b1017; background: var(--boot); }
@@ -56,6 +83,7 @@
         #boot[data-out]::before, #boot[data-out]::after { transform: skewX(-20deg); }
       }
     </style>
+    <noscript><style>#boot { display: none; } body { padding: 24px; color: #f4f7fc; font: 16px/26px Inter, Arial, sans-serif; } a { color: #f4be50; }</style></noscript>
     <script>
       try { if (JSON.parse(localStorage.getItem("rtm-v3-profile")).colorMode === "light") document.documentElement.dataset.boot = "light"; } catch { /* sem perfil salvo: escuro */ }
       // Quem chega pela capa já pede os rostos dela, junto com o jogo.
@@ -76,6 +104,11 @@
   <body>
     <div id="boot" role="status" aria-label="Road to Major"><div><span></span><span></span><span></span></div></div>
     <div id="root"></div>
+    <noscript>
+      <h1>Road to Major</h1>
+      <p>Jogo de manager de CS2 no navegador. Ligue o JavaScript para jogar.</p>
+      <p><a href="/carreira">Como é a Carreira</a> · <a href="/times">Times</a> · <a href="/campeonatos">Campeonatos</a></p>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

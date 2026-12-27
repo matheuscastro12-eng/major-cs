@@ -15,6 +15,7 @@ const MOVED = new Map([
   ['ultimate-team', '/#ut'],
   ['online', '/#ut'],
   ['road-to-pro', '/#solo'],
+  // Só o que vem abaixo de /carreira/: ela mesma é uma página do site (src/site).
   ['carreira', '/#carreira'],
   ['editor', '/#carreira'],
   ['premium', '/#entrar/criar'],

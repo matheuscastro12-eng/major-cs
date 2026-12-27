@@ -26,7 +26,6 @@ describe('endereços do site antigo', () => {
     ['/online', '/#ut'],
     ['/online/AB12C', '/#ut'],
     ['/road-to-pro', '/#solo'],
-    ['/carreira', '/#carreira'],
     ['/carreira/saves', '/#carreira'],
     ['/carreira/jogador/123', '/#carreira'],
     ['/editor', '/#carreira'],
@@ -61,6 +60,8 @@ describe('endereços do site antigo', () => {
 
   it('os textos jurídicos têm página própria, e arquivo que falta continua 404', () => {
     for (const path of Object.values(LEGAL_PATHS)) expect(served(path)).toBe(`${path}.html`)
+    // A Carreira, os times e os campeonatos também: abaixo de /carreira/ segue o jogo.
+    for (const path of ['/carreira', '/times', '/campeonatos']) expect(served(path)).toBe(`${path}.html`)
     for (const path of ['/assets/index-velho.js', '/players/x.webp', '/api/account', '/jogarx', '/nada', '/og.jpg']) expect(served(path)).toBeUndefined()
   })
 })

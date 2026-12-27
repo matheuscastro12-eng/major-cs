@@ -320,3 +320,6 @@ export function paintCrest(ctx: CanvasRenderingContext2D | OffscreenCanvasRender
   }
   ctx.restore();
 }
+
+/** Escudos brancos: num quadro claro eles somem, então o quadro escurece. */
+export const LIGHT_LOGO = /\/(astral|b8|bbl|bestia|bountyhunters|brute|eyeballers|fluxo|hotu|lag|lilmix|omega|phantom|pure|regain|runeeaters|saw|state|voca|walczaki|org-(?:evilgeniuses|north|sprout|titan))\./;
