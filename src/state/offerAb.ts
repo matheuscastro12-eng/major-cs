@@ -12,8 +12,11 @@ import { registerOfferVariant, sessionId } from './track';
 
 export type OfferVariant = 'A' | 'B';
 
-/** Superfícies do teste. As demais não mudam de cara (mas o evento leva a variante igual). */
-export const OFFER_AB_SURFACES = ['landing-pricing', 'home-rtp', 'acct-chip-guest', 'upsell-card'] as const;
+/** Superfícies do teste. As demais não mudam de cara (mas o evento leva a variante igual).
+ *  landing-hero entrou em 25/12 (loop de conversão): era a única das 5 vitrines
+ *  da landing fora do teste e, sozinha, responde pela maior parte do paywall_view
+ *  do funil inteiro — state/offerAb.ts tinha o A/B pronto, só faltava aplicá-lo aqui. */
+export const OFFER_AB_SURFACES = ['landing-pricing', 'home-rtp', 'acct-chip-guest', 'upsell-card', 'landing-hero'] as const;
 
 /** FNV-1a 32 bits. Puro, testado em scripts/test-offer-ab.mts */
 export function fnv1a(s: string): number {
