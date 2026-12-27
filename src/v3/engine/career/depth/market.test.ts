@@ -59,7 +59,9 @@ describe('empréstimo da base', () => {
     const now = back.academy.find((p) => p.id === prospect.id)!;
     expect(now.overall).toBeGreaterThan(prospect.overall);
     expect(now.overall).toBeLessThanOrEqual(now.potential);
-    expect(back.academy).toHaveLength(s.academy.length);
+    expect(back.academy.filter((p) => p.id === prospect.id)).toHaveLength(1);
+    // O academy chamou gente para não jogar com quatro enquanto ele esteve fora.
+    expect(back.academy.length).toBeGreaterThanOrEqual(s.academy.length);
     expect(F.getDepth(back).academyLoans).toHaveLength(0);
     expect(F.getUserClub(F.promoteAcademyProspect(back, prospect.id)).players.map((p) => p.id)).toContain(prospect.id);
     expectHealthy(back);

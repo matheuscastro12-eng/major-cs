@@ -4,6 +4,7 @@ import { getActiveTournamentForWeek } from '../../../data/tournaments.ts';
 import type { Tournament } from '../../../data/tournaments.ts';
 import { ageGrowthFactor, getUserClub, mean, rngFor, startersOf, updateUserPlayers } from '../shared.ts';
 import type { FmCareerState, FmMatchRecord } from '../types.ts';
+import { openAcademyWeek } from '../academy/week.ts';
 import { advanceDeals, payMajorBonuses, payPrizeShares, settleBenchCuts } from './deals.ts';
 import { advanceLockerRoom, evaluatePromisesWeekly, getLanguageAdaptation, growPairs, languagePenalty } from './lockerRoom.ts';
 import { advanceGrowPlans } from './growPlan.ts';
@@ -85,6 +86,6 @@ export const closeDepthWeek = (state: FmCareerState): FmCareerState =>
 export function openDepthWeek(state: FmCareerState, isNewMonth: boolean): FmCareerState {
   let next = payGoalBonuses(payMajorBonuses(applyTravel(refreshStaffMarket(closeAntiStrat(state, 'EXPIRADO')))));
   if (isNewMonth) next = settleBenchCuts(next);
-  next = openStoryWeek(next);
+  next = openAcademyWeek(openStoryWeek(next));
   return sendPreMatchPress(next, getActiveTournamentForWeek(next), next.clubs.find((c) => c.id === next.nextOpponentId) ?? null);
 }

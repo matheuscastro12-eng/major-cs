@@ -20,6 +20,7 @@ import { computeHltvPostMatchSummary, createLiveMatchFromLineups, getOpponentSco
 import { simulateStatLines } from '../hltv/hltvEngine.ts';
 import { isUnread, keepUnread, readSave, writeSave } from '../storage.ts';
 import type { SaveStorage } from '../storage.ts';
+import { closeAcademyWeek, leaveAcademies } from './academy/index.ts';
 import { clubPrizeK, reviewSeason } from './balance.ts';
 import { advanceBase, hintBase, tellFirsts } from './base/move.ts';
 import { cityOffer, moveCostK, rentK } from './base/rules.ts';
@@ -136,6 +137,7 @@ export {
 } from './living.ts';
 
 export * from './depth/index.ts';
+export * from './academy/index.ts';
 export { canCallSale, canJourney, CLOSE_TEAM, clubOffers, currentCalls, decideSquad, DIFFICULTIES, difficultyOf, eventOdds, firstDayWaits, goalRank, openFirstDay, previewCalls, SHORT_CONTRACT, skipFirstDay, squadReport } from './firstDay.ts';
 export type { CallsPreview, ClubOffer, Difficulty, EventOdds, Finding, RivalOdds, SquadCalls, SquadRead, SquadReport } from './firstDay.ts';
 export { chancePoints } from './chance.ts';
@@ -310,12 +312,12 @@ export function takeJob(state: FmCareerState, clubId: string): FmCareerState {
   const world = handOver(state), old = getUserClub(world), club = clubById(world, clubId)!;
   const { graffiti, stickers, pickem, hall } = state.immersion;
   const taken = new Set([...world.clubs.flatMap((c) => c.players), ...world.freeAgents].map((p) => p.id));
-  const desk = emptyDesk(club, club.region);
+  const desk = emptyDesk(club, club.region), left = leaveAcademies(state);
   const opening = new Set(getCalendarWeek(state.week).tournaments.filter((t) => !t.opensAt && t.majorStage !== 'LEGENDS').map((t) => competitionIdOf(state.season, t)));
   const base: CoreFmCareer = {
     ...(state.matchSalt && { matchSalt: state.matchSalt }), ...(state.seed && { seed: state.seed }), ...(state.saveName && { saveName: state.saveName }), ratingsRev: state.ratingsRev,
-    careerMode: state.careerMode, season: state.season, week: state.week, userClubId: clubId, clubs: world.clubs, freeAgents: world.freeAgents,
-    ...desk, academy: desk.academy.filter((p) => !taken.has(p.id)),
+    careerMode: state.careerMode, season: state.season, week: state.week, userClubId: clubId, clubs: world.clubs, freeAgents: [...world.freeAgents, ...left.free],
+    ...desk, academy: desk.academy.filter((p) => !taken.has(p.id)), ...(left.world && { academies: left.world }),
     chemistry: 62, brazilMilestones: state.brazilMilestones, nextSerial: state.nextSerial,
     majorInvites: state.majorInvites, spots: state.spots,
     // O que abriu nesta segunda abre de novo, com o clube certo dentro. Nenhum jogo dele foi visto.
@@ -1145,7 +1147,7 @@ function closeSettledWeek(state: FmCareerState): FmCareerState {
   next = advanceBootcamp(next);
   next = shiftChemistry(next, chemistryDrift(next));
   next = settleLoans(next);
-  next = expireWorkPlan(closeDepthWeek(advanceScouting(next)));
+  next = expireWorkPlan(closeAcademyWeek(closeDepthWeek(advanceScouting(next))));
   next = endHeldContracts(checkRankMilestone(next));
 
   next = next.week >= SEASON_WEEKS ? retireVeterans(startNewSeason(closeDueGoals(next, absWeek(next) + 1))) : { ...next, week: next.week + 1 };

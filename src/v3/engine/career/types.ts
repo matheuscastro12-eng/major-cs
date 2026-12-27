@@ -1,4 +1,5 @@
 // Contrato da carreira FM. Sem cartas, packs ou raridades: isso é do Ultimate Team.
+import type { AcademyWorld } from './academy/types.ts';
 import type { BenchedPlayer } from '../../data/marketNow.ts';
 import type { AcademyProspect, RealClub, RealPlayer, RegionId } from '../../data/realTeams.ts';
 import type { BrazilMilestone, CalendarState, FormatId, MajorStage, Tournament, VenueThemeId } from '../../data/tournaments.ts';
@@ -43,7 +44,10 @@ export interface ScoutingMission {
 export type ScoutOrder =
   | { do: 'FOCUS' | 'PROMOTE'; prospectId: string }
   | { do: 'WATCH'; region: RegionId }
-  | { do: 'KEEP' };
+  | { do: 'KEEP' }
+  | AcademyOrder;
+/** Resposta de uma carta do academy: o id é o da proposta ou, em PLAY e WAIT, o do garoto. */
+export interface AcademyOrder { do: 'ACADEMY'; act: 'ACCEPT' | 'REFUSE' | 'PLAY' | 'WAIT'; id: string }
 
 // ─── Mercado ─────────────────────────────────────────────────────────────────
 
@@ -414,7 +418,7 @@ export interface LegacyStaffState {
 export type InboxSender = 'DIRETORIA' | 'JOGADOR' | 'OLHEIRO' | 'IMPRENSA' | 'TECNICO' | 'TORNEIO';
 
 /** Destino interno de um recado. A interface resolve a rota; o motor nunca lê o assunto. */
-export type InboxLink = 'FINANCAS' | 'TATICA' | 'DEMO' | 'CALENDARIO' | 'ELENCO' | 'MERCADO' | 'HLTV' | 'AGENDA' | 'SEDE';
+export type InboxLink = 'FINANCAS' | 'TATICA' | 'DEMO' | 'CALENDARIO' | 'ELENCO' | 'MERCADO' | 'HLTV' | 'AGENDA' | 'SEDE' | 'ACADEMY';
 
 /** Tipo do informe, quando a mensagem não pede decisão. */
 export type InboxKind = 'PRE_JOGO' | 'SCOUT' | 'AGENDA' | 'SESSAO_LIVRE' | 'DEMO_PROPRIA';
@@ -809,8 +813,10 @@ export interface FmCareerState extends CalendarState {
   clubs: RealClub[];
   freeAgents: RealPlayer[];
   staff: StaffMember[];
-  /** Prospectos já revelados. */
+  /** O academy do clube: quem os olheiros revelaram e quem é da casa. */
   academy: AcademyProspect[];
+  /** A liga dos academies e a mesa do nosso. Save antigo ganha em openAcademies. */
+  academies?: AcademyWorld;
   scoutingMissions: ScoutingMission[];
   /** Mais recente primeiro. A resposta de cada proposta entra aqui. */
   negotiations: TransferNegotiation[];

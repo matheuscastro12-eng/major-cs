@@ -1,6 +1,8 @@
 // Ordens que saem das cartas da base: o trabalho individual com um garoto, os olheiros que ficam na região e a subida.
 import type { AcademyProspect, RegionId } from '../../../data/realTeams.ts';
 import { formatMoneyK } from '../../career.ts';
+import { academyOrderAnswer, academyOrderBlocker, giveAcademyOrder } from '../academy/trade.ts';
+import type { AcademyOrderBlocker } from '../academy/trade.ts';
 import { goalBaseK } from '../board.ts';
 import { hiddenProspects, MAX_MISSIONS, missionPlan, promoteAcademyProspect, STAFF_CATALOG } from '../market.ts';
 import { absWeek, ageGrowthFactor, book, changeOverall, getUserClub, MAX_ROSTER, pushInbox, pushNews, rngFor, weekOfYear } from '../shared.ts';
@@ -27,11 +29,12 @@ export const watchPlan = (state: FmCareerState): { weeks: number; names: number 
   return { weeks, names: names + 1 };
 };
 
-export type OrderBlocker = 'GONE' | 'AWAY' | 'CLOSED' | 'BUSY' | 'CEILING' | 'CASH' | 'FULL' | 'SLOTS' | 'EMPTY';
+export type OrderBlocker = AcademyOrderBlocker | 'GONE' | 'AWAY' | 'CLOSED' | 'BUSY' | 'CEILING' | 'CASH' | 'FULL' | 'SLOTS' | 'EMPTY';
 
 /** Por que a ordem não pode ser dada hoje. */
 export function orderBlocker(state: FmCareerState, order: ScoutOrder): OrderBlocker | null {
   if (order.do === 'KEEP') return null;
+  if (order.do === 'ACADEMY') return academyOrderBlocker(state, order);
   if (order.do === 'WATCH') {
     if (!hiddenProspects(state, order.region).length) return 'EMPTY';
     return state.scoutingMissions.length >= MAX_MISSIONS || state.scoutingMissions.some((m) => m.region === order.region) ? 'SLOTS' : null;
@@ -52,6 +55,7 @@ export function giveScoutOrder(state: FmCareerState, order: ScoutOrder): FmCaree
   switch (order.do) {
     case 'PROMOTE': return promoteAcademyProspect(state, order.prospectId);
     case 'WATCH': return watchRegion(state, order.region);
+    case 'ACADEMY': return giveAcademyOrder(state, order);
     case 'FOCUS': {
       const prospect = inAcademy(state, order.prospectId)!;
       const costK = focusCostK(state);
@@ -72,6 +76,7 @@ function watchRegion(state: FmCareerState, region: RegionId): FmCareerState {
 /** O que ficou combinado, para a carta já respondida. */
 export function orderAnswer(state: FmCareerState, order: ScoutOrder): string {
   if (order.do === 'KEEP') return 'Os nomes ficam na base.';
+  if (order.do === 'ACADEMY') return academyOrderAnswer(state, order);
   if (order.do === 'WATCH') {
     const { weeks, names } = watchPlan(state);
     return `Os olheiros ficam por lá. Em ${weeks} ${weeks === 1 ? 'semana' : 'semanas'} voltam com até ${names} nomes.`;

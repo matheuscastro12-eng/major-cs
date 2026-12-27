@@ -120,7 +120,8 @@ const post = (phone: BackstagePhone, ctx: Pick<PhoneContext, 'season' | 'week'>,
 /** Um torcedor comenta algo que o clube fez. */
 export const postFan = (phone: BackstagePhone, at: Pick<PhoneContext, 'season' | 'week'>, body: string, rng: Rng): BackstagePhone => post(phone, at, 'TORCIDA', body, rng);
 
-const dm = (phone: BackstagePhone, ctx: Pick<PhoneContext, 'season' | 'week'>, draft: Pick<PhoneMessage, 'from' | 'senderName' | 'body' | 'replies' | 'playerId'>): BackstagePhone => ({
+/** Uma mensagem direta para o técnico. */
+export const dm = (phone: BackstagePhone, ctx: Pick<PhoneContext, 'season' | 'week'>, draft: Pick<PhoneMessage, 'from' | 'senderName' | 'body' | 'replies' | 'playerId'>): BackstagePhone => ({
   ...phone, nextId: phone.nextId + 1,
   messages: [{ ...draft, id: `dm-${phone.nextId}`, season: ctx.season, week: ctx.week, read: false, answeredId: null }, ...phone.messages].slice(0, MESSAGE_LIMIT),
 });
