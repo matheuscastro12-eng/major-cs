@@ -86,3 +86,16 @@
 - Trava da segunda temporada: comprar continua sendo a ação principal. "Ou chame 2 amigos" vem abaixo, separado por uma linha, com contagem "0 de 2", duas barras e o link da pessoa. O mesmo painel serve à tela `#convite` e a Sua conta.
 - Card de campeão: 1600×900, foto da arena em corte diagonal, troféu do circuito, clube, evento, temporada e o link. Sai no tema da tela, claro ou escuro, e aparece pronto no passo do título.
 - Apoio no X: faixa dentro da Visão Geral, só depois de zebra ou semifinal vencida. Nunca abre por cima, nunca aparece no título (ali o pedido é o card), em derrota, na partida ou na trava. Diz que não dá prêmio.
+
+## 27/12/2026: trava dos três campeonatos e tela de compra (modo autônomo)
+- Pedido do Matheus: de 13 pessoas que chegaram à trava, nenhuma abriu o checkout; dentro dele, 6 de 8 compraram. O que muda é a trava e o caminho até o Pix. Preço, cobrança e regras da conta ficam iguais.
+- Mantido: fontes, tokens, botões, a coluna de texto com o palco ao lado, a foto da arena, o convite de amigos depois da compra. Só a composição muda, sem mockups: a sessão rodou sem o Matheus na conversa, e a direção fica pendente do olhar dele no PR.
+- Defeitos medidos no antes: em 390 px a carreira só aparecia depois de 1.350 px, abaixo do convite; o botão da trava ficava depois de quatro parágrafos; na compra o e-mail vinha depois da lista; a cor da sede trocava entre a trava e a compra.
+- Trava: o palco passa a ser a carreira (próximo campeonato em letra grande, clube, séries, ranking, os cinco titulares e as três campanhas). No celular ele vem primeiro, compacto. Na coluna: título, preço, botão com o preço, e só depois a lista do que a conta dá.
+- Compra: preço, e-mail e Pix antes da lista. Quem vem da carreira vê o mesmo palco e a mesma cor de sede.
+- Só entra dado que o save tem: sem títulos, a linha de títulos some; save antigo sem campanhas mostra o resto.
+- Direções descartadas, sem código: pagar dentro da própria trava (ao confirmar, a trava some e leva junto o comprovante e a criação da senha) e janela por cima do jogo (não cabe a carreira em 390 px).
+- Movimento: nada novo.
+- Corrigido na revisão: botão da trava fora da tela com as barras do navegador (agora cabe em 390×664), nomes de jogador cortados, retratos pequenos e desalinhados do nome, data colada no rótulo.
+- Revisão: 1440×900, 820×1100, 390×844 e 390×664 sem rolagem lateral e sem erro no console; tema claro, alemão, nome de clube longo e save antigo sem campanhas conferidos em captura.
+- Não testado: celular e leitor de tela reais, teclado virtual do iPhone. Contraste não foi medido: as cores são os tokens que já existiam. `/unslop` não foi rodado.

@@ -2,13 +2,14 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { LEGAL_PATHS } from "../../../legal";
-import { AccountError, beginCheckout, beginPix, emailSignup, getToken, refreshAccount, useAccount } from "../../../state/account";
-import { setCheckoutSrc, trackCheckoutBlocked, trackCheckoutError, trackCheckoutOpen, trackPaywallView, trackSignup } from "../../../state/track";
+import { AccountError, beginCheckout, beginPix, emailSignup, getToken, refreshAccount, useAccount, useAccountStore } from "../../../state/account";
+import { setCheckoutSrc, trackCheckoutBlocked, trackCheckoutError, trackCheckoutFormAbandon, trackCheckoutOpen, trackCheckoutView, trackPaywallView, trackPixCharge, trackSignup } from "../../../state/track";
 import { useI18n } from "../../i18n";
 import Field from "./Field";
 import { leaveForCard } from "./card";
 import Gives from "./Gives";
 import { useOffer, usePriceTag } from "./offer";
+import Price from "./Price";
 import PixPay from "./PixPay";
 import type { Bill } from "./PixPay";
 import { EMAIL, SUPPORT } from "./trouble";
@@ -45,6 +46,9 @@ export default function Buy({ email, back, write, method, settling }: {
     { up } = useOffer(),
     form = useRef<HTMLFormElement>(null),
     carded = useRef(false),
+    typed = useRef(false),
+    /** Já há cobrança, ou a pessoa voltou de uma: sair daqui não é largar o formulário. */
+    billed = useRef(!!settling),
     [bill, open] = useState<Bill | null>(null),
     { busy, trouble, tell, ask } = useAsk(form),
     // O Pix só existe no Brasil.
@@ -52,10 +56,30 @@ export default function Buy({ email, back, write, method, settling }: {
 
   useEffect(() => {
     // O primeiro lugar que trouxe a pessoa até aqui vence.
-    setCheckoutSrc("v3-conta");
+    setCheckoutSrc("v3-conta", true);
     if (!up) return;
     trackPaywallView("v3-conta");
+    if (billed.current) return;
+    trackCheckoutView();
+    const opened = Date.now();
+    let told = false;
+    const end = () => {
+      const seconds = (Date.now() - opened) / 1000;
+      // Menos de um segundo é passagem, não desistência.
+      if (told || billed.current || carded.current || seconds < 1 || useAccountStore.getState().account?.paid) return;
+      told = true;
+      trackCheckoutFormAbandon(seconds, typed.current);
+    };
+    // Fechar a aba não desmonta a tela.
+    window.addEventListener("pagehide", end);
+    return () => {
+      window.removeEventListener("pagehide", end);
+      end();
+    };
   }, [up]);
+  useEffect(() => {
+    typed.current = !!email.trim();
+  }, [email]);
 
   /** Quem vai pagar é a conta que já está neste navegador, ou um cadastro novo feito só com o e-mail. */
   async function asPayer<T>(begin: () => Promise<T>): Promise<T> {
@@ -82,8 +106,11 @@ export default function Buy({ email, back, write, method, settling }: {
         if (by === "pix") {
           const charge = await asPayer(beginPix);
           // null: esta conta já estava paga.
-          if (charge) open({ charge, at: Date.now() });
-          else await refreshAccount();
+          if (charge) {
+            billed.current = true;
+            trackPixCharge(charge.brCode);
+            open({ charge, at: Date.now() });
+          } else await refreshAccount();
         } else {
           const url = await asPayer(beginCheckout);
           if (!url) return void (await refreshAccount());
@@ -137,10 +164,7 @@ export default function Buy({ email, back, write, method, settling }: {
   return (
     <>
       <Title key="buy">{t("perk.buyTitle")}</Title>
-      <Gives short />
-      <p className="enter-price" data-wait={!price || undefined}>
-        <b>{price || "0"}</b> {t("account.once")}
-      </p>
+      <Price />
       <form ref={form} noValidate onSubmit={submit}>
         <Field
           label={t("account.email")}
@@ -169,7 +193,9 @@ export default function Buy({ email, back, write, method, settling }: {
             </button>
           ))}
         </div>
+        {order[0] === "pix" && <p className="enter-how">{t("account.pixNote")}</p>}
       </form>
+      <Gives short />
     </>
   );
 }

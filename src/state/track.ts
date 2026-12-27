@@ -42,6 +42,9 @@ const FUNNEL_TYPES = new Set([
   'pix_confirmed',
   // indicação e pedido de apoio no X: no máximo um punhado por pessoa
   'career_step',
+  // da trava ao Pix, e os primeiros passos da carreira: um por clique, por cobrança ou por carreira
+  'paywall_cta_clicked', 'checkout_view', 'checkout_form_abandon', 'pix_charge_created',
+  'career_hub_opened', 'first_match_started', 'first_match_finished', 'week_2_reached',
   'invite_link', 'support_view', 'support_click', 'support_done', 'support_later',
 ]);
 // Marcos que valem 1x por sessão do navegador (sessionStorage, então F5 não
@@ -132,13 +135,16 @@ export function track(type: string, data: Record<string, unknown> = {}): void {
     fetch('/api/track', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ type, sid: sessionId(), data: withOfferVariant(type, withShareRef(type, data)) }),
+      body: JSON.stringify({ type, sid: sessionId(), data: { mobile: isMobile(), ...withOfferVariant(type, withShareRef(type, data)) } }),
       keepalive: true,
     }).catch(() => {});
   } catch {
     /* offline/dev: ignora */
   }
 }
+
+/** O mesmo corte da visita e da presença: as taxas por aparelho se comparam entre si. */
+const isMobile = (): boolean => typeof window !== 'undefined' && window.innerWidth < 720;
 
 function withShareRef(type: string, data: Record<string, unknown>): Record<string, unknown> {
   if (!REF_TYPES.has(type) || data.ref !== undefined) return data;
@@ -231,8 +237,18 @@ export function paywallTrigger(src: string): PaywallTrigger {
   return 'surface';
 }
 
-/** Marca a origem (CTA clicado) que levou ao checkout. First-touch: só grava se vazio. */
-export function setCheckoutSrc(src: string): void {
+// `src` é o PRIMEIRO lugar que mostrou a conta na sessão; `from` é o ÚLTIMO, de onde a pessoa saiu para a compra. Quem viu a
+// oferta no menu e só comprou na trava tem src 'v3-menu' e from 'v3-campeonatos'.
+const FROM_KEY = 'rtm-funnel-from';
+let memoryFrom = '';
+
+/** Marca a origem (CTA clicado) que levou ao checkout. First-touch: só grava se vazio.
+ *  fallback: a própria tela de compra, que só vale quando nenhum outro lugar trouxe a pessoa. */
+export function setCheckoutSrc(src: string, fallback = false): void {
+  if (!fallback) {
+    memoryFrom = src;
+    try { sessionStorage.setItem(FROM_KEY, src); } catch { /* storage bloqueado: fica em memória */ }
+  }
   if (getCheckoutSrc()) return;
   memorySrc = src;
   try { sessionStorage.setItem(SRC_KEY, src); } catch { /* storage bloqueado: fica em memória */ }
@@ -242,17 +258,47 @@ function getCheckoutSrc(): string {
   try { return sessionStorage.getItem(SRC_KEY) || memorySrc; } catch { return memorySrc; }
 }
 
+function getCheckoutFrom(): string {
+  try { return sessionStorage.getItem(FROM_KEY) || memoryFrom; } catch { return memoryFrom; }
+}
+const origin = () => { const src = getCheckoutSrc() || 'direto'; return { src, from: getCheckoutFrom() || src }; };
+
+/** Clicou no botão principal da trava. */
+export function trackPaywallCta(src: string): void {
+  setCheckoutSrc(src);
+  track('paywall_cta_clicked', origin());
+}
+/** A tela de compra abriu, com o e-mail e os botões de pagar. 1x por sessão por origem. */
+export function trackCheckoutView(): void {
+  const at = origin();
+  if (!seenOnce(`checkout_view:${at.from}`)) track('checkout_view', at);
+}
+/** Saiu da tela de compra sem gerar cobrança. typed: chegou a escrever um e-mail (o e-mail nunca vai). */
+export function trackCheckoutFormAbandon(secondsOpen: number, typed: boolean): void {
+  track('checkout_form_abandon', { ...origin(), secondsOpen: Math.round(secondsOpen), typed });
+}
+/** O servidor devolveu um Pix. Ele pode devolver a mesma cobrança duas vezes: cada código conta uma vez por sessão. */
+export function trackPixCharge(brCode: string | null): void {
+  if (brCode && seenOnce(`pix_charge:${brCode.slice(-24)}`)) return;
+  track('pix_charge_created', origin());
+}
+/** O Pix caiu com a tela aberta: mesma origem do pix_charge_created, para a conta de gerado e pago. */
+export function trackPixConfirmed(secondsOpen: number): void {
+  track('pix_confirmed', { ...origin(), where: 'v3', secondsOpen: Math.round(secondsOpen) });
+}
+
 /** A UI de pagamento da vitalícia abriu de verdade (redirect Stripe ou QR Pix). */
 export function trackCheckoutOpen(method: 'stripe' | 'pix'): void {
   if (method === 'pix') resetPixCheckout(); // abertura nova do QR: copiar volta a contar
   // product: este checkout é só o da conta vitalícia; coins e Passe vão no
   // ult_funnel (purchase_intent {product_kind}).
-  track('checkout_open', { src: getCheckoutSrc() || 'direto', method, product: 'vitalicia' });
+  track('checkout_open', { ...origin(), method, product: 'vitalicia' });
 }
 
 /** QR Pix da vitalícia fechado sem pagamento confirmado (best-effort). */
-export function trackCheckoutAbandon(method: 'stripe' | 'pix', secondsOpen: number): void {
-  const base = { src: getCheckoutSrc() || 'direto', method, secondsOpen: Math.round(secondsOpen) };
+export function trackCheckoutAbandon(method: 'stripe' | 'pix', secondsOpen: number, closed = false): void {
+  // closed: fechou a aba ou saiu do site. Até dez/2026 só contava quem trocava de tela dentro do jogo.
+  const base = { ...origin(), closed, method, secondsOpen: Math.round(secondsOpen) };
   track('checkout_abandon', method === 'pix' ? { ...base, ...pixAbandonData() } : base);
 }
 
@@ -357,6 +403,23 @@ export function trackRtpDemo(step: RtpDemoStep, week?: number): void {
 export function trackCareerStep(far: number, paid: boolean): void {
   if (seenOnce(`career_step_${far}`)) return;
   track('career_step', { step: far ? 'week' : 'created', far, paid });
+}
+
+// ─── Primeiros passos da carreira ───────────────────────────────────────────
+// Entre criar a carreira e a semana 2, onde mais gente para. Um de cada por carreira neste aparelho.
+export type CareerMilestone = 'career_hub_opened' | 'first_match_started' | 'first_match_finished' | 'week_2_reached';
+const MILESTONES_KEY = 'rtm-v3-marcos';
+const memoryMilestones = new Set<string>();
+export function trackCareerMilestone(step: CareerMilestone, career: string, data: Record<string, string | number | boolean> = {}): void {
+  const key = `${step}:${career}`;
+  if (memoryMilestones.has(key)) return;
+  memoryMilestones.add(key);
+  try {
+    const list = JSON.parse(localStorage.getItem(MILESTONES_KEY) ?? '[]') as string[];
+    if (list.includes(key)) return;
+    localStorage.setItem(MILESTONES_KEY, JSON.stringify([...list, key].slice(-80)));
+  } catch { /* storage bloqueado ou estragado: vale o que está em memória */ }
+  track(step, data);
 }
 
 // [U02] FUNIL DO ULTIMATE — eventos de MARCO, um tipo só ('ult_funnel') com

@@ -85,9 +85,13 @@
 .enter-form > .enter-acts { margin-top: 24px; }
 .rtm .enter .action { width: 100%; min-height: 56px; font-size: 20px; }
 .rtm .enter .second { min-height: 52px; }
-.rtm .enter-price { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; margin: 16px 0 8px; color: var(--white); }
+.rtm .enter-price { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; margin: 16px 0 8px; color: var(--white); font: 400 16px/24px var(--sans); }
 .enter-price b { font: 800 60px/60px var(--display); letter-spacing: -0.02em; }
 .enter-price[data-wait] { visibility: hidden; }
+.rtm .enter-cost p:last-child, .rtm .enter-how { margin: 0; color: var(--muted); font: 400 15px/22px var(--sans); }
+.enter-cost + .enter-acts, .enter-cost + form { margin-top: 20px; }
+.enter-else { display: flex; flex-wrap: wrap; gap: 0 28px; margin-top: 8px; }
+.enter[data-gate] .gives, .enter-form form + .gives { margin-top: 24px; padding-top: 24px; border-top: 1px solid var(--line); }
 .rtm .enter-law { display: flex; flex-wrap: wrap; gap: 0 12px; margin: 0; color: var(--muted); font: 400 14px/22px var(--sans); }
 .rtm .enter-law a { color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; }
 .receipt { display: grid; justify-items: start; gap: 2px; margin: 20px 0; }
@@ -102,10 +106,22 @@
 .enter-stage .save-face { width: min(460px, 100%); padding: 12px 24px 12px 12px; border-radius: 2px; background: #0a0f17f2; }
 .enter-stage .save-face[data-empty] { background: #0a0f1799; }
 
-/* A parada da temporada 2: o ano em números, em cima da carreira. */
-.gate-year { display: grid; gap: 14px; width: min(460px, 100%); margin: 0; padding: 20px 24px; border-radius: 2px; background: #0a0f17f2; }
-.gate-year dt { color: var(--muted); font: 500 15px/20px var(--sans); }
-.gate-year dd { margin: 0; font: 800 32px/36px var(--display); }
+/* O palco da trava: o campeonato que vem, em letra de cartaz, e a carreira que segue até ele. */
+.enter-stage[data-career] { gap: 24px; }
+.stage-next { max-width: 620px; }
+.rtm .stage-next p { margin: 0; color: #fff; font: 600 16px/24px var(--sans); }
+.stage-next h2 { margin: 4px 0 8px; font: 800 64px/60px var(--display); letter-spacing: -0.01em; text-wrap: balance; }
+.stage-career { display: grid; gap: 18px; width: min(560px, 100%); padding: 20px; border-radius: 2px; background: #0a0f17f2; }
+.stage-career .save-face { width: auto; padding: 0; background: none; }
+.stage-facts { display: flex; flex-wrap: wrap; gap: 12px 32px; margin: 0; }
+.stage-career dt { color: var(--muted); font: 500 14px/20px var(--sans); }
+.stage-career dd { margin: 0; font: 800 26px/30px var(--display); }
+.stage-five { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.stage-five li { display: grid; min-width: 0; }
+.enter-stage .stage-five .portrait { width: 100%; }
+.stage-five b { overflow: hidden; padding-top: 6px; text-align: center; font: 600 14px/20px var(--sans); text-overflow: ellipsis; white-space: nowrap; }
+.stage-runs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 16px; margin: 0; }
+.stage-runs dd { font-size: 22px; line-height: 26px; }
 
 /* Um save */
 .save-face { display: grid; grid-template-columns: 52px minmax(0, 1fr); align-items: center; gap: 16px; }
@@ -220,8 +236,29 @@ dialog.sheet.acct.choice { width: min(860px, 100vw - 24px); }
   .save-notice .second { order: 2; }
 }
 
-/* Telefone: a temporada em duas colunas iguais, com o número inteiro dentro da sua */
-@media (max-width: 480px) {
-  .gate-year { gap: 12px; padding: 16px; }
-  .gate-year dd { font-size: 26px; line-height: 30px; }
+/* Numa coluna só, a trava começa pela carreira. O preço e o botão ainda cabem na primeira tela do celular. */
+@media (max-width: 960px) {
+  .enter[data-gate] .enter-stage[data-career] { order: -1; gap: 12px; padding: 16px var(--gutter); }
+  .enter[data-gate] .enter-form h1 { margin-top: 12px; }
+  .stage-next h2 { font-size: 40px; line-height: 40px; }
+}
+@media (max-width: 600px) {
+  /* Com as barras do navegador sobram uns 660 px: o nome do evento e a data dividem a linha, e os números vão ao lado do clube. */
+  .stage-next { display: grid; grid-template-columns: 1fr auto; gap: 0 12px; width: 100%; max-width: none; }
+  .rtm .stage-next p { font-size: 14px; line-height: 20px; }
+  .stage-next p + h2 { grid-area: 2 / 1 / auto / -1; margin: 2px 0 0; font-size: 32px; line-height: 34px; }
+  .stage-career { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px 16px; padding: 10px 12px; }
+  .stage-career .save-face { grid-template-columns: 40px minmax(0, 1fr); gap: 10px; }
+  .stage-career .save-crest { width: 40px; height: 40px; }
+  .stage-career .save-crest .crest { width: 32px; height: 32px; }
+  .stage-career .save-face b { font-size: 20px; line-height: 22px; }
+  .stage-career .save-face div > span, .stage-runs { display: none; }
+  .stage-facts { flex-wrap: nowrap; gap: 16px; }
+  .stage-career dt { font-size: 13px; line-height: 16px; }
+  .stage-career dd { font-size: 20px; line-height: 24px; }
+  .stage-five { grid-column: 1 / -1; gap: 2px; }
+  .stage-five b { padding-top: 2px; font-size: 12px; line-height: 16px; letter-spacing: -0.02em; }
+  .enter[data-gate] .enter-form { padding-top: 8px; }
+  .enter[data-gate] .enter-form h1 { margin-bottom: 8px; font-size: 36px; line-height: 36px; }
+  .enter[data-gate] .enter-price { margin-block: 8px 4px; }
 }
