@@ -30,13 +30,17 @@ export function assetVersions(root: string): Record<string, string> {
   return Object.fromEntries([...groups].map(([group, hash]) => [group, hash.digest('hex').slice(0, 10)]));
 }
 
-/** Endereço público do bucket do R2 com maps3d/ e models/. */
+/**
+ * Endereço público do bucket do R2 com maps3d/ e models/. Quem o abastece é scripts/sync-r2-assets.ts.
+ * Quando assets.roadtomajor.com.br estiver ativo no bucket, basta apontar VITE_R2_ASSETS_URL para ele (ou trocar aqui):
+ * o connect-src do vercel.json já o libera.
+ */
 export const R2_URL = 'https://pub-3ab0edd673bf468d9c1d5202f725669d.r2.dev';
 
 /** De onde o site baixa mapas e modelos. VITE_R2_ASSETS_URL troca o bucket; vazia, volta para a própria origem (''). */
 export const remoteHost = (override: string | undefined): string => (override ?? R2_URL).trim().replace(/\/+$/, '');
 
-/** Tamanho de cada arquivo que vem do R2, por caminho. */
+/** Tamanho de cada arquivo que vem do R2, por caminho. É o de public/, aberto: o download é menor, e a barra de carga só precisa da ordem de grandeza. */
 export const remoteSizes = (root: string): Record<string, number> =>
   Object.fromEntries(filesIn(root).filter((path) => REMOTE_ROOTS.some((dir) => path.startsWith(`${dir}/`))).map((path) => [path, statSync(join(root, path)).size]));
 
@@ -45,15 +49,21 @@ export function dropRemote(root: string): void {
   for (const dir of REMOTE_ROOTS) rmSync(join(root, dir), { recursive: true, force: true });
 }
 
+/** O arquivo como deve ser servido: em gzip, se for binário ainda aberto e perder pelo menos 10%. Senão, o mesmo `raw`. */
+export function packed(path: string, raw: Uint8Array, gzip: (data: Uint8Array) => Uint8Array = (data) => gzipSync(data, { level: 9 })): Uint8Array {
+  if (!BINARY.test(path) || (raw[0] === 0x1f && raw[1] === 0x8b)) return raw;
+  const small = gzip(raw);
+  return small.length > raw.length * 0.9 ? raw : small;
+}
+
 /** Comprime no lugar o que perde pelo menos 10%. Devolve os bytes de antes e de depois dos arquivos que mudaram. */
 export function packAssets(root: string): { files: number; before: number; after: number } {
   const sum = { files: 0, before: 0, after: 0 };
   for (const path of filesIn(root)) {
     if (!BINARY.test(path)) continue;
     const raw = readFileSync(join(root, path));
-    if (raw[0] === 0x1f && raw[1] === 0x8b) continue;
-    const small = gzipSync(raw, { level: 9 });
-    if (small.length > raw.length * 0.9) continue;
+    const small = packed(path, raw);
+    if (small === raw) continue;
     writeFileSync(join(root, path), small);
     sum.files++;
     sum.before += raw.length;
