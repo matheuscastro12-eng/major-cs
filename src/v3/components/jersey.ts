@@ -1,5 +1,6 @@
 // De quem é a camisa: clube de origem de cada foto e o corpo que veste os reforços.
 import { isWholePhoto, playerPhoto } from "../data/playerPhotos";
+import { fits } from "./fitFace";
 import { REAL_CLUBS, getClubById } from "../data/realTeams";
 import type { RealClub } from "../data/realTeams";
 
@@ -10,17 +11,19 @@ export const shirtClub = (nick: string): string | undefined => origin.get(key(ni
 
 /**
  * Quem empresta o corpo em cada clube: a foto dele mostra a camisa certa. Conferido foto a foto em 27/12/2026.
+ * Melhor quem não tem barba nem cabelo comprido: o queixo e o pescoço dele aparecem sob o rosto novo.
+ * Mudou alguém daqui ou entrou foto nova, rode scripts/measure-portraits.py.
  * Não precisa jogar no clube hoje: basta vestir a camisa. Trocou a foto de alguém daqui, olhe antes se a camisa continua a mesma.
  * De fora, por não haver foto com a camisa deles: Sharks (hoje DENDELE), 3DMAX (hoje Envy), magic, JiJieHao e boa parte dos clubes menores.
  */
 const LENDER: Record<string, string> = {
   // Topo do ranking.
-  vitality: "ZywOo", spirit: "donk", furia: "FalleN", navi: "Aleksib", mouz: "xertioN", falcons: "m0NESY", mongolz: "bLitz", aurora: "woxic", g2: "huNter-", faze: "jcobbb",
-  liquid: "Jorko", astralis: "Staehr", big: "tabseN", heroic: "nilo", fnatic: "jambo", nip: "sjuush", fut: "dem0n", betboom: "Boombl4", "100thieves": "poiii", eternalfire: "MisteM",
+  vitality: "ropz", spirit: "zont1x", furia: "molodoy", navi: "iM", mouz: "xertioN", falcons: "m0NESY", mongolz: "bLitz", aurora: "XANTARES", g2: "huNter-", faze: "jcobbb",
+  liquid: "Jorko", astralis: "Staehr", big: "tabseN", heroic: "nilo", fnatic: "jambo", nip: "xKacpersky", fut: "dem0n", betboom: "zorte", "100thieves": "poiii", eternalfire: "MisteM",
   parivision: "zweih", virtuspro: "fame", gamerlegion: "Tauson", b8: "npl", m80: "s1n", nrg: "Jeorge", wildcard: "nEMANHA", flyquest: "INS", nemiga: "khaN", "1win": "reyoz",
   hotu: "frontales", sinners: "MoDo", sangal: "puuha", k27: "X5G7V", tyloo: "Mercury", lynnvision: "Westmelon", bcgame: "Magisk", saw: "MUTiRiS", "9ine": "flayy",
   // Brasil e vizinhos.
-  mibr: "venomzera", legacy: "dumau", imperial: "VINI", pain: "biguzera", "9z": "max", bestia: "buda", luminosity: "lux", galorys: "destiny", shinden: "tom1jed", bountyhunters: "ponter",
+  mibr: "nqz", legacy: "latto", imperial: "VINI", pain: "snow", "9z": "max", bestia: "buda", luminosity: "lux", galorys: "destiny", shinden: "tom1jed", bountyhunters: "ponter",
   gremio: "s1lent", barca: "zmb",
   // Circuito.
   nemesis: "mag1k3Y", betclic: "Prism", alliance: "twist", nucleartigeres: "tronic", metizport: "stanislaw", nexus: "fNk", fokus: "podi", phantom: "TMB", unity: "Sn0w", wbt: "tyr1k",
@@ -46,8 +49,9 @@ export function hasMoved(nick: string, clubId: string, club: Pick<RealClub, "log
 /** O rosto de quem chegou cabe no corpo de um colega: o retrato aparece com a camisa de agora. Sem isso, fica a foto de antes. */
 export function dressesUp(nick: string, clubId: string): boolean {
   const from = shirtClub(nick),
-    own = playerPhoto(nick);
-  return !!from && from !== clubId && !!own && !isWholePhoto(own) && !!shirtPhoto(clubId);
+    own = playerPhoto(nick),
+    body = shirtPhoto(clubId);
+  return !!from && from !== clubId && !!own && !isWholePhoto(own) && !!body && fits(body, own);
 }
 
 /** Luz de uma cor, de 0 a 1, como a WCAG mede. */
