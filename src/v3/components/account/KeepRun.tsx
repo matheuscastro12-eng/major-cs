@@ -26,11 +26,11 @@ export default function KeepRun({ club, moment, played }: { club: string; moment
   return (
     <section className="run-keep" aria-labelledby="run-keep">
       <div>
-        <h3 id="run-keep">{t(moment === "titulo" ? "account.keepTrophy" : "account.keepRun")}</h3>
+        <h3 id="run-keep">{t("perk.buyTitle")}</h3>
         {gated && <p><b>{t("account.freeCups", { n: Math.min(played, PLANS.free.cups), total: PLANS.free.cups })}</b></p>}
-        <p>{t("account.keepRunText", { club })}</p>
+        <p>{t("account.keepRunText", { club })} {t("perk.also")}</p>
       </div>
-      <a href="#entrar/criar" onClick={() => setCheckoutSrc("v3-campanha")}>{t("account.keep")}</a>
+      <a href="#entrar/criar" onClick={() => setCheckoutSrc("v3-campanha")}>{t("saves.buy")}</a>
       <p><b>{price}</b> {t("account.once")}</p>
     </section>
   );

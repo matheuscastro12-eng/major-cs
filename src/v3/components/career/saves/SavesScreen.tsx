@@ -174,7 +174,7 @@ export default function SavesScreen({ desk, s }: { desk: CareerDesk; s: FmCareer
       <div className="arr-foot">
         <a className="fm-choice" href={s ? fmHref("hub") : "#hub"}><Icon name="Voltar" size={18} /> <span>{t("data.icon.voltar")}</span></a>
         <p />
-        {used < limit && <a className="fm-cta" href={pickHref(false)}>{t("saves.new")} <Icon name="Avançar" size={20} /></a>}
+        {(used < limit || !paid) && <a className="fm-cta" href={pickHref(false)}>{t("saves.new")} <Icon name="Avançar" size={20} /></a>}
       </div>
     </div>
   );

@@ -6,7 +6,7 @@ import { tryCanvas } from './textures.ts';
 import type { CanvasSurface } from './textures.ts';
 
 /** O que o uniforme precisa saber do clube. Sem `logoUrl`, vai o escudo desenhado, o mesmo do placar. */
-export type ClubBadge = Pick<ClubInfo, 'tag' | 'primaryColor' | 'secondaryColor' | 'accentColor'> & { id?: string; logoUrl?: string };
+export type ClubBadge = Pick<ClubInfo, 'tag' | 'primaryColor' | 'secondaryColor' | 'accentColor' | 'crest'> & { id?: string; logoUrl?: string };
 /** Os dois clubes da partida: o do usuário e o rival. Sem o clube, a faixa fica cinza e o remendo, liso. */
 export interface MatchClubs { home: ClubBadge | null; rival: ClubBadge | null }
 
@@ -170,7 +170,7 @@ export class ClubWear {
       this.nicks = ten.map((u) => u.nick);
       [clubs?.home ?? null, clubs?.rival ?? null].forEach((club, i) => {
         const nicks = this.nicks.slice(i * FIVE, (i + 1) * FIVE);
-        const name = club ? [club.id, club.tag, club.primaryColor, club.secondaryColor, club.accentColor, club.logoUrl, ...nicks].join() : '';
+        const name = club ? [club.id, club.tag, club.primaryColor, club.secondaryColor, club.accentColor, club.logoUrl, club.crest && Object.values(club.crest).join('/'), ...nicks].join() : '';
         if (name === this.names[i]) return;
         this.names[i] = name;
         this.kits[i].dispose();

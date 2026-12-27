@@ -27,6 +27,13 @@ export function useLoad<T>(load: () => Promise<T | null>) {
   }, [load]);
   return result?.load === load ? result.value : undefined;
 }
+/** Como useLoad, mas a lista anterior fica na tela, apagada, até a próxima chegar. */
+export function useList<T>(load: () => Promise<T | null>) {
+  const now = useLoad(load),
+    [shown, keep] = useState<T | null>();
+  if (now !== undefined && now !== shown) keep(now);
+  return { data: now === undefined ? shown : now, busy: now === undefined };
+}
 export const loading = (v: unknown) =>
   v === null
     ? 'Falha ao carregar. Verifique sua sessão e atualize.'

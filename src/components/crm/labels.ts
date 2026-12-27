@@ -80,6 +80,11 @@ const SOURCES: Record<string, string> = {
   direto: 'Sem origem',
   'v3-hub': 'Início · convite para criar conta',
   'v3-campanha': 'Fim de campeonato · guardar a campanha',
+  'v3-escudo': 'Editor de escudo e cores',
+  'v3-historia': 'História da carreira',
+  'v3-menu': 'Menu da carreira · placa',
+  'v3-visao': 'Visão geral · card',
+  'v3-resultado': 'Fim de partida · card',
   'v3-conta': 'Tela de compra',
   'v3-campeonatos': 'Trava · depois de 3 campeonatos',
   'v3-temporada-2': 'Trava · segunda temporada do clube',
@@ -125,3 +130,14 @@ const SOURCES: Record<string, string> = {
   leaderboard: 'Ranking',
 };
 export const sourceName = (s: string) => SOURCES[s] ?? s;
+export function relative(s: string | null) {
+  if (!s) return 'Sem atividade';
+  const m = Math.max(0, Math.floor((Date.now() - Date.parse(s)) / 60000));
+  return m < 1
+    ? 'Agora'
+    : m < 60
+      ? 'Há ' + m + ' min'
+      : m < 1440
+        ? 'Há ' + Math.floor(m / 60) + ' h'
+        : 'Há ' + Math.floor(m / 1440) + ' d';
+}

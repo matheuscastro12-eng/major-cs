@@ -28,6 +28,8 @@ export default function PlanPanel({ used }: { used: number }) {
         <tbody>
           <tr><th scope="row">{t("saves.planSaves")}</th><td>{count(PLANS.free.saves)}</td><td>{count(PLANS.paid.saves)}</td></tr>
           {cups && <tr><th scope="row">{t("saves.planSeasons")}</th><td>{count(PLANS.free.cups)}</td><td>{count(PLANS.paid.cups)}</td></tr>}
+          <tr><th scope="row">{t("look.title")}</th><td>{t("perk.no")}</td><td>{t("perk.yes")}</td></tr>
+          <tr><th scope="row">{t("hist.whole")}</th><td>{t("perk.no")}</td><td>{t("perk.yes")}</td></tr>
         </tbody>
       </table>
       {up && (

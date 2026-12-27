@@ -1,0 +1,47 @@
+/* História da carreira: os números em cima, os campeonatos em fila, e ao lado quem jogou. */
+.fm-shell .hs h1 { margin: 16px 0 4px; }
+.fm-shell .hs h1:focus { outline: none; }
+.fm-shell .hs h2 { margin: 0 0 8px; }
+.hs-sum { display: flex; flex-wrap: wrap; gap: 12px 48px; margin: 20px 0 28px; }
+.hs-sum div { display: flex; flex-direction: column-reverse; }
+.hs-sum dt { color: var(--gray); font: 500 15px/20px var(--sans); }
+.hs-sum dd { margin: 0; color: var(--white); font: 800 64px/60px var(--display); font-variant-numeric: tabular-nums; }
+.hs-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); gap: 24px 40px; align-items: start; }
+.fm-shell .hs-body > section { margin: 0; }
+.hs-body > .hs-side:only-child { grid-column: 1 / -1; }
+.hs-list { margin: 0; padding: 0; list-style: none; }
+.hs-cup { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 2px 16px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
+.hs-mark { display: grid; place-items: center; width: 56px; height: 56px; }
+.hs-mark img, .hs-mark .crest { width: 40px; height: 40px; object-fit: contain; }
+.hs-cup[data-won] .hs-mark img { width: 56px; height: 56px; }
+.fm-shell .hs-cup h3 { margin: 0; font: 700 22px/26px var(--display); }
+.hs-cup h3 a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.hs-cup p { margin: 0; color: var(--gray); font: 400 14px/20px var(--sans); }
+.hs-place { text-align: end; }
+.hs-place b { display: block; color: var(--white); font: 700 22px/26px var(--display); }
+.hs-cup[data-won] .hs-place b { color: var(--tr); }
+[data-color-mode="light"] .hs-cup[data-won] .hs-place b { color: #7a5300; }
+.hs-five { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 4px 0 0; padding: 0; list-style: none; color: var(--gray); font: 500 14px/20px var(--sans); font-variant-numeric: tabular-nums; }
+.hs-five b { color: var(--white); font-weight: 600; }
+.hs-five em { margin-inline-start: 6px; color: var(--accent); font: 700 13px/18px var(--sans); }
+.fm-shell .hs-side { padding: 20px; border-radius: 6px; background: var(--panel); }
+.hs-best { margin: 0 0 12px; color: var(--gray); font: 400 15px/22px var(--sans); }
+.hs-best b { display: block; color: var(--white); font: 800 44px/44px var(--display); }
+.hs-side table { width: 100%; margin: 0 0 24px; border-collapse: collapse; }
+.fm-shell .hs-side :is(th, td) { padding: 7px 0 7px 10px; border: 0; border-top: 1px solid var(--line); background: none; color: var(--white); font: 500 14px/20px var(--sans); font-variant-numeric: tabular-nums; letter-spacing: 0; text-align: end; text-transform: none; }
+.fm-shell .hs-side thead th { border-top: 0; color: var(--gray); }
+.fm-shell .hs-side :is(th, td):first-child { padding-inline-start: 0; text-align: start; }
+.hs-share { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+.fm-shell .hs-share .fm-cta { width: auto; padding-inline: 20px; }
+.hs-share [role="status"] { color: var(--gray); font: 400 14px/20px var(--sans); }
+
+@container fm-work (width < 860px) {
+  .hs-body { grid-template-columns: minmax(0, 1fr); }
+}
+@container fm-work (width < 560px) {
+  .hs-sum { gap: 12px 28px; }
+  .hs-sum dd { font-size: 44px; line-height: 44px; }
+  .hs-cup { grid-template-columns: 44px minmax(0, 1fr); gap: 2px 12px; }
+  .hs-mark { width: 44px; height: 44px; }
+  .hs-place { grid-column: 2; text-align: start; }
+}

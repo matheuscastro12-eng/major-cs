@@ -3,6 +3,7 @@ import { t, useI18n } from "../../i18n";
 import * as F from "../../engine/career/fmCareer";
 import type { PortalWorld } from "../portal/worlds";
 import { useCloud } from "../account/cloud";
+import OfferCard from "../account/OfferCard";
 import SupportCard from "../invite/SupportCard";
 import { DayLog } from "./FmAdvanceStrip";
 import FmHltvLeaders from "./FmHltvLeaders";
@@ -102,6 +103,7 @@ export default function FmOverviewScreen({
           </span>
         </span>
       </div>
+      <OfferCard s={s} src="v3-visao" />
       <SupportCard s={s} />
       <div className="fm-ov-grid">
         <FmTournamentSummary s={s} set={set} w={w} />

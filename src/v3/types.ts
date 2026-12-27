@@ -1,4 +1,5 @@
 // Contrato de dados da Cabine V3. A UI só depende deste arquivo, de data/ e de engine/.
+import type { CrestLook } from './data/crest.ts';
 import type { Play } from './data/plays.ts';
 import type { ArenaPressure, VenueThemeId } from './data/tournaments.ts';
 import type { DemoLog } from './engine/cs/demo.ts';
@@ -171,6 +172,8 @@ export interface ClubInfo {
   primaryColor: string;
   secondaryColor: string;
   accentColor: string;
+  /** O escudo que a pessoa desenhou. */
+  crest?: CrestLook;
   mapWinrates: Record<MapId, number>;
 }
 

@@ -1,0 +1,55 @@
+/* Escudo e cores: o clube como vai ficar de um lado, as escolhas do outro. */
+.fm-shell .lk h1 { margin: 16px 0 4px; }
+.fm-shell .lk h1:focus { outline: none; }
+.lk-body { display: grid; grid-template-columns: minmax(300px, 360px) minmax(0, 1fr); gap: 24px 40px; align-items: start; margin-top: 20px; }
+.fm-shell .lk-now { position: sticky; top: 16px; display: grid; gap: 20px; margin: 0; padding: 0 0 20px; overflow: hidden; border-radius: 6px; background: var(--panel); }
+.lk-now > :not(.lk-big) { margin-inline: 20px; }
+.lk-big { display: grid; place-items: center; height: 260px; background: linear-gradient(160deg, color-mix(in srgb, var(--club) 46%, #0b1017), color-mix(in srgb, var(--edge) 60%, #0b1017)); }
+.fm-shell .lk-big .crest { width: 190px; height: 190px; }
+.fm-shell .lk-patch .crest { width: 54px; height: 54px; }
+.fm-shell .lk-row .crest { width: 48px; height: 48px; }
+.fm-shell .lk-row[data-key="figure"] .crest { width: 42px; height: 42px; }
+.lk-uses { display: grid; grid-template-columns: 1fr auto; gap: 16px; align-items: end; }
+.lk-uses figure { display: grid; gap: 8px; margin: 0; }
+.lk-uses figcaption { color: var(--gray); font: 400 13px/18px var(--sans); }
+.lk-score { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 14px 8px 10px; border-inline-start: 4px solid var(--club); border-radius: 4px; background: #0b1017; color: #fff; }
+.lk-score b { overflow: hidden; font: 700 22px/28px var(--display); text-overflow: ellipsis; }
+.lk-score strong { font: 800 30px/34px var(--display); }
+.lk-patch { display: grid; justify-items: center; width: 92px; overflow: hidden; border: 4px solid var(--club); border-radius: 3px; background: #16191e; }
+.lk-patch .crest { margin: 6px 0 5px; }
+.lk-patch b { width: 100%; overflow: hidden; background: #0b0e13; color: #fff; font: 700 16px/22px var(--display); text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+.lk-act { display: grid; gap: 6px; }
+.fm-shell .lk-act > .fm-cta { justify-content: center; width: 100%; }
+.fm-shell .lk-act .fm-textlink { min-height: 44px; }
+.lk-act [role="status"] { margin: 0; color: var(--positive); font: 500 14px/20px var(--sans); }
+.lk-act [role="status"]:empty { display: none; }
+.lk-today { display: flex; align-items: center; gap: 10px; margin-block: 0; padding-top: 14px; border-top: 1px solid var(--line); color: var(--gray); font: 400 14px/20px var(--sans); }
+.lk-today .crest { width: 28px; height: 28px; object-fit: contain; }
+
+.lk-tools { display: grid; gap: 24px; }
+.lk-tools fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.lk-tools legend { padding: 0 0 8px; color: var(--white); font: 700 20px/24px var(--display); }
+.lk-row > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.fm-shell .lk-row button { display: grid; place-items: center; width: 72px; height: 72px; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
+.fm-shell .lk-row[data-key="figure"] button { width: 60px; height: 60px; }
+.fm-shell .lk-row button:hover { background: var(--raised); }
+.fm-shell .lk-row button[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--wash); }
+.lk-row[data-key="figure"] > div { max-height: 344px; padding: 2px; overflow-y: auto; overscroll-behavior: contain; }
+.lk-inks { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; }
+.lk-inks legend { float: left; width: 100%; }
+.lk-inks label { display: flex; align-items: center; gap: 10px; color: var(--white); font: 500 15px/22px var(--sans); }
+.lk-inks input { width: 48px; height: 44px; margin: 0; padding: 3px; border: 1px solid var(--control-edge); border-radius: 4px; background: none; cursor: pointer; }
+.lk-inks > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.fm-shell .lk-inks button { width: 36px; height: 36px; min-height: 0; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 50%; }
+.fm-shell .lk-inks button[aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+@container fm-work (width < 860px) {
+  .lk-body { grid-template-columns: minmax(0, 1fr); }
+  .fm-shell .lk-now { position: static; }
+  .lk-big { height: 200px; }
+  .fm-shell .lk-big .crest { width: 150px; height: 150px; }
+}
+@container fm-work (width < 560px) {
+  .fm-shell .lk-row:not([data-key="figure"]) button { width: 64px; height: 64px; }
+  .lk-row > div { gap: 6px; }
+}

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useAccount } from "../../../state/account";
 import { setCheckoutSrc, trackPaywallView } from "../../../state/track";
 import { useI18n } from "../../i18n";
-import { useOffer } from "./offer";
+import { useOffer, usePriceTag } from "./offer";
 import { oldSavesHere } from "./oldSaves";
 import "./account.css";
 
@@ -21,6 +21,7 @@ export default function HubNotes({ has }: { /** Há algum save desta versão nes
   const { t } = useI18n(),
     { account, ready } = useAccount(),
     up = useOffer((o) => o.up),
+    price = usePriceTag(),
     [old, tell] = useState(news),
     alone = has && !!up && ready && !account?.paid;
   useEffect(() => {
@@ -49,7 +50,7 @@ export default function HubNotes({ has }: { /** Há algum save desta versão nes
       {alone && (
         <p className="hub-note">
           <span>{t("account.onlyHere")}</span>
-          <a className="second" href="#entrar/criar" onClick={() => setCheckoutSrc("v3-hub")}>{t("account.keep")}</a>
+          <a className="second" href="#entrar/criar" onClick={() => setCheckoutSrc("v3-hub")}>{t("saves.buy")}{price && ` · ${price}`}</a>
           <a className="second" href="#convite">{t("invite.open")}</a>
         </p>
       )}

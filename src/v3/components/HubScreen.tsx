@@ -54,6 +54,7 @@ export default function HubScreen({
     <>
       <h2 className="division">{oneMode ? t("landing.carreiraDeTecnico") : <>{t("hub.modosDeJogo")}{" "}<small>{t("hub.tresSavesIndependentes")}</small></>}
         {fm && <a className="saves-link" href="#carreira/saves">{t("saves.menu")}</a>}
+        {fm && <a className="saves-link" href="#carreira/novo">{t("saves.new")}</a>}
       </h2>
       <Modes saves={{ carreira: !!fm, solo: !!solo, ut: !!ut }} />
       {(fm || solo || ut) && (

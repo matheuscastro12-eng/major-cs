@@ -3575,7 +3575,7 @@ input::placeholder {
 .fm-sidebar {
   grid-area: 1 / 1 / 3 / 2;
   display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto auto minmax(0, 1fr) auto;
   background: var(--panel);
   border-inline-end: 1px solid var(--line);
   min-block-size: 0;

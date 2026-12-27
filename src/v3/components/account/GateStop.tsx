@@ -7,6 +7,7 @@ import InviteStop from "../invite/InviteStop";
 import { SAVES } from "../career/fmRoutes";
 import { placeText } from "../career/fmText";
 import { cupsPlayed } from "./gate";
+import Gives from "./Gives";
 import type { GateAt } from "./gate";
 import { usePriceTag } from "./offer";
 import { PLANS } from "./plan";
@@ -50,12 +51,12 @@ export default function GateStop({ at, cards, career }: { at: GateAt; cards: Car
       <div className="enter-form" data-screen-in>
         <h1>{t(TITLE[at], { n: PLANS.free.cups })}</h1>
         {season && <p>{t("saves.gateKept", { club: F.getUserClub(season).name })}</p>}
-        <p>{season ? t("saves.gateGives", { limit: PLANS.paid.saves }) : t("account.gives")}</p>
+        <Gives />
         <p className="enter-price" data-wait={!price || undefined}>
           <b>{price || "0"}</b> {t("account.once")}
         </p>
         <div className="enter-acts">
-          <a className="action" href="#entrar/criar">{t(season ? "saves.buy" : "account.create")}</a>
+          <a className="action" href="#entrar/criar">{t("saves.buy")}</a>
           <a className="second" href="#entrar">{t("account.enter")}</a>
           {season ? <a className="link" href={SAVES}>{t("saves.choose")}</a> : <a className="link" href="#hub">{t("account.later")}</a>}
         </div>

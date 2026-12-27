@@ -151,7 +151,7 @@ export const en: Words = {
     seasonText: (field, majors) => `Winning earns ranking points, and the ranking opens bigger tournaments. The top ${field} are invited to each Major: ${list(majors)}. Everyone else climbs through the lower tiers or a qualifier.`,
     allCups: (n) => `See all ${n} tournaments and the calendar`,
     free: 'Free to start',
-    freeText: 'The first 3 tournaments are free with no account, and your career is saved in your browser. After that, the game asks for the lifetime account: a single payment, no subscription, with up to five saved careers and cloud saves. It tells you beforehand, and your career stays saved.',
+    freeText: 'The first 3 tournaments are free with no account, and your career is saved in your browser. After that, the game asks for the lifetime account: a single payment, no subscription, with up to five saved careers, cloud saves, your club\'s colors and the full history of your career. It tells you beforehand, and your career stays saved.',
     terms: 'Read the terms (in Portuguese)',
     clubs: 'Top clubs',
     clubsNote: 'The highest ranked clubs when the game begins.',

@@ -150,7 +150,7 @@ export const es: Words = {
     seasonText: (field, majors) => `Ganar da puntos en el ranking, y el ranking abre torneos más grandes. Los ${field} primeros son invitados a cada Major: ${list(majors)}. Los demás suben desde la base o por un clasificatorio.`,
     allCups: (n) => `Ver los ${n} torneos y el calendario`,
     free: 'Gratis para empezar',
-    freeText: 'Los 3 primeros torneos son gratis y sin cuenta, y la carrera queda guardada en tu navegador. Después, el juego pide la cuenta vitalicia: un solo pago, sin mensualidad, con hasta cinco carreras guardadas y guardado en la nube. Te avisa antes, y tu carrera sigue guardada.',
+    freeText: 'Los 3 primeros torneos son gratis y sin cuenta, y la carrera queda guardada en tu navegador. Después, el juego pide la cuenta vitalicia: un solo pago, sin mensualidad, con hasta cinco carreras guardadas, guardado en la nube, los colores de tu club y la historia completa de la carrera. Te avisa antes, y tu carrera sigue guardada.',
     terms: 'Leer los términos (en portugués)',
     clubs: 'Clubes de la región',
     clubsNote: 'Los mejor ubicados de Brasil y Sudamérica al empezar el juego.',

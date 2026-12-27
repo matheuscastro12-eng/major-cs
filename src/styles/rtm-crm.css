@@ -115,6 +115,7 @@
   --t-type-h1: 700 28px/1.1 var(--t-font-display);
   --t-type-h2: 700 22px/1.15 var(--t-font-display);
   --t-line-subtle: var(--t-line);
+  --t-ease: cubic-bezier(0.22, 0.8, 0.24, 1);
 }
 
 .rtm-crm-shell[data-theme='dark'] {
@@ -361,16 +362,56 @@
   }
   & aside strong {
     font: var(--t-type-label);
-    padding: 6px 12px 16px;
+    padding: 6px 12px 4px;
     color: var(--t-muted);
   }
   & aside button {
     justify-content: flex-start;
     min-height: 42px;
   }
-  & aside button:nth-last-child(2) {
+  & aside {
+    position: relative;
+    overflow: hidden auto;
+  }
+  & aside nav > div {
+    display: grid;
+    gap: 3px;
+    padding-bottom: 14px;
+  }
+  & aside nav button,
+  & .crm-foot button {
+    position: relative;
+    width: 100%;
+  }
+  & aside nav button.on,
+  & aside nav button.on:hover {
+    background: transparent;
+    box-shadow: none;
+  }
+  & .crm-marker {
+    position: absolute;
+    top: 0;
+    left: 0;
+    border-radius: 4px;
+    background: var(--t-blue-soft);
+    box-shadow: inset 3px 0 var(--t-blue);
+    transition: transform 0.32s var(--t-ease);
+  }
+  & .crm-foot {
     margin-top: auto;
+    padding-top: 8px;
     border-top: 1px solid var(--t-line);
+  }
+  & .crm-owed {
+    margin-left: auto;
+    min-width: 22px;
+    padding: 1px 6px;
+    border-radius: 11px;
+    background: var(--t-warn-soft);
+    color: var(--t-warn);
+    font: var(--t-type-label);
+    line-height: 20px;
+    text-align: center;
   }
   & .crm-content {
     width: 100%;
@@ -451,35 +492,29 @@
     grid-template-columns: minmax(0, 1.8fr) minmax(260px, 1fr);
     gap: 16px;
   }
-  & progress {
-    appearance: none;
-    display: block;
-    width: 100%;
+  & .crm-bar {
     height: 6px;
-    border: 0;
     border-radius: 3px;
     margin-bottom: 10px;
     background: var(--t-blue-soft);
     overflow: hidden;
-  }
-  & progress::-webkit-progress-bar {
-    background: none;
-  }
-  & progress::-webkit-progress-value {
-    background: var(--t-blue);
-    border-radius: 3px;
-  }
-  & progress::-moz-progress-bar {
-    background: var(--t-blue);
-    border-radius: 3px;
+    & i {
+      display: block;
+      height: 100%;
+      border-radius: 3px;
+      background: var(--t-blue);
+      transform: translateX(calc((var(--p) - 1) * 100%));
+      transition: transform 0.6s var(--t-ease);
+      animation: crm-fill 0.7s var(--t-ease);
+    }
   }
   & .crm-legend {
     gap: 4px 18px;
-    & span:first-child {
+    & > span:first-child:not([style]) {
       min-width: 56px;
       color: var(--t-muted);
     }
-    & span + span::before {
+    & > span[style]::before {
       content: '';
       display: inline-block;
       width: 14px;
@@ -679,6 +714,430 @@
   & details[open] summary:before {
     content: '−';
   }
+
+  /* o que se mexe */
+  & .crm-sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  & .crm-roll {
+    position: relative;
+    display: inline-block;
+    white-space: nowrap;
+    & > [aria-hidden] {
+      display: inline-flex;
+      height: 1.15em;
+      line-height: 1.15em;
+      clip-path: inset(0);
+    }
+    & > [aria-hidden] > span {
+      white-space: pre;
+    }
+    & i {
+      position: relative;
+      font-style: normal;
+      display: block;
+    }
+    & u {
+      visibility: hidden;
+      text-decoration: none;
+    }
+    & i > i {
+      position: absolute;
+      inset: 0 0 auto;
+      text-align: center;
+      transform: translateY(calc(var(--d) * -10%));
+      transition: transform 0.7s var(--t-ease);
+      transition-delay: calc(var(--i) * 25ms);
+      animation: crm-roll 0.8s var(--t-ease) backwards;
+      animation-delay: calc(var(--i) * 25ms);
+    }
+    & b {
+      display: block;
+      height: 1.15em;
+      font-weight: inherit;
+    }
+  }
+  & .crm-content {
+    animation: crm-enter 0.28s var(--t-ease);
+  }
+  & .crm-status {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-left: auto;
+    color: var(--t-muted);
+    font: var(--t-type-dense);
+    & > span::before {
+      content: '';
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      margin-right: 8px;
+      border-radius: 50%;
+      background: var(--t-ok);
+      animation: crm-live 2.4s ease-in-out infinite;
+    }
+    &.failed > span {
+      color: var(--t-danger);
+    }
+    &.failed > span::before {
+      background: var(--t-danger);
+      animation: none;
+    }
+    & [aria-busy='true'] svg {
+      animation: crm-turn 0.8s linear infinite;
+    }
+  }
+  & .crm-split.even {
+    grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr);
+  }
+  & .crm-split.half {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  & .crm-hero .day:not(.today, .on) .stack span {
+    opacity: 0.5;
+  }
+  & .crm-hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+    gap: 28px;
+    align-items: end;
+    & strong {
+      display: block;
+      margin: 4px 0 8px;
+      font-size: clamp(44px, 5vw, 72px);
+      line-height: 1;
+      font-weight: 800;
+      color: var(--t-blue);
+    }
+    & > div > small:first-child {
+      font: var(--t-type-body);
+    }
+    & p {
+      margin: 0 0 10px;
+    }
+  }
+  & .crm-tasks {
+    display: flex;
+    flex-direction: column;
+    & button {
+      justify-content: flex-start;
+      gap: 14px;
+      width: 100%;
+      padding: 10px 4px;
+      border: 0;
+      border-top: 1px solid var(--t-line-subtle);
+      border-radius: 0;
+      text-align: left;
+      white-space: normal;
+      & > svg {
+        margin-left: auto;
+        color: var(--t-muted);
+        transition: transform 0.2s var(--t-ease);
+      }
+      &:hover > svg {
+        transform: translateX(3px);
+      }
+    }
+    & strong {
+      min-width: 44px;
+      color: var(--t-warn);
+    }
+    & p {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 0;
+    }
+  }
+  & .crm-feed ol,
+  & .crm-steps {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  & .crm-feed li {
+    border-radius: 4px;
+    animation: crm-arrive 0.4s var(--t-ease) backwards;
+    animation-delay: calc(var(--i) * 35ms);
+    &.fresh {
+      animation:
+        crm-arrive 0.4s var(--t-ease) backwards,
+        crm-glow 3s ease-out;
+    }
+    & button {
+      justify-content: flex-start;
+      gap: 12px;
+      width: 100%;
+      padding: 7px 6px;
+      border: 0;
+      background: transparent;
+      text-align: left;
+      white-space: normal;
+      font-weight: 425;
+      &:hover {
+        background: var(--t-raised);
+      }
+    }
+    & svg {
+      color: var(--t-muted);
+    }
+    &.sale svg {
+      color: var(--t-ok);
+    }
+  }
+  & .crm-stats div {
+    position: relative;
+  }
+  & .crm-delta {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    vertical-align: bottom;
+    font: var(--t-type-label);
+    & svg {
+      width: 13px;
+      height: 13px;
+    }
+    &.up {
+      color: var(--t-ok);
+    }
+    &.down {
+      color: var(--t-warn);
+    }
+  }
+  & .crm-spark {
+    display: block;
+    width: 100%;
+    height: 34px;
+    margin-top: 12px;
+    animation: crm-reveal 0.9s var(--t-ease);
+    & polyline {
+      fill: none;
+      stroke: var(--t-serie-1);
+      stroke-width: 2;
+      stroke-linejoin: round;
+      vector-effect: non-scaling-stroke;
+    }
+    & polygon {
+      fill: var(--t-blue-soft);
+    }
+  }
+  & .crm-chart svg {
+    animation: crm-reveal 0.9s var(--t-ease);
+  }
+  & .crm-choice {
+    position: relative;
+    display: inline-grid;
+    grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+    padding: 3px;
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--t-control) 18%, var(--t-card));
+    &::before {
+      content: '';
+      position: absolute;
+      inset: 3px auto 3px 3px;
+      width: calc((100% - 6px) / var(--n));
+      border-radius: 4px;
+      background: var(--t-card);
+      transform: translateX(calc(var(--at) * 100%));
+      transition: transform 0.28s var(--t-ease);
+    }
+    & button {
+      position: relative;
+      min-height: 32px;
+      padding: 6px 14px;
+      border: 0;
+      background: transparent;
+      color: var(--t-muted);
+      &:hover {
+        color: var(--t-ink);
+      }
+      &[aria-pressed='true'] {
+        color: var(--t-blue);
+      }
+    }
+  }
+  & .crm-columns {
+    & .plot {
+      position: relative;
+      display: flex;
+      border-bottom: 1px solid var(--t-line);
+      border-radius: 4px 4px 0 0;
+      touch-action: pan-y;
+      margin-top: 22px;
+      border-top: 1px dashed var(--t-line);
+    }
+    & .most {
+      position: absolute;
+      bottom: calc(100% + 3px);
+      left: 0;
+    }
+    & .day {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      transition: opacity 0.15s;
+      &.off {
+        opacity: 0.45;
+      }
+    }
+    & .stack {
+      display: flex;
+      flex-direction: column-reverse;
+      gap: 2px;
+      width: 72%;
+      max-width: 34px;
+      border-radius: 4px 4px 0 0;
+      overflow: hidden;
+      transform-origin: bottom;
+      animation: crm-grow 0.55s var(--t-ease) backwards;
+      animation-delay: calc(var(--i) * 260ms);
+      & span {
+        flex-basis: 0;
+        min-height: 2px;
+      }
+    }
+    & .crm-days {
+      margin-top: 6px;
+      font: var(--t-type-caption);
+      color: var(--t-muted);
+    }
+  }
+  & .crm-tip {
+    position: absolute;
+    z-index: 1;
+    bottom: calc(100% - 46px);
+    display: grid;
+    gap: 2px;
+    width: max-content;
+    padding: 10px 12px;
+    border: 1px solid var(--t-line);
+    border-radius: 4px;
+    background: var(--t-card);
+    box-shadow: 0 8px 24px rgb(15 25 45 / 0.14);
+    transform: translateX(calc(var(--x) * -100%));
+    transition: left 0.12s var(--t-ease), transform 0.12s var(--t-ease);
+    pointer-events: none;
+    & strong {
+      font-size: 22px;
+    }
+    & span::before {
+      content: '';
+      display: inline-block;
+      width: 12px;
+      height: 3px;
+      margin-right: 7px;
+      vertical-align: middle;
+      background: var(--serie);
+    }
+  }
+  & .crm-steps {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 22px;
+    margin-bottom: 16px;
+    &.three {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    & li + li {
+      padding-left: 22px;
+      border-left: 1px solid var(--t-line-subtle);
+    }
+    & strong {
+      display: block;
+      margin: 6px 0 10px;
+      font-size: clamp(26px, 2.6vw, 38px);
+    }
+    & .level {
+      height: 10px;
+      margin-bottom: 8px;
+      border-radius: 4px;
+      background: var(--t-blue-soft);
+      overflow: hidden;
+      & i {
+        display: block;
+        height: 100%;
+        border-radius: 4px;
+        background: var(--t-blue);
+        transform: translateX(calc((var(--p) - 1) * 100%));
+        transition: transform 0.6s var(--t-ease);
+        animation: crm-fill 0.7s var(--t-ease) backwards;
+        animation-delay: calc(var(--i) * 90ms);
+      }
+    }
+    & .worst {
+      color: var(--t-warn);
+      font-weight: 620;
+    }
+  }
+  & .crm-fold {
+    margin-top: 16px;
+    padding: 6px 22px;
+    border: 1px solid var(--t-line-subtle);
+    border-radius: 4px;
+    background: var(--t-card);
+    &[open] {
+      padding-bottom: 18px;
+    }
+  }
+  & .filters > small {
+    min-width: 62px;
+  }
+  & .filters + .filters {
+    margin-top: 0;
+    padding-top: 0;
+  }
+  & .crm-table {
+    transition: opacity 0.2s;
+    &.busy {
+      opacity: 0.55;
+    }
+    & button.crm-grid {
+      transition: background 0.15s;
+    }
+  }
+  & .crm-waiting {
+    display: grid;
+    gap: 14px;
+    & span {
+      height: 18px;
+      border-radius: 4px;
+      background: var(--t-line);
+      animation: crm-breathe 1.4s ease-in-out infinite;
+    }
+  }
+  & .crm-sold {
+    position: fixed;
+    right: 24px;
+    bottom: 24px;
+    z-index: 3;
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    padding: 14px 20px;
+    border-radius: 4px;
+    background: var(--t-blue-solid);
+    color: var(--t-on-solid);
+    box-shadow: 0 12px 32px rgb(15 25 45 / 0.28);
+    animation: crm-arrive 0.4s var(--t-ease);
+    & strong {
+      color: inherit;
+    }
+  }
+  & dialog[open] {
+    animation: crm-slide 0.28s var(--t-ease);
+  }
+  & dialog[open]::backdrop {
+    animation: crm-fade 0.28s;
+  }
   @media (min-width: 1051px) {
     &.crm-links {
       position: sticky;
@@ -699,9 +1158,12 @@
   }
   @media (max-width: 1050px) {
     &.crm-links {
+      padding: 8px 12px;
+    }
+    /* as outras telas de admin têm cinco links ao lado da marca */
+    &.crm-links:has(.crm-link) {
       display: grid;
       grid-template-columns: repeat(5, max-content);
-      padding: 8px 12px;
     }
     &.crm-links .crm-brand {
       grid-column: 1/-1;
@@ -723,9 +1185,26 @@
     & aside strong {
       display: none;
     }
-    & aside button:nth-last-child(2) {
+    & aside nav,
+    & aside nav > div,
+    & .crm-foot {
+      display: flex;
+      gap: 3px;
+      padding: 0;
       margin: 0;
       border: none;
+    }
+    & aside {
+      overflow: auto hidden;
+    }
+    & aside :is(nav, .crm-foot) button {
+      width: auto;
+    }
+    & .crm-marker {
+      box-shadow: inset 0 -3px var(--t-blue);
+    }
+    & .crm-owed {
+      margin-left: 0;
     }
   }
   @media (max-width: 760px) {
@@ -734,6 +1213,40 @@
     }
     & .crm-split {
       display: block;
+    }
+    & section.crm-hero {
+      gap: 14px;
+      grid-template-columns: minmax(0, 1fr);
+    }
+    & .crm-steps,
+    & .crm-steps.three {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    & .crm-steps li + li {
+      border: 0;
+      border-top: 1px solid var(--t-line-subtle);
+      padding: 14px 0 0;
+    }
+    & .crm-steps li {
+      padding: 0;
+    }
+    & .crm-status button {
+      width: 44px;
+      padding: 0;
+      font-size: 0;
+      gap: 0;
+    }
+    & .crm-choice {
+      width: 100%;
+    }
+    & .crm-status > span {
+      white-space: nowrap;
+    }
+    & .crm-status.failed > span {
+      white-space: normal;
+    }
+    &.crm-links > small {
+      display: none;
     }
     & section {
       padding: 14px;
@@ -790,5 +1303,78 @@
     & dialog {
       padding: 16px;
     }
+  }
+}
+@keyframes crm-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@keyframes crm-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+}
+@keyframes crm-glow {
+  0%,
+  35% {
+    background-color: var(--t-blue-soft);
+  }
+}
+@keyframes crm-roll {
+  from {
+    transform: none;
+  }
+}
+@keyframes crm-fill {
+  from {
+    transform: translateX(-100%);
+  }
+}
+@keyframes crm-grow {
+  from {
+    transform: scaleY(0);
+  }
+}
+@keyframes crm-reveal {
+  from {
+    clip-path: inset(-10px 100% -10px 0);
+  }
+  to {
+    clip-path: inset(-10px 0 -10px 0);
+  }
+}
+@keyframes crm-live {
+  50% {
+    opacity: 0.35;
+  }
+}
+@keyframes crm-breathe {
+  50% {
+    opacity: 0.45;
+  }
+}
+@keyframes crm-turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@keyframes crm-slide {
+  from {
+    transform: translateX(40px);
+    opacity: 0;
+  }
+}
+@keyframes crm-fade {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rtm-crm-shell.rtm-crm-shell.rtm-crm-shell.rtm-crm-shell :is(*, *::before, *::after, *::backdrop) {
+    animation: none !important;
+    transition: none !important;
   }
 }

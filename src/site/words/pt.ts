@@ -161,7 +161,7 @@ export const pt = {
     seasonText: (field: number, majors: string[]) => `Ganhar rende pontos no ranking, e o ranking abre campeonatos maiores. Os ${field} primeiros são convidados para cada Major: ${list(majors)}. Quem está fora sobe pela base ou por um qualificatório.`,
     allCups: (n: number) => `Ver os ${n} campeonatos e o calendário`,
     free: 'Grátis para começar',
-    freeText: 'Os 3 primeiros campeonatos são grátis e sem conta, e a carreira fica salva no seu navegador. Depois deles, o jogo pede a conta vitalícia: um pagamento só, sem mensalidade, com até cinco carreiras salvas e save na nuvem. Ele avisa antes, e a sua carreira continua guardada.',
+    freeText: 'Os 3 primeiros campeonatos são grátis e sem conta, e a carreira fica salva no seu navegador. Depois deles, o jogo pede a conta vitalícia: um pagamento só, sem mensalidade, com até cinco carreiras salvas, save na nuvem, cores do seu clube e a história completa da carreira. Ele avisa antes, e a sua carreira continua guardada.',
     terms: 'Ler os termos',
     clubs: 'Clubes daqui',
     clubsNote: 'Os mais bem colocados do Brasil e da América do Sul no começo do jogo.',
