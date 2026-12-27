@@ -35,6 +35,21 @@ const play = (i: number, gap: number, setup: Partial<F.ScrimSetup> = {}) => {
   return { input, sim: F.simulateScrim(input) };
 };
 
+describe('o combinado que deixou de valer', () => {
+  it('jogada fora do livro ou jogador fora do time: o treino vira o do livro, na tela e na agenda', () => {
+    const { state, day } = booked(), block = F.getWeeklySchedule(state).blocks[day], map = block.mapId!, [id] = F.getMapPlaybook(state, map).plays.TR;
+    const five = starters(state), withSetup = (setup: Partial<F.ScrimSetup>) => ({ ...state, depth: { ...state.depth!, schedule: { ...state.depth!.schedule!, blocks: state.depth!.schedule!.blocks.map((b, i) => (i === day ? { ...b, scrim: { ...b.scrim!, ...setup } } : b)) as never } } });
+    const planned = withSetup({ aim: 'PLAY', playId: id });
+    expect(F.scrimOf(planned, day)!.setup.aim).toBe('PLAY');
+    const gone = F.dropPlay(planned, id);
+    expect(gone).not.toBe(planned);
+    expect(F.scrimOf(gone, day)!.setup).toMatchObject({ aim: 'BOOK' });
+    expect(F.scrimOf(gone, day)!.setup.playId).toBeUndefined();
+    expect(F.scrimOf(withSetup({ aim: 'PAIR', pair: [five[0].id, 'vendido'] }), day)!.setup.aim).toBe('BOOK');
+    expect(F.scrimOf(withSetup({ aim: 'BENCH', bench: { inId: 'vendido', outId: five[0].id } }), day)!.setup.aim).toBe('BOOK');
+  });
+});
+
 describe('os 24 rounds', () => {
   it('sempre 24, doze de cada lado, e o TAB fecha com o placar', () => {
     const aims: F.ScrimAim[] = ['BOOK', 'PLAY', 'PISTOL', 'RETAKE', 'ECO', 'PAIR', 'BENCH', 'CALLS'];

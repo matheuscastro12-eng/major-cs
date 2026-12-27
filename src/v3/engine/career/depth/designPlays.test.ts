@@ -29,6 +29,18 @@ function drawn(rng: () => number, mapId: MapId, side: Side): Play {
 }
 
 describe('jogadas do técnico no save', () => {
+  it('o dia que ensaia uma jogada segue com a versão nova dela; apagada, volta à mais crua do livro', () => {
+    const play = playsOf('de_mirage', 'TR').find((p) => bookOf(s, p).includes(p.id) && p.id !== F.weakestPlay(s, 'de_mirage'))!, day = F.openDays(s)[1];
+    const booked = F.bookPlay(s, play.id, day), lesson = (state: F.FmCareerState) => F.playLessons(state).find((l) => l.day === day)!.playId;
+    expect(lesson(booked)).toBe(play.id);
+    const edited = F.saveDesign(booked, { ...F.drawnNow(booked, play), name: 'Outra hora', tempo: play.tempo === 'fast' ? 'late' : 'fast' }, { edit: play.id }), mine = own(edited);
+    expect(lesson(edited)).toBe(mine.id);
+    expect(lesson(F.backToOriginal(edited, mine.id))).toBe(play.id);
+    const gone = F.dropPlay(booked, play.id);
+    expect(F.getWeeklySchedule(gone).blocks[day].playId).toBeUndefined();
+    // A agenda inteira continua aceita: um dia com jogada apagada recusava a semana toda.
+    expect(F.setWeeklySchedule(gone, [...F.getWeeklySchedule(gone).blocks])).not.toBe(gone);
+  });
   it('mudar uma da casa põe a cópia no lugar dela, custa domínio, e a original volta', () => {
     const play = playsOf('de_mirage', 'TR')[1], book = F.getMapPlaybook(s, 'de_mirage');
     const draft = fitPlay({ ...F.drawnNow(s, play), name: 'Palace com pressa', tempo: 'fast', nades: play.nades.slice(0, 4) });

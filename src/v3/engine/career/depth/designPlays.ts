@@ -8,8 +8,8 @@ import { playWay } from '../../plays.ts';
 import type { FmCareerState } from '../types.ts';
 import { droppedPlays, livePlay, ownPlays, playOf } from './ownPlays.ts';
 import { BOOK_SIZE, decide, DESIGN_LEVEL, getMapPlaybook, levelOf } from './playbook.ts';
-import { round1, withDepth } from './state.ts';
-import type { MapPlaybook } from './types.ts';
+import { getDepth, round1, withDepth } from './state.ts';
+import type { MapPlaybook, TrainingBlock, WeekBlocks } from './types.ts';
 
 /** Apagadas do técnico que o save ainda guarda: dá para trazer de volta, e o histórico cita o nome delas. */
 const KEPT_DROPPED = 12;
@@ -35,6 +35,22 @@ export function levelAfter(level: number, change: number): number {
 }
 
 const without = <T>(map: Record<string, T> | undefined, ids: readonly string[]) => map && Object.fromEntries(Object.entries(map).filter(([id]) => !ids.includes(id)));
+
+/** Os dias que ensaiam uma jogada seguem com a que entrou no lugar dela. Sem outra, voltam à mais crua do livro. */
+function retarget(state: FmCareerState, from: string, to?: string): FmCareerState {
+  const swap = (block: TrainingBlock): TrainingBlock => {
+    if (block.scrim?.playId === from && to) return { ...block, scrim: { ...block.scrim, playId: to } };
+    if (block.playId !== from) return block;
+    const next = { ...block, playId: to };
+    if (!to) delete next.playId;
+    return next;
+  };
+  const all = (blocks: WeekBlocks) => blocks.map(swap) as WeekBlocks;
+  const { schedule, scrimRoom } = getDepth(state), plan = state.workPlan?.schedule;
+  return withDepth(plan ? { ...state, workPlan: { ...state.workPlan!, schedule: { ...plan, blocks: all(plan.blocks) } } } : state, {
+    schedule: { ...schedule, blocks: all(schedule.blocks) }, ...(scrimRoom && { scrimRoom: { ...scrimRoom, dates: scrimRoom.dates.map((d) => ({ ...d, before: swap(d.before) })) } }),
+  });
+}
 
 /** De onde o desenho parte: a jogada que ele muda, a que ele copia, ou nenhuma. */
 export interface DesignBase { edit?: string; copy?: string }
@@ -75,7 +91,7 @@ export function saveDesign(state: FmCareerState, draft: Play, base: DesignBase =
     ownPlays: mine ? ownPlays(state).map((p) => (p.id === id ? play : p)) : [...ownPlays(state), play],
     ...(base.edit && !mine && { droppedPlays: [base.edit, ...droppedPlays(state)] }),
   });
-  return decide(forgetOld(saved), next);
+  return decide(forgetOld(base.edit && !mine ? retarget(saved, base.edit, id) : saved), next);
 }
 
 /** As apagadas há mais tempo somem de vez, com o que o livro guardava delas. */
@@ -100,7 +116,7 @@ export function dropPlay(state: FmCareerState, playId: string): FmCareerState {
   if (!play || isLastPlay(state, playId)) return state;
   const book = getMapPlaybook(state, play.mapId);
   const plays = { ...book.plays, [play.side]: book.plays[play.side].filter((id) => id !== playId) };
-  return decide(forgetOld(withDepth(state, { droppedPlays: [playId, ...droppedPlays(state)] })), { ...book, plays });
+  return decide(forgetOld(withDepth(retarget(state, playId), { droppedPlays: [playId, ...droppedPlays(state)] })), { ...book, plays });
 }
 
 /** As que o técnico tirou de circulação neste lado do mapa, da mais recente à mais antiga. */
@@ -128,6 +144,6 @@ export function backToOriginal(state: FmCareerState, playId: string): FmCareerSt
   if (!play || !original || !canRestore(state, original.id)) return state;
   const book = getMapPlaybook(state, play.mapId);
   const swapped = book.plays[play.side].map((id) => (id === playId ? original.id : id));
-  const next = withDepth(state, { droppedPlays: [playId, ...droppedPlays(state).filter((id) => id !== original.id)] });
+  const next = withDepth(retarget(state, playId, original.id), { droppedPlays: [playId, ...droppedPlays(state).filter((id) => id !== original.id)] });
   return decide(forgetOld(next), { ...book, plays: { ...book.plays, [play.side]: swapped } });
 }
