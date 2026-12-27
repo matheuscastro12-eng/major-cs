@@ -38,9 +38,9 @@ const wearsOwnPhoto = (clubId?: string): boolean => !!clubId && (OWN_PHOTO.has(c
 export const keepsOwnPhoto = (nick: string, clubId: string): boolean => wearsOwnPhoto(clubId) || wearsOwnPhoto(shirtClub(nick));
 
 /** Veio de outro clube: a foto dele é a de antes, e o escudo do atual aparece ao lado do rosto. */
-export function hasMoved(nick: string, clubId: string): boolean {
+export function hasMoved(nick: string, clubId: string, club: Pick<RealClub, "logoUrl"> | undefined = getClubById(clubId)): boolean {
   const from = shirtClub(nick);
-  return !!from && from !== clubId && !!getClubById(clubId)?.logoUrl;
+  return !!from && from !== clubId && !!club?.logoUrl;
 }
 
 /** Luz de uma cor, de 0 a 1, como a WCAG mede. */

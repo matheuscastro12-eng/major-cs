@@ -398,8 +398,9 @@
     width: 46px;
     height: 46px;
   }
+  /* "Чемпиондар" cabe inteiro ao lado do troféu em 390. */
   .arr-club.run h1 {
-    font-size: 40px;
+    font-size: clamp(30px, 8.6vw, 40px);
   }
   .run-head p {
     font: 400 15px/21px var(--sans);

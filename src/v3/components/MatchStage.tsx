@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import * as audio from "../audio/soundEngine";
-import { getClubById } from "../data/realTeams";
+import { useClubs } from "./saveClubs";
 import type { RealClub } from "../data/realTeams";
 import { stageArt } from "../data/tournaments";
 import { coverLoad, isStaged, loadStep, readMatchLoad, stir } from "../engine/matchLoad";
@@ -64,7 +64,8 @@ function Five({ units, clubId, clubs }: { units: StagePlayer[]; clubId: string; 
 
 /** Entrada dos times antes do primeiro round. Pula com um toque, com Esc ou com Enter. */
 export function MatchEntrance({ m, venue, sides, onDone }: { m: LiveMatchState; venue: VenueContext; sides: [StageSide, StageSide]; onDone: () => void }) {
-  const { t } = useI18n();
+  const { t } = useI18n(),
+    clubOf = useClubs();
   const beats = venue.stakes || venue.pressure === "MAXIMA" ? FULL : SHORT,
     [at, go] = useState(0),
     // O tempo só corre com a arena na tela: o mapa carrega junto e a imagem pode demorar.
@@ -75,7 +76,7 @@ export function MatchEntrance({ m, venue, sides, onDone }: { m: LiveMatchState; 
     // Quem pulou já decidiu: a saída é a curta.
     left = useRef(0),
     skip = useRef<HTMLButtonElement>(null),
-    clubs = sides.map((s) => getClubById(s.id)),
+    clubs = sides.map((s) => clubOf(s.id)),
     color = (i: 0 | 1) => (i ? m.opponent.primaryColor : clubs[0]?.primaryColor),
     five = [m.units.slice(0, 5), m.units.slice(5)] as const,
     side = beat === "rival" ? 1 : 0;
@@ -136,7 +137,7 @@ export function MatchEntrance({ m, venue, sides, onDone }: { m: LiveMatchState; 
       )}
       {(beat === "rival" || beat === "home") && (
         <div className="walkout-team" key={beat}>
-          {getClubById(sides[side].id) && <Logo id={sides[side].id} />}
+          {clubs[side] && <Logo id={sides[side].id} />}
           <h2 style={{ "--len": Math.max(6, [...name(side)].length) } as CSSProperties}>{name(side)}</h2>
           <Five units={five[side]} clubId={sides[side].id} />
         </div>
@@ -170,7 +171,7 @@ const PAPER = Array.from({ length: 64 }, (_, i) => {
 /** A taça no palco, com os cinco, antes dos números da partida. */
 export function TrophyScene({ five, venue, side, clubs, mvp, onDone }: { five: StagePlayer[]; venue: VenueContext; side: StageSide; clubs?: RealClub[]; mvp: string; onDone: () => void }) {
   const { t } = useI18n();
-  const club = getClubById(side.id, clubs) ?? getClubById(side.id),
+  const club = useClubs(clubs)(side.id),
     go = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     go.current?.focus({ preventScroll: true });

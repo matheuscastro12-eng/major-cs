@@ -4,13 +4,14 @@ import { ClubCrest } from "./CsIcons";
 import NoPhoto from "./NoPhoto";
 import { keepsOwnPhoto, shirtClub, shirtPhoto } from "./jersey";
 import { useOwn } from "./ownFace";
+import { useClubs } from "./saveClubs";
 import { getClubById } from "../data/realTeams";
 import type { RealClub } from "../data/realTeams";
 /** Escudos brancos: num quadro claro eles somem, então o quadro escurece. */
 const LIGHT_LOGO = /\/(astral|b8|bbl|bestia|bountyhunters|brute|eyeballers|fluxo|hotu|lag|lilmix|omega|phantom|pure|regain|runeeaters|saw|state|voca|walczaki|org-(?:evilgeniuses|north|sprout|titan))\./;
 /** clubs traz os clubes do save: é onde vive a org própria. Clube sem escudo ganha o desenhado com as cores dele. */
 export function Logo({ id, clubs }: { id: string; clubs?: RealClub[] }) {
-  const c = getClubById(id, clubs) ?? getClubById(id),
+  const c = useClubs(clubs)(id),
     // Save de antes de o escudo entrar no jogo traz o clube sem ele.
     logo = c?.logoUrl ?? getClubById(id)?.logoUrl;
   if (c && logo) return <img className="crest" data-light={LIGHT_LOGO.test(logo) || undefined} src={logo} alt={c.tag} />;
@@ -44,7 +45,7 @@ export function PlayerJerseyPortrait({
     [born] = useState(() => performance.now()),
     [soft, soften] = useState(false),
     [ratio, measure] = useState(1);
-  const club = getClubById(displayClubId, clubs) ?? getClubById(displayClubId),
+  const club = useClubs(clubs)(displayClubId),
     // Quem a pessoa criou tem o rosto que ela escolheu, mesmo com o nick de um profissional.
     mine = useOwn(nick, playerId),
     own = mine ? undefined : playerPhoto(nick, bad),
