@@ -1,5 +1,5 @@
 import { useI18n, t, td, tk, formatNumber, getLocale } from "../i18n";
-import { getClubById } from "../data/realTeams";
+import { useClubs } from "./saveClubs";
 import { useState, useEffect, useEffectEvent, useLayoutEffect, useRef, useMemo } from "react";
 import type {
   CoachChoice,
@@ -295,6 +295,7 @@ export default function Live({
     leapt = useRef(false),
     root = useRef<HTMLDivElement>(null),
     leaving = useRef<HTMLDialogElement>(null);
+  const findClub = useClubs();
   const clip = m.highlights[0],
     // Na transmissão quem está na tela é a escolha do diretor, não a última câmera manual.
     // Enquanto a cena 3D cai, volta ou troca de gráfico, a partida segue no minimapa.
@@ -302,7 +303,7 @@ export default function Live({
     onAir = (!flat && view === "BROADCAST" && !replay && director?.focusPlayerId) || pov,
     star = m.units.find((u) => u.id === onAir) ?? m.units[0],
     clubColor = (own: boolean) =>
-      (own ? getClubById(home)?.primaryColor : m.opponent.primaryColor) ??
+      (own ? findClub(home)?.primaryColor : m.opponent.primaryColor) ??
       "#ff6a1a",
     ownTeam = m.units.indexOf(star) < 5,
     stickerOf = (unit: (typeof m.units)[number]) => {
@@ -335,10 +336,10 @@ export default function Live({
     // Cor e escudo no uniforme. O Ultimate não tem clube: joga de laranja, com a sigla dele.
     clubs = useMemo(
       () => ({
-        home: club ?? getClubById(home) ?? { tag, primaryColor: "#ff6a1a", secondaryColor: "#14181f", accentColor: "#ffffff" },
-        rival: { ...m.opponent, logoUrl: getClubById(m.opponent.id)?.logoUrl },
+        home: club ?? findClub(home) ?? { tag, primaryColor: "#ff6a1a", secondaryColor: "#14181f", accentColor: "#ffffff" },
+        rival: { ...m.opponent, logoUrl: findClub(m.opponent.id)?.logoUrl },
       }),
-      [club, home, tag, m.opponent],
+      [club, home, tag, m.opponent, findClub],
     ),
     comeback = B.underdogComeback(m),
     heartbeat = replay ? 0 : B.clutchIntensity(m, onAir),
@@ -736,10 +737,10 @@ export default function Live({
     // Quem trocou de clube leva o escudo novo. Carta do Ultimate fica só com a foto.
     movedTo = (u: LiveMatchState["units"][number]) => {
       const club = m.units.indexOf(u) < 5 ? home : m.opponent.id;
-      return life && club && hasMoved(u.nick, club) ? club : undefined;
+      return life && club && hasMoved(u.nick, club, findClub(club)) ? club : undefined;
     },
     clubOf = (own: boolean) =>
-      own ? (getClubById(home)?.name ?? tag) : m.opponent.name;
+      own ? (findClub(home)?.name ?? tag) : m.opponent.name;
   const timeouts = E.pausesLeft(live),
     prep = replay ? [] : prepRows(m),
     verdict = m.roundPhase === "ended" ? (m.roundLog[m.roundLog.length - 1]?.winner === "USER" ? "won" : "lost") : null;
@@ -1053,7 +1054,7 @@ export default function Live({
             const c = m.userSide === side ? null : m.opponent;
             return (
               <div key={side} className={side} data-own={!c || undefined}>
-                {c && !getClubById(c.id)?.logoUrl ? (
+                {c && !findClub(c.id)?.logoUrl ? (
                   <I.ClubCrest club={c} size={32} />
                 ) : c || home ? (
                   <Logo id={c?.id ?? home} />

@@ -8,7 +8,7 @@ import type { CameraView } from "../../engine/render3d/broadcast";
 import type { MapGraffiti } from "../../engine/render3d/cs2Effects";
 import type { ViewportHandle } from "../../engine/render3d/matchScene";
 import type { WeaponSticker } from "../../engine/render3d/stickers";
-import { getClubById } from "../../data/realTeams";
+import { useClubs } from "../saveClubs";
 import { MatchViewport3D } from "../MatchViewport3D";
 import { afterExit } from "../motion/afterExit";
 
@@ -29,15 +29,16 @@ export default function ReplayTheater({
   onDone?: () => void;
   onClose: () => void;
 }) {
-  const { t } = useI18n();
+  const { t } = useI18n(),
+    findClub = useClubs();
   const match = useMemo(() => createReplayMatch(play), [play]),
     clubs = useMemo(() => {
-      const mine = jersey && getClubById(jersey.clubId);
+      const mine = jersey && findClub(jersey.clubId);
       return {
         home: jersey && { ...jersey, id: jersey.clubId, accentColor: mine?.accentColor ?? jersey.secondaryColor, logoUrl: mine?.logoUrl },
-        rival: { ...play.opponent, logoUrl: getClubById(play.opponent.id)?.logoUrl },
+        rival: { ...play.opponent, logoUrl: findClub(play.opponent.id)?.logoUrl },
       };
-    }, [jersey, play]),
+    }, [jersey, play, findClub]),
     [view, look] = useState<CameraView>("GOTV_FPS"),
     [pov, watch] = useState(play.clip.playerId),
     [take, again] = useState(0),

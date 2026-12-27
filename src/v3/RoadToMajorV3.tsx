@@ -27,6 +27,7 @@ import { openReport } from "./components/report/trouble";
 import { go, useScreen } from "./components/motion/screen";
 import WayBack from "./components/motion/WayBack";
 import { OwnFace } from "./components/ownFace";
+import { SaveClubs } from "./components/saveClubs";
 import { ORDER, OVER } from "./components/motion/order";
 import { afterMatch } from "./components/career/pageName";
 import { CareerDesk, useCareerDesk } from "./components/career/careerDesk";
@@ -347,6 +348,7 @@ function Game() {
       [s, ownWorld],
     );
   return (
+    <SaveClubs value={mode === "carreira" || mode === "hltv" ? f?.clubs : undefined}>
     <OwnFace value={own}>
     <div
       className="rtm"
@@ -524,5 +526,6 @@ function Game() {
       <SaveNotice quiet={broadcasting || entering} />
     </div>
     </OwnFace>
+    </SaveClubs>
   );
 }

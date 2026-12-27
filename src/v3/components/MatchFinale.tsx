@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import { useClubs } from "./saveClubs";
 import type { CSSProperties, ReactNode } from "react";
 import { playerPhoto } from "../data/playerPhotos";
-import { getClubById } from "../data/realTeams";
 import type { RealClub } from "../data/realTeams";
 import { MAP_THEMES } from "../engine/render3d/mapThemes";
 import type { MatchStoryline, StoryRound } from "../engine/matchStory";
@@ -127,7 +127,8 @@ export function StoryNotes({ story, tags, children }: { story: MatchStoryline; t
 /** Baixa o card da partida ou abre o post já escrito. */
 export function ShareMatch({ m }: { m: FinaleMatch }) {
   const { t } = useI18n();
-  const headline = useHeadline(m.story, m.zebra),
+  const clubOf = useClubs(m.clubs),
+    headline = useHeadline(m.story, m.zebra),
     [state, setState] = useState<"" | "BUSY" | "SAVED" | "FAILED">("");
   const mvp = m.lines.find((l) => l.id === m.mvpId) ?? m.lines[0],
     end = m.story.rounds[m.story.rounds.length - 1],
@@ -138,7 +139,7 @@ export function ShareMatch({ m }: { m: FinaleMatch }) {
   const card = () =>
     drawMatchCard({
       tags, headline, mapColor: mapColor(m.mapId), mapImage: `/maps/table/${m.mapId}.webp`,
-      crests: m.sides.map((s) => getClubById(s.id, m.clubs) ?? getClubById(s.id)),
+      crests: m.sides.map((s) => clubOf(s.id)),
       photo: mine ? undefined : playerPhoto(mvp.nick), avatar: document.querySelector<SVGSVGElement>(".finale-star .drawn"),
       word: t(m.story.won ? "ut.vitoria" : "ut.derrota"), where: `${map} · ${m.event}`,
       mvp: mvp.nick, mvpStats: [kdOf(mvp), `${num(mvp.adr, 0)} ADR`, `${num(mvp.rating, 2)} rating`].filter(Boolean).join(" · "), story: m.story,
@@ -189,7 +190,8 @@ export default function MatchFinale({ m, clips = [], onReplay, onDone, doneLabel
   cut?: boolean;
   children?: ReactNode;
 }) {
-  const { t } = useI18n();
+  const { t } = useI18n(),
+    clubOf = useClubs(m.clubs);
   const { story, sides } = m,
     n = story.rounds.length,
     headline = useHeadline(story, m.zebra),
@@ -220,7 +222,7 @@ export default function MatchFinale({ m, clips = [], onReplay, onDone, doneLabel
   }, [done, hidden]);
   const side = (i: 0 | 1) => (
     <span className="finale-club" data-lead={(done && story.won === !i) || undefined}>
-      {(getClubById(sides[i].id, m.clubs) ?? getClubById(sides[i].id)) && <span data-travel={`escudo-${sides[i].id}`}><Logo id={sides[i].id} clubs={m.clubs} /></span>}
+      {clubOf(sides[i].id) && <span data-travel={`escudo-${sides[i].id}`}><Logo id={sides[i].id} clubs={m.clubs} /></span>}
       <b>{sides[i].tag}</b>
     </span>
   );
