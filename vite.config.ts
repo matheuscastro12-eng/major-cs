@@ -104,7 +104,7 @@ const sitePages = (): Plugin => {
 
 /**
  * O launcher leva os arquivos no próprio pacote: lá não há CDN nem cache para poupar.
- * No site, mapas, modelos e sons vêm do R2, e a Vercel não os publica. Eles só saem depois do build: a versão no endereço é calculada
+ * No site, mapas, modelos, texturas e sons vêm do R2, e a Vercel não os publica. Eles só saem depois do build: a versão no endereço é calculada
  * de public/, que por isso não pode ir para o .vercelignore.
  */
 const heavyAssets = (): Plugin => {
@@ -126,7 +126,7 @@ const heavyAssets = (): Plugin => {
     closeBundle() {
       if (process.env.VERCEL && host) {
         dropRemote(out)
-        this.info(`mapas, modelos e sons fora do deploy: vêm de ${host}`)
+        this.info(`mapas, modelos, texturas e sons fora do deploy: vêm de ${host}`)
       }
       const { files: packed, before, after } = packAssets(out)
       this.info(`${packed} arquivos do 3D comprimidos: ${(before / 1e6).toFixed(1)} MB viraram ${(after / 1e6).toFixed(1)} MB`)

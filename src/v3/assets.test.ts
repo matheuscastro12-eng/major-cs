@@ -50,15 +50,18 @@ describe("arquivos pesados da partida", () => {
   });
 });
 
-describe("mapas, modelos e sons no R2", () => {
+describe("mapas, modelos, texturas e sons no R2", () => {
   afterEach(() => vi.unstubAllEnvs());
   const versions = { "maps3d/de_mirage": "abc", models: "def", textures: "ghi", audio: "jkl" };
 
-  it("no site, mapas, modelos e sons saem do R2 com a versão; texturas continuam na origem", () => {
+  it("no site, mapas, modelos, texturas e sons saem do R2 com a versão; o resto continua na origem", () => {
     const url = (path: string) => assetUrl(path, versions, R2_URL);
     expect(url("maps3d/de_mirage.bin")).toBe(`${R2_URL}/maps3d/de_mirage.bin?v=abc`);
     expect(url("models/weapons/awp.glb")).toBe(`${R2_URL}/models/weapons/awp.glb?v=def`);
-    expect(url("textures/sky.webp")).toBe("/textures/sky.webp?v=ghi");
+    expect(url("textures/sky.webp")).toBe(`${R2_URL}/textures/sky.webp?v=ghi`);
+    expect(url("textures/sky/dust2_1k.hdr")).toBe(`${R2_URL}/textures/sky/dust2_1k.hdr?v=ghi`);
+    expect(url("audio/sfx/a.mp3")).toBe(`${R2_URL}/audio/sfx/a.mp3?v=jkl`);
+    expect(url("players/a.webp")).toBe("/players/a.webp");
     expect(url("audio/sfx/a.ogg")).toBe(`${R2_URL}/audio/sfx/a.ogg?v=jkl`);
     // O worker pede pelo endereço completo (publicUrl): a base da página não pode entrar nele.
     expect(new URL(url("maps3d/de_mirage.bin"), "https://roadtomajor.com.br/jogar").href).toBe(url("maps3d/de_mirage.bin"));
@@ -83,6 +86,8 @@ describe("mapas, modelos e sons no R2", () => {
     expect(site.host).toBe(R2_URL);
     expect(site.sizes["maps3d/de_mirage.bin"]).toBeGreaterThan(1e6);
     expect(site.sizes["audio/sfx/ui_tick.ogg"]).toBeGreaterThan(0);
+    expect(site.sizes["audio/sfx/ui_tick.mp3"]).toBeGreaterThan(0);
+    expect(site.sizes["textures/sky/dust2_1k.hdr"]).toBeGreaterThan(1e6);
     expect(await remote("build", { VITE_R2_ASSETS_URL: "" })).toEqual({ host: "", sizes: {} });
     expect(await remote("build", { VITE_DESKTOP_LAUNCHER: "1" })).toBeUndefined();
     expect(await remote("serve")).toBeUndefined();
@@ -96,14 +101,14 @@ describe("mapas, modelos e sons no R2", () => {
     expect(remoteSize("https://roadtomajor.com.br/maps3d/de_mirage.bin", { host: "", sizes })).toBe(0);
   });
 
-  it("o deploy perde mapas, modelos e sons, e mais nada", () => {
+  it("o deploy perde mapas, modelos, texturas e sons, e mais nada", () => {
     const out = mkdtempSync(join(root, "dist-"));
-    for (const file of ["maps3d/a.bin", "models/b.glb", "textures/c.webp", "audio/d.ogg"]) {
+    for (const file of ["maps3d/a.bin", "models/b.glb", "textures/c.webp", "textures/sky/e.hdr", "audio/d.ogg", "audio/d.mp3", "players/f.webp", "art/g.webp"]) {
       mkdirSync(join(out, file, ".."), { recursive: true });
       writeFileSync(join(out, file), "x");
     }
-    expect(remoteSizes(out)).toEqual({ "maps3d/a.bin": 1, "models/b.glb": 1, "audio/d.ogg": 1 });
+    expect(remoteSizes(out)).toEqual({ "maps3d/a.bin": 1, "models/b.glb": 1, "textures/c.webp": 1, "textures/sky/e.hdr": 1, "audio/d.ogg": 1, "audio/d.mp3": 1 });
     dropRemote(out);
-    expect(["maps3d", "models", "textures/c.webp", "audio/d.ogg"].map((file) => existsSync(join(out, file)))).toEqual([false, false, true, false]);
+    expect(["maps3d", "models", "textures", "audio", "players/f.webp", "art/g.webp"].map((file) => existsSync(join(out, file)))).toEqual([false, false, false, false, true, true]);
   });
 });

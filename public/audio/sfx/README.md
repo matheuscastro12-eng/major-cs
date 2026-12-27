@@ -1,21 +1,24 @@
 # Efeitos sonoros do Road to Major
 
-Todos os efeitos desta pasta são **gravações reais** em `.ogg` (Vorbis, 44,1 kHz, mono). O jogo toca o arquivo pelo nome: para trocar qualquer som, basta substituir o arquivo por outro com **o mesmo nome** (mesmo formato `.ogg`). Não precisa mexer no código.
+Todos os efeitos desta pasta são **gravações reais**, cada uma em dois arquivos de mesmo nome: `.ogg` (Vorbis, 44,1 kHz, mono) e `.mp3` (LAME VBR `-q:a 5`, 44,1 kHz, mono). Chrome, Firefox e Edge tocam o `.ogg`; Safari e iPhone, que não abrem Vorbis no Web Audio, tocam o `.mp3`. O jogo escolhe sozinho (`canPlayType`) e, se um `.ogg` baixar e não abrir, passa para o `.mp3`. Para trocar qualquer som, substitua **os dois arquivos** por outros com **o mesmo nome**. Não precisa mexer no código.
+
+O primeiro clique baixa só os sons de menu (veto, celular, cápsulas). Os da partida descem quando ela abre, cinco de cada vez.
 
 Se um arquivo não carregar, aquele efeito simplesmente fica em silêncio. O jogo não volta a apitar com som sintetizado.
 
-O site baixa estes arquivos do Cloudflare R2, e não da Vercel; o launcher leva os dele no pacote. **Trocou, criou ou apagou um `.ogg`? Rode `npm run r2:sync` antes do deploy** (regras e credenciais no `CLAUDE.md` da raiz). Sem isso, o som novo não chega ao jogo.
+O site baixa estes arquivos do Cloudflare R2, e não da Vercel; o launcher leva os dele no pacote. **Trocou, criou ou apagou um `.ogg` ou `.mp3`? Rode `npm run r2:sync` antes do deploy** (regras e credenciais no `CLAUDE.md` da raiz). Sem isso, o som novo não chega ao jogo.
 
 ## Como trocar um som
 
 1. Escolha a gravação nova (de preferência CC0 ou com licença que permita uso comercial).
-2. Converta para o mesmo formato:
+2. Converta para os dois formatos:
 
    ```bash
    ffmpeg -i novo-som.wav -ac 1 -ar 44100 -c:a libvorbis -q:a 4 ui_tick.ogg
+   ffmpeg -i ui_tick.ogg -map_metadata -1 -ac 1 -ar 44100 -c:a libmp3lame -q:a 5 ui_tick.mp3
    ```
 
-3. Substitua o arquivo em `public/audio/sfx/` mantendo o nome.
+3. Substitua os dois arquivos em `public/audio/sfx/` mantendo o nome. O teste de `soundEngine` falha se faltar o par de algum.
 4. Anote a fonte e a licença na tabela abaixo e em `CREDITS.txt`.
 5. Rode `npm run r2:sync -- --dry-run` para conferir e `npm run r2:sync` para enviar, antes do deploy.
 

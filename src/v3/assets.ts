@@ -5,7 +5,7 @@ declare const __RTM_ASSETS__: Record<string, string> | undefined;
 const VERSIONS: Record<string, string> = typeof __RTM_ASSETS__ === 'undefined' ? {} : __RTM_ASSETS__;
 
 declare const __RTM_REMOTE__: { host: string; sizes: Record<string, number> } | undefined;
-/** De onde vêm os mapas, os modelos e os sons, e o tamanho de cada um. Também é do build do site: em desenvolvimento, nos testes e no launcher eles são locais. */
+/** De onde vêm os mapas, os modelos, as texturas e os sons, e o tamanho de cada um. Também é do build do site: em desenvolvimento, nos testes e no launcher eles são locais. */
 const REMOTE = typeof __RTM_REMOTE__ === 'undefined' ? { host: '', sizes: {} } : __RTM_REMOTE__;
 
 /**

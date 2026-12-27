@@ -1,5 +1,6 @@
 // Adianta o que a partida vai pedir enquanto a pessoa ainda está no pré-jogo ou no veto.
 import { assetUrl } from "../assets";
+import { preloadMatchAudio } from "../audio/soundEngine";
 import { stageArt } from "../data/tournaments";
 import type { VenueThemeId } from "../data/tournaments";
 import { sceneSignal } from "../engine/matchLoad";
@@ -47,7 +48,8 @@ function pump() {
       ranks = [...flying.values()].map((x) => x.rank);
     if (ranks.some((rank) => rank < wanted.rank) || (wanted.rank > ORDER.first && ranks.length >= LANES)) return;
     waiting.shift();
-    const link = Object.assign(document.createElement("link"), { rel: "prefetch", href: wanted.href });
+    // No mesmo modo (CORS, sem cookie) do fetch e do TextureLoader que vão pedir o arquivo depois: senão o navegador pode guardar em outra gaveta e baixar de novo.
+    const link = Object.assign(document.createElement("link"), { rel: "prefetch", href: wanted.href, crossOrigin: "anonymous" });
     flying.set(link, wanted);
     link.onload = link.onerror = () => {
       link.remove();
@@ -98,6 +100,8 @@ export function warmModels() {
 export function warmMatch(map?: MapId | null, venueId?: VenueThemeId) {
   if (sparing()) return;
   void loadLive().catch(() => {});
+  // Uns 700 KB de sons da partida, poucos de cada vez. Só baixa se o som já foi ligado por um clique.
+  preloadMatchAudio();
   if (venueId) ahead("first", [arenaImage(venueId)]);
   if (!map) return;
   const files = (parts: string[]) => parts.map((part) => `maps3d/${map}${part}`);

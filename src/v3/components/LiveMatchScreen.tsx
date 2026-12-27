@@ -463,6 +463,8 @@ export default function Live({
   }, [played, fast]);
   const { venueId, arenaLabel, city, stakes } = m.venueContext ?? {};
   useEffect(() => {
+    // Tiros, passos e torcida: o primeiro clique só trouxe os sons de menu.
+    audio.preloadMatchAudio();
     audio.startArenaAmbience(
       audio.resolveArenaTheme({ venueId, arenaLabel, city }),
       crowd,
