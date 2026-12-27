@@ -2,13 +2,14 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
+import { assetBytes } from '../../assets.ts';
 import { MAP_IDS } from '../../data/maps.ts';
 import type { MapId, MapMeta } from '../../types.ts';
 import { parseMapMesh } from './environment.ts';
 import { dressMesh, MAP_DRESS, MAX_SKINS, skinNames } from './mapSkins.ts';
 import { MeshRay } from './meshRay.ts';
 import type { MapNavData } from './navPaths.ts';
-import { LOOSE, parseLightData, parseMapShape, unpack } from './navPaths.ts';
+import { LOOSE, parseLightData, parseMapShape } from './navPaths.ts';
 import { PBR_INFO } from './textures.ts';
 import { createTrainYard } from './trainYard.ts';
 
@@ -26,7 +27,7 @@ describe.each(MAP_IDS)('%s: malha e peles', (id) => {
   it('a forma vai comprimida e abre igual, também a crua que ficou guardada no navegador', async () => {
     const packed = bytes(`${id}_shape.bin`);
     expect(packed.byteLength).toBeLessThan(plain.byteLength / 2);
-    for (const file of [packed, plain]) expect(Buffer.from(await unpack(new Response(file))).equals(Buffer.from(plain))).toBe(true);
+    for (const file of [packed, plain]) expect(Buffer.from(await assetBytes(new Response(file))).equals(Buffer.from(plain))).toBe(true);
   });
 
   it('a tabela de planos cobre a malha, e quase toda a área é plana de verdade', () => {

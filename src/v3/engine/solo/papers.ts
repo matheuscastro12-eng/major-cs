@@ -74,6 +74,9 @@ export const tellRival = (state: SoloCareerState, club: Named): SoloCareerState 
 export const tellMvp = (state: SoloCareerState, event: string): SoloCareerState =>
   tell(state, { code: 'S_MVP', say: ['sMvp'], w: { event }, clubIds: [state.contract?.clubId], weight: 2, mood: 'BOM' });
 
+export const tellEvp = (state: SoloCareerState, r: SoloMatchRecord): SoloCareerState =>
+  tell(state, { code: 'S_EVP', say: ['sEvp'], w: { event: r.fixture.tournamentName, rating: r.rating }, clubIds: [r.clubId], mood: 'BOM' });
+
 export const tellTop20 = (state: SoloCareerState, place: number, rating: number): SoloCareerState =>
   tell(state, { code: 'TOP20', say: ['sTop20'], w: { place, rating }, clubIds: [state.contract?.clubId], weight: 2, mood: 'BOM' });
 
@@ -88,4 +91,37 @@ export function tellAmateurMatch(state: SoloCareerState, r: SoloMatchRecord): So
   const w = { rating: r.rating, score: `${r.scoreUser}–${r.scoreOpponent}`, event: r.fixture.tournamentName, kills: r.kills };
   if (r.duel) return tell(state, { ...about, code: r.duel.won ? 'S_DUELO_V' : 'S_DUELO_D', say: ['sDuelo'], w: { ...w, nick2: r.duel.nick, rating2: r.duel.rating }, mood: r.duel.won ? 'BOM' : 'RUIM' });
   return r.rating >= NOTICED_AT ? tell(state, { ...about, code: 'S_NOME', say: ['sNome'], w, mood: 'BOM' }) : state;
+}
+
+/** Fora destas faixas, o jogo é notícia pelo rating. */
+export const HISTORIC_AT = 1.8;
+export const BLANK_AT = 0.65;
+const STREAKS = [5, 8, 12, 16, 20];
+const mapMark = (maps: number) => maps === 50 || (maps > 0 && maps % 100 === 0);
+export interface MatchFeats {
+  debut: boolean;
+  /** Adversários do maior clutch vencido. */
+  clutch: number;
+  streak: number;
+  /** Venceu um clube em que já jogou. */
+  revenge: boolean;
+}
+/** A matéria que é só dele, além da do jogo: uma por partida, a que mais pesa. */
+export function tellGlory(state: SoloCareerState, r: SoloMatchRecord, { debut, clutch, streak, revenge }: MatchFeats): SoloCareerState {
+  const official = r.fixture.kind === 'OFICIAL';
+  // Jogo de fila ou de base que já virou notícia não ganha outra.
+  if (!official && (r.duel || r.rating >= NOTICED_AT)) return state;
+  const margin = r.scoreUser - r.scoreOpponent;
+  const { maps } = state.careerStats;
+  const about = { clubIds: [r.clubId, official ? r.fixture.opponentId : null], matchId: r.id };
+  const w = { rating: r.rating, kills: r.kills, score: `${r.scoreUser}–${r.scoreOpponent}`, rival: r.fixture.opponentName, event: r.fixture.tournamentName };
+  const story = (code: TaleCode, line: string, mood: 'BOM' | 'RUIM', extra: TaleWords = {}, weight: 1 | 2 = 1) =>
+    tell(state, { ...about, code, say: [line, 'sNome'], w: { ...w, ...extra }, mood, weight });
+  if (debut) return story('S_ESTREIA', 'sEstreia', margin > 0 ? 'BOM' : 'RUIM', {}, 2);
+  if (official && r.rating >= HISTORIC_AT) return story('S_HISTORICA', 'sHistorica', 'BOM', {}, 2);
+  if (clutch >= 3 || (clutch === 2 && margin > 0 && margin <= 3)) return story('S_CLUTCH', margin > 0 ? 'sClutchV' : 'sClutchD', 'BOM', { n: clutch });
+  if (revenge) return story('S_VINGANCA', 'sVinganca', 'BOM');
+  if (mapMark(maps)) return story('S_MAPAS', 'sMapas', 'BOM', { n: maps, wins: state.careerStats.wins });
+  if (margin > 0 && STREAKS.includes(streak)) return story('S_SEQUENCIA', 'sSequencia', 'BOM', { n: streak });
+  return official && r.rating <= BLANK_AT && margin < 0 ? story('S_APAGADO', 'sApagado', 'RUIM', { deaths: r.deaths }) : state;
 }

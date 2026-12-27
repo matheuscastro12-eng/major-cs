@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { setCheckoutSrc, trackPaywallView } from "../../../state/track";
 import * as F from "../../engine/career/fmCareer";
 import { tk, useI18n } from "../../i18n";
+import InviteStop from "../invite/InviteStop";
 import { SAVES } from "../career/fmRoutes";
 import { moneyK } from "../career/fmWeek";
 import type { GateAt } from "./gate";
@@ -58,6 +59,7 @@ export default function GateStop({ at, cards, career }: { at: GateAt; cards: Car
           <a className="second" href="#entrar">{t("account.enter")}</a>
           {season ? <a className="link" href={SAVES}>{t("saves.choose")}</a> : <a className="link" href="#hub">{t("account.later")}</a>}
         </div>
+        <InviteStop at={at} />
       </div>
       {season ? <YearStage s={season} /> : <Stage cards={cards} />}
     </main>

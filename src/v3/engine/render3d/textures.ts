@@ -1,6 +1,7 @@
 // Texturas procedurais em DataTexture, que funcionam no navegador e no Vitest em node, sem canvas,
 // e as fotos PBR CC0 da Poly Haven, que entram por cima quando baixam.
 import * as THREE from 'three';
+import { assetUrl } from '../../assets.ts';
 import { offThread, publicUrl } from '../offThread.ts';
 import type { GroundKind, PbrKind, SurfaceKind } from './mapThemes.ts';
 
@@ -404,7 +405,7 @@ export const texturesOf = (set: PbrTextures): THREE.Texture[] => Object.values(s
 export const disposeTextures = (set: PbrTextures | null): void => { if (set) texturesOf(set).forEach((t) => t.dispose()); };
 
 /** Base das fotos e do céu. Só é lida no navegador: em node não existe `import.meta.env`. */
-const pbrBase = () => `${import.meta.env?.BASE_URL ?? '/'}textures/pbr/`;
+const pbrUrl = (file: string) => assetUrl(`textures/pbr/${file}`);
 
 /** Há imagem de verdade para baixar? Em node, jsdom e Vitest não há, e vale a textura procedural. */
 export function canLoadImages(): boolean {
@@ -415,7 +416,7 @@ export function canLoadImages(): boolean {
 export async function loadPbrTextures(kind: PbrKind, anisotropy = 8): Promise<PbrTextures | null> {
   if (!canLoadImages()) return null;
   const loader = new THREE.TextureLoader();
-  const results = await Promise.allSettled(([...(['diff', 'nor', 'rough'] as const), ...(PBR_WITH_AO.includes(kind) ? ['ao' as const] : [])]).map((map) => loader.loadAsync(`${pbrBase()}${kind}/${map}.webp`)));
+  const results = await Promise.allSettled(([...(['diff', 'nor', 'rough'] as const), ...(PBR_WITH_AO.includes(kind) ? ['ao' as const] : [])]).map((map) => loader.loadAsync(pbrUrl(`${kind}/${map}.webp`))));
   const loaded = results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
   if (loaded.length < results.length) {
     loaded.forEach((t) => t.dispose());
@@ -496,7 +497,7 @@ export async function loadSkyHdr(file = 'pbr/sky_puresky_1k.hdr'): Promise<THREE
 /** Foto do céu visível: metade de cima de uma equiretangular. null nas mesmas condições das fotos. */
 export async function loadSkyPhoto(file: string): Promise<THREE.Texture | null> {
   if (!canLoadImages()) return null;
-  const texture = await new THREE.TextureLoader().loadAsync(`${import.meta.env?.BASE_URL ?? '/'}textures/${file}`).catch(() => null);
+  const texture = await new THREE.TextureLoader().loadAsync(assetUrl(`textures/${file}`)).catch(() => null);
   if (!texture) return null;
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.wrapS = THREE.RepeatWrapping;

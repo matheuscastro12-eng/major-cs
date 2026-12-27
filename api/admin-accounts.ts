@@ -2,7 +2,7 @@
 // integridade e receita. A lógica mora em server/admin-crm.ts; aqui é só a rota.
 // Credencial: sessão de admin da conta ou senha mestra (server/admin-auth.ts).
 // Ações (POST body.action):
-//   leitura: list | details | orders | finance | revenue | integrity | stripe | abandonedCheckouts
+//   leitura: list | details | orders | finance | revenue | integrity | referrals | stripe | abandonedCheckouts
 //   escrita: grant | revoke | setpassword | setnick | setmethod | setfounder | setadmin | repair
 // Erro sempre em { ok:false, error }.
 import { neon } from '@neondatabase/serverless';
@@ -17,6 +17,7 @@ import {
 } from '../server/admin-crm.js';
 import { parseJsonBody } from '../server/http.js';
 import { internalError } from '../server/internalError.js';
+import { listReferrals, REVIEW_AT } from '../server/referrals.js';
 import { nickProblem, nickTaken, normalizeNick } from '../server/nick.js';
 import type { RateSql } from '../server/rate-limit.js';
 import { raiseSessionFloor, sessionFloorDdl } from '../server/session.js';
@@ -136,7 +137,7 @@ async function route(req: Req, res: Res) {
     const person = (await loadPeople()).find((p) => p.email === email);
     if (!person) { res.status(404).json({ ok: false, error: 'E-mail não encontrado.' }); return; }
     const [saves, sessions, orders, ref] = await sql.transaction([
-      sql`SELECT slot, updated_at::float8 AS ms, octet_length(data) AS bytes FROM rtm_saves WHERE email=${email} ORDER BY updated_at DESC`,
+      sql`SELECT slot, updated_at::float8 AS ms, CASE WHEN data LIKE 'gz1:%' THEN split_part(left(data, 16), ':', 2)::int ELSE octet_length(data) END AS bytes FROM rtm_saves WHERE email=${email} ORDER BY updated_at DESC`,
       sql`SELECT session_id, created_at FROM rtm_payment_sessions WHERE email=${email} ORDER BY created_at DESC`,
       sql`SELECT tier, coins, cents, COALESCE(method, 'pix') AS method, status, COALESCE(paid_at, created_at) AS at FROM rtm_coin_orders WHERE email=${email} ORDER BY created_at DESC LIMIT 50`,
       sql`SELECT stripe_ref FROM rtm_accounts WHERE email=${email}`,
@@ -439,6 +440,13 @@ async function route(req: Req, res: Res) {
     const { listReminderCandidates, REMINDER_SEND_ENABLED } = await import('../server/abandoned-checkout.js');
     const r = await listReminderCandidates(sql as never);
     res.status(200).json({ ...r, count: r.candidates.length, sendEnabled: REMINDER_SEND_ENABLED });
+    return;
+  }
+
+  // referrals: quem mais indica, e os códigos que pedem conferência à mão. off = a migration não rodou
+  if (action === 'referrals') {
+    const rows = await listReferrals(sql);
+    res.status(200).json({ ok: true, off: rows === null, reviewAt: REVIEW_AT, codes: rows ?? [] });
     return;
   }
 

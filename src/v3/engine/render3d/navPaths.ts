@@ -1,6 +1,7 @@
 // Caminhos andáveis (scripts/bake-nav3d.ts) e luz (scripts/bake-maps3d.ts) pré-calculados.
 // A simulação move as unidades em linha reta entre landmarks; aqui essa posição vira um ponto do corredor real,
 // para a câmera em 1ª pessoa não atravessar parede. Nada disto volta para a simulação.
+import { assetBytes, assetUrl } from '../../assets.ts';
 import type { MapId, MapMeta } from '../../types.ts';
 import { sceneSignal } from '../matchLoad.ts';
 import { sightLevel } from '../sight.ts';
@@ -91,19 +92,11 @@ export interface MapBake {
   dress?: DressData | null;
 }
 
-/** Abre o que vai comprimido. O arquivo antigo, cru, que ficou guardado no navegador de alguém também abre. */
-export async function unpack(res: Response): Promise<ArrayBuffer> {
-  const file = await res.arrayBuffer();
-  const [a, b] = new Uint8Array(file, 0, 2);
-  return a === 0x1f && b === 0x8b ? new Response(new Blob([file]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : file;
-}
-
 /** Os arquivos são opcionais: sem eles, a cena usa linha reta, luz uniforme e a malha triângulo a triângulo. */
 export async function loadMapBake(mapId: MapId): Promise<MapBake> {
-  const base = `${import.meta.env.BASE_URL}maps3d/${mapId}`;
-  const get = async <T>(url: string, read: (r: Response) => Promise<T>): Promise<T | null> => {
+  const get = async <T>(part: string, read: (r: Response) => Promise<T>): Promise<T | null> => {
     try {
-      const res = await fetch(url, { signal: sceneSignal() });
+      const res = await fetch(assetUrl(`maps3d/${mapId}${part}`), { signal: sceneSignal() });
       // Servidor de SPA responde index.html com 200 para arquivo que não existe.
       if (!res.ok || res.headers.get('content-type')?.includes('text/html')) return null;
       return await read(res);
@@ -112,10 +105,10 @@ export async function loadMapBake(mapId: MapId): Promise<MapBake> {
     }
   };
   const [nav, light, solids, shape, gi, dress] = await Promise.all([
-    get(`${base}_nav.json`, (r) => r.json() as Promise<MapNavData>),
-    get(`${base}_light.bin`, async (r) => parseLightData(await r.arrayBuffer())),
-    get(`${base}_solids.bin`, async (r) => new SolidIndex(registerMapSolids(mapId, await r.arrayBuffer()))),
-    get(`${base}_shape.bin`, async (r) => parseMapShape(await unpack(r))),
+    get('_nav.json', (r) => r.json() as Promise<MapNavData>),
+    get('_light.bin', async (r) => parseLightData(await assetBytes(r))),
+    get('_solids.bin', async (r) => new SolidIndex(registerMapSolids(mapId, await assetBytes(r)))),
+    get('_shape.bin', async (r) => parseMapShape(await assetBytes(r))),
     loadGi(mapId),
     loadDress(mapId),
   ]);

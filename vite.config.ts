@@ -1,5 +1,6 @@
 /// <reference types="vitest/config" />
 import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 import type { Plugin } from 'vite'
@@ -7,6 +8,7 @@ import react from '@vitejs/plugin-react'
 import { LEGAL_KINDS, legalPage } from './src/legal/page.ts'
 import { LEGAL_PATHS } from './src/legal.ts'
 import type { LegalKind } from './src/legal.ts'
+import { assetVersions, packAssets } from './scripts/heavy-assets.ts'
 
 const isDesktop = process.env.VITE_DESKTOP_LAUNCHER === '1'
 /** Toda preview da Vercel é alpha. Um endereço só para ela liga com RTM_ALPHA=1. A produção nunca é. */
@@ -73,8 +75,23 @@ const legalPages = (): Plugin => {
   }
 }
 
+/** O launcher leva os arquivos no próprio pacote: lá não há CDN nem cache para poupar. */
+const heavyAssets = (): Plugin => {
+  let out = ''
+  return {
+    name: 'arquivos-pesados',
+    apply: (_, { command }) => command === 'build' && !isDesktop,
+    config: () => ({ define: { __RTM_ASSETS__: JSON.stringify(assetVersions(fileURLToPath(new URL('./public', import.meta.url)))) } }),
+    configResolved: ({ root, build }) => void (out = resolve(root, build.outDir)),
+    closeBundle() {
+      const { files, before, after } = packAssets(out)
+      this.info(`${files} arquivos do 3D comprimidos: ${(before / 1e6).toFixed(1)} MB viraram ${(after / 1e6).toFixed(1)} MB`)
+    },
+  }
+}
+
 export default defineConfig({
-  plugins: [react(), openFirst, linkCard, legalPages()],
+  plugins: [react(), openFirst, linkCard, legalPages(), heavyAssets()],
   define: { __RTM_BUILD__: JSON.stringify({ sha: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? 'local', alpha }) },
   ...(isDesktop ? { base: './', clearScreen: false } : {}),
   // Teste que joga centenas de rounds passa de 5 s com a máquina ocupada. O limite é para teste travado, não para teste lento.

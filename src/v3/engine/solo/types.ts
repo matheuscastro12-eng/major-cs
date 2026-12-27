@@ -7,6 +7,8 @@ import type {
 import type { HltvPortal } from '../hltv/hltvEngine.ts';
 import type { ImmersionState } from '../immersion/immersion.ts';
 import type { StyleRead } from '../teamStyle.ts';
+import type { SoloGlory, SoloSeasonPage } from './glory/types.ts';
+import type { SoloLife } from './life/types.ts';
 
 // ─── Jogador ─────────────────────────────────────────────────────────────────
 
@@ -207,9 +209,11 @@ export interface SoloReceiptRow {
 export interface SoloReceiptNote {
   code: 'PROPOSTA' | 'RENOVACAO' | 'VENCEU' | 'PROMOVIDO' | 'FIM_CONTRATO' | 'PATROCINIO' | 'DEGRAU' | 'PREMIO' | 'VAGA_MAJOR' | 'SALARIO' | 'PATROCINIOS' | 'FUNCAO' | 'JOGA' | 'BANCO'
     | 'SEM_MAJOR' | 'FORA_MAJOR' | 'MAJOR_JUNTO' | 'LEU_AGRESSIVO' | 'LEU_LENTO' | 'LEU_ANTI_STRAT' | 'LEU_PADRAO' | 'POR_QUE' | 'EQUIPAMENTO_VENCEU' | 'PALAVRA'
-    | 'JOGO_OFICIAL' | 'JOGO_BASE' | 'JOGO_NENHUM';
+    | 'JOGO_OFICIAL' | 'JOGO_BASE' | 'JOGO_NENHUM' | 'RELACAO' | 'COMBINADO' | 'MEDIA';
   name?: string;
   value?: number;
+  /** O rating médio que cumpre o combinado. `value` é em quantos jogos. */
+  rating?: number;
   /** De onde saiu a leitura do adversário. */
   read?: Pick<StyleRead, 'style' | 'numbers'>;
 }
@@ -256,7 +260,8 @@ export interface SoloReceipt {
   n: number;
   season: number;
   week: number;
-  kind: 'ROTINA' | 'DILEMA' | 'ENTREVISTA' | 'CELULAR' | 'NEGOCIOU_MELHOR' | 'NEGOCIOU_IGUAL' | 'NEGOCIOU_PERDEU' | 'RECUSOU' | 'ASSINOU' | 'RENOVOU' | 'PERK' | 'COMPRA' | 'PARTIDA' | 'SEMANA';
+  kind: 'ROTINA' | 'DILEMA' | 'ENTREVISTA' | 'CELULAR' | 'NEGOCIOU_MELHOR' | 'NEGOCIOU_IGUAL' | 'NEGOCIOU_PERDEU' | 'RECUSOU' | 'ASSINOU' | 'RENOVOU' | 'PERK' | 'COMPRA' | 'PARTIDA' | 'SEMANA'
+    | 'CENA' | 'CONVERSA' | 'COMBINADO' | 'FUNCAO';
   /** Clube, perk, dilema ou veículo, em pt-BR. */
   name?: string;
   /** Desfecho pronto do motor, em pt-BR. */
@@ -281,7 +286,10 @@ export interface SoloReceipt {
 // ─── Momentos-chave ──────────────────────────────────────────────────────────
 
 export type SoloMomentKind =
-  | 'CLUTCH' | 'ENTRY' | 'RETAKE' | 'ECO_DEAGLE' | 'CALL_IGL' | 'PICK_AWP' | 'LURK' | 'ANCORA';
+  | 'CLUTCH' | 'ENTRY' | 'RETAKE' | 'ECO_DEAGLE' | 'CALL_IGL' | 'PICK_AWP' | 'LURK' | 'ANCORA'
+  | 'PISTOL' | 'MATCH_POINT' | 'PRORROGACAO';
+/** Por que este lance pesa mais que os outros. */
+export type SoloStake = 'FINAL_MAJOR' | 'FINAL' | 'RIVAL' | 'MAJOR' | 'ESTREIA' | 'ARENA';
 export type SoloRisk = 'BAIXO' | 'MEDIO' | 'ALTO';
 
 export interface SoloMomentChoice {
@@ -310,6 +318,7 @@ export interface SoloKeyMoment {
   timeLimitSec: number;
   /** Sempre três. */
   choices: SoloMomentChoice[];
+  stake?: SoloStake;
 }
 
 export interface SoloMomentResult {
@@ -329,6 +338,8 @@ export interface SoloMomentResult {
   /** Chance usada, já com a nota do mini-game, e o número sorteado, 0..100: abaixo da chance deu certo. */
   chance?: number;
   roll?: number;
+  /** Adversários vivos quando a cena abriu. */
+  enemies?: number;
 }
 
 /** Fica em LiveMatchState.solo e sobrevive a cada tick. */
@@ -339,6 +350,10 @@ export interface SoloMatchTrack {
   /** Momento esperando a escolha. A partida fica pausada enquanto houver um. */
   pending: SoloKeyMoment | null;
   resolved: SoloMomentResult[];
+  /** O rival de geração, quando está do outro lado. */
+  rivalId?: string;
+  /** A primeira partida oficial da carreira. */
+  debut?: boolean;
 }
 
 // ─── Partidas ────────────────────────────────────────────────────────────────
@@ -450,7 +465,7 @@ export interface MajorMvpEntry {
 export interface SoloAward {
   season: number;
   week: number;
-  kind: 'TROFEU' | 'MVP_MAJOR' | 'MVP_EVENTO' | 'HLTV_TOP20';
+  kind: 'TROFEU' | 'MVP_MAJOR' | 'MVP_EVENTO' | 'EVP_EVENTO' | 'HLTV_TOP20';
   label: string;
   /** Posição no Top 20. */
   rank?: number;
@@ -544,6 +559,12 @@ export interface SoloCareerState {
   news: NewsItem[];
   /** O que cada ação mexeu, da mais recente para a mais antiga. Save antigo começa sem nenhum. */
   receipts?: SoloReceipt[];
+  /** Gente, cenas e combinados fora do servidor. Save antigo começa sem nada. */
+  life?: SoloLife;
+  /** Uma página por temporada fechada, da mais antiga para a mais nova. Save antigo a reconstrói do histórico. */
+  seasons?: SoloSeasonPage[];
+  /** Feitos e passagens por clube, que o histórico curto não guarda. */
+  glory?: SoloGlory;
   nextSerial: number;
 
   // Mundo vivo. Save antigo ganha estes campos em loadSoloCareer.

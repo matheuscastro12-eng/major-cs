@@ -1,34 +1,33 @@
-// A semana do atleta: contra quem é, qual a chance e por quê, e uma coisa a fazer por vez. O botão principal não sai do lugar.
-import { useLayoutEffect, useRef, useState } from "react";
+// A semana do atleta: o confronto no palco, uma coisa a fazer por vez e a chance explicada. O comando principal mora na barra da casca.
+import { useMemo, useState } from "react";
 import type { ReactNode, Ref } from "react";
-import { getUserScore, getOpponentScore } from "../../engine/liveMatch";
-import type { VetoSides } from "../../engine/mapVeto";
-import type { SoloAsk, SoloAskOption } from "../../engine/solo/asks";
+import { getOpponentScore, getUserScore } from "../../engine/liveMatch";
 import * as S from "../../engine/solo/soloCareer";
-import { getClubById, REAL_CLUBS } from "../../data/realTeams";
+import { REAL_CLUBS } from "../../data/realTeams";
+import { VENUE_THEMES } from "../../data/tournaments";
 import { formatDecimal, formatPercent, td, useI18n } from "../../i18n";
+import type { TranslationKey } from "../../i18n";
 import type { MapId } from "../../types";
+import { MapScene } from "../career/FmDuel";
+import { dayFull } from "../career/fmText";
 import { mapName } from "../career/fmWeek";
-import HouseVeto from "../HouseVeto";
-import { dropVeto, readVeto } from "../houseVetoStore";
-import { go } from "../motion/screen";
-import { calm } from "../motion/tokens";
 import { SOLO_PORTAL } from "../clubHref";
 import ClubLink from "../ClubLink";
-import { Logo } from "../PlayerJerseyPortrait";
+import Portrait, { Logo } from "../PlayerJerseyPortrait";
 import { stageName } from "../stageName";
 import WatchChoice from "../WatchChoice";
+import NightAfter from "./glory/NightAfter";
+import { matchStakes, rivalTag } from "./shell/stakes";
+import type { SoloWeekHand } from "./shell/useSoloWeek";
 import SoloChance from "./SoloChance";
-import SoloLines from "./SoloLines";
+import SoloLines, { SoloAsks, SoloRoom } from "./SoloLines";
 import SoloMoment, { SoloAnswered } from "./SoloMoment";
-import type { SoloTold } from "./SoloMoment";
 import { SoloRoutine } from "./SoloPick";
-import { MatchCauses, MatchSheet, ReceiptList } from "./SoloReceipts";
+import { MatchCauses, MatchSheet, ReceiptList, SoloEffects, SoloMatchReceipt } from "./SoloReceipts";
 import SoloSkills from "./SoloSkills";
-import { arenaText, askFrom, chanceText } from "./soloText";
-import SoloTurn from "./SoloTurn";
-import { leaveForLater, putOff, weekBeat, weekSteps } from "./weekBeat";
-import type { WeekStep, WeekView } from "./weekBeat";
+import { arenaText, chanceText } from "./soloText";
+import "../career/overview.css";
+import "../career/cup.css";
 import "./solo.css";
 
 export type SoloPanel = {
@@ -36,27 +35,80 @@ export type SoloPanel = {
   set: (s: S.SoloCareerState) => void;
 };
 
-function Head({ s, mapId, title }: { s: S.SoloCareerState; mapId: MapId | null; title: Ref<HTMLHeadingElement> }) {
+/** O calendário grita a fase em maiúsculas; aqui ela se lê numa frase. */
+const calmCase = (x: string) => (x === x.toLocaleUpperCase() ? x.slice(0, 1) + x.slice(1).toLocaleLowerCase() : x);
+
+/** O jogo de sábado: ele de um lado, o adversário do outro, e o que o placar mexe. Jogada a semana, o placar entra no meio. */
+function Stage({ s, mapId }: { s: S.SoloCareerState; mapId: MapId | null }) {
   const { t } = useI18n();
   // Jogada a semana, a tabela já sorteia outro adversário: o que vale é o do jogo que passou.
   const m = S.hasPlayedSoloWeek(s) ? s.history.at(0) : undefined,
     fixture = m?.fixture ?? S.getSoloFixture(s),
-    crowd = fixture && !m && S.getSoloMatchPickem(s, fixture),
     map = m?.mapId ?? mapId;
+  if (!fixture)
+    return (
+      <section className="solo-head" data-empty>
+        <div className="solo-when">
+          <h2>{t("hub.semanaSemPartida")}</h2>
+          <p>{t("solo.chance.none")}</p>
+        </div>
+      </section>
+    );
+  const crowd = m ? null : S.getSoloMatchPickem(s, fixture),
+    chance = m ? null : S.getSoloChance(s, mapId),
+    stakes = m ? null : matchStakes(s, fixture),
+    club = s.clubs.find((c) => c.id === fixture.opponentId),
+    name = td(fixture.opponentName),
+    line = m ? null : fixture.duel ? t("solo.wk.duel", { name: s.nemesis.nick }) : arenaText(s.player, fixture) ?? (crowd && t("solo.wk.crowd", { pct: formatPercent(crowd.userPct / 100) })),
+    round = calmCase(stageName(fixture.tournamentName, fixture.stageLabel)),
+    { arena, city } = VENUE_THEMES[fixture.venue];
   return (
-    <div className="solo-head">
-      {fixture && getClubById(fixture.opponentId) && <ClubLink id={fixture.opponentId} base={SOLO_PORTAL} clubs={REAL_CLUBS} crest><Logo id={fixture.opponentId} /></ClubLink>}
-      <div>
-        {fixture && <p>{[td(fixture.tournamentName), stageName(fixture.tournamentName, fixture.stageLabel), ...(m ? [mapName(m.mapId)] : [])].filter(Boolean).join(" · ")}</p>}
-        <h1 ref={title} tabIndex={-1}>
-          {m ? t(m.result === "V" ? "solo.rc.won" : "solo.rc.lost", { us: m.scoreUser, them: m.scoreOpponent, name: td(m.fixture.opponentName) })
-            : fixture ? t("solo.contra", { opponentName: td(fixture.opponentName), value: "" }) : t("hub.semanaSemPartida")}
-        </h1>
-        {!m && <p>{!fixture ? t("solo.chance.none") : fixture.duel ? t("solo.wk.duel", { name: s.nemesis.nick }) : arenaText(s.player, fixture) ?? (crowd && t("solo.wk.crowd", { pct: formatPercent(crowd.userPct / 100) }))}</p>}
+    <section className="solo-head" data-travel-from="jogo" aria-labelledby="solo-game">
+      {map && <MapScene mapId={map} />}
+      <div className="solo-when">
+        <h2 id="solo-game">{m ? t(m.result === "V" ? "solo.rc.won" : "solo.rc.lost", { us: m.scoreUser, them: m.scoreOpponent, name }) : t("solo.contra", { opponentName: name, value: "" })}</h2>
+        <p>{[dayFull(5), td(fixture.tournamentName), round].filter(Boolean).join(" · ")}</p>
+        <p>{[map && mapName(map), fixture.crowdSize > 0 && `${td(arena)}, ${td(city)}`].filter(Boolean).join(" · ")}</p>
       </div>
-      {m ? <b>{formatDecimal(m.rating, 2)} <small>{t("solo.rc.rating")}</small></b>
-        : map && <img className="solo-map" src={`/maps/mini/${map}.webp`} alt="" />}
-    </div>
+      <div className="solo-duel">
+        <div className="fm-duel">
+          <span className="fm-duel-side" data-side="me">
+            <b>{s.player.nick}</b>
+            <small>OVR {S.getSoloOverall(s.player)}</small>
+            <span className="solo-face"><Portrait size="sm" nick={s.player.nick} displayClubId={s.contract?.clubId ?? ""} /></span>
+          </span>
+          <span className="fm-duel-mid">
+            {m ? <b className="fm-duel-score" data-result={m.result}>{m.scoreUser}–{m.scoreOpponent}</b> : <span className="fm-cross" aria-hidden="true">×</span>}
+          </span>
+          <span className="fm-duel-side" data-side="rival">
+            {club && <span className="fm-crest"><ClubLink id={club.id} base={SOLO_PORTAL} clubs={REAL_CLUBS} crest><Logo id={club.id} /></ClubLink></span>}
+            <b title={name}>{rivalTag(fixture) ?? name}</b>
+            {club && <small>VRS #{club.vrsRank}</small>}
+          </span>
+        </div>
+        {chance && (
+          <div className="fm-estimate">
+            <b>{chanceText(chance.chance)}</b>
+            <span>{t("rp.week.chance")}</span>
+            <b>{chanceText(1 - chance.chance)}</b>
+            <progress value={chance.chance} max={1} aria-label={`${t("rp.week.chance")}: ${s.player.nick}`} />
+          </div>
+        )}
+        {line && <p className="solo-duel-line">{line}</p>}
+      </div>
+      {m ? (
+        <div className="solo-rating"><b>{formatDecimal(m.rating, 2)}</b> <span>{t("solo.rc.rating")}</span> <small>{m.kills}–{m.deaths} · ADR {formatDecimal(m.adr, 0)}</small></div>
+      ) : stakes && (
+        <dl className="cup-stakes">
+          {([["up", "cup.ifWin", stakes.win], ["down", "cup.ifLose", stakes.lose]] as const).map(([tone, key, { fact, rows }]) => (
+            <div key={key} data-tone={tone}>
+              <dt>{t(key)}</dt>
+              <dd>{fact && <strong>{fact}</strong>}<SoloEffects rows={rows} /></dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </section>
   );
 }
 
@@ -74,123 +126,62 @@ function Side({ s, mapId }: { s: S.SoloCareerState; mapId: MapId | null }) {
   ) : <SoloSkills s={s} />;
 }
 
-/** children: o que fecha a página, dentro da semana. No celular o botão principal fica preso embaixo até o fim dela. */
-export default function SoloWeek({ s, set, children }: SoloPanel & { children?: ReactNode }) {
+/** Em uma frase, em que pé está a semana. */
+function nowKey(s: S.SoloCareerState, { beat }: SoloWeekHand): TranslationKey {
+  if (beat !== "ROUTINE") return `rp.week.now.${beat}`;
+  if (S.hasPlayedSoloWeek(s) || !S.getSoloFixture(s)) return "rp.week.now.TRAIN";
+  return s.weekActions.length ? "rp.week.now.TRAIN1" : "rp.week.now.TRAIN2";
+}
+
+/** children: as notícias dele, que fecham a página. */
+export default function SoloWeek({ s, w, title, asked, children }: {
+  s: S.SoloCareerState;
+  w: SoloWeekHand;
+  title: Ref<HTMLHeadingElement>;
+  asked: Ref<HTMLHeadingElement>;
+  children?: ReactNode;
+}) {
   const { t } = useI18n();
-  // O veto vale para jogar e para simular: quem decidiu o mapa e avançou joga nele.
-  const week = `solo-${s.seed}-${S.soloAbsWeek(s)}`,
-    kept = readVeto(week),
-    mapId = s.liveMatch?.mapId ?? S.getSoloSimMap(s, kept);
-  const [veto, openVeto] = useState<VetoSides | null>(null),
-    /** O save de antes da virada, enquanto a semana nova entra em cena. */
-    [past, turn] = useState<S.SoloCareerState | null>(null),
-    [seen, show] = useState<Omit<WeekView, "told"> & { week: string; told?: SoloTold }>({ week, later: putOff(week) }),
-    title = useRef<HTMLHeadingElement>(null),
-    asked = useRef<HTMLHeadingElement>(null),
-    main = useRef<HTMLButtonElement>(null),
-    /** Quem recebe o foco quando a cena troca: quem estava com ele sai da tela. */
-    next = useRef<"main" | "asked" | null>(null);
-  const view = seen.week === week ? seen : { week, later: putOff(week) },
-    { beat, ask } = weekBeat(s, { ...view, told: !!view.told }),
-    scene = `${week}-${beat}-${ask?.id ?? view.told?.n ?? ""}`,
+  const { view, beat, ask, scene, quiet, skip, mapId } = w,
     /** A tela já entra se mexendo: a cena só se anima quando troca com ela aberta. */
     [first] = useState(scene);
-  useLayoutEffect(() => {
-    const to = next.current;
-    next.current = null;
-    if (to) (to === "asked" ? asked : main).current?.focus({ preventScroll: true });
-  }, [scene]);
-
-  const arrive = () => {
-      turn(null);
-      // A semana nova começa do alto, e não no meio da rolagem da que passou.
-      title.current?.focus({ preventScroll: true });
-    },
-    advance = (from: S.SoloCareerState) => {
-      set(S.advanceSoloWeek(from, kept));
-      dropVeto(week);
-      window.scrollTo(0, 0);
-      if (calm()) arrive();
-      else turn(from);
-    },
-    choose = (to: S.SoloCareerState) => {
-      // A segunda sessão fecha a rotina e leva as cinco linhas embora.
-      if (to.weekActions.length >= S.ACTIONS_PER_WEEK) next.current = "main";
-      set(to);
-    },
-    answer = (from: SoloAsk, { label, outcome, after }: SoloAskOption) => {
-      next.current = "main";
-      show({ ...view, opened: undefined, told: { from: askFrom(from), label, outcome, n: after.receipts?.[0]?.n ?? -1 } });
-      set(after);
-    },
-    putAway = (id: string) => {
-      next.current = "main";
-      show({ ...view, opened: undefined, later: leaveForLater(week, id) });
-    },
-    open = ({ id }: SoloAsk) => {
-      next.current = "asked";
-      show({ ...view, told: undefined, opened: id });
-      window.scrollTo({ top: 0, behavior: calm() ? "auto" : "smooth" });
-    },
-    press = (step: WeekStep) => {
-      const routine = () => S.runSoloWeek(s, S.suggestSoloRoutine(s));
-      switch (step) {
-        case "RESUME": return go("#solo/partida");
-        case "OFFER": return go("#solo/radar", () => ask && putAway(ask.id));
-        case "LATER": return ask ? putAway(ask.id) : undefined;
-        case "COACH": return choose(routine());
-        case "PLAY": return openVeto(S.getSoloVetoSides(s));
-        case "SIMULATE": return advance(beat === "ROUTINE" ? routine() : s);
-        case "ADVANCE": return advance(s);
-        case "CONTINUE":
-        case "TRAIN":
-          next.current = "main";
-          show({ ...view, told: undefined, training: view.training || step === "TRAIN" });
-      }
-    };
-
-  /** O texto do botão e, no celular, o curto. */
-  const text = (step: WeekStep): [label: string, short?: string] => {
-    switch (step) {
-      case "RESUME": return [t("career.retomarPartida")];
-      case "CONTINUE": return [t("moment.go")];
-      case "OFFER": return [t("solo.wk.offer")];
-      case "LATER": return [t("solo.wk.later")];
-      case "TRAIN": return [t("solo.wk.train")];
-      case "COACH": return [t(s.contract ? "solo.wk.coach" : "solo.wk.plan")];
-      case "PLAY": return [t("landing.jogar")];
-      case "ADVANCE": return [t("solo.avancarSemana")];
-      case "SIMULATE": return [beat === "READY" && mapId ? t("solo.wk.simIn", { map: mapName(mapId) }) : t("solo.wk.simWeek"), t("solo.wk.sim")];
-    }
-  };
-  const { main: lead, quiet, skip } = weekSteps(s, { beat, ask }),
-    [discreet, short] = quiet ? text(quiet) : [],
-    chance = S.getSoloChance(s, mapId),
-    played = S.hasPlayedSoloWeek(s) ? s.receipts?.find((r) => r.kind === "PARTIDA" && r.matchId === s.history[0]?.id) : undefined,
-    sessions = (s.receipts ?? []).filter((r) => r.kind === "ROTINA" && S.soloAbsWeek(r) === S.soloAbsWeek(s)).reverse();
+  const receipt = useMemo(() => s.receipts?.find((r) => r.kind === "PARTIDA" && r.matchId === s.history[0]?.id), [s]),
+    played = S.hasPlayedSoloWeek(s),
+    sessions = (s.receipts ?? []).filter((r) => r.kind === "ROTINA" && S.soloAbsWeek(r) === S.soloAbsWeek(s)).reverse(),
+    form = s.history.slice(0, 5);
   return (
     <div className="solo-week">
-      {past && <SoloTurn s={s} from={past} onDone={arrive} />}
-      {veto && (
-        <HouseVeto
-          {...veto}
-          id={week}
-          close={() => openVeto(null)}
-          onReady={(map) => go("#solo/partida", () => set({ ...s, liveMatch: S.createSoloMatch(s, map) }))}
-        />
-      )}
-      <div className="solo-stage">
-        <Head s={s} mapId={mapId} title={title} />
+      <div className="fm-ov-title">
+        <h1 ref={title} tabIndex={-1}>{t("rp.week.title", { n: s.week })}</h1>
+        <div className="fm-day-line">
+          <p>{t(nowKey(s, w))}</p>
+          {/* Na pergunta, adiar já está no lugar do comando. */}
+          {quiet && w.command && <button className="fm-outline" onClick={(e) => e.detail < 2 && w.press(quiet)}>{w.text(quiet)}</button>}
+        </div>
+        {form.length > 0 && (
+          <div className="fm-ov-form">
+            {t("rp.week.form")}
+            <span className="fm-formline">{form.map((h) => <b key={h.id} className={h.result} title={`${h.scoreUser}–${h.scoreOpponent} ${td(h.fixture.opponentName)}`}>{td(h.result)}</b>)}</span>
+          </div>
+        )}
+      </div>
+      <Stage s={s} mapId={mapId} />
+      <SoloAsks s={s} showing={ask?.id} open={w.open} />
+      <div className="solo-body">
         <div className="solo-now" key={scene} data-beat={beat} data-in={scene !== first || undefined}>
           {view.told ? <SoloAnswered s={s} told={view.told} />
-            : ask ? <SoloMoment s={s} ask={ask} title={asked} choose={(o) => answer(ask, o)} />
+            : ask ? <SoloMoment s={s} ask={ask} title={asked} choose={(o) => w.answer(ask, o)} />
             : beat === "LIVE" && s.liveMatch ? (
               <>
                 <h2>{t("solo.wk.live")}</h2>
                 <p className="solo-score">{getUserScore(s.liveMatch)}–{getOpponentScore(s.liveMatch)}</p>
               </>
-            ) : beat === "RESULT" ? (played ? <MatchSheet s={s} r={played} /> : <p>{t("solo.partidaDaSemanaJaJogada")}</p>)
-            : beat === "ROUTINE" ? <SoloRoutine s={s} set={choose} skip={skip && (() => press(skip))} />
+            ) : beat === "RESULT" ? (
+              <>
+                {s.history[0] && <NightAfter s={s} record={s.history[0]} />}
+                {receipt ? <MatchSheet s={s} r={receipt} /> : <p>{t("solo.partidaDaSemanaJaJogada")}</p>}
+              </>
+            ) : beat === "ROUTINE" ? <SoloRoutine s={s} set={w.choose} skip={skip && (() => w.press(skip))} />
             : (
               <>
                 <h2>{t("solo.rotina")}{" "}<small>{t("solo.deAcoes", { count: s.weekActions.length, actionsPerWeek: S.ACTIONS_PER_WEEK })}</small></h2>
@@ -199,20 +190,18 @@ export default function SoloWeek({ s, set, children }: SoloPanel & { children?: 
               </>
             )}
         </div>
-        <div className="solo-go">
-          {chance && <b aria-hidden="true">{chanceText(chance.chance)}</b>}
-          {/* Clique duplo não atravessa a troca de cena: o botão deste lugar já é outro. */}
-          {lead && <button ref={main} className="action" onClick={(e) => e.detail < 2 && press(lead)}>{text(lead)[0]}</button>}
-          {quiet && (
-            <button className="solo-quiet" aria-label={short && discreet} onClick={(e) => e.detail < 2 && press(quiet)}>
-              {short ? <><span>{discreet}</span><span>{short}</span></> : discreet}
-            </button>
-          )}
-        </div>
         <Side s={s} mapId={mapId} />
       </div>
-      <SoloLines s={s} showing={ask?.id} open={open} />
-      {children}
+      <div className="solo-more">
+        <div>
+          {receipt && !played && <SoloMatchReceipt key={receipt.n} s={s} r={receipt} />}
+          {children}
+        </div>
+        <div>
+          <SoloLines s={s} />
+          <SoloRoom s={s} />
+        </div>
+      </div>
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { assetUrl } from "../../assets";
 import { formatNumber, td, tk } from "../../i18n";
 import type { TranslationKey } from "../../i18n";
 import { playerPhoto } from "../../data/playerPhotos";
@@ -23,7 +24,7 @@ export const CAPSULE_TIER: Record<U.CapsuleTier, string> = {
 };
 /** Só o que o treino offline precisa: a cena 3D do mapa fica fora. A simulação vem logo atrás e segura a tela: o botão já mudou. */
 export async function loadMapMeta(mapId: MapId): Promise<MapMeta> {
-  const [response] = await Promise.all([fetch(`/maps3d/${mapId}_meta.json`), painted()]);
+  const [response] = await Promise.all([fetch(assetUrl(`maps3d/${mapId}_meta.json`)), painted()]);
   if (!response.ok) throw new Error(`meta de ${mapId}: ${response.status}`);
   return (await response.json()) as MapMeta;
 }

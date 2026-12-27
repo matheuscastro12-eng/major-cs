@@ -4,7 +4,7 @@ import { getSoloAsks } from "../../engine/solo/asks";
 import type { SoloAsk } from "../../engine/solo/asks";
 import * as S from "../../engine/solo/soloCareer";
 import { formatCurrency, formatNumber, formatPercent, td, useI18n } from "../../i18n";
-import { SoloMatchReceipt } from "./SoloReceipts";
+import Portrait from "../PlayerJerseyPortrait";
 import { askFrom, askTitle } from "./soloText";
 import "./solo.css";
 
@@ -34,26 +34,16 @@ function nextBuy(s: S.SoloCareerState) {
   return can && { ...can, missing: Math.max(0, can.price - s.wealth) };
 }
 
-export default function SoloLines({ s, showing, open }: {
-  s: S.SoloCareerState;
-  /** O que já está na cena não se repete aqui. */
-  showing: string | undefined;
-  open: (ask: SoloAsk) => void;
-}) {
+/** O que espera resposta, além do que já está na cena. */
+export function SoloAsks({ s, showing, open }: { s: S.SoloCareerState; showing: string | undefined; open: (ask: SoloAsk) => void }) {
   const { t } = useI18n();
-  const last = (s.receipts ?? []).find((r) => r.kind === "PARTIDA" && r.matchId === s.history[0]?.id),
-    asks = getSoloAsks(s).filter((a) => a.id !== showing),
-    offers = asks.filter((a) => a.kind === "OFERTA"),
-    goal = S.getSoloNextGoal(s),
-    trust = S.getSoloTrustGoal(s),
-    perk = nextPerk(s),
-    buy = nextBuy(s),
-    [scout] = S.getScoutRadar(s);
-  const lines = [goal, trust, perk, buy, scout && !s.offers.length].filter(Boolean).length;
+  const asks = getSoloAsks(s).filter((a) => a.id !== showing),
+    offers = asks.filter((a) => a.kind === "OFERTA");
+  if (!asks.length) return null;
   return (
-    <div className="solo-rest">
-      {last && !S.hasPlayedSoloWeek(s) && <SoloMatchReceipt key={last.n} s={s} r={last} />}
-      <ul className="solo-lines" data-lines={lines}>
+    <section className="solo-asks" aria-labelledby="solo-asks">
+      <h2 id="solo-asks">{t("rp.week.waiting")}</h2>
+      <ul className="solo-lines">
         {/* As propostas se respondem todas no radar: juntas, são uma linha. */}
         {offers.length > 0 && (
           <Line ask to="#solo/radar" label={t("solo.propostaNaMesa")} note={t("solo.wk.answer")}>
@@ -69,6 +59,47 @@ export default function SoloLines({ s, showing, open }: {
             </button>
           </li>
         ))}
+      </ul>
+    </section>
+  );
+}
+
+/** O vestiário em resumo: quem joga com ele, a química e se a conversa da semana já aconteceu. */
+export function SoloRoom({ s }: { s: S.SoloCareerState }) {
+  const { t } = useI18n(),
+    club = S.getSoloClub(s),
+    five = club?.players.filter((p) => p.isStarter).slice(0, 5) ?? [];
+  return (
+    <section className="solo-room" aria-labelledby="solo-room">
+      <div className="fm-ov-head">
+        <h2 id="solo-room">{t("career.vestiario")}</h2>
+        {club && <a href="#solo/vestiario">{t("rp.week.room.see")}</a>}
+      </div>
+      {club && (
+        <ul>
+          {five.map((p) => (
+            <li key={p.id}><Portrait size="sm" nick={p.nick} playerId={p.id} displayClubId={club.id} /><span>{p.nick}</span></li>
+          ))}
+        </ul>
+      )}
+      {club && <p><b>{t("career.quimica")}</b> <b>{formatPercent(s.chemistry / 100)}</b></p>}
+      <p>{t(!club ? "rp.week.room.none" : s.life?.talkedAbsWeek === S.soloAbsWeek(s) ? "rp.week.room.done" : "rp.week.room.talk")}</p>
+    </section>
+  );
+}
+
+/** O que vem depois desta semana: o degrau, a vaga, a habilidade, a compra e o olheiro mais perto. */
+export default function SoloLines({ s }: { s: S.SoloCareerState }) {
+  const { t } = useI18n();
+  const goal = S.getSoloNextGoal(s),
+    trust = S.getSoloTrustGoal(s),
+    perk = nextPerk(s),
+    buy = nextBuy(s),
+    [scout] = S.getScoutRadar(s);
+  return (
+    <section className="solo-path" aria-labelledby="solo-path">
+      <div className="fm-ov-head"><h2 id="solo-path">{t("rp.week.path")}</h2></div>
+      <ul className="solo-lines">
         {goal && <Line to="#solo/jornada" label={t("solo.wk.next")} note={`+${formatNumber(goal.xp)} XP`}>{td(goal.label)}</Line>}
         {trust && (
           <Line to="#solo/atleta" label={t("solo.confiancaDoCoach")} note={formatPercent(s.coachTrust / 100)}>
@@ -85,6 +116,6 @@ export default function SoloLines({ s, showing, open }: {
           <Line to="#solo/radar" label={t("solo.radarDeOlheiros")} note={formatPercent(scout.interestPct / 100)}>{scout.clubName}</Line>
         )}
       </ul>
-    </div>
+    </section>
   );
 }

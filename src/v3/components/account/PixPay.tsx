@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { refreshAccount, useAccountStore } from "../../../state/account";
 import type { PixCharge } from "../../../state/account";
-import { formatPixCountdown, PIX_EXPIRY_WARN_MS, pixExpiresAt, pixPanelView } from "../../../state/pixView";
+import { formatPixCountdown, PIX_ASK_EVERY, PIX_ASK_STOP, PIX_EXPIRY_WARN_MS, pixAsks, pixExpiresAt, pixPanelView } from "../../../state/pixView";
 import { pixStep, setPixStep, track, trackCheckoutAbandon, trackCheckoutOpen, trackPixCopy } from "../../../state/track";
 import { useI18n } from "../../i18n";
 import { SUPPORT } from "./trouble";
@@ -12,11 +12,8 @@ export interface Bill {
   charge: PixCharge;
   at: number;
 }
-const EVERY = 6_000,
-  /** Depois disto a tela para de perguntar sozinha, e o botão continua. */
-  STOP = 15 * 60_000,
-  /** Quem ainda não viu nada mudar ganha o botão de conferir. */
-  LONG = 25_000;
+/** Quem ainda não viu nada mudar ganha o botão de conferir. */
+const LONG = 25_000;
 
 /** O navegador de dentro de outro aplicativo costuma negar a cópia: sobra a seleção antiga e, sem ela, copiar à mão. */
 async function copyText(field: HTMLInputElement): Promise<boolean> {
@@ -73,8 +70,8 @@ export default function PixPay({ bill, busy, failed, again, leaving }: {
         if (!document.hidden) void refreshAccount();
       },
       id = setInterval(() => {
-        if (Date.now() - bill.at < STOP) look();
-      }, EVERY);
+        if (pixAsks(Date.now() - bill.at)) look();
+      }, PIX_ASK_EVERY);
     // Voltou do aplicativo do banco: confere na hora.
     document.addEventListener("visibilitychange", look);
     return () => {
@@ -131,7 +128,7 @@ export default function PixPay({ bill, busy, failed, again, leaving }: {
         <span role="status">{t("account.pixWaiting")}</span>
         {ends !== null && <span data-soon={ends - now < PIX_EXPIRY_WARN_MS || undefined}>{t("account.pixLeft", { time: formatPixCountdown(ends - now) })}</span>}
       </p>
-      {long && <p className="pix-long">{t(waited > STOP ? "account.pixAsleep" : "account.pixLong")} {check} {help}</p>}
+      {long && <p className="pix-long">{t(waited > PIX_ASK_STOP ? "account.pixAsleep" : "account.pixLong")} {check} {help}</p>}
     </>
   );
 }

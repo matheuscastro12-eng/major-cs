@@ -50,6 +50,9 @@ export async function eraseAccount(sql: CrmSql, email: string): Promise<void> {
     { on: 'rtm_coin_orders', run: sql`UPDATE rtm_coin_orders SET email = ${code}, pay_ref = NULL WHERE email = ${email}` },
     { on: 'rtm_access_overrides', run: sql`DELETE FROM rtm_access_overrides WHERE email = ${email} AND revoked_at IS NULL` },
     { on: 'rtm_access_overrides', run: sql`UPDATE rtm_access_overrides SET actor = ${code} WHERE actor = ${email}` },
+    // a indicação sai inteira, a de quem indicou e a de quem foi indicado: não é registro financeiro
+    { on: 'rtm_referrals', run: sql`DELETE FROM rtm_referrals WHERE referred_email = ${email} OR code IN (SELECT code FROM rtm_referral_codes WHERE owner_email = ${email})` },
+    { on: 'rtm_referral_codes', run: sql`DELETE FROM rtm_referral_codes WHERE owner_email = ${email}` },
     { on: 'rtm_rate_limits', run: sql`DELETE FROM rtm_rate_limits WHERE right(key, ${rate.length}) = ${rate}` },
     { on: 'rtm_liveops', run: sql`UPDATE rtm_liveops SET created_by = ${code} WHERE created_by = ${email}` },
     { on: 'rtm_pickem_prizes', run: sql`UPDATE rtm_pickem_prizes SET email = ${code}, nick = ${nobody} WHERE email = ${email}` },

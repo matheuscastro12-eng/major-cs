@@ -39,7 +39,9 @@ import { cardSticker, utHome } from "./components/ut/adapters";
 import { utPageName } from "./components/ut/pages";
 import type { UtDone } from "./components/ut/UtReceipt";
 import type { LiveLife } from "./components/LiveMatchScreen";
+import { wakeInvite } from "../state/invite";
 import { makeRoom } from "../state/saveSpace";
+import { noteVisit } from "../state/support";
 import AccountDialog from "./components/account/AccountDialog";
 import AccountDoor from "./components/account/AccountDoor";
 import { settleCard, useCard } from "./components/account/card";
@@ -48,6 +50,7 @@ import { played, useFunnel } from "./components/account/funnel";
 import { useGate } from "./components/account/gate";
 import GateStop from "./components/account/GateStop";
 import SaveChoice from "./components/account/SaveChoice";
+import InvitePage from "./components/invite/InvitePage";
 import SaveNotice from "./components/account/SaveNotice";
 import { cloud, touched } from "./components/account/cloud";
 import { careerSlot } from "./components/account/names";
@@ -209,9 +212,10 @@ function Game() {
       </span>
     </a>
   );
-  // O Manager tem barra própria: na gestão, o cabeçalho global sai para não empilhar duas barras.
-  const managerShell =
-    mode === "carreira" && !(tab === "partida" && !!match);
+  // Quem tem barra própria tira o cabeçalho global, para não empilhar duas.
+  // O Road to Pro também, menos na criação e na assinatura do primeiro contrato.
+  const [signing, hold] = useState<number | null>(null),
+    ownBar = (mode === "carreira" || (mode === "solo" && !!s && signing !== s.seed)) && !(tab === "partida" && !!match);
   // Na partida a cena ocupa a tela inteira, com o próprio botão de sair.
   const broadcasting = tab === "partida" && !!match;
   // A partida da carreira se fecha uma vez, quando o placar final entra: é o que diz ao botão para onde ele leva.
@@ -229,6 +233,10 @@ function Game() {
   useSaves({ desk, p, s, u, profile, solo, ut, playing: broadcasting });
   useFunnel({ mode, solo: s, ut: u, match: broadcasting ? match : null });
   useEffect(() => void settleCard(), []);
+  useEffect(() => {
+    wakeInvite();
+    noteVisit();
+  }, []);
   const gate = useGate({ mode, tab: tab === "partida" && !match ? "" : tab, manager: f, solo: s }),
     cards = cardsOf(careers, f, s, u),
     entering = mode === "entrar",
@@ -236,7 +244,7 @@ function Game() {
     carded = useCard((c) => c.from),
     [stop, stopAt] = useState(() => carded ?? "#hub");
   // O cartaz do site não é um lugar do jogo, e a central por onde a volta do cartão passa também não conta.
-  if (!entering && hash && !carded && stop !== hash) stopAt(hash);
+  if (!entering && mode !== "convite" && hash && !carded && stop !== hash) stopAt(hash);
   const door = <AccountDoor here={entering} />;
   function finish(m: LiveMatchState, plan = false) {
     const lines = computeHltvPostMatchSummary(m).players.filter(
@@ -363,7 +371,7 @@ function Game() {
         } as CSSProperties
       }
     >
-      {(gate || (!managerShell && !(mode === "ut" && u) && !broadcasting)) && (
+      {(gate || (!ownBar && !(mode === "ut" && u) && !broadcasting)) && (
         <header>
           <a
             className="brand"
@@ -451,6 +459,8 @@ function Game() {
         <EnterPage tab={tab} back={stop} cards={cards} nick={p.nick === P.createProfile().nick ? "" : p.nick} />
       ) : gate ? (
         <GateStop at={gate} cards={cards} career={f} />
+      ) : mode === "convite" ? (
+        <InvitePage back={stop} cards={cards} />
       ) : mode === "hub" ? (
         <Hub p={p} fm={f} solo={s} ut={u} />
       ) : mode === "perfil" ? (
@@ -473,7 +483,7 @@ function Game() {
           account={door}
         />
       ) : mode === "solo" ? (
-        <Solo s={s} set={solo} nick={p.nick} tab={tab} sub={sub} item={item} />
+        <Solo s={s} set={solo} nick={p.nick} tab={tab} sub={sub} item={item} birth={{ signing, hold }} controls={controls} profile={pill} account={door} />
       ) : mode === "ut" ? (
         <UT
           tools={

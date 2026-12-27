@@ -127,6 +127,7 @@ export default function MomentScene({ m, moment, player, backdrop, fate, onPick,
           <b>{player.nick}</b>
           <span>{t("live.round", { round: moment.round })}</span>
           <span>{mine}–{theirs}</span>
+          {moment.stake && <span>{t(`rp.glory.stake.${moment.stake}`)}</span>}
         </p>
         <h2 id="moment-title">{landed ? t(won ? "moment.worked" : "moment.missed") : td(moment.title)}</h2>
         <p id="moment-why" role={landed ? "status" : undefined}>

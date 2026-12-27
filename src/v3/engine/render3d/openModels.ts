@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
+import { assetBytes, assetUrl } from '../../assets.ts';
 import { sceneSignal } from '../matchLoad.ts';
 
 export const OPEN_MODELS = {
@@ -54,10 +55,10 @@ export function loadOpenModel(id: OpenModelId): Promise<GLTF | null> {
   let pending = requests.get(id);
   if (!pending) {
     pending = (async () => {
-      const response = await fetch(`${import.meta.env?.BASE_URL ?? '/'}models/${OPEN_MODELS[id]}`, { signal: sceneSignal() });
+      const response = await fetch(assetUrl(`models/${OPEN_MODELS[id]}`), { signal: sceneSignal() });
       // Servidor de SPA responde index.html com 200 para arquivo que não existe.
       if (!response.ok || response.headers.get('content-type')?.includes('text/html')) throw new Error(`${id}: ${response.status}`);
-      return parseOpenModel(await response.arrayBuffer());
+      return parseOpenModel(await assetBytes(response));
     })().catch(() => {
       requests.delete(id);
       return null;

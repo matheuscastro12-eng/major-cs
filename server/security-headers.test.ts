@@ -11,7 +11,7 @@ import { LEGAL_SCRIPT } from '../src/legal/page.js';
 
 process.env.DATABASE_URL = 'postgresql://user:pw@fake-neon.test/db';
 
-interface HeaderRule { source: string; headers: { key: string; value: string }[] }
+interface HeaderRule { source: string; has?: { type: string; key: string }[]; headers: { key: string; value: string }[] }
 const vercel = JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url), 'utf8')) as { headers: HeaderRule[] };
 
 function globalHeaders(): Map<string, string> {
@@ -63,6 +63,9 @@ test('vercel.json: CSP ainda em Report-Only, estrita e com report-uri', () => {
   assert.ok((dirs.get('connect-src') ?? []).includes('wss:'), 'o servidor do PvP mora em outro endereço');
   assert.ok((dirs.get('img-src') ?? []).includes('https:'), 'fotos dos jogadores vêm do bo3.gg');
   assert.deepEqual(dirs.get('report-uri'), ['/api/csp-report']);
+  // O navegador que conhece o report-to junta os relatórios de um minuto num pedido só.
+  assert.deepEqual(dirs.get('report-to'), ['csp']);
+  assert.equal(globalHeaders().get('Reporting-Endpoints'), 'csp="/api/csp-report"');
 });
 
 test('vercel.json: todo trecho embutido no HTML está liberado pelo resumo dele, e nenhum outro', () => {
@@ -162,6 +165,37 @@ test('POST /api/csp-report aceita o formato da Reporting API e recusa corpo sem 
     assert.equal((await cspRoute.fetch(cspPost('não é json', 'application/csp-report', '198.51.100.12'))).status, 400);
     assert.equal((await cspRoute.fetch(new Request('https://roadtomajor.com.br/api/csp-report'))).status, 405);
   } finally { uninstall(); }
+});
+
+test('relatório que vem de extensão do navegador não acorda o banco', async () => {
+  __resetCspDedupeForTests();
+  const db = new FakeNeonHttp();
+  const uninstall = db.install();
+  try {
+    const of = (body: Record<string, string>) => ({ type: 'csp-violation', body: { documentURL: 'https://roadtomajor.com.br/', effectiveDirective: 'script-src-elem', ...body } });
+    const raw = JSON.stringify([of({ blockedURL: 'chrome-extension://abc/x.js' }), of({ blockedURL: 'inline', sourceFile: 'moz-extension://def/y.js' })]);
+    assert.equal((await cspRoute.fetch(cspPost(raw, 'application/reports+json', '198.51.100.13'))).status, 204);
+    assert.equal(db.seen.length, 0);
+  } finally { uninstall(); }
+});
+
+const cacheOf = (source: string, versioned = false) =>
+  vercel.headers.find((h) => h.source === source && !!h.has === versioned)?.headers.find((h) => h.key === 'Cache-Control')?.value ?? null;
+
+test('vercel.json: só é eterno o arquivo com versão no endereço ou com o conteúdo no nome', () => {
+  assert.match(cacheOf('/(maps3d|models|textures|audio)/(.*)', true) ?? '', /max-age=31536000, immutable/);
+  assert.deepEqual(vercel.headers.find((h) => h.has)?.has, [{ type: 'query', key: 'v' }]);
+  // Sem versão, um arquivo destes pode mudar no mesmo endereço.
+  assert.doesNotMatch(cacheOf('/(models|textures|audio|art|events|partners|staff)/(.*)') ?? '', /immutable/);
+  // A regra com versão vem depois: na Vercel, a última que bate decide.
+  const at = (versioned: boolean) => vercel.headers.findIndex((h) => h.source.includes('models') && !!h.has === versioned);
+  assert.ok(at(true) > at(false));
+});
+
+test('vercel.json: nenhuma regra de cache alcança a API', () => {
+  for (const { source, headers } of vercel.headers) {
+    if (headers.some((h) => h.key === 'Cache-Control')) assert.ok(!new RegExp(`^${source}$`).test('/api/account') && !new RegExp(`^${source}$`).test('/api/cloud-save'), source);
+  }
 });
 
 test('cspReportsFromRaw: ignora itens que não são violação de CSP', () => {

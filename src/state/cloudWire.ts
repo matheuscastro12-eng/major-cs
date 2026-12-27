@@ -1,5 +1,6 @@
 // O save viaja num envelope: quem mandou, quando e o texto do save como ele está no aparelho, letra por letra.
-import { encodeCloudPayload } from "./cloudCodec";
+import { decodeCloudPayload, encodeCloudPayload, opensGzip } from "./cloudCodec";
+import type { CloudWirePayload } from "./cloudCodec";
 
 export interface Head {
   /** "Chrome 143, Windows" */
@@ -53,7 +54,16 @@ export interface Pulled {
   data: string | null | "same";
 }
 /** Lápide ou slot nunca usado: não há save, mas a versão vale para o próximo envio. */
-const pulled = (d: Record<string, unknown>): Pulled => ({ at: Number(d.updatedAt) || 0, data: typeof d.data === "string" && d.data ? d.data : null });
+async function pulled(d: Record<string, unknown>): Promise<Pulled> {
+  const at = Number(d.updatedAt) || 0;
+  if (typeof d.data !== "string" || !d.data) return { at, data: null };
+  try {
+    return { at, data: await decodeCloudPayload(d as unknown as CloudWirePayload) };
+  } catch {
+    // Chegou estragado: é o mesmo que não ter chegado.
+    throw new CloudError(0);
+  }
+}
 
 export class CloudError extends Error {
   /** HTTP, ou 0 quando nem chegou ao servidor. */
@@ -75,7 +85,7 @@ const TIMEOUT = 45_000;
 const KEEPALIVE_LIMIT = 60_000;
 
 async function call(body: Record<string, unknown>, leaving = false): Promise<Record<string, unknown>> {
-  const text = JSON.stringify(body);
+  const text = JSON.stringify(opensGzip() ? { ...body, accept: "gzip-base64" } : body);
   let r: Response;
   try {
     r = await fetch("/api/cloud-save", {
@@ -90,7 +100,7 @@ async function call(body: Record<string, unknown>, leaving = false): Promise<Rec
   }
   if (!r.ok) {
     const now = r.status === 409 ? ((await r.json().catch(() => null)) as Record<string, unknown> | null) : null;
-    throw new CloudError(r.status, (Number(r.headers.get("retry-after")) || 0) * 1000, now && "data" in now ? pulled(now) : undefined);
+    throw new CloudError(r.status, (Number(r.headers.get("retry-after")) || 0) * 1000, now && "data" in now ? await pulled(now) : undefined);
   }
   try {
     return (await r.json()) as Record<string, unknown>;
@@ -100,9 +110,53 @@ async function call(body: Record<string, unknown>, leaving = false): Promise<Rec
   }
 }
 
+const answered = async (d: Record<string, unknown>): Promise<Pulled> => (d.unchanged === true ? { at: Number(d.updatedAt) || 0, data: "same" } : pulled(d));
+
 export async function pullSave(token: string, slot: string, since: number): Promise<Pulled> {
   const d = await call({ action: "pull", token, slot, since });
-  return d.unchanged === true ? { at: Number(d.updatedAt) || 0, data: "same" } : pulled(d);
+  return answered(d);
+}
+
+interface Ask {
+  slot: string;
+  since: number;
+  done: (p: Pulled | Promise<Pulled>) => void;
+  fail: (e: unknown) => void;
+}
+/** O tempo de os pedidos da mesma conferência se juntarem: cada save passa antes pelo cadeado do navegador. */
+const TOGETHER = 20;
+const asks = new Map<string, Ask[]>();
+
+/** Como pullSave, mas quem pergunta na mesma hora divide um pedido só. Ao abrir, o jogo confere os oito saves da conta. */
+export const pullTogether = (token: string, slot: string, since: number): Promise<Pulled> =>
+  new Promise((done, fail) => {
+    const group = asks.get(token);
+    if (group) return void group.push({ slot, since, done, fail });
+    asks.set(token, [{ slot, since, done, fail }]);
+    setTimeout(() => {
+      const all = asks.get(token)!;
+      asks.delete(token);
+      void ask(token, all);
+    }, TOGETHER);
+  });
+
+async function ask(token: string, all: Ask[]): Promise<void> {
+  const alone = (x: Ask) => x.done(pullSave(token, x.slot, x.since));
+  if (all.length < 2) return all.forEach(alone);
+  let saves: unknown;
+  try {
+    ({ saves } = await call({ action: "pull-many", token, saves: all.map(({ slot, since }) => ({ slot, since })) }));
+  } catch (e) {
+    // 400: servidor de antes do pedido em conjunto.
+    if (!(e instanceof CloudError && e.status === 400)) return all.forEach((x) => x.fail(e));
+  }
+  const found = new Map((Array.isArray(saves) ? (saves as Record<string, unknown>[]) : []).map((d) => [d.slot, d]));
+  for (const x of all) {
+    const d = found.get(x.slot);
+    // Sem resposta para este, ou grande demais para vir com os outros: busca sozinho.
+    if (!d || d.later) alone(x);
+    else x.done(answered(d));
+  }
 }
 
 /** base é a versão de que este save descende: se a conta já andou, o servidor recusa com 409 e nada muda lá. */

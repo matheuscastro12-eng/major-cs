@@ -14,13 +14,13 @@ const words = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' 
 const article = (html: string) => /<article>([\s\S]*?)<\/article>/.exec(html)![1]
 
 describe('páginas jurídicas', () => {
-  // Resumo do texto que a produção publica (componente Legal, "Atualizado em 22 de junho de 2026"). É contrato com quem pagou:
+  // Resumo do texto publicado: termos e privacidade de 26 de dezembro de 2026 (trava da segunda temporada, Woovi e indicação de amigos, pedido do Matheus), reembolso de 22 de junho de 2026. É contrato com quem pagou:
   // se este teste quebrar, o texto mudou, e a mudança precisa da aprovação do dono e de data nova.
   it.each<[LegalKind, string]>([
-    ['terms', '97a0a23dce45179088a1963617fc4082904c3e08f0e137bb9c391a4488f72531'],
-    ['privacy', '80155c0c15f9f0fadb9e5ed76c63f34fdb7cf05b1c9bc38a62997b1e3b4f9c02'],
+    ['terms', '544fb137e7d773284c79d944a653d982869a31806c95417d74ddb357ea8e9fe5'],
+    ['privacy', 'b215ec6e303bec25d4786621a32af0ffbbdf11269f9aa260879cff5c002fc662'],
     ['refund', '9aa83dbb38e34bac7558c3b0039b52573ca80de779ca5458ecd766d27d5de90d'],
-  ])('%s: o texto é o da produção, palavra por palavra', (kind, sum) => {
+  ])('%s: o texto é o aprovado, palavra por palavra', (kind, sum) => {
     expect(createHash('sha256').update(words(article(page(kind)))).digest('hex')).toBe(sum)
   })
 
@@ -32,6 +32,16 @@ describe('páginas jurídicas', () => {
     if (before === undefined) delete process.env.PIX_PRICE_CENTS
     else process.env.PIX_PRICE_CENTS = before
     expect(words(page('terms', cents))).toContain(`2. O que é a conta de R$ ${charged}`)
+  })
+
+  it('os textos dizem o que o jogo faz: a trava, a Woovi no Pix e a indicação', () => {
+    const terms = words(page('terms')), privacy = words(page('privacy'))
+    expect(terms).toContain('a primeira temporada completa é gratuita')
+    expect(terms).toContain('8 dias depois do segundo pagamento')
+    expect(terms).not.toMatch(/Não existe compra obrigatória, conteúdo jogável exclusivo/)
+    expect(privacy).toContain('a Woovi processa o Pix e o Stripe processa o cartão')
+    expect(privacy).toContain('A exclusão da conta apaga também o link de indicação')
+    expect(privacy).not.toContain('todos os modos')
   })
 
   it('cada página leva às outras, marca a atual e não carrega o jogo', () => {

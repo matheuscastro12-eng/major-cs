@@ -1,3 +1,4 @@
+import { assetUrl } from "../assets";
 import { useI18n } from "../i18n";
 import { useEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
@@ -546,7 +547,7 @@ export function GotvRadar2D({
       >
         <img
           alt=""
-          src={`${import.meta.env.BASE_URL}maps3d/${map}_radar${floor === "lower" ? "_lower" : ""}.png`}
+          src={assetUrl(`maps3d/${map}_radar${floor === "lower" ? "_lower" : ""}.png`)}
           style={{
             filter: `grayscale(0.85) brightness(${RADAR_GAIN[map] ?? 1}) contrast(1.05)`,
             width: pct(1 / box.side),

@@ -1,3 +1,4 @@
+import { SOLO_PAGES } from "../solo/shell/soloPages";
 import type { ArrivalStep, CupStep, PageId } from "../career/fmRoutes";
 import type { Over } from "./over";
 import type { Order } from "./screen";
@@ -23,7 +24,7 @@ export const ORDER: Order = {
   "carreira/demissao": ["", "propostas"],
   "carreira/demissao/propostas": [],
   "carreira/balanco": ["campanha", "jogadores", "numeros"] satisfies CupStep[],
-  solo: ["hub", "atleta", "evolucao", "dinheiro", "radar", "jornada", "hltv"],
+  solo: SOLO_PAGES,
   "solo/hltv": PORTAL,
   ut: ["hub", "totw", "passe", "elenco", "evolucoes", "jogar", "online", "battles", "major", "draft", "arena", "historico", "album", "lendas", "dmes", "packs", "capsulas", "cosmeticos", "mercado"],
   "ut/major": ["serie", "suico", "treino"],

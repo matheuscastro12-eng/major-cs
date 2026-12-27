@@ -1,5 +1,5 @@
 // Contas (e-mail + senha) + entitlement da conta vitalícia (preço: PIX_PRICE_CENTS).
-// Ações (POST body.action): signup | emailSignup | setPassword | login | me | summary | checkout | claim | export | delete.
+// Ações (POST body.action): signup | emailSignup | setPassword | login | me | summary | checkout | claim | export | delete | invite | inviteGift.
 // - senha: scrypt (node:crypto), guardada como "salt:hash".
 // - token: HMAC-SHA256 stateless ("body.sig", body = email|exp), env APP_SECRET.
 // - checkout: cria uma Checkout Session (preço PIX_PRICE_CENTS) ligada à conta; fallback Payment Link.
@@ -31,11 +31,13 @@ import {
   stripeClient,
   stripeBrlPresentation,
 } from '../server/payments.js';
+import { openSave } from '../server/cloud-save-codec.js';
 import { eraseAccount } from '../server/erase-account.js';
 import { claimPaidOrders } from '../server/paid-credit.js';
 import { ultEconomySchemaQueries, type SqlTag } from '../server/ultimate-economy.js';
 import { mailConfigured, sendMail } from '../server/mail.js';
 import { findReusableCharge, rememberCharge } from '../server/order-settle.js';
+import { exportReferrals, giveAccount, inviteStatus, openInvite, recordReferral, referralsOff, settleDue } from '../server/referrals.js';
 
 // [preço] cobrança de cartão da vitalícia (signup, login e checkout): Checkout
 // Session com PIX_PRICE_CENTS; Stripe ausente ou com erro → Payment Link legado.
@@ -63,6 +65,7 @@ function ensureUltSchema(sql: SqlTag): Promise<void> {
   return ultSchemaPromise;
 }
 let founderAuditAt = 0;
+let inviteSweepAt = 0;
 // Cache em memória da contagem pública de Fundadores (prova social). Serve de
 // rate-limit natural: por instância, no máximo 1 query/min mesmo sob rajada;
 // o Cache-Control público (5 min) segura o resto na CDN/navegador.
@@ -167,6 +170,9 @@ const RATE = {
   resetConfirm: { ip: [30, 3600], email: [10, 3600] },
   setNick: { ip: [20, 3600], email: [5, 86400] },
   setPassword: { ip: [20, 3600], email: [10, 3600] },
+  invite: { ip: [60, 60] },
+  inviteNew: { ip: [10, 3600], email: [5, 3600] },
+  inviteGift: { ip: [20, 3600], email: [20, 3600] },
 } as const;
 // reconciliação com o Stripe (list de 100 sessões com expand) no máx. 1x a cada
 // 2 min por e-mail: o 'me' de um cadastro pendente não vira flood na API do Stripe.
@@ -263,7 +269,7 @@ export default async function handler(
     if (!accounts.length) { res.status(404).json({ error: 'Conta não encontrada.' }); return; }
 
     if (action === 'export') {
-      const [saves, ranking, seasons, payments] = await Promise.all([
+      const [saves, ranking, seasons, payments, invites] = await Promise.all([
         // light: só a lista. A resposta não pode passar de 4,5 MB, e o jogo novo busca o texto de um save por vez.
         body.light === true
           ? sql`SELECT slot, updated_at FROM rtm_saves WHERE email=${em} ORDER BY slot`
@@ -271,6 +277,7 @@ export default async function handler(
         sql`SELECT nick, mmr, wins, losses, peak, updated_at FROM rtm_ranking WHERE email=${em}`,
         sql`SELECT season, nick, mmr, division, place FROM rtm_season_archive WHERE email=${em} ORDER BY season DESC`,
         sql`SELECT session_id, created_at FROM rtm_payment_sessions WHERE email=${em} ORDER BY created_at DESC`,
+        exportReferrals(sql, em),
       ]);
       res.status(200).json({
         exportedAt: new Date().toISOString(),
@@ -282,10 +289,11 @@ export default async function handler(
           founderNo: accounts[0].founder_no != null ? Number(accounts[0].founder_no) : null,
           createdAt: accounts[0].created_at,
         },
-        cloudSaves: saves.map((row) => ({ slot: row.slot, data: row.data, updatedAt: Number(row.updated_at ?? 0) })),
+        cloudSaves: saves.map((row) => ({ slot: row.slot, data: typeof row.data === 'string' ? openSave(row.data) : row.data, updatedAt: Number(row.updated_at ?? 0) })),
         ranking: ranking[0] ?? null,
         seasonHistory: seasons,
         paymentReferences: payments,
+        invites,
         note: 'O hash da senha não integra a exportação por segurança. Dados mantidos diretamente pelo Stripe devem ser solicitados ao processador.',
       });
       return;
@@ -408,6 +416,7 @@ export default async function handler(
         await sql`UPDATE rtm_pending_signups SET ref=${a.ref}, utm_source=${a.utm_source}, utm_medium=${a.utm_medium}, utm_campaign=${a.utm_campaign}, offer_variant=${a.offer_variant} WHERE email=${email}`;
       }
     } catch { /* colunas ainda não migradas: segue sem atribuição */ }
+    await recordReferral(sql, email, body.invite);
     const url = await safeCheckoutUrl(email, body.origin);
     if (url) await holdPending(email);
     res.status(200).json({ token: issueAccountToken(email, passHash), email, nick, paid: false, pending: true, founder: false, founderNo: null, admin: false, url });
@@ -451,6 +460,7 @@ export default async function handler(
         await sql`UPDATE rtm_pending_signups SET ref=${a.ref}, utm_source=${a.utm_source}, utm_medium=${a.utm_medium}, utm_campaign=${a.utm_campaign}, offer_variant=${a.offer_variant} WHERE email=${email}`;
       }
     } catch { /* colunas ainda não migradas: segue sem atribuição */ }
+    await recordReferral(sql, email, body.invite);
     res.status(200).json({ token: issueAccountToken(email, setupHash), email, nick: '', paid: false, pending: true, needsPassword: true, founder: false, founderNo: null, admin: false });
     return;
   }
@@ -515,6 +525,8 @@ export default async function handler(
       subject: `Seu código pra trocar a senha: ${code}`,
       text: `Alguém (esperamos que você) pediu pra trocar a senha da sua conta no Road to Major.\n\nSeu código: ${code}\n\nEle vale por 30 minutos. Se não foi você, ignore este e-mail — sua senha continua a mesma.`,
     });
+    // a conta ganha por indicação pode já ter vencido o prazo: sai agora, e o código abaixo chega
+    await inviteStatus(sql, email).catch(() => null);
     // só gera/envia se o e-mail EXISTE (conta ativa ou cadastro pendente) — mas a
     // resposta é idêntica nos dois casos.
     const known = await sql`SELECT 1 FROM rtm_accounts WHERE email=${email} UNION SELECT 1 FROM rtm_pending_signups WHERE email=${email} UNION SELECT 1 FROM rtm_paid_emails WHERE email=${email}`;
@@ -617,6 +629,35 @@ export default async function handler(
     return;
   }
 
+  // invite: abre ou lê o link de indicação. inviteGift: dá uma conta de presente.
+  // Regras em server/referrals.ts. Sem a migration, responde off e o jogo esconde o painel.
+  if (action === 'invite' || action === 'inviteGift') {
+    if (await limited('invite')) return;
+    const em = body.token ? await verifyToken(String(body.token)) : null;
+    if (body.token && !em) { res.status(401).json({ error: 'Sessão inválida.' }); return; }
+    // o token de um cadastro que ainda não pagou não prova de quem é o e-mail
+    const owner = em && (await sql`SELECT 1 FROM rtm_accounts WHERE email=${em} AND paid`).length ? em : null;
+    try {
+      if (Date.now() - inviteSweepAt > 10 * 60_000) {
+        inviteSweepAt = Date.now();
+        await settleDue(sql).catch((e) => { if (!referralsOff(e)) console.error('referral_settle_failed', e instanceof Error ? e.message : e); });
+      }
+      if (action === 'inviteGift') {
+        if (!owner) { res.status(401).json({ error: 'Entre na sua conta para dar o presente.' }); return; }
+        if (await limited('inviteGift', owner)) return;
+        const r = await giveAccount(sql, owner, email);
+        res.status(r.status).json(r.body);
+        return;
+      }
+      const r = await openInvite(sql, { account: owner, email, code: body.code, secret: body.secret, tooMany: () => limited('inviteNew') });
+      if (r) res.status(r.status).json(r.body);
+    } catch (e) {
+      if (!referralsOff(e)) throw e;
+      res.status(200).json({ off: true }); // desligada não é erro: não suja o console de quem joga
+    }
+    return;
+  }
+
   // setNick: troca o nick da CONTA (o que aparece no ranking, na Série do Dia,
   // no Draft e no aviso de rival — O1-10). Mesmas regras do cadastro; no máx.
   // 5 trocas por dia por conta.
@@ -657,6 +698,7 @@ export default async function handler(
       res.status(200).json({ paid: true });
       return;
     }
+    await recordReferral(sql, em, body.invite); // cadastro feito antes de abrir o link do amigo
     await holdPending(em);
     // [preço] sessão dinâmica com PIX_PRICE_CENTS; falha no Stripe → Payment Link legado.
     res.status(200).json({ paid: false, priceCents: accountPriceCents(), url: await safeCheckoutUrl(em, body.origin) });
@@ -673,6 +715,7 @@ export default async function handler(
     const em = await verifyToken(String(body.token ?? ''));
     if (!em) { res.status(401).json({ error: 'Faça login antes de pagar.' }); return; }
     if (await resolvePaid(em, false, true)) { res.status(200).json({ paid: true }); return; }
+    await recordReferral(sql, em, body.invite);
     await holdPending(em);
     const appId = cleanEnv(process.env.OPENPIX_APP_ID);
     if (!appId) { res.status(500).json({ error: 'Pix indisponível: OPENPIX_APP_ID não configurada.' }); return; }

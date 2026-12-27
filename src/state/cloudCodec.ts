@@ -54,3 +54,15 @@ export async function hashCloudPayload(data: string): Promise<string | null> {
     return null;
   }
 }
+
+/** Este navegador abre o save comprimido que a conta devolve. */
+export const opensGzip = (): boolean => typeof DecompressionStream !== 'undefined';
+
+/** O contrário de encodeCloudPayload. Lança se o conteúdo chegou estragado: quem chama tenta de novo, e nada é trocado. */
+export async function decodeCloudPayload({ data, encoding, originalBytes }: CloudWirePayload): Promise<string> {
+  if (!encoding) return data;
+  const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+  const opened = await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  if (opened.byteLength !== originalBytes) throw new Error('save incompleto');
+  return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(opened);
+}

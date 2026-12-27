@@ -93,6 +93,27 @@ export function Repairs({
     </fieldset>
   );
 }
+/** Quem traz muitos pagantes no mesmo código: é aqui que se confere se são pessoas diferentes. */
+function Referrals() {
+  const api = useApi(),
+    data = useLoad(useCallback(() => api.getReferrals(api.password()), [api]));
+  if (!data) return loading(data);
+  if (data.off) return <p>Desligada: a migration da indicação ainda não rodou.</p>;
+  if (!data.codes.length) return <p>Ninguém entrou por indicação ainda.</p>;
+  return data.codes.map((c) => (
+    <details key={c.code}>
+      <summary>
+        {c.reviewAt || c.paid >= data.reviewAt ? 'Conferir · ' : ''}
+        {c.code} · {count(c.paid, 'pagante', 'pagantes')}
+      </summary>
+      <code>
+        {c.email} · {count(c.invited, 'cadastro', 'cadastros')} ·{' '}
+        {count(c.gifts, 'presente dado', 'presentes dados')} · conta ganha:{' '}
+        {date(c.rewardedAt)}
+      </code>
+    </details>
+  ));
+}
 export function CrmIntegrity() {
   const api = useApi();
   const rank = useLoad(
@@ -103,6 +124,10 @@ export function CrmIntegrity() {
       <section>
         <h2>Diagnóstico de contas</h2>
         <Repairs />
+      </section>
+      <section>
+        <h2>Indicação de amigos</h2>
+        <Referrals />
       </section>
       <section>
         <h2>Integridade do ranking PvP</h2>
