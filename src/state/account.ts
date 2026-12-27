@@ -24,7 +24,17 @@ export interface Account {
   email: string; nick: string; paid: boolean; founder: boolean; founderNo: number | null; admin: boolean;
   /** [paywall v2] conta criada no Pix em 1 passo (só e-mail) e ainda sem senha */
   needsPassword?: boolean;
+  /** Apoio mensal opcional. Não decide acesso: quem paga a vitalícia tem tudo sem ele. */
+  supporter?: Supporter;
+  /** O valor do mês, em centavos, quando o servidor está aceitando apoio. */
+  supporterOffer?: number;
 }
+/** active: em dia. ending: cancelado, vale até `until`. late: a renovação não passou. Datas em ms. */
+export interface Supporter { state: 'active' | 'ending' | 'late'; since: number; until: number; cents: number }
+const toSupporter = (v: unknown): Supporter | undefined => {
+  const s = v as Supporter | null | undefined;
+  return s && ['active', 'ending', 'late'].includes(s.state) ? { state: s.state, since: Number(s.since) || 0, until: Number(s.until) || 0, cents: Number(s.cents) || 0 } : undefined;
+};
 
 export function getToken(): string | null { try { return localStorage.getItem(TOKEN_KEY); } catch { return null; } }
 function setToken(t: string) { try { localStorage.setItem(TOKEN_KEY, t); } catch { /* sem storage */ } }
@@ -64,7 +74,7 @@ async function post(body: Record<string, unknown>, timeoutMs = 0): Promise<Recor
 }
 /** Para o que mora fora daqui e fala com o mesmo endereço (state/invite.ts). Recusa vira AccountError. */
 export { post as askAccount };
-const toAcct = (d: Record<string, unknown>): Account => ({ email: String(d.email ?? ''), nick: String(d.nick ?? ''), paid: !!d.paid, founder: !!d.founder, founderNo: d.founderNo != null ? Number(d.founderNo) : null, admin: !!d.admin, ...(d.needsPassword ? { needsPassword: true } : {}) });
+const toAcct = (d: Record<string, unknown>): Account => ({ email: String(d.email ?? ''), nick: String(d.nick ?? ''), paid: !!d.paid, founder: !!d.founder, founderNo: d.founderNo != null ? Number(d.founderNo) : null, admin: !!d.admin, ...(d.needsPassword ? { needsPassword: true } : {}), ...(toSupporter(d.supporter) && { supporter: toSupporter(d.supporter) }), ...(Number(d.supporterOffer) > 0 ? { supporterOffer: Number(d.supporterOffer) } : {}) });
 
 // Só um 401 prova que o token morreu. Qualquer outra falha (0 = rede, 429,
 // 5xx, 4xx inesperado) é "não sei agora": mantém o token e o cache.
@@ -385,6 +395,16 @@ export async function claimPaidPassOrders(): Promise<PaidPassClaim | null> {
     for (const o of orders) trackUltFunnel('purchase_fulfilled', { product_kind: 'pass', orderId: o.orderId }); // [U02] confirmação do servidor
     return { orders, vouchers: parseVouchers(d.vouchers) };
   } catch { return null; }
+}
+
+/** O apoio mensal. O servidor confere quem pode, cobra o valor dele e devolve como o apoio ficou. `url`: a página do Stripe para seguir. */
+export async function askSupporter(what: 'Checkout' | 'Cancel' | 'Resume' | 'Pay' | 'Sync'): Promise<string | null> {
+  const token = getToken();
+  if (!token) throw new AccountError(ct('Entre novamente na conta.'), 401);
+  const d = await post({ action: `supporter${what}`, token, origin: window.location.origin });
+  const { account } = useAccountStore.getState();
+  if (account) setAccount({ ...account, supporter: toSupporter(d.supporter) });
+  return typeof d.url === 'string' ? d.url : null;
 }
 
 /** Troca o nick da conta. O servidor aceita até cinco trocas por dia. */

@@ -4,6 +4,7 @@ import { usePaywallGate } from "../../../../state/paywallGate";
 import { formatNumber, useI18n } from "../../../i18n";
 import { askOffer, useOffer, usePriceTag } from "../../account/offer";
 import { PLANS, usePlan } from "../../account/plan";
+import SupporterCard from "../../account/SupporterCard";
 import "./saves.css";
 
 export default function PlanPanel({ used }: { used: number }) {
@@ -17,7 +18,13 @@ export default function PlanPanel({ used }: { used: number }) {
     count = (n: number) => (Number.isFinite(n) ? formatNumber(n) : t("saves.noLimit"));
   // Sem a barra do jogo, ninguém perguntou ainda se este endereço vende a conta, nem por quanto.
   useEffect(() => void askOffer(), []);
-  if (paid) return full ? <p className="saves-full" role="status">{t("saves.full", { limit: saves })}</p> : null;
+  if (paid)
+    return (
+      <div className="saves-side">
+        {full && <p className="saves-full" role="status">{t("saves.full", { limit: saves })}</p>}
+        <SupporterCard />
+      </div>
+    );
   return (
     <section className="saves-plan" aria-labelledby="saves-plan">
       <h2 id="saves-plan">{t(full ? "saves.planFull" : "saves.planTitle")}</h2>

@@ -21,6 +21,7 @@ import { listReferrals, REVIEW_AT } from '../server/referrals.js';
 import { nickProblem, nickTaken, normalizeNick } from '../server/nick.js';
 import type { RateSql } from '../server/rate-limit.js';
 import { raiseSessionFloor, sessionFloorDdl } from '../server/session.js';
+import { stopSupporter } from '../server/supporter.js';
 
 // mesmo formato "salt:hash" (scrypt) do api/account.ts, pro login validar igual.
 function hashPw(pw: string): string {
@@ -169,7 +170,17 @@ async function route(req: Req, res: Res) {
     respond(r);
     return;
   }
-  if (action === 'revoke') { respond(await revokePremium(sql, email, admin.actor)); return; }
+  if (action === 'revoke') {
+    const r = await revokePremium(sql, email, admin.actor);
+    // sem a conta, a pessoa não tem onde cancelar o apoio mensal: ele para junto
+    if (r.ok) try { await stopSupporter(sql, stripeClient, email); } catch (e) {
+      console.error('supporter_stop_failed', e instanceof Error ? e.message : e);
+      res.status(502).json({ ok: false, error: 'Acesso revogado, mas o apoio mensal não foi cancelado. Cancele a assinatura no Stripe ou tente de novo.' });
+      return;
+    }
+    respond(r);
+    return;
+  }
 
   if (action === 'setadmin' || action === 'setfounder') {
     if (typeof body.value !== 'boolean') { res.status(400).json({ ok: false, error: 'value precisa ser true ou false' }); return; }

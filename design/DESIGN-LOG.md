@@ -86,3 +86,11 @@
 - Trava da segunda temporada: comprar continua sendo a ação principal. "Ou chame 2 amigos" vem abaixo, separado por uma linha, com contagem "0 de 2", duas barras e o link da pessoa. O mesmo painel serve à tela `#convite` e a Sua conta.
 - Card de campeão: 1600×900, foto da arena em corte diagonal, troféu do circuito, clube, evento, temporada e o link. Sai no tema da tela, claro ou escuro, e aparece pronto no passo do título.
 - Apoio no X: faixa dentro da Visão Geral, só depois de zebra ou semifinal vencida. Nunca abre por cima, nunca aparece no título (ali o pedido é o card), em derrota, na partida ou na trava. Diz que não dá prêmio.
+
+## 27/12/2026: apoio mensal opcional de quem já é vitalício (modo autônomo)
+- Pedido do Matheus: quem já é Fundador ou vitalício pode apoiar com R$ 9,90 por mês, sem obrigação. Sem mockups para escolha: fontes, tokens, botões e telas ficam como estão.
+- Uma tela decide: assinar, cancelar e voltar atrás moram em Sua conta. O Hub e as carreiras salvas só contam que existe e levam até lá.
+- Ordem do texto: primeiro que a conta vitalícia continua garantida, depois o convite, o valor e o que muda (só o selo). Cancelar é um botão à vista, com uma pergunta e a data em que o selo sai.
+- Selo de Apoiador: a mesma inclinação do selo da conta, só no contorno. O selo cheio continua sendo o de Fundador ou vitalícia, porque apoiar não vale mais do que ter comprado.
+- Hub: uma linha no mesmo formato dos avisos que já existem. Respondeu, não volta naquele aparelho.
+- Descartado, sem código: janela por cima do jogo, selo colorido próprio e o convite na Visão Geral da carreira.

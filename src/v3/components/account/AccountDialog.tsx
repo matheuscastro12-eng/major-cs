@@ -19,8 +19,10 @@ import { isOldSlot, oldSavesFile, oldSavesHere } from "./oldSaves";
 import Refusal from "./Refusal";
 import SaveFace from "./SaveFace";
 import { saysOf } from "./saveSays";
-import Seal from "./Seal";
+import Seal, { SupporterMark } from "./Seal";
+import { isSupporter } from "./support";
 import { cardOf } from "./slots";
+import SupporterSection from "./SupporterSection";
 import type { Cards } from "./slots";
 import { day, stamp, useNow } from "./time";
 import { closeAccount, say, useUi } from "./ui";
@@ -150,12 +152,13 @@ function Sheet({ asked, account, cards, renamed }: { asked: number; account: Acc
       <div>
         <button className="acct-close" aria-label={t("backstage.fechar")} onClick={() => sheet.current?.close()}><Icon name="Fechar" /></button>
         <div className="acct-who">
-          <Seal of={account} big />
+          <div className="seal-row"><Seal of={account} big />{isSupporter(account) && <SupporterMark />}</div>
           <Nick account={account} renamed={renamed} />
           <p>{account.email}</p>
           <p>{facts?.createdAt ? t("account.since", { date: day(facts.createdAt, "long") }) : t("account.forLife")}</p>
         </div>
         <Saves cards={cards} />
+        <SupporterSection account={account} />
         <InviteSection />
         {(old || facts?.saves.some((x) => isOldSlot(x.slot))) && (
           <section>

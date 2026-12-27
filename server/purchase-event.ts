@@ -11,7 +11,8 @@
 // engolido e o webhook responde exatamente o que responderia sem ela.
 import { createHash } from 'node:crypto';
 
-export type PurchaseProduct = 'vitalicia' | 'coins' | 'pass';
+/** supporter: um mês do apoio opcional (server/supporter.ts) */
+export type PurchaseProduct = 'vitalicia' | 'coins' | 'pass' | 'supporter';
 
 export interface Purchase {
   provider: 'woovi' | 'stripe';

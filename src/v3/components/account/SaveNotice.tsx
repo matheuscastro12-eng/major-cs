@@ -21,7 +21,7 @@ interface Line {
   /** Some sozinha. */
   brief?: boolean;
 }
-const SAID: Record<Said, TranslationKey> = { ready: tk("account.savesGo"), left: tk("account.left"), erased: tk("account.erased") };
+const SAID: Record<Said, TranslationKey> = { ready: tk("account.savesGo"), left: tk("account.left"), erased: tk("account.erased"), slow: tk("supporter.slow") };
 const BRIEF = 8_000;
 
 export default function SaveNotice({ quiet }: { /** Partida na tela, ou a própria tela de entrar. */ quiet: boolean }) {

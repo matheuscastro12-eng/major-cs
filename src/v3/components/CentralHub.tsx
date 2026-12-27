@@ -4,10 +4,15 @@ import type { UserProfile } from "../engine/profile";
 import { xpForLevel } from "../engine/profile";
 import Portrait from "./PlayerJerseyPortrait";
 import HubScreen from "./HubScreen";
+import { useAccount } from "../../state/account";
+import { SupporterMark } from "./account/Seal";
+import { isSupporter } from "./account/support";
+import "./account/account.css";
 import { BUILD } from "../build";
 import { openReport } from "./report/trouble";
 export function Identity({ p, link }: { p: UserProfile; link?: boolean }) {
   const { t } = useI18n();
+  const { account } = useAccount();
   const s = p.stats;
   return (
     <section className="flex identity">
@@ -18,7 +23,7 @@ export function Identity({ p, link }: { p: UserProfile; link?: boolean }) {
       />
       <div>
         <small>{td(p.equippedTitle)}</small>
-        <strong>{p.nick}</strong>{t("hub.nivelXp", { level: p.level, xp: p.xp })}{" "}<progress
+        <strong>{p.nick} {account?.paid && isSupporter(account) && <SupporterMark />}</strong>{t("hub.nivelXp", { level: p.level, xp: p.xp })}{" "}<progress
           aria-label={t("hub.experienciaNesteNivel")}
           value={p.xp - xpForLevel(p.level)}
           max={xpForLevel(p.level + 1) - xpForLevel(p.level)}

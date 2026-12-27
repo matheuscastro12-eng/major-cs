@@ -16,6 +16,7 @@ import {
   stripeClient,
 } from '../server/payments.js';
 import { raiseSessionFloorIfPending, sessionFloorDdl } from '../server/session.js';
+import { supporterEvent, SUPPORTER_EVENTS } from '../server/supporter.js';
 
 const PAYMENT_EVENTS = new Set(['checkout.session.completed', 'checkout.session.async_payment_succeeded']);
 
@@ -39,6 +40,11 @@ async function fetchHandler(request: Request): Promise<Response> {
     return Response.json({ error: 'Assinatura inválida' }, { status: 400 });
   }
 
+  if (!PAYMENT_EVENTS.has(event.type) && !SUPPORTER_EVENTS.has(event.type)) return Response.json({ received: true, processed: false });
+
+  const sql = neon(databaseUrl);
+  // apoio mensal: assinatura e faturas. Nunca passa pelo caminho da vitalícia
+  if (await supporterEvent(sql, stripe, event)) return Response.json({ received: true, processed: true, supporter: true });
   if (!PAYMENT_EVENTS.has(event.type)) return Response.json({ received: true, processed: false });
 
   const eventSession = event.data.object as Stripe.Checkout.Session;
@@ -46,8 +52,6 @@ async function fetchHandler(request: Request): Promise<Response> {
   if (!checkoutIsPaid(session)) {
     return Response.json({ received: true, processed: false });
   }
-
-  const sql = neon(databaseUrl);
 
   // Compra de COINS do Ultimate ou do PASSE Premium (cartão): metadata.kind
   // 'coins'/'pass' ou client_reference_id "ultcoins:...". Marca o pedido pago

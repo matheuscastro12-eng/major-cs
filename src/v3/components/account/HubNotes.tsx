@@ -6,6 +6,8 @@ import { setCheckoutSrc, trackPaywallView } from "../../../state/track";
 import { useI18n } from "../../i18n";
 import { useOffer, usePriceTag } from "./offer";
 import { oldSavesHere } from "./oldSaves";
+import { brl, inviteSeen, inviteSupport, readSupportNote, useSupportView } from "./support";
+import { openSupport } from "./ui";
 import "./account.css";
 
 const READ = "rtm-v3-saves-antigos";
@@ -23,7 +25,12 @@ export default function HubNotes({ has }: { /** Há algum save desta versão nes
     up = useOffer((o) => o.up),
     price = usePriceTag(),
     [old, tell] = useState(news),
-    alone = has && !!up && ready && !account?.paid;
+    alone = has && !!up && ready && !account?.paid,
+    [read, hide] = useState(readSupportNote),
+    // Só para quem já é vitalício e joga. Um aviso por vez: o dos saves antigos vem antes.
+    cents = has && ready && !old && !read ? inviteSupport(account) : 0,
+    enough = () => { hide(true); inviteSeen(); };
+  useSupportView("hub", !!cents);
   useEffect(() => {
     if (alone) trackPaywallView("v3-hub");
   }, [alone]);
@@ -45,6 +52,13 @@ export default function HubNotes({ has }: { /** Há algum save desta versão nes
           >
             {t("account.gotIt")}
           </button>
+        </p>
+      )}
+      {!!cents && (
+        <p className="hub-note">
+          <span>{t("supporter.hub", { price: brl(cents) })}</span>
+          <button className="second" aria-haspopup="dialog" onClick={() => { enough(); openSupport("hub"); }}>{t("supporter.see")}</button>
+          <button className="second" onClick={enough}>{t("supporter.hide")}</button>
         </p>
       )}
       {alone && (

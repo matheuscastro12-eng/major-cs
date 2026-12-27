@@ -85,6 +85,8 @@
     "server/purchase-event.test.ts",
     "server/setup-password.test.ts",
     "server/webhook-legit-payments.test.ts",
-    "server/weekend-event.test.ts"
+    "server/weekend-event.test.ts",
+    "server/supporter.ts",
+    "server/supporter.test.ts"
   ]
 }
