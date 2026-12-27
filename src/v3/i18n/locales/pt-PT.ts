@@ -9367,5 +9367,15 @@ const catalog: Catalog = {
   "rp.phone.weighs": "Neste nível, o telemóvel mexe {value} pts na tua hipótese no próximo jogo.",
   "rp.phone.feed": "O que andam a publicar",
   "rp.ui.agreed": "Vaga combinada",
+  "moment.kind.ahead": "Vantagem: {us} contra {them}",
+  "moment.kind.behind": "Desvantagem: {us} contra {them}",
+  "moment.kind.seen": "Eles apareceram no {site}",
+  "moment.ask": "Decisão da ronda",
+  "moment.leave": "Deixar com o IGL",
+  "moment.drill": "Domínio {drill} · sai em {sec} s",
+  "moment.doubt": "Pode não obedecer: {who}",
+  "moment.setting": "Perguntas a meio da ronda",
+  "moment.after": "Estava {us} contra {them}. Depois da escolha: {kills}–{deaths} em abates",
+  "moment.record": "As tuas decisões na ronda: {won} de {total} com ronda ganha",
 };
 export default catalog;

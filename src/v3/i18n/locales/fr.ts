@@ -9367,5 +9367,15 @@ const catalog: Catalog = {
   "rp.phone.weighs": "À ce niveau, le téléphone change tes chances au prochain match de {value} pts.",
   "rp.phone.feed": "Ce qui se poste",
   "rp.ui.agreed": "Rôle convenu",
+  "moment.kind.ahead": "Avantage : {us} contre {them}",
+  "moment.kind.behind": "Désavantage : {us} contre {them}",
+  "moment.kind.seen": "Ils se sont montrés en {site}",
+  "moment.ask": "Décision du round",
+  "moment.leave": "Laisser faire l’IGL",
+  "moment.drill": "Maîtrise {drill} · départ dans {sec} s",
+  "moment.doubt": "Risque de ne pas suivre : {who}",
+  "moment.setting": "Questions pendant le round",
+  "moment.after": "C’était {us} contre {them}. Après ton choix : {kills}–{deaths} en kills",
+  "moment.record": "Tes décisions en round : {won} sur {total} avec round gagné",
 };
 export default catalog;

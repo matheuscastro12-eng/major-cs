@@ -9367,5 +9367,15 @@ const catalog: Catalog = {
   "rp.phone.weighs": "Auf diesem Niveau verändert das Handy deine Chance im nächsten Spiel um {value} Pkt.",
   "rp.phone.feed": "Was gerade gepostet wird",
   "rp.ui.agreed": "Vereinbarte Rolle",
+  "moment.kind.ahead": "Überzahl: {us} gegen {them}",
+  "moment.kind.behind": "Unterzahl: {us} gegen {them}",
+  "moment.kind.seen": "Sie sind an {site} aufgetaucht",
+  "moment.ask": "Entscheidung in der Runde",
+  "moment.leave": "Dem IGL überlassen",
+  "moment.drill": "Beherrschung {drill} · los in {sec} s",
+  "moment.doubt": "Folgt vielleicht nicht: {who}",
+  "moment.setting": "Fragen während der Runde",
+  "moment.after": "Es stand {us} gegen {them}. Nach deiner Wahl: {kills}–{deaths} Kills",
+  "moment.record": "Deine Entscheidungen: {won} von {total} Runden gewonnen",
 };
 export default catalog;

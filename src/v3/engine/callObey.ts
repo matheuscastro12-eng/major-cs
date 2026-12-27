@@ -37,16 +37,32 @@ export const CALLER_PACE = 0.4;
 const LATE_SEC = 3;
 const NOISE = { ALTA: 3, MAXIMA: 6 } as const;
 
-export function obey(m: LiveMatchState, u: LiveUnit, call: LiveQuickCall, key: string, fighting: boolean): { mood: CallMood; starts: number } {
-  const roll = (what: string) => (hashSeed(`${m.id}-${key}-${u.id}-${what}`) % 1000) / 1000;
+function oddsOf(m: LiveMatchState, u: LiveUnit, call: LiveQuickCall): ReturnType<typeof obeyOdds> {
   const team = m.units.filter((o) => o.side === u.side);
   const igl = team.find((o) => o.role === 'IGL');
   const mine = u.side === m.userSide;
   const noise = m.venueContext?.pressure;
-  const odds = obeyOdds(
+  return obeyOdds(
     { comms: u.attributes?.[COMMS] ?? USUAL, mental: u.attributes?.[MENTAL] ?? USUAL, tilt: u.tilt ?? 0, star: u.role !== 'IGL' && !u.hasC4 && call !== 'SAVE' && team.every((o) => o === u || o.skill < u.skill), bond: mine ? m.teamwork?.hear?.[u.id] : 0 },
     { drill: drillOf(m, u.side, call), igl: igl?.alive ? igl.attributes?.[COMMS] ?? USUAL : 35, morale: mine ? m.userMorale : 60, pressure: noise === 'MAXIMA' || noise === 'ALTA' ? NOISE[noise] : 0 },
   );
+}
+
+/** Chance de não cumprir a partir da qual a tela avisa o nome. */
+const DOUBT = 0.2;
+/** O que esperar antes de chamar: os segundos até o time sair, na média, e quem tende a não ouvir ou a fazer o dele. */
+export function heedOf(m: LiveMatchState, side: LiveMatchState['userSide'], call: LiveQuickCall): { sec: number; doubt: string[] } {
+  if (!mustObey(m, call)) return { sec: 0, doubt: [] };
+  const team = m.units.filter((u) => u.alive && u.side === side).map((u) => ({ u, igl: u.role === 'IGL', odds: oddsOf(m, u, call) }));
+  return {
+    sec: Math.round(team.reduce((sum, { igl, odds }) => sum + odds.delay * (igl ? CALLER_PACE : 1), 0) / Math.max(1, team.length)),
+    doubt: team.filter(({ igl, odds }) => odds.stubborn + (igl ? 0 : odds.deaf) >= DOUBT).map(({ u }) => u.nick),
+  };
+}
+
+export function obey(m: LiveMatchState, u: LiveUnit, call: LiveQuickCall, key: string, fighting: boolean): { mood: CallMood; starts: number } {
+  const roll = (what: string) => (hashSeed(`${m.id}-${key}-${u.id}-${what}`) % 1000) / 1000;
+  const igl = m.units.find((o) => o.side === u.side && o.role === 'IGL'), odds = oddsOf(m, u, call);
   const now = m.roundElapsedSec;
   if (roll('teima') < odds.stubborn) return { mood: 'STUBBORN', starts: now };
   const delay = odds.delay * (0.6 + roll('tempo') * 0.8) * (u === igl ? CALLER_PACE : 1);

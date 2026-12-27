@@ -9367,5 +9367,15 @@ const catalog: Catalog = {
   "rp.phone.weighs": "この水準だと、次の試合の勝率に{value}ポイント影響する。",
   "rp.phone.feed": "みんなの投稿",
   "rp.ui.agreed": "合意した役割",
+  "moment.kind.ahead": "人数有利：{us}対{them}",
+  "moment.kind.behind": "人数不利：{us}対{them}",
+  "moment.kind.seen": "敵が{site}に現れた",
+  "moment.ask": "ラウンド中の決断",
+  "moment.leave": "IGLに任せる",
+  "moment.drill": "習熟度{drill}・{sec}秒で動く",
+  "moment.doubt": "従わない恐れ：{who}",
+  "moment.setting": "ラウンド中の質問",
+  "moment.after": "{us}対{them}の場面。決断後のキル：{kills}–{deaths}",
+  "moment.record": "ラウンド中の決断：{total}回中{won}回勝利",
 };
 export default catalog;

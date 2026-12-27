@@ -9367,5 +9367,15 @@ const catalog: Catalog = {
   "rp.phone.weighs": "目前手机对你下一场胜率的影响为 {value} 点。",
   "rp.phone.feed": "大家在发什么",
   "rp.ui.agreed": "约定位置",
+  "moment.kind.ahead": "人数占优：{us} 对 {them}",
+  "moment.kind.behind": "人数落后：{us} 对 {them}",
+  "moment.kind.seen": "对手出现在{site}",
+  "moment.ask": "回合决策",
+  "moment.leave": "交给指挥",
+  "moment.drill": "熟练度 {drill} · {sec} 秒后行动",
+  "moment.doubt": "可能不听指挥：{who}",
+  "moment.setting": "回合中的提问",
+  "moment.after": "当时 {us} 对 {them}。决策后击杀：{kills}–{deaths}",
+  "moment.record": "你的回合决策：{total} 次中赢下 {won} 次",
 };
 export default catalog;

@@ -940,3 +940,87 @@
 .gotv .gotv-keys kbd { flex: none; min-width: 24px; padding: 2px 5px; border-radius: 3px; background: rgb(248 250 255 / 0.14); font: 700 13px/18px var(--font-ui); text-align: center; }
 .gotv .gotv-keys section button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--text); }
 @media (max-width: 700px) { .gotv .gotv-keys .gotv-keys-list { grid-template-columns: minmax(0, 1fr); } .gotv .gotv-leave.gotv-keys section button { min-height: 44px; } }
+
+/* A pergunta do round: embaixo, no centro, no lugar da cartela de quem está na câmera. O placar e o radar ficam livres. */
+.gotv .gotv-ask {
+  position: absolute;
+  z-index: 6;
+  bottom: calc(max(10px, env(safe-area-inset-bottom)) + 56px);
+  left: 50%;
+  translate: -50%;
+  width: min(560px, 100vw - 2 * (var(--team) + var(--in) + 12px));
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 12px 12px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 8px;
+  background: var(--box);
+  box-shadow: var(--edge), var(--drop);
+  color: var(--text);
+  animation: gotv-ask var(--m-move) var(--m-out);
+}
+.gotv .gotv-ask h3 { margin: 0; color: var(--text); font: 700 22px/26px var(--font-display); text-align: center; text-transform: none; }
+.gotv-ask-options { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+.gotv .gotv-ask-options button {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  align-content: start;
+  gap: 2px 8px;
+  min-height: 64px;
+  padding: 8px 10px 10px;
+  background: var(--raised);
+  box-shadow: var(--edge);
+  color: var(--text);
+  text-align: start;
+  transition: background-color 120ms ease-out, transform 90ms ease-out;
+}
+.gotv .gotv-ask-options button:hover:enabled { background: color-mix(in srgb, var(--side) 26%, var(--raised)); }
+.gotv .gotv-ask-options button:active:enabled { transform: scale(0.98); }
+.gotv .gotv-ask-options button:disabled { color: #93a3b8; }
+.gotv .gotv-ask-options button[data-tone="good"] { --why: var(--good); }
+.gotv .gotv-ask-options button[data-tone="bad"] { --why: var(--bad); }
+.gotv .gotv-ask-options button[data-tone="edge"] { --why: var(--edgy); }
+.gotv .gotv-ask-options button:not([data-tone="flat"])[data-tone] { box-shadow: var(--edge), inset 0 3px var(--why); }
+.gotv .gotv-ask kbd { display: grid; place-items: center; min-width: 22px; height: 22px; padding-inline: 4px; border-radius: 3px; background: rgb(248 250 255 / 0.14); color: inherit; font: 700 13px/1 var(--font-ui); }
+.gotv-ask-options button > :not(kbd) { grid-column: 2; }
+.gotv-ask-options strong { font: 700 15px/20px var(--font-ui); }
+.gotv-ask-options span { color: var(--why, #c6d2e1); font: 600 13px/17px var(--font-ui); }
+.gotv .gotv-ask-options small { color: #aebccd; font: 500 12px/16px var(--font-ui); text-wrap: balance; }
+.gotv .gotv-ask-options small[data-tone="bad"] { color: var(--bad); }
+.gotv .gotv-ask-leave { justify-self: center; display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 4px 12px; background: none; color: #d5deea; font: 600 13px/18px var(--font-ui); }
+.gotv .gotv-ask-leave:hover { background: rgb(248 250 255 / 0.1); }
+.gotv-ask > i { position: absolute; inset: auto 0 0; height: 4px; background: var(--side); transform-origin: 0 50%; transition: transform 320ms linear; }
+.gotv[data-asking] :is(.gotv-card, .gotv-feat, .gotv-caption, .gotv-chat, .gotv-shout) { visibility: hidden; }
+/* No minimapa grande e em tela estreita o centro é do mapa: a pergunta toma o lugar das chamadas. */
+.gotv[data-asking]:is([data-screen="radar"]) .gotv-orders { visibility: hidden; }
+.gotv[data-screen="radar"] .gotv-ask { right: max(var(--in), env(safe-area-inset-right)); bottom: calc(max(var(--in), env(safe-area-inset-bottom)) + var(--stack) + 14px); left: auto; translate: none; width: calc(var(--team) + 24px); }
+.gotv[data-screen="radar"] .gotv-ask-options { grid-auto-flow: row; }
+.gotv[data-screen="radar"] .gotv-ask-options button { min-height: 52px; }
+@media (max-width: 1000px) {
+  .gotv[data-asking] .gotv-orders { visibility: hidden; }
+  .gotv .gotv-ask, .gotv[data-screen="radar"] .gotv-ask { right: 8px; bottom: calc(max(10px, env(safe-area-inset-bottom)) + 54px); left: 8px; translate: none; width: auto; max-width: 560px; margin-inline: auto; gap: 6px; padding: 8px 8px 10px; }
+  .gotv .gotv-ask-options, .gotv[data-screen="radar"] .gotv-ask-options { grid-auto-flow: column; gap: 6px; }
+  .gotv .gotv-ask-options button { grid-template-columns: minmax(0, 1fr); padding: 8px; }
+  .gotv-ask-options button > :not(kbd) { grid-column: 1; }
+  .gotv .gotv-ask-options kbd, .gotv .gotv-ask-leave kbd { display: none; }
+  .gotv .gotv-ask-leave { min-height: 44px; }
+}
+@media (max-height: 480px) {
+  .gotv .gotv-ask h3 { font-size: 17px; line-height: 20px; }
+  .gotv .gotv-ask-options small { display: none; }
+  .gotv .gotv-ask-options button { min-height: 44px; padding-block: 5px; }
+}
+@keyframes gotv-ask { from { opacity: 0; transform: translateY(14px); } }
+@media (prefers-reduced-motion: reduce) {
+  .gotv .gotv-ask { animation: none; }
+  .gotv .gotv-ask-options button, .gotv-ask > i { transition: none; }
+}
+/* As decisões do mapa, no relatório */
+.gotv-asked ul { display: grid; gap: 6px; margin: 6px 0 0; padding: 0; list-style: none; }
+.gotv-asked li { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 0 12px; padding-left: 10px; border-left: 3px solid var(--bad); }
+.gotv-asked li[data-won] { border-color: var(--good); }
+.gotv-asked li > small { grid-row: 1 / 3; color: var(--gray); font: 500 13px/20px var(--font-ui); }
+.gotv-asked li > b { font: 600 14px/20px var(--font-ui); }
+.gotv-asked li > span { color: var(--gray); font: 500 13px/18px var(--font-ui); }

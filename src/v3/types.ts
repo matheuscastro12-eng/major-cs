@@ -415,6 +415,22 @@ export interface CallOrder {
   back?: string;
 }
 /** Uma chamada no meio do round e o que ela causou. Alimenta a tela, o desfecho do round e o resumo da partida. */
+/** O que mudou no round para o jogo perguntar ao técnico. */
+export type MomentKind = 'AHEAD' | 'BEHIND' | 'SEEN';
+export interface MomentOption { call: LiveQuickCall; site?: 'A' | 'B' }
+/** Uma pergunta do round. `pick`: a saída escolhida, ou null quando ficou com o IGL; ausente, ninguém respondeu. */
+export interface LiveAsk {
+  round: number;
+  /** Segundos de round em que ela abriu e em que fecha sozinha. */
+  at: number;
+  until: number;
+  kind: MomentKind;
+  options: MomentOption[];
+  us: number;
+  them: number;
+  pick?: number | null;
+  callId?: string;
+}
 export interface CallRecord {
   id: string;
   round: number;
@@ -926,6 +942,8 @@ export interface LiveMatchState {
   quickCall: { side: Side; call: LiveQuickCall } | null;
   /** Todas as chamadas da partida, na ordem. */
   calls?: CallRecord[];
+  /** As perguntas que o round fez ao técnico neste mapa. */
+  asks?: LiveAsk[];
   /** A última orientação de cada jogador. */
   guides?: UnitGuide[];
   /** O CT ainda não sabe que o TR mudou de bomb: a rotação dele espera ver ou ouvir alguém. */
