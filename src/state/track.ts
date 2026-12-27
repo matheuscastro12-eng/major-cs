@@ -540,3 +540,9 @@ export function trackVisit(): void {
   }
   track('visit', { ...attr, referrer: document.referrer.slice(0, 120), mobile: window.innerWidth < 720 });
 }
+
+/** Primeiras semanas da carreira: o capítulo que a pessoa abriu, fechou, pulou ou dispensou. Um por capítulo na sessão. */
+export function trackStory(chapter: string, what: 'open' | 'done' | 'skip' | 'leave'): void {
+  if (seenOnce(`historia_${chapter}_${what}`)) return;
+  track('career_step', { step: 'historia', chapter, what });
+}

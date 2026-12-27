@@ -3,6 +3,7 @@ import type { HltvInterviewOption } from "../engine/hltv/hltvEngine";
 import { oneMode } from "../openModes";
 import { PhonePanel } from "./BackstageOverlays";
 import { Archive } from "./portal/ArticlePage";
+import Draft5Logo from "./portal/Draft5Logo";
 import EventsPage from "./portal/EventsPage";
 import Front from "./portal/Front";
 import HallOfFame from "./portal/HallOfFame";
@@ -156,7 +157,7 @@ export default function HltvPortalPanel({
   return (
     <div className="hl">
       <div className="hl-head">
-        <h1><span className="hl-brand">{t("hltv.hltv")}</span></h1>
+        <h1><span className="hl-brand"><Draft5Logo /></span></h1>
         <Tabs label={t("hltv.secoesDoPortal")} base={base} value={QUIET[tab] ?? tab} items={items} />
         <div className="hl-extras" data-menu>
           {extras.map((x) => <a key={x.id} href={base + x.id} aria-current={tab === x.id ? "page" : undefined}>{x.label}</a>)}

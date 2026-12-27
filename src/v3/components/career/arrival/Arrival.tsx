@@ -37,10 +37,12 @@ export default function Arrival({ s, set, step }: { s: F.FmCareerState; set: (ne
     draft = { day, picked: next };
     pick(next);
   };
-  const leave = () => go(first ? fmHref("hub") : fmHref("elenco"), () => first && set(F.skipFirstDay(s)), { instead: true });
+  const leave = () => go(first ? fmHref("hub") : fmHref("elenco"), () => first && set(F.openStart(F.skipFirstDay(s))), { instead: true });
   const decide = () => {
     if (!plan) return;
-    const next = plan.same ? s : F.decideSquad(s, calls);
+    // A carreira nova sai daqui para a história das primeiras semanas.
+    const decided = plan.same ? s : F.decideSquad(s, calls),
+      next = first ? F.openStart(decided) : decided;
     draft = { day: "", picked: {} };
     go(plan.hunting ? fmHref("mercado") : first ? fmHref("hub") : fmHref("elenco"), () => next !== s && set(next), { instead: !plan.hunting });
   };

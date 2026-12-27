@@ -5,6 +5,7 @@ import type { MapId, PlayerRole, Side } from '../../../types.ts';
 import type { MapZone, StaffRole } from '../types.ts';
 import type { ChemState } from '../chem/types.ts';
 import type { ScrimReport, ScrimRoom, ScrimSetup } from '../scrim/types.ts';
+import type { StartStory } from '../start/types.ts';
 import type { SaidLine, StoryArc, StoryEffect } from '../story/types.ts';
 
 // ─── 1. Olheiros ─────────────────────────────────────────────────────────────
@@ -826,6 +827,8 @@ export interface FmDepthState {
   paidMajorKey: string | null;
   /** Ausente em save que ainda não passou pela análise do elenco. */
   firstDay?: FirstDay;
+  /** A história das primeiras semanas (../start). Só em carreira nascida depois dela. */
+  start?: StartStory;
   /** Mais recente primeiro. Ausente em quem nunca conversou por uma line inteira. */
   lineDeals?: LineDeal[];
 

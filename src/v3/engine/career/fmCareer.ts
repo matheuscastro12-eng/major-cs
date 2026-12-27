@@ -52,6 +52,7 @@ import { placeOf, winsNeeded } from './formats.ts';
 import { tellNewJob, tellShelf } from './news.ts';
 import { currentStint, jobOffers } from './job.ts';
 import { openFirstDay } from './firstDay.ts';
+import { syncStart } from './start/start.ts';
 import { carryStory } from './phone/phone.ts';
 import { wearJersey } from '../immersion/fragmovie.ts';
 import { shiftRivalry } from './depth/press.ts';
@@ -173,6 +174,9 @@ export type { OutingDay, OutingId, OutingNight, OutingPlan, Taste } from './offg
 export * from './academy/index.ts';
 export { canCallSale, canJourney, CLOSE_TEAM, clubOffers, currentCalls, decideSquad, DIFFICULTIES, difficultyOf, eventOdds, firstDayWaits, goalRank, openFirstDay, previewCalls, SHORT_CONTRACT, skipFirstDay, squadReport } from './firstDay.ts';
 export type { CallsPreview, ClubOffer, Difficulty, EventOdds, Finding, RivalOdds, SquadCalls, SquadRead, SquadReport } from './firstDay.ts';
+export { DUO, kidOf, leaveStart, openStart, peaceOuting, pupilOf, skipChapter, startChapter, startOf, startPair, syncStart, talkItOut, talkResult, turnPage } from './start/start.ts';
+export type { PeaceOffer, StartChapter } from './start/start.ts';
+export type { ChapterEnd, ChapterId, ChapterMark, ClashCode } from './start/types.ts';
 export { chancePoints } from './chance.ts';
 export type { ChancePart, MatchChance } from './chance.ts';
 export { BLOCK_SHARPENS, cardShare, analystEdge, careerPrep, chooseAnswer, chosenAnswer, duoAverage, matchPace, pistolDrillPp, playsAgainst, rivalAnswers, rivalAsk, rivalDrill, rivalHabits, rivalStyle, seenPrep, SHARP_FROM, sharpnessOf, styleCards, STYLE_HOLD, weekBlocks, weekDrills, workPp } from './prepCards.ts';
@@ -1209,7 +1213,11 @@ function closeSettledWeek(state: FmCareerState): FmCareerState {
 }
 
 /** Avança zero ou um dia. A parada, quando há, diz o que falta resolver. É o relógio da gestão. */
-export const stepCareerDay = (state: FmCareerState): DayStep => stepDay(state, { runBatch: runWeeklySchedule, closeWeek: closeSettledWeek });
+export function stepCareerDay(state: FmCareerState): DayStep {
+  const step = stepDay(state, { runBatch: runWeeklySchedule, closeWeek: closeSettledWeek });
+  // A comissão pode ter conduzido hoje a saída que faz as pazes da história.
+  return step.moved ? { ...step, state: syncStart(step.state) } : step;
+}
 
 /**
  * Vira a semana de uma vez, com o assistente no lugar de quem não jogou. Só para testes e simulação em lote: a tela usa
