@@ -101,6 +101,8 @@ export function cupStepOf(hash: string): { id: string; step: CupStep } | null {
 export const RIVAL = "rival";
 /** A agenda, no dia em que a folga prometida ainda não coube. */
 export const REST = "folga";
+/** O treino das chamadas do meio do round, com a chave de uma delas depois. Mora em Tática e treino. */
+export const CALLS_SUB = "calls";
 /** A sede do clube, e o país para onde ele pode ir. Mora em Diretoria. */
 export const BASE_SUB = "sede";
 export const BASE = "#carreira/diretoria/sede";
@@ -194,7 +196,7 @@ export function itemMissing(s: F.FmCareerState, r: FmRoute): boolean {
     case "vestiario":
       return !has(F.getUserClub(s).players);
     case "staff":
-      return sub !== REST && !/^[0-4]$/.test(sub);
+      return sub !== REST && sub !== CALLS_SUB && !/^[0-4]$/.test(sub);
     case "mercado":
       return !has(depth.tables) && !F.findPlayer(s, sub) && !has(depth.biddingWars) && !has(depth.trials);
     case "sala":

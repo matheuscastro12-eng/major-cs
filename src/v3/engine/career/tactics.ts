@@ -2,6 +2,7 @@
 import { isOwnPlay } from '../../data/plays.ts';
 import type { RealClub } from '../../data/realTeams.ts';
 import type { MapId, Side, TeamBoard } from '../../types.ts';
+import { callDrills } from './callDrill.ts';
 import { getMapPlaybook } from './depth/playbook.ts';
 import { stampPrep } from './diary.ts';
 import { boardPlays } from './playCards.ts';
@@ -36,5 +37,5 @@ export function resolveTeamBoard(state: FmCareerState, mapId: MapId, opponent: R
   const plays = playsAgainst(state, opponent, mapId);
   // As do técnico vão junto no quadro: a partida roda noutra thread e só conhece o catálogo da casa.
   const own = plays.filter((p) => p.inBook && isOwnPlay(p.play.id)).map((p) => p.play);
-  return { plays: boardPlays(plays, book), anchors: book.ctAnchors, ...(own.length && { own }) };
+  return { plays: boardPlays(plays, book), anchors: book.ctAnchors, drills: callDrills(state), ...(own.length && { own }) };
 }

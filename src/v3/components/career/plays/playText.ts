@@ -7,7 +7,7 @@ import { playTitle } from "./playTitle";
 import { t, td, tk } from "../../../i18n";
 import type { TranslationKey } from "../../../i18n";
 import type { PlayMastery } from "../../../types";
-import { nickOf } from "../fmText";
+import { callTitle, nickOf } from "../fmText";
 import { mapName } from "../fmWeek";
 import type { FmWeek } from "../fmWeek";
 import { ROLE } from "../roles";
@@ -27,7 +27,7 @@ export const vetoTurn = ({ veto, liveMatch }: F.FmCareerState, { opponent, playe
   (opponent && !veto.completed && !liveMatch && !played ? currentVetoAction(veto) : null);
 
 /** O treino de um dia como a agenda o escreve: a jogada pelo nome, o resto pelo tipo. */
-export const trainingName = (s: F.FmCareerState, { kind }: F.TrainingBlock, lesson?: F.PlayLesson): string => (lesson ? playTitle(lesson.playId, F.ownPlays(s)) : td(F.TRAINING_BLOCKS[kind].label));
+export const trainingName = (s: F.FmCareerState, { kind, callId }: F.TrainingBlock, lesson?: F.PlayLesson): string => (callId ? callTitle(callId) : lesson ? playTitle(lesson.playId, F.ownPlays(s)) : td(F.TRAINING_BLOCKS[kind].label));
 
 /** O nome do plano contra o favorito, como a página do jogo o chama. */
 export const planName = ({ path, star, mapId }: F.PlanWeek): string =>

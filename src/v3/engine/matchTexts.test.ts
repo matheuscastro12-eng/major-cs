@@ -4,6 +4,7 @@ import { afterAll, expect, it } from 'vitest';
 import { createInitialCareerState } from '../data/initialState.ts';
 import { getLocale, setLocale, td } from '../i18n';
 import type { CoachTimeoutSpeech, LiveMatchState, LivePlan, LiveQuickCall, LiveUnit, MapMeta, PrepWhen, VenueContext } from '../types.ts';
+import { bookChoices } from './callBook.ts';
 import { createCoach } from './coach.ts';
 import { answerCoachDecision, applyCoachSpeech, applyLiveQuickCall, applyTacticalTimeout, createLiveMatch, createLiveMatchFromLineups, tickLiveMatch } from './liveMatch.ts';
 import type { LineupMatchSetup } from './liveMatch.ts';
@@ -19,7 +20,7 @@ const first = getLocale();
 afterAll(() => setLocale(first));
 
 /** Tudo que a partida disse, da abertura ao último round, com as ordens do banco ou com um plano que corre sozinho. */
-function heard(seed: number, underdog?: (us: LiveUnit[], them: LiveUnit[]) => Partial<LineupMatchSetup>): Set<string> {
+function heard(seed: number, underdog?: (us: LiveUnit[], them: LiveUnit[]) => Partial<LineupMatchSetup>, book = false): Set<string> {
   const base = createLiveMatch(createInitialCareerState(), 'de_mirage', { startRound: 1, seed });
   const [us, them] = [base.units.slice(0, 5), base.units.slice(5)];
   const line = (u: LiveUnit) => ({ id: u.id, nick: u.nick, role: u.role, skill: underdog && us.includes(u) ? 92 : 85, age: 24 });
@@ -37,7 +38,9 @@ function heard(seed: number, underdog?: (us: LiveUnit[], them: LiveUnit[]) => Pa
         if (round % 5 === 0) m = applyTacticalTimeout(m, 'mirage-exec-b');
         if (round % 5 === 1) m = applyCoachSpeech(m, SPEECHES[(round >> 2) % 4]);
       }
-      if (t % 23 === 0) m = applyLiveQuickCall(m, m.userSide, CALLS[(t / 23) % 4]);
+      const page = book && t % 23 === 0 ? bookChoices(m, m.userSide) : [];
+      if (page.length) m = applyLiveQuickCall(m, m.userSide, page[(t / 23) % page.length].call, page[(t / 23) % page.length].site);
+      else if (t % 23 === 0) m = applyLiveQuickCall(m, m.userSide, CALLS[(t / 23) % 4]);
     } else if (m.coach?.pending?.kind === 'APOSTA') m = answerCoachDecision(m, 'INSISTIR');
     m = tickLiveMatch(m, 1, meta);
     for (const x of [...m.liveComms.map((c) => c.text), ...casterCuesBetween(last, m, 0).map((c) => c.text), ...m.highlights.map((h) => h.label)]) texts.add(x);
@@ -59,7 +62,7 @@ const withPlan = ([plan, when, pp]: (typeof PLANS)[number]) => (us: LiveUnit[], 
 
 it('toda fala da partida tem par nos outros idiomas', async () => {
   // Coro com o nome do jogador é igual em qualquer língua.
-  const texts = [...new Set([...[1, 2, 3].flatMap((seed) => [...heard(seed)]), ...PLANS.flatMap((p, i) => [...heard(i + 1, withPlan(p))])])].filter((x) => !x.startsWith('“'));
+  const texts = [...new Set([...[1, 2, 3].flatMap((seed) => [...heard(seed)]), ...[4, 5].flatMap((seed) => [...heard(seed, undefined, true)]), ...PLANS.flatMap((p, i) => [...heard(i + 1, withPlan(p))])])].filter((x) => !x.startsWith('“'));
   expect(texts.length).toBeGreaterThan(80);
   // As falas do plano e as da cabeça deles saíram mesmo.
   for (const said of ['Pegou!', 'Não pegou.', 'jogada escondida', 'eles são outro time', 'pediram tempo', 'brigando', 'azarão'])

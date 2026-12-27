@@ -426,13 +426,15 @@ export function outcomeText(s: F.FmCareerState, d: FmDecision): string {
   return t(OUTCOME[code] ?? "fm.advance.unavailable", { nick, week: rest ? weekOf(rest.deadlineAbsWeek) : 0 });
 }
 
-const GAIN: Record<Exclude<F.BlockGain["of"], "MAP" | "PLAY">, TranslationKey> = {
+const GAIN: Record<Exclude<F.BlockGain["of"], "MAP" | "PLAY" | "CALL">, TranslationKey> = {
   UTILITY: "roster.utilitaria", RETAKE: "cause.retake", ANTI_ECO: "tactics.antiEco", PAIRS: "ut.entrosamento2", RIVAL: "training.rival",
   SKILL: "training.skill", FANS: "press.torcida", MORALE: "career.moral", FATIGUE: "roster.fadiga",
 };
+/** O nome de uma chamada pela chave de treino dela. */
+export const callTitle = (key: string): string => t(`calls.name.${key as F.DrillKey}`);
 /** O nome da medida e o quanto ela andou: "Rush B" e "71 → 74". Atributo é só o que somou. */
-export const gainText = (s: F.FmCareerState, { of, from, to, mapId, playId }: F.BlockGain): { name: string; value: string; bad: boolean } => ({
-  name: of === "PLAY" ? playTitle(playId!, F.ownPlays(s)) : of === "MAP" ? mapName(mapId!) : t(GAIN[of]),
+export const gainText = (s: F.FmCareerState, { of, from, to, mapId, playId, callId }: F.BlockGain): { name: string; value: string; bad: boolean } => ({
+  name: of === "CALL" ? callTitle(callId!) : of === "PLAY" ? playTitle(playId!, F.ownPlays(s)) : of === "MAP" ? mapName(mapId!) : t(GAIN[of]),
   value: of === "SKILL" ? signed(to - from) : `${from} → ${to}`,
   bad: of === "FATIGUE" ? to > from : to < from,
 });

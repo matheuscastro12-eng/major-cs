@@ -77,6 +77,7 @@ import { creditCalls, delegatedReceipts, fileReceipts, liveReceipts } from './re
 import { expireWorkPlan, imaginedRounds, reviewMatch, tallyMap } from './review.ts';
 import type { DayStep } from './day.ts';
 import { getAdvanceStops, getDayContext, syncDecisions } from './decisions.ts';
+import { creditCallDrills } from './callDrill.ts';
 import { absDay, addNote, CLOSING_DAY, createDiary, firstDayOf, getDiary, isNewerSave, MATCH_DAY, withDiary } from './diary.ts';
 import { advanceScouting, settleLoans, tellLeft } from './market.ts';
 import { resolveTeamBoard } from './tactics.ts';
@@ -101,6 +102,10 @@ export { orderedStarters, resolveFmSidePlan, resolveTeamBoard, setFmSidePlan } f
 export { jobRating, mainEdge, playEdges, playSpotsNow } from './playCards.ts';
 export type { PlayEdge } from '../../types.ts';
 export type { PlayOn, PlayReason, PlayReasonId } from './playCards.ts';
+export { callBlock, callDays, CALL_LESSON, callDrills, callLevel, drillOfKey, forecast, isDrillKey, learnCall, nextLesson } from './callDrill.ts';
+export type { CallForecast } from './callDrill.ts';
+export { DRILLED_CALLS, drillKey } from '../callBook.ts';
+export type { DrillKey } from '../callBook.ts';
 export { bestDay, bookPlay, dayFor, isWeekClosed, isWithAssistant, openDays, playDays, playLessons, setTrainingFocus, trainingFocus, unbookPlay, withAssistant } from './playWeek.ts';
 export type { PlayDay, PlayLesson } from './playWeek.ts';
 export { loanEnd,
@@ -799,7 +804,7 @@ export function finishFmCareerMatch(state: FmCareerState, match: LiveMatchState)
   const reasons = match.roundLog.map((r) => r.reason);
   // O que o banco chamou neste mapa entra na conta de quem ouviu que o servidor era dele.
   const calls = benchCalls(match);
-  const charged = settleStories(creditBenchCalls(keepMapMoments(played, tournament, fixture, match), calls), { calls, map: mapDisplayName(match.mapId) });
+  const charged = settleStories(creditBenchCalls(keepMapMoments(creditCallDrills(played, match.calls), tournament, fixture, match), calls), { calls, map: mapDisplayName(match.mapId) });
   return recordMap(charged, tournament, opponent, fixture, series, {
     mapId: match.mapId, scoreUser: getUserScore(match), scoreOpponent: getOpponentScore(match), playedLive: true, rounds, reasons,
     tallies: tallyMap(state, match.mapId, { rounds, reasons }, match.id, match.roundLog),

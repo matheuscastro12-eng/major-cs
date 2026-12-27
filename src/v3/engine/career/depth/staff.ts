@@ -6,6 +6,7 @@ import type { VenueThemeId } from '../../../data/tournaments.ts';
 import type { MapId, PlayerAttributes } from '../../../types.ts';
 import { ATTR, clamp, mapDisplayName } from '../../career.ts';
 import { shiftFans } from '../../hltv/hltvEngine.ts';
+import { CALL_LESSON, isDrillKey, learnCall, learnCalls } from '../callDrill.ts';
 import { rereadDemo } from '../demo.ts';
 import { STAFF_CATALOG } from '../market.ts';
 import {
@@ -202,6 +203,7 @@ function validBlock(state: FmCareerState, block: TrainingBlock): boolean {
   return !!TRAINING_BLOCKS[block.kind] && (block.mapId === undefined || isMapId(block.mapId))
     && (!block.opponentId || (block.kind === 'SCRIM' && canScrimAgainst(state, block.opponentId).ok))
     && (!block.playId || (block.kind === 'UTILITARIO' && !!livePlay(state, block.playId) && (!block.mapId || livePlay(state, block.playId)!.mapId === block.mapId)))
+    && (!block.callId || (block.kind === 'UTILITARIO' && !block.playId && isDrillKey(block.callId)))
     && (!block.playerId || ((block.kind === 'AIM_DM' || block.kind === 'UTILITARIO') && getUserClub(state).players.some((p) => p.id === block.playerId)));
 }
 
@@ -393,6 +395,11 @@ function runBlock(state: FmCareerState, block: TrainingBlock, day: number): FmCa
       break;
     }
     case 'UTILITARIO':
+      if (block.callId) {
+        // Chamada se ensaia falando: afia a comunicação, e o domínio dela no lugar do de uma jogada.
+        next = trainAttributes(learnCall(next, block.callId, CALL_LESSON * (again ? SAME_AGAIN.learn : 1) * (block.playerId ? 0.5 : 1)), `util-${day}`, [ATTR.COMUNICACAO], coach, block.playerId);
+        break;
+      }
       next = trainAttributes(shiftProficiency(learnPlay(next, block.playId ?? weakestPlay(next, mapId), PLAY_LESSON * (again ? SAME_AGAIN.learn : 1) * (block.playerId ? 0.5 : 1)), { utility: 2 }), `util-${day}`, [ATTR.UTILITARIO], coach, block.playerId);
       break;
     case 'DEMO_REVIEW': {
@@ -405,7 +412,7 @@ function runBlock(state: FmCareerState, block: TrainingBlock, day: number): FmCa
       next = trainAttributes(next, `aim-${day}`, [ATTR.AIM, ATTR.REFLEXO], coach, block.playerId);
       break;
     case 'BOOTCAMP':
-      next = growPairs(shiftChemistry(shiftProficiency(learnBook(next, mapId, CAMP_LESSON), { utility: 1, retake: 2, antiEco: 1 }), 1), getUserClub(next).players.map((p) => p.id), 2);
+      next = growPairs(shiftChemistry(shiftProficiency(learnCalls(learnBook(next, mapId, CAMP_LESSON)), { utility: 1, retake: 2, antiEco: 1 }), 1), getUserClub(next).players.map((p) => p.id), 2);
       break;
     case 'RETAKE':
       next = trainAttributes(shiftProficiency(next, { retake: 3 }), `retake-${day}`, [ATTR.POSICIONAMENTO, ATTR.CLUTCH], coach);
@@ -429,6 +436,7 @@ export const canRunSchedule = (state: FmCareerState) => {
 
 /** O bloco como vai rodar: mapa e jogada fixados e, sem adversário válido, scrim interna. */
 export function settleBlock(state: FmCareerState, block: TrainingBlock): TrainingBlock {
+  if (block.callId) return { ...block };
   // A jogada marcada pode ter sido apagada: o dia volta à mais crua do livro.
   const { playId, ...open } = block, play = livePlay(state, playId);
   const fixed: TrainingBlock = { ...(play || !playId ? block : open), ...(usesMap(block.kind) ? { mapId: play?.mapId ?? block.mapId ?? state.selectedMapId } : {}) };
@@ -540,4 +548,4 @@ export function homeAhead(state: FmCareerState): { block: TrainingBlock; after: 
 
 /** Mapas em que a agenda mexe, para a tela. */
 export const scheduledMaps = (state: FmCareerState): MapId[] =>
-  MAP_IDS.filter((id) => getWeeklySchedule(state).blocks.some((b) => (b.kind === 'SCRIM' || b.kind === 'UTILITARIO') && (b.mapId ?? state.selectedMapId) === id));
+  MAP_IDS.filter((id) => getWeeklySchedule(state).blocks.some((b) => (b.kind === 'SCRIM' || b.kind === 'UTILITARIO') && !b.callId && (b.mapId ?? state.selectedMapId) === id));

@@ -220,7 +220,9 @@ export const BLOCK_SHARPENS: Partial<Record<TrainingBlockKind, { when: MatchTopi
   BOOTCAMP: [{ when: 'RETAKE', share: 0.5 }, { when: 'EXECUTE', share: 0.5 }, { when: 'TRADES', share: 0.5 }],
 };
 /** O mesmo para um bloco marcado. O dia de jogada afia o que ela faz: a entrada de TR, a retomada ou o primeiro duelo de CT. */
-export function sharpensOf(state: FmCareerState, { kind, playId }: TrainingBlock): { when: MatchTopic; share: number }[] {
+export function sharpensOf(state: FmCareerState, { kind, playId, callId }: TrainingBlock): { when: MatchTopic; share: number }[] {
+  // Ensaio de chamada rende quando o técnico chama, e não na média do mapa.
+  if (callId) return [];
   const play = kind === 'UTILITARIO' ? playOf(state, playId) : undefined;
   return play?.side === 'CT' ? [{ when: play.kind === 'RETAKE' ? 'RETAKE' : 'OPENING', share: 1 }] : BLOCK_SHARPENS[kind] ?? [];
 }

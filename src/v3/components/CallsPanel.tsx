@@ -4,6 +4,10 @@ import type { ReactNode } from "react";
 import type { CallRecord, GuideDuty, LiveMatchState } from "../types";
 import { INTERMISSION_SECONDS } from "../engine/liveMatch";
 import { callLines, callName } from "../engine/callStory";
+import { CALL_BOOK } from "../engine/callBook";
+import type { BookCall } from "../types";
+import type { CallKeys } from "./callKeys";
+import { GUIDE_KEYS } from "./callKeys";
 import type { CallsView, GuideView } from "./callsView";
 import { glue } from "./gotvView";
 import * as audio from "../audio/soundEngine";
@@ -24,23 +28,39 @@ export function PledgeLine({ pledge }: { pledge: Pledge }) {
 }
 
 /** Chamadas do round, sempre à mão: o que dá para pedir, o que pesa em cada uma agora e no que a última deu. */
-export function CallsPanel({ view, side, pledge, onCall, children }: {
+export function CallsPanel({ view, side, keys, pledge, onCall, onBook, onKeys, children }: {
   view: CallsView;
   side: "TR" | "CT";
   pledge?: Pledge;
+  keys: CallKeys;
+  /** A chamada de um botão, ou uma do livro pela escolha. */
   onCall: (key: string) => void;
+  onBook: (open: boolean) => void;
+  onKeys: () => void;
   /** A orientação de um jogador só, em cima dos botões do time. */
   children?: ReactNode;
 }) {
   const { t } = useI18n();
-  const { shut, wait, options, lines } = view;
+  const { shut, wait, options, lines, more, book } = view;
+  if (book)
+    return (
+      <section className={"gotv-orders gotv-book " + side} aria-label={t("calls.book")}>
+        <div className="gotv-book-head">
+          <h3>{t(side === "TR" ? "calls.bookTR" : "calls.bookCT")}</h3>
+          <button aria-label={t("calls.close")} aria-keyshortcuts="Escape" onClick={() => onBook(false)}><kbd>Esc</kbd></button>
+        </div>
+        <Book rows={book} keys={keys[side]} onCall={onCall} />
+        {wait > 0 && <p className="gotv-book-wait">{t("live.callAgain", { sec: wait })}</p>}
+        <button className="gotv-book-keys" onClick={onKeys}>{t("calls.keys")}</button>
+      </section>
+    );
   return (
     <section className={"gotv-orders " + side} aria-label={t("live.calls")} data-waiting={wait > 0 || undefined}>
       {children}
       <div className="gotv-orders-grid" title={shut ? t("live.callClosed") : undefined}>
         {options.map((o) => (
-          <button key={o.key} aria-keyshortcuts={o.key} aria-pressed={o.on} data-tone={o.fact?.tone} disabled={!o.ready} onClick={() => onCall(o.key)}>
-            <kbd aria-hidden="true">{o.key}</kbd>
+          <button key={o.key} aria-keyshortcuts={keys.MAIN[o.key]} aria-pressed={o.on} data-tone={o.fact?.tone} disabled={!o.ready} onClick={() => onCall(o.key)}>
+            <kbd aria-hidden="true">{keys.MAIN[o.key]}</kbd>
             <span>
               {glue(t(o.name.key, o.name.params))}
               {o.fact && <small>{t(o.fact.key, o.fact.params)}</small>}
@@ -48,6 +68,13 @@ export function CallsPanel({ view, side, pledge, onCall, children }: {
             {o.guns !== null && <b>${formatNumber(o.guns)}</b>}
           </button>
         ))}
+        {more > 0 && (
+          <button className="gotv-more" aria-keyshortcuts={keys.MAIN.BOOK} onClick={() => onBook(true)}>
+            <kbd aria-hidden="true">{keys.MAIN.BOOK}</kbd>
+            <span>{t("calls.more")}</span>
+            <b>{more}</b>
+          </button>
+        )}
       </div>
       {(lines.length > 0 || wait > 0) && (
         <ol className="gotv-track">
@@ -62,11 +89,50 @@ export function CallsPanel({ view, side, pledge, onCall, children }: {
   );
 }
 
+/** O livro aberto: uma linha por chamada, com a letra dela. A que pede bomb tem um botão para cada um. */
+function Book({ rows, keys, onCall }: { rows: NonNullable<CallsView["book"]>; keys: Record<string, string>; onCall: (id: string) => void }) {
+  const { t } = useI18n();
+  const calls = [...new Set(rows.map((r) => r.call))];
+  /** O motivo da linha: o do bomb em que ela vale a pena, depois o do que custa caro. */
+  const why = (call: BookCall) => {
+    const own = rows.filter((r) => r.call === call && r.fact), best = own.find((r) => r.fact!.tone === "good") ?? own[0];
+    if (!best) return null;
+    const text = t(best.fact!.key, best.fact!.params), alone = !best.site || own.length === rows.filter((r) => r.call === call).length && own.every((r) => r.fact!.key === best.fact!.key);
+    return { tone: best.fact!.tone, text: alone ? text : `${best.site}: ${text}` };
+  };
+  return (
+    <ul className="gotv-book-list">
+      {calls.map((call) => {
+        const own = rows.filter((r) => r.call === call), note = why(call);
+        const label = <span>{glue(t(`calls.name.${call}`))}{note && <small data-tone={note.tone}>{note.text}</small>}</span>;
+        if (!CALL_BOOK[call].sites) {
+          const [r] = own;
+          return (
+            <li key={call}>
+              <button aria-keyshortcuts={keys[r.id]} data-tone={r.fact?.tone} disabled={!r.ready} onClick={() => onCall(r.id)}><kbd aria-hidden="true">{keys[r.id]}</kbd>{label}</button>
+            </li>
+          );
+        }
+        return (
+          <li key={call} className="gotv-book-pair">
+            {label}
+            {own.map((r) => (
+              <button key={r.id} aria-label={[t(`calls.at.${call as "EXECUTAR"}`, { site: r.site }), r.fact && t(r.fact.key, r.fact.params)].filter(Boolean).join(". ")} aria-keyshortcuts={keys[r.id]} data-tone={r.fact?.tone} disabled={!r.ready} onClick={() => onCall(r.id)}>
+                <kbd aria-hidden="true">{keys[r.id]}</kbd>{r.site}
+              </button>
+            ))}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 const DUTY = { AVANCA: "guide.push", SEGURA: "guide.hold", APOIA: "guide.support" } as const;
 const OVER = { KILL: "guide.kill", DEAD: "guide.dead", KEPT: "guide.kept" } as const;
 
 /** Orientar um jogador só: quem, o que ele faz, e como ele responde. */
-export function GuidePanel({ view, onPick, onGuide }: { view: GuideView; onPick: (id: string) => void; onGuide: (id: string, duty: GuideDuty) => void }) {
+export function GuidePanel({ view, keys, onPick, onGuide }: { view: GuideView; keys: CallKeys["MAIN"]; onPick: (id: string) => void; onGuide: (id: string, duty: GuideDuty) => void }) {
   const { t } = useI18n(), { now, options } = view;
   const line = now
     ? now.over ? t(OVER[now.over], { nick: view.nick }) : now.wait ? t("guide.wait", { nick: view.nick, sec: now.wait }) : t("guide.doing", { nick: view.nick, duty: t(DUTY[now.duty]) })
@@ -78,9 +144,10 @@ export function GuidePanel({ view, onPick, onGuide }: { view: GuideView; onPick:
       </div>
       <div className="gotv-guide-do">
         {options.map((o) => (
-          <button key={o.duty} aria-pressed={o.on} disabled={!o.ready} data-drilled={view.drilled.includes(o.duty) || undefined} title={view.drilled.includes(o.duty) ? t("guide.drilled") : undefined} onClick={() => onGuide(view.id, o.duty)}>
+          <button key={o.duty} aria-pressed={o.on} disabled={!o.ready} data-drilled={view.drilled.includes(o.duty) || undefined} title={view.drilled.includes(o.duty) ? t("guide.drilled") : undefined} aria-keyshortcuts={keys[GUIDE_KEYS[o.duty]]} onClick={() => onGuide(view.id, o.duty)}>
             {t(DUTY[o.duty])}
-            <small data-tone={o.fit > 0 ? "good" : o.fit < 0 ? "bad" : undefined}>{o.fit > 0 ? "+" : o.fit < 0 ? "−" : ""}{Math.abs(o.fit)}%</small>
+
+            <small data-tone={o.fit > 0 ? "good" : o.fit < 0 ? "bad" : undefined}><kbd aria-hidden="true">{keys[GUIDE_KEYS[o.duty]]}</kbd> {o.fit > 0 ? "+" : o.fit < 0 ? "−" : ""}{Math.abs(o.fit)}%</small>
           </button>
         ))}
       </div>
