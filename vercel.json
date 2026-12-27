@@ -156,6 +156,54 @@
       "destination": "/campeonatos/:slug.html"
     },
     {
+      "source": "/en",
+      "destination": "/en.html"
+    },
+    {
+      "source": "/es",
+      "destination": "/es.html"
+    },
+    {
+      "source": "/en/career",
+      "destination": "/en/career.html"
+    },
+    {
+      "source": "/en/teams",
+      "destination": "/en/teams.html"
+    },
+    {
+      "source": "/en/teams/:slug",
+      "destination": "/en/teams/:slug.html"
+    },
+    {
+      "source": "/en/tournaments",
+      "destination": "/en/tournaments.html"
+    },
+    {
+      "source": "/en/tournaments/:slug",
+      "destination": "/en/tournaments/:slug.html"
+    },
+    {
+      "source": "/es/carrera",
+      "destination": "/es/carrera.html"
+    },
+    {
+      "source": "/es/equipos",
+      "destination": "/es/equipos.html"
+    },
+    {
+      "source": "/es/equipos/:slug",
+      "destination": "/es/equipos/:slug.html"
+    },
+    {
+      "source": "/es/torneos",
+      "destination": "/es/torneos.html"
+    },
+    {
+      "source": "/es/torneos/:slug",
+      "destination": "/es/torneos/:slug.html"
+    },
+    {
       "source": "/(jogar|diario|jogo|perfil|criar-manager|ranking|hall|ultimate|ultimateteam|ultimate-team|online|road-to-pro|carreira|editor|major-singapore|banners|design|premium)(/.*)?",
       "destination": "/index.html"
     }
