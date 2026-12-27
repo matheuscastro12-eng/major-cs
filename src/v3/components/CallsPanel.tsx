@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import type { CallRecord, GuideDuty, LiveMatchState } from "../types";
 import { INTERMISSION_SECONDS } from "../engine/liveMatch";
 import { callLines, callName } from "../engine/callStory";
+import { momentLine, resultOf } from "../engine/roundDecision";
 import { CALL_BOOK } from "../engine/callBook";
 import type { BookCall } from "../types";
 import type { CallKeys } from "./callKeys";
@@ -159,7 +160,9 @@ export function GuidePanel({ view, keys, onPick, onGuide }: { view: GuideView; k
 /** A chamada e cada virada dela, grandes, no meio da tela: quem chamou vê sair e vê no que deu. */
 export function CallShout({ m, call }: { m: LiveMatchState; call: CallRecord | undefined }) {
   const { t } = useI18n();
-  const steps = call ? [...(call.rehearsed ? [{ id: `${call.id}:own`, tone: undefined, key: "live.callRehearsed" as const, params: undefined }] : []), { id: call.id, tone: undefined, ...callName(call) }, ...callLines(m, call).filter((l) => l.tone !== "wait")] : [],
+  // A troca que veio depois já sai na última linha de quem respondeu à pergunta.
+  const asked = call && m.asks?.some((a) => a.callId === call.id);
+  const steps = call ? [...(call.rehearsed ? [{ id: `${call.id}:own`, tone: undefined, key: "live.callRehearsed" as const, params: undefined }] : []), { id: call.id, tone: undefined, ...callName(call) }, ...callLines(m, call).filter((l) => l.tone !== "wait" && !(asked && l.id.endsWith(":why")))] : [],
     // Os que já passaram. Cada um tem a sua vez, mesmo que o seguinte chegue junto; no PvP a verdade chega no fim do round.
     [seen, pass] = useState<string[]>([]),
     waiting = steps.filter((s) => !seen.includes(s.id)),
@@ -180,10 +183,13 @@ export function CallShout({ m, call }: { m: LiveMatchState; call: CallRecord | u
   }, [step?.id, last]);
   if (!call || !step) return null;
   const name = callName(call);
+  // A que respondeu a uma pergunta do round fecha dizendo como estava e o que veio depois.
+  const ask = m.asks?.find((a) => a.callId === call.id), result = step.id.endsWith(":end") && ask ? resultOf(m, ask) : null, after = result && momentLine(result);
   return (
     <p key={step.id} className={"gotv-shout " + call.side} data-tone={step.tone} role="status">
       {step.tone && <small>{t(name.key, name.params)}</small>}
       <strong>{t(step.key, step.params)}</strong>
+      {after && <small>{t(after.key, after.params)}</small>}
     </p>
   );
 }

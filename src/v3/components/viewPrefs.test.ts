@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fellLately, flatten, lighterUntold, noteFall, noteHeavy, noteTold, readScreen, saveScreen, sceneQuality, screenOf } from "./viewPrefs";
+import { fellLately, flatten, lighterUntold, noteFall, noteHeavy, noteTold, readMoments, readScreen, saveMoments, saveScreen, sceneQuality, screenOf } from "./viewPrefs";
 
 const shelf = () => {
   const disk = new Map<string, string>();
@@ -72,5 +72,13 @@ describe("depois de uma queda de vídeo", () => {
     expect(fellLately()).toBe(false);
     noteFall();
     expect(fellLately()).toBe(true);
+  });
+});
+
+describe("perguntas no meio do round", () => {
+  it("vêm ligadas, e quem desliga continua sem elas na próxima partida", () => {
+    expect(readMoments()).toBe(true);
+    saveMoments(false);
+    expect(readMoments()).toBe(false);
   });
 });

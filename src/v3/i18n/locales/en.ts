@@ -9361,5 +9361,15 @@ const catalog: Catalog = {
   "rp.phone.weighs": "At this level, your phone moves your next game's odds by {value} pts.",
   "rp.phone.feed": "What people are posting",
   "rp.ui.agreed": "Agreed role",
+  "moment.kind.ahead": "Up a man: {us} v {them}",
+  "moment.kind.behind": "Down a man: {us} v {them}",
+  "moment.kind.seen": "They showed at {site}",
+  "moment.ask": "Round decision",
+  "moment.leave": "Leave it to the IGL",
+  "moment.drill": "Mastery {drill} · moves in {sec} s",
+  "moment.doubt": "May not follow: {who}",
+  "moment.setting": "Questions during the round",
+  "moment.after": "It was {us} v {them}. After your call: {kills}–{deaths} in kills",
+  "moment.record": "Your round decisions: {won} of {total} rounds won",
 };
 export default catalog;

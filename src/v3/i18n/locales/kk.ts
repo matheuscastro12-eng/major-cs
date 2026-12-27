@@ -9361,5 +9361,15 @@ const catalog: Catalog = {
   "rp.phone.weighs": "Осы деңгейде телефон келесі ойын мүмкіндігін {value} ұпайға өзгертеді.",
   "rp.phone.feed": "Желіде не жазып жатыр",
   "rp.ui.agreed": "Келісілген рөл",
+  "moment.kind.ahead": "Басымдық: {us} қарсы {them}",
+  "moment.kind.behind": "Аз қалдық: {us} қарсы {them}",
+  "moment.kind.seen": "Олар {site} нүктесінде көрінді",
+  "moment.ask": "Раундтағы шешім",
+  "moment.leave": "IGL-ге қалдыру",
+  "moment.drill": "Меңгеру {drill} · {sec} с кейін шығады",
+  "moment.doubt": "Тыңдамауы мүмкін: {who}",
+  "moment.setting": "Раунд кезіндегі сұрақтар",
+  "moment.after": "{us} қарсы {them} еді. Шешімнен кейін: өлтіру {kills}–{deaths}",
+  "moment.record": "Раундтағы шешімдерің: {total} раундтың {won} жеңіспен бітті",
 };
 export default catalog;

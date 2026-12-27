@@ -24,6 +24,8 @@ import { adrOf, bareLine, justFell, roundStreaks } from "./gotvView";
 import { GotvRadar2D } from "./GotvRadar2D";
 import { MatchRadarStage } from "./MatchRadarStage";
 import { CoachPanel, CoachRecord } from "./CoachPanel";
+import { MomentCard, MomentRecord } from "./MomentCard";
+import { answerMoment, askOpen, MOMENT_SPEED, momentOf, openMoment } from "../engine/roundDecision";
 import { CallShout, CallsPanel, GuidePanel, NextRound, SimulateRest } from "./CallsPanel";
 import { NextPlay, OwnPlay } from "./NextPlay";
 import { pickOf } from "./nextPlayView";
@@ -60,7 +62,7 @@ import { openReport } from "./report/trouble";
 import SceneNote, { LightNote } from "./SceneNote";
 import { useScene3d } from "./useScene3d";
 import { useFlatAsked, useMatchOpen } from "./useMatchLoad";
-import { noteHeavy, readEncore, readGraphics, readReel, saveEncore, saveGraphics, saveReel, saveScreen, sceneQuality, screenOf } from "./viewPrefs";
+import { noteHeavy, readEncore, readGraphics, readMoments, readReel, saveEncore, saveGraphics, saveMoments, saveReel, saveScreen, sceneQuality, screenOf } from "./viewPrefs";
 import type { Graphics, MatchScreen } from "./viewPrefs";
 import type { ClubBadge } from "../engine/render3d/clubKit";
 import { MatchViewport3D } from "./MatchViewport3D";
@@ -151,6 +153,8 @@ const REEL_HOLD_MS = 10;
 const REEL_COVERED_MS = 40;
 /** A partida espera uma decisão do usuário: o rolo dos melhores momentos não passa daqui. */
 const needsUser = (m: LiveMatchState) => !!m.solo?.pending || !!m.coach?.pending || !!M.clutchOffer(m);
+/** O mesmo, com as perguntas do round ligadas. */
+const needsCoach = (m: LiveMatchState) => needsUser(m) || !!momentOf(m);
 /** O que o banco responde sozinho enquanto a partida é pulada. null = isto é com a pessoa. */
 const settleFor = (target: SkipTarget) => (m: LiveMatchState): LiveMatchState | null => {
   if (m.solo?.pending) return null;
@@ -238,6 +242,8 @@ export default function Live({
     [reel, setReel] = useState(readReel),
     // O lance que decide um round nosso passa de novo, de fora e devagar.
     [encores, setEncores] = useState(readEncore),
+    // O jogo pergunta ao técnico quando algo muda no round.
+    [asks, setAsks] = useState(readMoments),
     // Round em que quem sobrou sozinho já foi apresentado.
     [braced, brace] = useState(0),
     // 3D ou só o minimapa. A escolha vem do pré-jogo ou da última partida.
@@ -402,6 +408,7 @@ export default function Live({
     latest.current = { checkpoint, m: live };
   }, [checkpoint, live]);
   const checkpointNow = useRef(() => {});
+  const stop = asks ? needsCoach : needsUser;
   // O próximo round dos melhores momentos é gravado no tempo ocioso entre os quadros, que é a maior parte de cada um.
   useEffect(() => {
     if (!reel || online) return;
@@ -410,7 +417,7 @@ export default function Live({
     let [timer, idler] = [0, 0];
     const work = (left: number) => {
       const tick = reelTick.current;
-      const done = !tick || prepareReel(nextRecording(latest.current.m), tick, left, needsUser);
+      const done = !tick || prepareReel(asks ? openMoment(nextRecording(latest.current.m)) : nextRecording(latest.current.m), tick, left, asks ? needsCoach : needsUser);
       // Pronto, espera um pouco antes de olhar de novo; gravando, volta no próximo intervalo livre.
       if (done) timer = window.setTimeout(next, 250);
       else next();
@@ -424,7 +431,7 @@ export default function Live({
       window.clearTimeout(timer);
       if (idler) window.cancelIdleCallback(idler);
     };
-  }, [reel, online]);
+  }, [reel, online, asks]);
   useEffect(() => {
     let kept: LiveMatchState | null = null;
     const save = () => {
@@ -556,6 +563,10 @@ export default function Live({
   function pickEncores(on: boolean) {
     setEncores(on);
     saveEncore(on);
+  }
+  function pickAsks(on: boolean) {
+    setAsks(on);
+    saveMoments(on);
   }
   // Quem sobrou sozinho aparece na tela antes de a pessoa decidir por ele.
   useEffect(() => {
@@ -851,6 +862,10 @@ export default function Live({
       audio.playRadio();
       set((x) => E.applyGuide(x, id, duty));
     },
+    answer: (index: number | null) => {
+      if (index !== null) audio.playRadio();
+      set((x) => answerMoment(x, index));
+    },
     clip: () => void (recording ? stopClip() : startClip()),
     report: () => {
       if (!online) set((x) => (x.finished ? x : { ...x, paused: true }));
@@ -906,7 +921,10 @@ export default function Live({
       window.removeEventListener("pointerdown", onDown);
     };
   }, [online, teams, fast]);
-  const shownMatch = timeout || moment || offer || decision || fast || asking || rekeying ? { ...live, paused: true } : live;
+  const question = asks && !online && !replay && !fast && !entering && !timeout ? askOpen(live) : null,
+    // Com a pergunta aberta a partida anda em câmera lenta: ninguém perde o lance, e dá tempo de ler.
+    pace = question ? MOMENT_SPEED : m.speed;
+  const shownMatch = timeout || moment || offer || decision || fast || asking || rekeying ? { ...live, paused: true } : question ? { ...live, speed: pace as LiveMatchState["speed"] } : live;
   const onAdvance = online
     ? undefined
     : (dt: number, meta: MapMeta) => {
@@ -916,29 +934,31 @@ export default function Live({
                 };
                 // A velocidade já está nos passos: o rolo anda em segundos de jogo.
                 const tick = (y: LiveMatchState, sec: number) => advance(y, sec / y.speed);
+                // O rolo para na virada do round, e o mesmo instante segue com a pergunta aberta.
+                const asked = (x: LiveMatchState) => (asks ? openMoment(x) : x);
                 if (!reel) {
                   if (entering) return;
                   if (!meta.stage) return set((x) => advance(x, dt));
-                  owed.current += dt * m.speed;
+                  owed.current += dt * pace;
                   const ticks = Math.floor(owed.current / AHEAD_STEP + 1e-6);
                   owed.current -= ticks * AHEAD_STEP;
-                  if (ticks) set((x) => advanceAhead(x, ticks, tick, needsUser));
+                  if (ticks) set((x) => asked(advanceAhead(x, ticks, tick, stop)));
                   return;
                 }
                 reelTick.current = tick;
                 // O próximo round é gravado aos poucos enquanto este passa na tela; de uma vez, travava o quadro.
-                const upcoming = nextRecording(local);
+                const upcoming = asked(nextRecording(local));
                 const holding = upcoming === local;
                 // Sem rolo nenhum (começo da partida, volta de uma escolha), a tela espera a gravação em vez de travar.
                 const budget = !holding ? REEL_AHEAD_MS : isWaiting() ? REEL_COVERED_MS : REEL_HOLD_MS;
                 if (!prepareReel(upcoming, tick, budget, needsUser) && holding) return;
                 // A entrada dos times é o tempo de gravar o primeiro round.
                 if (entering) return;
-                owed.current += dt * m.speed;
+                owed.current += dt * pace;
                 const ticks = Math.floor(owed.current / REEL_STEP + 1e-6);
                 if (!ticks) return;
                 owed.current -= ticks * REEL_STEP;
-                set((x) => advanceReel(x, ticks, tick, needsUser));
+                set((x) => asked(advanceReel(x, ticks, tick, stop)));
               };
   const unitsKey = m.units
       .map((u) =>
@@ -956,6 +976,7 @@ export default function Live({
       data-teams={teams || undefined}
       data-screen={flat ? "radar" : undefined}
       data-cine={climax.cine || bracing || undefined}
+      data-asking={question ? "" : undefined}
     >
       {flat && <MatchRadarStage ref={viewport} match={shownMatch} onAdvance={onAdvance} onPovChange={watch} />}
       {screen === "3D" && (stage3d.phase === "ON" || stage3d.phase === "BACK") && (
@@ -1210,6 +1231,7 @@ export default function Live({
           </CallsPanel>}
         />
       )}
+      {question && <MomentCard key={question.round} m={live} ask={question} onPick={(index) => act.current.answer(index)} />}
       {rekeying && <CallKeysDialog keys={keys} onChange={setKeys} onClose={() => rekey(false)} />}
       {!replay && !fast && !entering && <CallShout m={live} call={openCall(live, live.userSide)} />}
       {!replay && !fast && own && live.roundPhase !== "ended" && live.roundElapsedSec < OWN_PLAY_SEC && !openCall(live, live.userSide) && <OwnPlay key={live.round} id={own} own={live.board?.own} mastery={live.play?.mastery ?? live.board?.plays?.find((p) => p.id === own)?.mastery} side={live.userSide} held={own === waits} />}
@@ -1260,7 +1282,7 @@ export default function Live({
           />
         )}
         <Frozen
-          deps={[t, !online, m.paused, reel, encores, m.speed, view, flat, screen, graphics, !!fast, m.finished, coachKey, xray, onAir, !replay, star.nick, viewLabel, (m.replayBuffer?.length ?? 0) > 1, clip, paintJob?.id, paintJob?.title, !life, painted, recording, muted, volume, chatOn, voice, audio.isCasterVoiceAvailable(), timeouts, E.timeoutsOf(m), stage3d.quality]}
+          deps={[t, !online, m.paused, reel, encores, asks, m.speed, view, flat, screen, graphics, !!fast, m.finished, coachKey, xray, onAir, !replay, star.nick, viewLabel, (m.replayBuffer?.length ?? 0) > 1, clip, paintJob?.id, paintJob?.title, !life, painted, recording, muted, volume, chatOn, voice, audio.isCasterVoiceAvailable(), timeouts, E.timeoutsOf(m), stage3d.quality]}
           render={() => (
         <div
           className="gotv-bar"
@@ -1387,6 +1409,9 @@ export default function Live({
                 </button>
               ))}
               <button onClick={() => rekey(true)}>{t("calls.keys")}</button>
+              {!online && !m.solo && (
+                <button aria-pressed={asks} onClick={() => pickAsks(!asks)}>{t("moment.setting")}</button>
+              )}
               {!online && screen === "3D" && (
                 <button aria-pressed={encores} onClick={() => pickEncores(!encores)}>{t("live.autoReplay")}</button>
               )}
@@ -1586,6 +1611,7 @@ export default function Live({
           hidden={!!replay}
           cut={climax.over === "cut"}
         >
+          <MomentRecord m={m} />
           <CoachRecord m={m} />
         </MatchFinale>
       )}

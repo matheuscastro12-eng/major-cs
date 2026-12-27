@@ -9361,5 +9361,15 @@ const catalog: Catalog = {
   "rp.phone.weighs": "На этом уровне телефон меняет шанс в следующем матче на {value} п.",
   "rp.phone.feed": "Что пишут в сети",
   "rp.ui.agreed": "Согласованная роль",
+  "moment.kind.ahead": "Большинство: {us} против {them}",
+  "moment.kind.behind": "Меньшинство: {us} против {them}",
+  "moment.kind.seen": "Они показались на {site}",
+  "moment.ask": "Решение в раунде",
+  "moment.leave": "Оставить IGL",
+  "moment.drill": "Освоение {drill} · старт через {sec} с",
+  "moment.doubt": "Может не послушать: {who}",
+  "moment.setting": "Вопросы по ходу раунда",
+  "moment.after": "Было {us} против {them}. После решения: {kills}–{deaths} по убийствам",
+  "moment.record": "Твои решения в раундах: выиграно {won} из {total}",
 };
 export default catalog;
