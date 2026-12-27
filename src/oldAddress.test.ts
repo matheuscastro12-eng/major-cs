@@ -59,6 +59,12 @@ describe('endereços do site antigo', () => {
 
   it.each(['/', '/?ref=x', '/#hub', '/#carreira/elenco', '/#hltv/hall', '/admin/receita', '/termos', '/constructor'])('%s já é daqui e fica como está', (href) => expect(at(href)).toBeNull())
 
+  it('a sala com um amigo fica no endereço do convite, e a página abre', () => {
+    expect(at('/online?sala=ABC234')).toBeNull()
+    expect(served('/online')).toBe('/index.html')
+    expect(at('/online?ref=x')).toBe('/?ref=x#ut')
+  })
+
   it('os textos jurídicos têm página própria, e arquivo que falta continua 404', () => {
     for (const path of Object.values(LEGAL_PATHS)) expect(served(path)).toBe(`${path}.html`)
     for (const path of ['/assets/index-velho.js', '/players/x.webp', '/api/account', '/jogarx', '/nada', '/og.jpg']) expect(served(path)).toBeUndefined()

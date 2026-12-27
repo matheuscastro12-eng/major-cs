@@ -32,4 +32,5 @@ const MOVED = new Map([
 
 /** Para onde vai um link antigo, ou nulo se o endereço já é daqui. O que vem depois do `?` fica: é por ali que o pagamento volta (`/jogar?conta=ok&cs=…`). */
 export const movedTo = ({ pathname, search, hash }: Pick<Location, 'pathname' | 'search' | 'hash'>): string | null =>
-  MOVED.get(pathname === '/' ? hash : pathname.split('/')[1])?.replace(/(?=#)|$/, () => search) ?? null
+  // A sala com um amigo mora em /online?sala=CODIGO. Sem o código, /online continua sendo o endereço antigo.
+  pathname.split('/')[1] === 'online' && new URLSearchParams(search).has('sala') ? null : MOVED.get(pathname === '/' ? hash : pathname.split('/')[1])?.replace(/(?=#)|$/, () => search) ?? null

@@ -68,3 +68,16 @@
 - Corrigido na revisão: linhas e molduras herdadas dentro da lista, régua das semanas em pontos soltos, preço que não aparecia quando se chegava direto na tela, "Sem limite" encostado no número ao lado e números da temporada sobre a foto.
 - `/unslop` não foi rodado como passo à parte: a linguagem visual não mudou.
 - Não testado: celular e leitor de tela reais.
+
+## 26/12/2026: sala com um amigo, `/online?sala=CODIGO` (modo autônomo)
+- Pedido: a tela da carreira a dois, no padrão da v3. Não é redesign: fontes, tokens, botões, tabelas e claro/escuro são os de `cabine.css`, e nenhuma tela da carreira solo mudou.
+- Público e uso: duas pessoas que jogam em horas diferentes, muitas vezes pelo link do WhatsApp no celular. A primeira coisa a ver é de quem é a vez: quem já deu Pronto, quem falta e até quando.
+- Composição: os dois clubes frente a frente no topo, em toda a tela, com a semana no meio; o comando da semana fica fixo no rodapé, como na escolha de clube. O miolo tem cinco abas: Semana, Elenco, Mercado, Amigo e Clássico.
+- Direções descartadas, sem código: uma barra lateral igual à do Manager (faria a sala parecer a carreira solo com menos telas) e um painel de cartões iguais (dá o mesmo peso ao Pronto e ao treino).
+- Estados: sem código, sala que não existe, sala cheia, esperando o amigo, minha vez, vez do amigo, prazo vencido, sem conexão, recusa do servidor, listas vazias e semana virada pelo assistente.
+- Movimento: só a transição de cor que os botões já têm.
+- Idiomas: português e inglês. Os outros oito mostram o inglês até a tradução.
+- Revisão: os dois técnicos jogando de verdade no navegador, contra um Postgres em memória, em 1440×900 e 390×844, claro e escuro, sem rolagem lateral e sem erro no console. O contraste de todo texto à vista nas cinco abas foi medido nos dois temas: nada abaixo de 4,5:1.
+- Corrigido na revisão: ponto solto no placar do Clássico, coluna do contrato colada na anterior, números desalinhados e última aba cortada no celular, caixas de seleção na cor da sede e campo do código escondido depois dos 160 clubes.
+- `/unslop` não foi rodado como passo à parte: a linguagem visual não mudou.
+- Não testado: celular e leitor de tela reais, e as telas em inglês (só a paridade dos textos).
