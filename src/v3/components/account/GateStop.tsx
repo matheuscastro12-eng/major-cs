@@ -24,7 +24,8 @@ export default function GateStop({ at, cards, career }: { at: GateAt; cards: Car
     season = at === "campeonatos" ? career : null;
   useEffect(() => {
     trackPaywallView(`v3-${at}`);
-    setCheckoutSrc(`v3-${at}`);
+    // Só ver a trava não é sair por ela: quem marca a saída é o clique.
+    setCheckoutSrc(`v3-${at}`, true);
   }, [at]);
   return (
     <main className="enter" data-gate>
