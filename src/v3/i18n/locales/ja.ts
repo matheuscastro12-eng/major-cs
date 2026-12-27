@@ -8209,6 +8209,8 @@ const catalog: Catalog = {
   "chem.loading": "準備中",
   "chem.broken": "ゲームを読み込めなかった。",
   "chem.retry": "もう一度",
+  "chem.pair.POUCO": "まだ一緒に過ごした時間が少ない",
+  "chem.plan.two": "2人だけ",
   "fm.note.outing": "サーバーの外：{what}",
 };
 export default catalog;

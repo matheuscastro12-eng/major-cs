@@ -30,6 +30,7 @@ export default function ChemScreen({ s, set }: Props) {
     document.getElementById("chem-plan")?.scrollIntoView({ block: "start", behavior: "auto" });
   };
   return (
+    <>
     <div className="ch">
       <h1 data-fm-focus tabIndex={-1}>{t("chem.title")}</h1>
       <p className="fm-lede">{t("chem.lede")}</p>
@@ -54,8 +55,9 @@ export default function ChemScreen({ s, set }: Props) {
       )}
       <Outings key={`${what}-${ids?.join()}`} s={s} set={set} first={what} guests={ids} play={play} />
       <Nights s={s} />
-      {game && <OutingDialog s={s} set={set} plan={game} close={() => play(null)} />}
     </div>
+    {game && <OutingDialog s={s} set={set} plan={game} close={() => play(null)} />}
+    </>
   );
 }
 
@@ -144,7 +146,7 @@ function Outings({ s, set, first, guests, play }: Props & { first: F.OutingId | 
             <label key={id} data-used={used.includes(id) || undefined}>
               <input type="radio" name="chem-out" checked={id === what} onChange={() => swap(id)} />
               <b>{outName(id)}</b>
-              <small>{used.includes(id) ? t("chem.block.SAME") : t("chem.plan.heads", { min: F.OUTINGS[id].min, max: F.OUTINGS[id].max })}</small>
+              <small>{used.includes(id) ? t("chem.block.SAME") : F.OUTINGS[id].max === 2 ? t("chem.plan.two") : t("chem.plan.heads", { min: F.OUTINGS[id].min, max: F.OUTINGS[id].max })}</small>
             </label>
           ))}
         </div>
@@ -152,7 +154,7 @@ function Outings({ s, set, first, guests, play }: Props & { first: F.OutingId | 
           <h3>{outName(what)}</h3>
           <p>{t(`chem.what.${what}`)}{PERKS.filter((k) => spec[k]).map((k) => ` ${t(`chem.perk.${k}`)}`)}</p>
           <fieldset>
-            <legend>{t("chem.plan.who", { min: spec.min, max: spec.max })}</legend>
+            <legend>{spec.max === 2 ? t("chem.plan.two") : t("chem.plan.who", { min: spec.min, max: spec.max })}</legend>
             <div className="ch-guests">
               {players.map((p) => {
                 const taste = F.knownTaste(s, p, what);

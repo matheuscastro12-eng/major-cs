@@ -63,6 +63,10 @@ export default function Cartas({ setup, done }: GameProps) {
   useEffect(() => {
     if (phase === "play") table.current?.querySelector<HTMLButtonElement>(".og-cartas-go")?.focus({ preventScroll: true });
   }, [phase]);
+  // O botão que abriu a mesa some: sem devolver o foco ao palco, as setas não chegam aqui.
+  useEffect(() => {
+    if (!open) table.current?.parentElement?.focus({ preventScroll: true });
+  }, [open]);
 
   function keys(e: KeyboardEvent) {
     if (!live || e.repeat) return;

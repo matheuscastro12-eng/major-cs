@@ -8209,6 +8209,8 @@ const catalog: Catalog = {
   "chem.loading": "Der Tisch wird vorbereitet",
   "chem.broken": "Dieses Spiel wurde nicht geladen.",
   "chem.retry": "Erneut versuchen",
+  "chem.pair.POUCO": "Haben bisher wenig Zeit zusammen verbracht",
+  "chem.plan.two": "Nur ein Duo",
   "fm.note.outing": "Abseits des Servers: {what}",
 };
 export default catalog;

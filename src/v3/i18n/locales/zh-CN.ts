@@ -8209,6 +8209,8 @@ const catalog: Catalog = {
   "chem.loading": "正在布置",
   "chem.broken": "游戏未能加载。",
   "chem.retry": "重试",
+  "chem.pair.POUCO": "相处的时间还不多",
+  "chem.plan.two": "仅限一对",
   "fm.note.outing": "服务器之外：{what}",
 };
 export default catalog;

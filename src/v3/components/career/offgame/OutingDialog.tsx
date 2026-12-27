@@ -35,7 +35,7 @@ export default function OutingDialog({ s, set, plan, close }: { s: F.FmCareerSta
       <header>
         <b>{outName(plan.what)}</b>
         {asking ? (
-          <p role="alert">{t("chem.leaveAsk")}<button type="button" autoFocus onClick={() => ask(false)}>{t("chem.leaveNo")}</button><button type="button" onClick={(e) => { if (e.detail < 2) end(null); }}>{t("chem.leaveYes")}</button></p>
+          <p role="alert"><span>{t("chem.leaveAsk")}</span><button type="button" autoFocus onClick={() => ask(false)}>{t("chem.leaveNo")}</button><button type="button" onClick={(e) => { if (e.detail < 2) end(null); }}>{t("chem.leaveYes")}</button></p>
         ) : <button type="button" onClick={(e) => { if (e.detail < 2) ask(true); }}>{t("chem.leave")}</button>}
       </header>
       <Guard key={turn} broke={<p className="og-dialog-note" role="alert">{t("chem.broken")} <button type="button" onClick={() => { forgetGame(plan.what); load({ Game: gameOf(plan.what), turn: turn + 1 }); }}>{t("chem.retry")}</button></p>}>

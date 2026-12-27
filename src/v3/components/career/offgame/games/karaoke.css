@@ -14,8 +14,8 @@
 @keyframes og-karaoke-pop { from { transform: scale(.8); } 60% { opacity: 1; } to { opacity: 0; transform: translateY(-26px); } }
 @container (width < 620px) {
   .og-karaoke-stage .og-kit-face { width: 66px; }
-  .og-karaoke-stage button > span { gap: 4px; }
-  .og-karaoke-stage b { font-size: 19px; line-height: 22px; }
+  .og-karaoke-stage button > span { flex-direction: column; align-items: center; gap: 0; }
+  .og-karaoke-stage b { padding-bottom: 6px; font-size: 19px; line-height: 22px; white-space: nowrap; }
   .og-karaoke-stage kbd { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { @keyframes og-karaoke-pop { 60% { opacity: 1; } to { opacity: 0; } } }

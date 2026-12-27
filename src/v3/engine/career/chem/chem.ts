@@ -34,7 +34,9 @@ export function openChem(state: FmCareerState, how: 'LINHA' | 'NOVOS' | 'COMO_ES
   const now = pairsOf(getUserClub(state).players);
   const { pairAffinity } = getDepth(state);
   const pairs = how === 'NOVOS' ? {} : Object.fromEntries(now.map(([a, b]) => [pairKey(a.id, b.id), how === 'LINHA' ? settledAffinity(state, a, b) : affinityOf(state, a, b)]));
-  return markChemWeek(withDepth(state, { pairAffinity: { ...pairAffinity, ...pairs }, chem: { log: [], plans: [], nights: [], known: {} } }));
+  // Org recém-criada: ninguém tem casa ali, a contagem começa hoje.
+  const joinedAbsWeek = how === 'NOVOS' ? Object.fromEntries(getUserClub(state).players.map((p) => [p.id, absWeek(state)])) : getDepth(state).joinedAbsWeek;
+  return markChemWeek(withDepth(state, { joinedAbsWeek, pairAffinity: { ...pairAffinity, ...pairs }, chem: { log: [], plans: [], nights: [], known: {} } }));
 }
 
 /** Retrato da segunda-feira: é contra ele que a tela mostra o que a semana mudou. */
@@ -95,7 +97,7 @@ export const chemLedger = (state: FmCareerState, week = absWeek(state)): ChemNot
 
 export type PairLevel = 'FECHADA' | 'BOA' | 'NORMAL' | 'FRIA' | 'ESTRANHA';
 export const pairLevel = (affinity: number): PairLevel => (affinity >= 75 ? 'FECHADA' : affinity >= 58 ? 'BOA' : affinity >= 45 ? 'NORMAL' : affinity >= 32 ? 'FRIA' : 'ESTRANHA');
-export type PairWhy = 'COLEGAS' | 'CASA' | 'NOVOS' | 'LINGUA' | 'SEM_LINGUA' | 'IDADE' | 'JEITO_BATE' | 'JEITO_CASA' | 'FUNCAO';
+export type PairWhy = 'COLEGAS' | 'CASA' | 'NOVOS' | 'LINGUA' | 'SEM_LINGUA' | 'IDADE' | 'JEITO_BATE' | 'JEITO_CASA' | 'FUNCAO' | 'POUCO';
 export type PairTip = { do: 'IDIOMA' } | { do: 'SAIR'; what: OutingId } | { do: 'SCRIM' } | { do: 'MANTER' };
 export interface PairRead extends PairChemistry {
   key: string;
@@ -125,6 +127,7 @@ export function readPair(state: FmCareerState, a: RealPlayer, b: RealPlayer): Pa
   if (lost) bad.push('SEM_LINGUA'); else if (same) good.push('LINGUA');
   if (base.synergy >= 1.3) good.push('FUNCAO');
   if (Math.abs(a.age - b.age) <= 3) good.push('IDADE');
+  if (!bad.length && base.affinity < 50) bad.push('POUCO');
   const tip: PairTip = lost ? { do: 'IDIOMA' } : base.affinity < 45 ? { do: 'SAIR', what: 'karaoke' } : base.affinity < 65 ? { do: 'SCRIM' } : { do: 'MANTER' };
   return {
     ...base, key, level: pairLevel(base.affinity), moved: was === undefined ? null : Math.round(affinityOf(state, a, b) - was), weeks, good, bad, tip, trades: chem.field?.trades[key] ?? 0,

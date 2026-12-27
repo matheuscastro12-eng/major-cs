@@ -5,7 +5,8 @@
 .ch p { max-width: 72ch; margin: 0; color: var(--gray); font: 400 15px/22px var(--sans); }
 .ch [data-tone="up"] { color: var(--positive); }
 .ch [data-tone="down"] { color: var(--negative); }
-.ch > section { margin-top: 20px; }
+.fm-shell .ch > section { margin: 20px 0 0; }
+.fm-shell :is(.ch, .ch-door) .fm-cta { justify-content: center; width: auto; padding-inline: 20px; text-align: center; }
 .ch-top { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 16px 56px; align-items: center; }
 .ch-number { display: flex; align-items: center; gap: 18px; }
 .ch-number strong { color: var(--white); font: 800 128px/104px var(--display); font-variant-numeric: tabular-nums; }
@@ -88,7 +89,9 @@
 
 .ch-nights ol { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 8px 32px; margin: 0; padding: 0; list-style: none; }
 .ch-nights ol > li { padding: 12px 0; border-top: 1px solid var(--line); }
-.ch-nights header { display: grid; }
+/* O header da cabine é a barra do topo do site: aqui é só um título. */
+.fm-shell .ch-nights header { position: static; display: grid; height: auto; padding: 0; border: 0; background: none; white-space: normal; }
+.ch-nights header::before { content: none; }
 .ch-nights header b { color: var(--white); font: 700 20px/26px var(--display); }
 .ch-nights header small { color: var(--gray); font: 400 13px/18px var(--sans); }
 .ch-gains { display: grid; margin: 4px 0; padding: 0; list-style: none; color: var(--white); font: 500 14px/22px var(--sans); }
@@ -120,5 +123,6 @@
   .ch-form { padding: 16px 12px; }
   .ch-out-head { display: grid; }
   .ch-form .fm-actions > button { flex: 1 1 100%; }
-  .ch-door { flex-wrap: wrap; gap: 10px 16px; }
+  .ch-door { flex-wrap: wrap; gap: 12px 16px; }
+  .fm-shell .ch-door .fm-cta { width: 100%; }
 }

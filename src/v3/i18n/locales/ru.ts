@@ -8209,6 +8209,8 @@ const catalog: Catalog = {
   "chem.loading": "Готовим стол",
   "chem.broken": "Игра не загрузилась.",
   "chem.retry": "Повторить",
+  "chem.pair.POUCO": "Пока мало времени провели вместе",
+  "chem.plan.two": "Только один дуэт",
   "fm.note.outing": "Вне сервера: {what}",
 };
 export default catalog;
