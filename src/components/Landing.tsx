@@ -559,6 +559,13 @@ export function AccountModal({ onClose, onCheckout, onPlay, onPixPaid, initialMo
   const [showPw, setShowPw] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  // funil: checkout_blocked{reason:'email'} mostra 8 sessões/28d travando aqui, e
+  // metade delas (4/8) nunca volta a abrir checkout — a mensagem de erro nasce
+  // perto dos botões, longe do campo (lá em cima), sem destacar o que corrigir.
+  // Foco + borda vermelha no campo levam o olho (e o teclado, no celular) direto
+  // pro que falta, sem mudar a validação nem o texto do erro.
+  const [emailErr, setEmailErr] = useState(false);
+  const emailRef = useRef<HTMLInputElement>(null);
   const founderStats = useFounders();
   // Pix Woovi: a cobrança na tela, o e-mail da conta e quando ela chegou (base do
   // prazo do Woovi). A tela do QR é o PixPanel (igual ao do UpsellCard).
@@ -697,11 +704,19 @@ export function AccountModal({ onClose, onCheckout, onPlay, onPixPaid, initialMo
     if (mode === 'signup') trackSignup('done');  // funil: cadastro criado com sucesso
     return acct;
   };
+  // reason só existe como 'email' hoje (ver BlockReason), mas o helper fica
+  // pronto pra outro motivo sem duplicar o foco+borda nos dois pontos de clique.
+  const blockOnEmail = (reason: BlockReason): void => {
+    setErr(blockedMessage(reason));
+    trackCheckoutBlocked(reason);
+    setEmailErr(true);
+    emailRef.current?.focus();
+  };
   const go = async () => {
     if (busy) return;
     if (mode === 'signup') {
       const reason = signupBlockReason();
-      if (reason) { setErr(blockedMessage(reason)); trackCheckoutBlocked(reason); return; }
+      if (reason) { blockOnEmail(reason); return; }
     } else if (!valid) return;
     setBusy(true); setErr('');
     try {
@@ -735,7 +750,7 @@ export function AccountModal({ onClose, onCheckout, onPlay, onPixPaid, initialMo
   const goPix = async () => {
     if (busy) return;
     const reason = signupBlockReason(); // só bloqueia no cadastro; no modo 'pay' não há formulário
-    if (reason) { setErr(blockedMessage(reason)); trackCheckoutBlocked(reason); return; }
+    if (reason) { blockOnEmail(reason); return; }
     setBusy(true); setErr('');
     try {
       const acct = pixEmail ? { email: pixEmail, paid: false } : await resolveAccount();
@@ -837,7 +852,7 @@ export function AccountModal({ onClose, onCheckout, onPlay, onPixPaid, initialMo
       {info && mode !== 'signup' && !pixStep && <p style={{ color: 'var(--c-win)', fontSize: '0.8rem', margin: '0 0 12px' }}>{info}</p>}
       {mode === 'pay' || pixStep ? null : mode !== 'reset' ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-          <div><label style={lbl}>{ct('E-mail')}</label><input style={input} value={email} onChange={(e) => setEmail(e.target.value)} placeholder={ct("voce@email.com")} type="email" autoComplete="email" inputMode="email" onKeyDown={(e) => e.key === 'Enter' && mode === 'signup' && goPix()} /></div>
+          <div><label style={lbl}>{ct('E-mail')}</label><input ref={emailRef} style={mode === 'signup' && emailErr ? { ...input, borderColor: '#e2574c' } : input} aria-invalid={mode === 'signup' && emailErr || undefined} value={email} onChange={(e) => { setEmail(e.target.value); setEmailErr(false); }} placeholder={ct("voce@email.com")} type="email" autoComplete="email" inputMode="email" onKeyDown={(e) => e.key === 'Enter' && mode === 'signup' && goPix()} /></div>
           {mode === 'signup' && <p style={{ margin: '-6px 0 0', fontSize: '0.72rem', color: 'var(--em-muted)' }}>{ct('Só o e-mail. Nick e senha você cria depois que o Pix confirmar.')}</p>}
           {mode === 'login' && <div>
             <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
