@@ -7,6 +7,8 @@ import {
   ACADEMY_PROSPECTS_POOL, createCustomClub, FREE_AGENTS, marketSalaryK, REAL_CLUBS,
 } from '../../data/realTeams.ts';
 import type { RealClub, RealPlayer, RegionId } from '../../data/realTeams.ts';
+import { dormantOrg, wakeOrg } from '../../data/dormantOrgs.ts';
+import { openRebuild, rebuildMonday } from './rebuild/rebuild.ts';
 import { RATINGS_REV } from '../../data/ratingsRebase.ts';
 import {
   BRAZIL_JOURNEY_MILESTONES, getActiveTournamentForWeek, getCalendarWeek, homeRegion, isSundayCup, SEASON_WEEKS, VENUE_THEMES,
@@ -30,7 +32,7 @@ import type { MatchChance } from './chance.ts';
 import { openDemoReview, rivalLean } from './demo.ts';
 import { createLegacyStaff, playerMetaDelta, retireVeterans } from './depthMechanics.ts';
 import {
-  advanceMarket, advanceRumors, advanceTables, closeDepthWeek, canRunSchedule, forgetGone, getTeamworkBonus, hasStudied, matchPressure, openDepthWeek, recordDepthMatch, rivalSkillDelta, runHomeDay, runWeeklySchedule, scrimmedMaps, studyRival,
+  advanceLines, advanceMarket, advanceRumors, advanceTables, closeDepthWeek, canRunSchedule, forgetGone, getTeamworkBonus, hasStudied, matchPressure, openDepthWeek, recordDepthMatch, rivalSkillDelta, runHomeDay, runWeeklySchedule, scrimmedMaps, studyRival,
   sendPressConference, settleDebts, tiltFactorOf, trackArrivals,
   userSkillDelta,
 } from './depth/index.ts';
@@ -80,7 +82,7 @@ import { advanceScouting, settleLoans, tellLeft } from './market.ts';
 import { resolveTeamBoard } from './tactics.ts';
 import {
   absWeek, ageGrowthFactor, book, changeOverall, clubById, completeMilestone, computeFmTeamRating, ensureFiveStarters,
-  getUserClub, lineupStrength, lowerFirst, mean, pushInbox, pushNews, rankClubs, rngFor, shiftBoard, shiftChemistry, staffLevel,
+  getUserClub, isBuilding, lineupStrength, lowerFirst, mean, pushInbox, pushNews, rankClubs, rngFor, shiftBoard, shiftChemistry, staffLevel,
   raceChance, seriesFatigue, seriesPoints, startersOf, syncFinances, toClubInfo, toFreeAgent, updateClub, updateUserPlayers, vrsExpectation, winProbability,
 } from './shared.ts';
 import { closeYear } from './yearAsk.ts';
@@ -106,7 +108,11 @@ export { loanEnd,
   promoteAcademyProspect, renewalAskFor, renewalAskK, SCOUTING_COST_K, signFreeAgent, STAFF_CATALOG, staffCostK, submitTransferBid,
   completeLineup, swapValueK, toggleStarterStatus, transferAskK,
 } from './market.ts';
-export { absWeek, brokenPromises, computeFmTeamRating, getUserClub, MAX_ROSTER, staffLevel, toClubInfo } from './shared.ts';
+export { askedRank, BUILD_WEEKS, completeWithYouths, LINE_SIZE, lineSlots, openRoles, syncRebuild, weeksLeft } from './rebuild/rebuild.ts';
+export type { LineSlot } from './rebuild/rebuild.ts';
+export { drawOf } from './rebuild/will.ts';
+export type { Draw } from './rebuild/will.ts';
+export { absWeek, brokenPromises, computeFmTeamRating, getUserClub, isBuilding, MAX_ROSTER, staffLevel, toClubInfo } from './shared.ts';
 export {
   ADVANCE, askAdvance, boardAdvance, buildFinanceReport, computeOrgPressure, DEBT_MONTH, EARLY_ASK, fanRevenueK, getBoardReport, getDismissalRisk, isMarketFrozen, marketSponsorK, nextReviewWeek, orgMoraleShift, PRESSURE_LIMIT, RISK_LABEL, ULTIMATUM_BELOW,
   ULTIMATUM_COST, YEAR_TRUST, yearTerms,
@@ -245,11 +251,13 @@ export function createFmCareer(clubIdOrCustom: string, options: CreateFmCareerOp
   let clubs = structuredClone(REAL_CLUBS);
   let freeAgents = structuredClone(FREE_AGENTS);
   let userClubId = clubIdOrCustom;
-  if (customClub) {
-    const custom = createCustomClub(
-      customClub.name, customClub.tag, customClub.region,
-      { primary: customClub.primaryColor, secondary: customClub.secondaryColor }, requested === 'BRASIL_MAJOR',
+  const org = dormantOrg(options.dormantOrg);
+  if (org || customClub) {
+    const full = org ? wakeOrg(org) : createCustomClub(
+      customClub!.name, customClub!.tag, customClub!.region,
+      { primary: customClub!.primaryColor, secondary: customClub!.secondaryColor }, requested === 'BRASIL_MAJOR',
     );
+    const custom: RealClub = customClub?.empty && !org ? { ...full, players: [], building: true } : full;
     const signed = new Set(custom.players.map((p) => p.id));
     const league = enterCustomClub(clubs, custom);
     clubs = league.clubs;
@@ -268,7 +276,7 @@ export function createFmCareer(clubIdOrCustom: string, options: CreateFmCareerOp
     ...(matchSalt && { matchSalt }), ...(seed && { seed }), ratingsRev: RATINGS_REV,
     careerMode, season: 1, week: 1, userClubId, clubs, freeAgents,
     ...emptyDesk(club, city?.region ?? club.region),
-    chemistry: customClub ? 48 : 62,
+    chemistry: customClub || org ? 48 : 62,
     brazilMilestones: careerMode === 'BRASIL_MAJOR' ? BRAZIL_JOURNEY_MILESTONES.map((m) => ({ ...m, completed: false })) : [],
     nextSerial: 1,
   };
@@ -278,10 +286,11 @@ export function createFmCareer(clubIdOrCustom: string, options: CreateFmCareerOp
       ? 'A Jornada Brasil começa no servidor. O destino é o palco do Major.'
       : `Meta da diretoria: ${lowerFirst(club.boardExpectation)}.`,
   });
-  const started = openWorldRumors(withDepth(sendWelcomeInbox(opened), { shelf: shelved.shelf }));
+  const started = openWorldRumors(withDepth(club.building ? opened : sendWelcomeInbox(opened), { shelf: shelved.shelf }));
   const told = tellShelf(started, shelved.shelf, (p) => priceRange(started, p)?.[0] ?? 0);
   const settled = told.base ? book(told, `Instalação da sede: ${VENUE_THEMES[city!.venue].city}`, -moveCostK(told, city!.id), 'SEDE') : told;
-  return { ...settled, diary: createDiary(settled) };
+  const ready = club.building ? openRebuild(settled, org?.id ?? null) : settled;
+  return { ...ready, diary: createDiary(ready) };
 }
 
 /** O clube que ficou para trás segue como os outros: quem estava emprestado volta para casa, e ninguém fica sem contrato. */
@@ -963,6 +972,7 @@ function sendMajorInvites(state: FmCareerState): FmCareerState {
   const clubIds = majorInvites(state);
   const user = getUserClub(state);
   const next: FmCareerState = { ...state, majorInvites: { cycle, clubIds } };
+  if (user.building) return next;
   if (!clubIds.includes(user.id)) {
     const { startRank } = state.boardroom;
     return pushNews(user.vrsRank <= startRank ? next : noteBoard(next, -4, { kind: 'CORTE', against: startRank }), {
@@ -1007,6 +1017,7 @@ const MAP_PULL = 0.035;
 
 /** O circuito estuda quem ganha: mapa que ninguém treina volta ao nível do elenco. O da scrim da semana não cai. */
 function settleMaps(state: FmCareerState): FmCareerState {
+  if (isBuilding(state)) return state;
   const rng = rngFor(state, 'nivel-dos-mapas');
   const level = 52 + (lineupStrength(getUserClub(state)) - 80) * 0.9;
   const trained = state.weeklyPlan.lastTrainedAbsWeek === absWeek(state) ? scrimmedMaps(state) : [];
@@ -1154,7 +1165,7 @@ function closeSettledWeek(state: FmCareerState): FmCareerState {
   // O patrocínio de quem se mudou depende da semana: ele é relido antes de o mês fechar.
   next = isNewMonth ? hintBase(closeMonth(next.base ? syncFinances(next) : next)) : syncFinances(next);
   next = forgetGone(next);
-  next = closeEntry(arriveBySpot(tellSpots(prepareWeek(advanceMarket(next)), { season, week })));
+  next = closeEntry(arriveBySpot(tellSpots(prepareWeek(rebuildMonday(advanceMarket(next))), { season, week })));
   const tournament = getActiveTournamentForWeek(next);
   // A vaga já rende stickers: o dinheiro entra na semana em que o Major começa.
   if (tournament?.kind === 'MAJOR') next = reachMajorStage(next, tournament, 'CHALLENGERS');
@@ -1180,7 +1191,7 @@ export function advanceCareerWeek(state: FmCareerState): FmCareerState {
   // As notícias dos outros saem no dia delas, como no relógio diário: até sábado, antes do jogo; domingo, antes de a semana fechar.
   const monday = firstDayOf(absWeek(state));
   const played = advanceRumors(runHomeDay(simulateWeek(advanceNews(settled, absDay(settled) + 1, monday + MATCH_DAY))), monday + CLOSING_DAY);
-  return advanceRumors(advanceTables(rebaseDiary(closeSettledWeek(played))));
+  return advanceRumors(advanceLines(advanceTables(rebaseDiary(closeSettledWeek(played)))));
 }
 
 /** Troca o tema visual da cabine. null volta ao tema do torneio da semana. */

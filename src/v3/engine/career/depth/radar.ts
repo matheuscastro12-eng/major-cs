@@ -38,11 +38,16 @@ const WEAK_GAP = 2;
 const VETERAN = 30;
 const FULL_BENCH = 6;
 
+const neighboursOf = (state: FmCareerState): RealPlayer[] => {
+  const user = getUserClub(state);
+  return state.clubs.filter((c) => c.id !== user.id && Math.abs(rungOf(c.vrsRank) - rungOf(user.vrsRank)) <= NEIGHBOURS).flatMap(startersOf);
+};
+
 /** As três necessidades que mais pesam, da mais urgente à menos. Uma por jogador. */
 export function squadNeeds(state: FmCareerState): SquadNeed[] {
   const user = getUserClub(state);
   const lineup = startersOf(user);
-  const near = state.clubs.filter((c) => c.id !== user.id && Math.abs(rungOf(c.vrsRank) - rungOf(user.vrsRank)) <= NEIGHBOURS).flatMap(startersOf);
+  const near = neighboursOf(state);
   const hunts = huntsOf(state);
   const found: (SquadNeed & { weight: number })[] = hunts.map(({ role, id, nick }) => ({ code: 'PROCURA', role, player: { id, nick }, value: 0, weight: 200 }));
   for (const role of PLAYER_ROLES.filter((r) => !hunts.some((h) => h.role === r))) {
@@ -127,6 +132,7 @@ function readTargets(state: FmCareerState): MarketTarget[] {
   const roomK = user.monthlySponsorK - payrollOf(user);
   // Quem cada função tiraria do time: igual para todos os nomes dela.
   const slots = Object.fromEntries(PLAYER_ROLES.map((role) => [role, slotFor(state, { role })])) as Record<PlayerRole, RealPlayer | null>;
+  const usual = mean(neighboursOf(state).map((p) => p.overall)) - 2;
   const read = (player: RealPlayer, club: RealClub | null): MarketTarget => {
     // O que as contas têm em comum sai uma vez por jogador.
     const knowledge = getPlayerKnowledge(state, player);
@@ -139,7 +145,8 @@ function readTargets(state: FmCareerState): MarketTarget[] {
     const blocker = blockerFor(state, tableKindOf(state, player), player, club, will);
     const slot = slots[player.role];
     const fits = !priceK || priceK[0] <= purseK;
-    const gain = slot ? mid(view.overall ?? [player.overall, player.overall]) - slot.overall : 8;
+    // Vaga vazia não tem titular para comparar: vale quem joga na nossa altura do ranking.
+    const gain = mid(view.overall ?? [player.overall, player.overall]) - (slot?.overall ?? usual);
     const score = clamp(gain * 3, -36, 30) + (need ? 16 - needs.indexOf(need) * 4 : 0) + (will.score - 50) * 0.25
       + interests.slice(0, 2).reduce((s, x) => s + INTEREST_SCORE[x.code], 0) - (fits ? 0 : 40) - (salaryK[0] > roomK ? 14 : 0) - (opensLater(blocker) ? (blocker === 'MESA_FECHADA' ? 0 : 10) : blocker ? 60 : 0);
     return { player, club, view, priceK, salaryK, will, interests, need, blocker, fits, score };

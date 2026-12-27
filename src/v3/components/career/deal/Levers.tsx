@@ -11,7 +11,7 @@ import type { Terms } from "./dealText";
 type Extra = Exclude<F.TableLever, "cashK" | "salaryK" | "months">;
 
 /** Menos e mais, com o valor no meio. Segurar o botão repete. */
-function Stepper({ label, value, onMove, less, more }: { label: string; value: ReactNode; onMove: (dir: 1 | -1) => void; less: boolean; more: boolean }) {
+export function Stepper({ label, value, onMove, less, more }: { label: string; value: ReactNode; onMove: (dir: 1 | -1) => void; less: boolean; more: boolean }) {
   const { t } = useI18n();
   const timer = useRef(0),
     latest = useRef(onMove);
@@ -54,7 +54,7 @@ function Stepper({ label, value, onMove, less, more }: { label: string; value: R
   );
 }
 
-function Lever({ label, hint, children, locked, main }: { label: string; hint?: ReactNode; children: ReactNode; locked?: boolean; main?: boolean }) {
+export function Lever({ label, hint, children, locked, main }: { label: string; hint?: ReactNode; children: ReactNode; locked?: boolean; main?: boolean }) {
   return (
     <fieldset className="deal-lever" disabled={locked} data-main={main || undefined}>
       <legend className="fm-sr">{label}</legend>

@@ -15,6 +15,8 @@ import { deskLock, needsCover, talkLock } from './depth/window.ts';
 import { CLOSING_DAY } from './diary.ts';
 import { rereadDemo } from './demo.ts';
 import { tellSigning } from './news.ts';
+import { syncRebuild } from './rebuild/rebuild.ts';
+import { rebuildReach } from './rebuild/will.ts';
 import type {
   FmCareerState, InboxChoice, ScoutingMission, ScoutOrder, StaffAttributes, StaffMember, StaffRole, TransferNegotiation, TransferOffer,
 } from './types.ts';
@@ -137,7 +139,7 @@ export function transferBlocker(state: FmCareerState, seller: RealClub, player: 
   if (state.boardroom.ultimatum) return FROZEN_MESSAGE;
   if (player.loan) return LOANED_MESSAGE;
   if (rosterFull) return `Elenco cheio: o limite é de ${MAX_ROSTER} jogadores.`;
-  if (player.overall >= 80 && rungOf(getUserClub(state).vrsRank) - rungOf(seller.vrsRank) > (shelfOf(state, player) ? REACH.shelf : REACH.normal)) return `${player.nick} só sai para um clube mais perto do topo do VRS.`;
+  if (player.overall >= 80 && rungOf(getUserClub(state).vrsRank) - rungOf(seller.vrsRank) > (shelfOf(state, player) ? REACH.shelf : REACH.normal) + rebuildReach(state)) return `${player.nick} só sai para um clube mais perto do topo do VRS.`;
   return null;
 }
 
@@ -373,8 +375,8 @@ export function promoteAcademyProspect(state: FmCareerState, prospectId: string)
     ties: { ...ties, [prospect.id]: { paidK: SCOUTING_COST_K, absWeek: absWeek(state) } },
     academyFocus: academyFocus?.prospectId === prospect.id ? undefined : academyFocus,
   });
-  return pushNews(syncFinances(promoted), {
+  return syncRebuild(pushNews(syncFinances(promoted), {
     category: 'Equipe', title: `${prospect.nick} sobe da base`,
     body: `${prospect.role} de ${prospect.age} anos, potencial ${prospect.potential}. Contrato de 24 meses.`,
-  });
+  }));
 }

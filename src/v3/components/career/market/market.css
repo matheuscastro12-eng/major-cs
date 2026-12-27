@@ -621,3 +621,18 @@
     font: var(--label);
   }
 }
+
+/* Lines inteiras ao alcance do caixa. */
+.mkt-lines { container-type: inline-size; margin: 0 0 8px; padding: 0; list-style: none; }
+.mkt-lines > li { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto auto; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); font: 600 14px/20px var(--sans); }
+.mkt-lines > li > span:nth-child(2) { display: grid; min-width: 0; }
+.mkt-lines small { color: var(--muted); font: 500 13px/18px var(--sans); }
+.mkt :is(.mkt-talks, .mkt-lines) > li > span.mkt-line-crest { display: grid; flex: none; place-items: center; width: 36px; height: 36px; }
+.mkt-line-crest :is(img, svg) { max-width: 100%; max-height: 100%; }
+.mkt-lines .fm-choice { border: 1px solid var(--control-edge); }
+/* Coluna estreita: o preço desce para baixo do nome. */
+@container (max-width: 560px) {
+  .mkt-lines > li { grid-template-columns: 36px minmax(0, 1fr) auto; }
+  .mkt-lines > li > b { grid-column: 2; grid-row: 2; }
+  .mkt-lines > li > .fm-choice { grid-column: 3; grid-row: 1 / span 2; }
+}

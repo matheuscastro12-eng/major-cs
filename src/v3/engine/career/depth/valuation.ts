@@ -7,9 +7,11 @@ import type { PlayerRole } from '../../../types.ts';
 import { clamp } from '../../career.ts';
 import { zebraSpoils } from '../../planRead.ts';
 import { loanFeeK, renewalAskK, transferAskK } from '../market.ts';
-import { absWeek, benchOf, brokenPromises, clubById, computeFmTeamRating, drawPrefix, getUserClub, mean, rungOf, startersOf } from '../shared.ts';
+import { absWeek, benchOf, brokenPromises, clubById, computeFmTeamRating, drawPrefix, getUserClub, isBuilding, mean, rungOf, startersOf } from '../shared.ts';
 import type { FmCareerState } from '../types.ts';
 import { duoAverage, PP_STRENGTH } from '../prepCards.ts';
+import { rebuildReasons } from '../rebuild/will.ts';
+import type { RebuildWill } from '../rebuild/will.ts';
 import { askShift } from '../story/effects.ts';
 import { bondLevel, bondOf, formerOf } from '../story/people.ts';
 import { getLanguageAdaptation, isAtMajor, languagePenalty, tenureWeeks } from './lockerRoom.ts';
@@ -80,7 +82,7 @@ export type WillCode =
   | 'RANKING_ACIMA' | 'RANKING_ABAIXO' | 'VAGA_ABERTA' | 'DISPUTA_VAGA' | 'MESMO_IDIOMA' | 'OUTRO_IDIOMA' | 'PALAVRA' | 'FASE_BOA' | 'FASE_RUIM' | 'MAJOR'
   | 'RESERVA' | 'CRISE' | 'FIM_CONTRATO' | 'SEM_CLUBE' | 'APEGO' | 'BEM_TRATADO' | 'MAL_TRATADO' | 'TESTE'
   | 'MORAL_ALTA' | 'MORAL_BAIXA' | 'TITULAR' | 'BANCO' | 'CASA' | 'RELACAO_BOA' | 'RELACAO_RUIM' | 'FORA_DOS_PLANOS' | 'ZEBRA' | 'SEDE_PERTO' | 'SEDE_LONGE'
-  | 'JOGOU_BEM' | 'JOGOU_MAL';
+  | 'JOGOU_BEM' | 'JOGOU_MAL' | RebuildWill;
 export interface WillReason { code: WillCode; delta: number; data?: Record<string, string | number> }
 export interface PlayerWill {
   /** 0..100. Abaixo de WILL_REFUSES nem senta. */
@@ -174,6 +176,7 @@ export function getPlayerWill(state: FmCareerState, player: RealPlayer): PlayerW
     }
     if (getDepth(state).trials.some((t) => t.playerId === player.id && t.status === 'CONCLUIDO')) add('TESTE', 10);
     add('ZEBRA', ground.zebra.pull, { club: ground.zebra.club });
+    for (const r of rebuildReasons(state, player)) add(r.code, r.delta, r.data);
   }
   const met = formerOf(state, player.id);
   if (met && bondLevel(met.bond) !== 'NEUTRO') add(met.bond > 50 ? 'JOGOU_BEM' : 'JOGOU_MAL', (met.bond - 50) * 0.4, { club: met.clubName });
@@ -265,4 +268,4 @@ function fieldStrength(state: FmCareerState): number {
 }
 
 /** O que uma troca no quinteto muda, em pontos percentuais por round: a unidade das fichas da semana. */
-export const fieldDeltaPp = (before: FmCareerState, after: FmCareerState): number => Math.round((fieldStrength(after) - fieldStrength(before)) / PP_STRENGTH * 10) / 10 + 0;
+export const fieldDeltaPp = (before: FmCareerState, after: FmCareerState): number => isBuilding(before) ? 0 : Math.round((fieldStrength(after) - fieldStrength(before)) / PP_STRENGTH * 10) / 10 + 0;

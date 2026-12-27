@@ -12,6 +12,8 @@ export type TaleCode =
   | 'TROCA' | 'TROCA_SECA' | 'LIVRE' | 'EMPRESTIMO' | 'VENDA' | 'MULTA'
   // A nossa conversa quando sai na imprensa, e o fim dela.
   | 'MESA_CLUBE' | 'MESA_JOGADOR' | 'MESA_LIVRE' | 'SEM_ACORDO'
+  // A line inteira: a conversa que vaza, a compra dos quatro ou cinco, a do núcleo, o acordo que cai, o clube que ficou sem time, o rival que levou e a nossa que foi vendida.
+  | 'LINE_VAZA' | 'LINE_FECHA' | 'LINE_NUCLEO' | 'LINE_CAI' | 'LINE_VAZIO' | 'LINE_RIVAL' | 'LINE_VENDIDA'
   // O que aconteceu antes de a carreira começar (data/worldNews.ts).
   | 'CAMPEA' | 'MELHOR_DO_MAJOR' | 'REFORMA' | 'TOP20' | 'NOME_NOVO' | 'SEM_CLUBE'
   // Quem o clube deixou de lado: um nome, dois de uma vez ou os cinco titulares.
