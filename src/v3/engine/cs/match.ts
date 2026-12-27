@@ -16,7 +16,7 @@ import { EXPOSED } from './ground.ts';
 import type { LineUp } from './ground.ts';
 import { reaches } from './nades.ts';
 import { tickSim } from './sim.ts';
-import { between, createSim, DOOR_POST, KEPT, roll, TICK } from './state.ts';
+import { between, createSim, DOOR_POST, KEPT, quiet, roll, TICK } from './state.ts';
 import type { Ask, Bot, Report, Sim, Stage, Toss } from './state.ts';
 
 /** Passo da partida com a engine: três passos dela. */
@@ -30,6 +30,8 @@ export interface MatchHooks {
   kill(killer: LiveUnit, victim: LiveUnit, headshot: boolean, throughSmoke: boolean, assist: LiveUnit | null, flash: boolean, nade?: LethalNade): void;
   /** Já procura briga, ou ainda se guarda para a hora marcada? */
   bold(unit: LiveUnit): boolean;
+  /** Joga com o pacote: se ficar sozinho, procura companhia. Quem faz o lurk ou cumpre uma ordem, não. */
+  packs(unit: LiveUnit): boolean;
   /** A C4 caída foi pega. */
   pickup(unit: LiveUnit): void;
 }
@@ -131,7 +133,7 @@ export function stepEngine(m: LiveMatchState, s: Sim, st: Stage, waiting: Readon
     b.c4 = u.hasC4;
     b.bold = hooks.bold(u);
     b.help = tradeChance(u.attributes, 0.7);
-    if (!s.over) order(m, s, st, u, b, waiting.has(u));
+    if (!s.over) order(m, s, st, u, b, waiting.has(u), hooks);
   });
   if (!s.over) scoop(m, s, st);
   const report: Report = {
@@ -176,7 +178,7 @@ function fall(s: Sim, b: Bot, blown: boolean): void {
 
 // ─── Ordens ──────────────────────────────────────────────────────────────────
 
-function order(m: LiveMatchState, s: Sim, st: Stage, u: LiveUnit, b: Bot, wait: boolean): void {
+function order(m: LiveMatchState, s: Sim, st: Stage, u: LiveUnit, b: Bot, wait: boolean, hooks: MatchHooks): void {
   const w = st.world;
   const { ground } = st;
   const execute = m.roundPhase === 'execute';
@@ -199,6 +201,7 @@ function order(m: LiveMatchState, s: Sim, st: Stage, u: LiveUnit, b: Bot, wait: 
   const site = siteName(m, m.targetSite);
   const planting = u.hasC4 && execute && end === site;
   const door = s.asks.length ? doorSpot(m, s, st, b) : -1;
+  const friend = door < 0 && !planting ? company(m, s, st, u, b, hooks) : null;
   if (door >= 0) {
     if (b.post !== DOOR_POST || b.goal !== door) {
       const near = w.landmarkOf(door);
@@ -210,10 +213,16 @@ function order(m: LiveMatchState, s: Sim, st: Stage, u: LiveUnit, b: Bot, wait: 
     b.via = [];
     b.road = '';
     b.toss = null;
+  } else if (friend) {
+    const near = w.anchor(w.landmarkOf(friend.cell));
+    if (b.post !== JOIN_POST || b.mark !== near) send(s, b, JOIN_POST, near, near);
+    b.task = 'hold';
+    b.via = [];
+    b.road = '';
   } else {
     const want = `${end}${planting ? '+C4' : planted ? '+bomba' : execute ? '+exec' : ''}`;
     if (b.post !== want) {
-      if (b.task === 'hold' && !planting && b.post.split('+')[0] === end) b.post = want;
+      if (b.task === 'hold' && !planting && b.post.split('+')[0] === end && !(planted && b.side === 'TR' && onTop(s, st, b.goal))) b.post = want;
       else {
         b.task = planting ? 'plant' : 'hold';
         const goal = planting ? pickFrom(s, ground.plants(end)) : chooseSpot(s, st, b, end);
@@ -235,6 +244,8 @@ function order(m: LiveMatchState, s: Sim, st: Stage, u: LiveUnit, b: Bot, wait: 
   b.still = duty === 'SEGURA' || pose === 'STILL';
   if (duty) b.rush = duty !== 'SEGURA';
   if (pose === 'STILL' && !m.ctRotated) b.rush = false;
+  // Sozinho ele não compra a briga: atira, some e volta para perto de alguém.
+  if (friend) b.bold = b.wait = false;
   if (pose === 'PUSH') b.brave = Math.max(b.brave, s.t + 1);
   if (duty && duty !== 'SEGURA') b.brave = Math.max(b.brave, s.t + 1);
   if (!duty && u.side === 'CT' && execute && !planted && alone(m, s, st, b)) b.wait = true;
@@ -255,6 +266,45 @@ const SHY: Record<'setup' | 'execute' | 'postplant', Record<Side, number>> = {
 /** Com menos que isto no relógio, ou na bomba, ninguém mais anda no shift. */
 const LATE_SEC = 20;
 const OPENING_SEC = 10;
+
+/** Destino de quem ficou sozinho e vai ao encontro do companheiro. */
+const JOIN_POST = 'junta';
+/** Metros até o parceiro em que o TR está sozinho, e em que ele já tem companhia. */
+const LONE_M = 18;
+const JOINED_M = 10;
+/** Até quantos metros a pé ele vai atrás de alguém, e quanto aceita dar de volta a caminho do bomb. */
+const JOIN_WALK_M = 55;
+const JOIN_DETOUR_M = 30;
+/** Segundos em que ele tenta alcançar alguém, e até quando o susto ainda conta. */
+const JOIN_SEC = 12;
+const SCARE_SEC = 4;
+const SCARE_M = 30;
+
+/**
+ * O TR que ficou sozinho não espera parado nem compra a briga: vai ao encontro do companheiro mais perto. Vale na execução, se for
+ * quase caminho, e a qualquer hora quando alguém do outro lado apareceu perto dele. Devolve quem ele procura.
+ */
+function company(m: LiveMatchState, s: Sim, st: Stage, u: LiveUnit, b: Bot, hooks: MatchHooks): Bot | null {
+  if (b.side !== 'TR' || m.c4State !== 'carried' || b.mode === 'toss' || m.roundClockSec < LATE_SEC || guideNow(m, u) || u.fleeing !== undefined || !hooks.packs(u)) return null;
+  const mates = s.bots.filter((o) => o !== b && o.alive && o.side === 'TR');
+  if (!mates.length) return null;
+  const near = Math.min(...mates.map((o) => Math.hypot(o.x - b.x, o.z - b.z)));
+  const on = s.t < (b.joining ?? 0);
+  if (near < (on ? JOINED_M : LONE_M)) { b.joining = 0; return null; }
+  const w = st.world;
+  const scared = s.t - b.hurtAt < SCARE_SEC || !quiet(s, b, SCARE_M, SCARE_SEC);
+  if (!on && !scared && m.roundPhase !== 'execute') return null;
+  const site = w.field(w.anchor(siteName(m, m.targetSite)));
+  const left = w.distance(site, b.cell);
+  let friend: Bot | null = null;
+  let least = JOIN_WALK_M;
+  for (const o of mates) {
+    const far = w.distance(w.field(w.anchor(w.landmarkOf(o.cell))), b.cell);
+    if (far < least && (on || scared || far + w.distance(site, o.cell) < left + JOIN_DETOUR_M)) [friend, least] = [o, far];
+  }
+  if (friend && !on) b.joining = s.t + JOIN_SEC;
+  return friend;
+}
 
 /** Metros de caminho em que alguém já está no bomb, e em que quem vem de fora ainda pode parar. */
 const INSIDE_M = 13;
@@ -284,13 +334,19 @@ function send(s: Sim, b: Bot, post: string, mark: number, goal: number): void {
 
 const pickFrom = <T>(s: Sim, list: T[]): T => list[Math.floor(roll(s) * list.length)];
 
+/** Metros da C4 plantada em que quem a guarda está em cima dela, e o que sobra do peso de um canto desses. */
+const ON_TOP_M = 11;
+const HUGGING = 0.15;
+/** Quem defende a bomba a vigia de longe: em cima dela a primeira granada da retomada pega todos juntos. */
+const onTop = (s: Sim, st: Stage, cell: number): boolean => !!s.bomb?.planted && st.world.gap(s.bomb.cell, cell) < ON_TOP_M;
+
 /** Um ponto livre do callout: dois companheiros não seguram o mesmo canto. */
 function chooseSpot(s: Sim, st: Stage, b: Bot, landmark: string): number {
   const taken = s.bots.filter((o) => o !== b && o.alive && o.side === b.side).map((o) => o.goal);
   const spots = st.ground.spots(landmark, b.side);
   const free = spots.filter((p) => taken.every((c) => st.world.gap(c, p.cell) > 1.7));
   const list = free.length ? free : spots;
-  return list[weightedIndex(() => roll(s), list.map((p) => p.weight * (exposed(st, s, b, p.cell) ? BARE : 1)))].cell;
+  return list[weightedIndex(() => roll(s), list.map((p) => p.weight * (exposed(st, s, b, p.cell) ? BARE : 1) * (b.side === 'TR' && onTop(s, st, p.cell) ? HUGGING : 1)))].cell;
 }
 
 /** Metros de folga para trocar o centro do callout pelo caminho natural. */

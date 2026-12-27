@@ -46,7 +46,8 @@ export function think(st: Stage, s: Sim, b: Bot): void {
   if (b.mode === 'cover' && !cornered(s, b)) {
     const there = Math.hypot(w.cellX(b.refuge) - b.x, w.cellZ(b.refuge) - b.z) < 0.5;
     if (b.foe < 0 || !there) {
-      if (there && !b.reloading && b.ammo < gunOf(b).mag * 0.8) reload(s, b);
+      // Com bala para mais uma briga e alguém do outro lado da quina, a arma fica pronta.
+      if (there && !b.reloading && b.ammo < gunOf(b).mag * (quiet(s, b, NEAR_THREAT_M, 3) ? 0.8 : ENOUGH)) reload(s, b);
       if (s.t < b.until || b.reloading) return;
       b.mode = 'hold';
     }
@@ -309,6 +310,10 @@ function reload(s: Sim, b: Bot): void {
   b.ready = s.t + gunOf(b).reload;
   note(s, { k: 'reload', t: s.t, by: b.i });
 }
+
+/** Parte do pente que basta para mais uma briga, e a quantos metros o inimigo que o time conhece ainda pode vir atrás. */
+const ENOUGH = 0.35;
+const NEAR_THREAT_M = 25;
 
 /** Com menos balas que isto não vale cortar a recarga, nem brigar. */
 const CUT_AMMO = 4;
