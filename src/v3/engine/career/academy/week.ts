@@ -12,8 +12,8 @@ import { getAcademyLoan } from '../depth/deals.ts';
 import { hash01 } from '../depth/state.ts';
 import { absWeek, book, clubById, getUserClub, pushInbox, pushNews, shiftBoard, updateUserPlayers, winProbability } from '../shared.ts';
 import type { FmCareerState } from '../types.ts';
-import { academyDesk, academyFive, academyWorld, fillAcademy, fivePower, growKids, kidLog, mapEdge, openAcademies, patchKid, setKid, trainMap, withDesk } from './desk.ts';
-import { askForChance, coverAcademy, expireOffers, releaseKid, rivalsPromote, rollKidOffer } from './trade.ts';
+import { academyDesk, academyFive, academySize, academyWorld, coverAcademy, fillAcademy, fivePower, growKids, kidLog, mapEdge, openAcademies, patchKid, setKid, trainMap, withDesk } from './desk.ts';
+import { askForChance, expireOffers, releaseKid, rivalsPromote, rollKidOffer } from './trade.ts';
 import type { AcademyStar, AcademyTitle } from './types.ts';
 import { groupOf, pairingOf, playAcademyWeek, rivalKid, strengths, turnKids, weekRng } from './world.ts';
 import type { AcademyPhase } from './world.ts';
@@ -129,7 +129,7 @@ function ageOut(state: FmCareerState): FmCareerState {
 function turnYear(state: FmCareerState): FmCareerState {
   const abs = absWeek(state) + 1, log = Object.fromEntries(state.academy.map((p) => [p.id, { ...kidLog(state, p), from: p.overall, mine: 0, maps: 0, sum: 0 }]));
   const turned = withDesk(state, { kids: log });
-  const world = turnKids(state, turned.academies!, abs), room = state.academy.length < 8 ? 2 : 0;
+  const world = turnKids(state, turned.academies!, abs), room = academySize(state) < 8 ? 2 : 0;
   const filled = fillAcademy({ ...turned, academies: world }, world, abs, room);
   // A virada soma um ano a todo mundo, e quem acabou de chegar ainda não fez aniversário.
   const came = new Set(filled.came.map((p) => p.id));

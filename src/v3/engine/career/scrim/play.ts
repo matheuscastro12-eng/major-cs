@@ -13,7 +13,7 @@ import { absWeek, benchOf, clubById, drawKey, getUserClub, lineupStrength, mean,
 import type { FmCareerState } from '../types.ts';
 import { playOf } from '../depth/ownPlays.ts';
 import { callDrills, learnCalls } from '../callDrill.ts';
-import { closeDate, scrimDates, validSetup } from './room.ts';
+import { closeDate, scrimDates, soundSetup } from './room.ts';
 import { tierOf } from './groups.ts';
 import { repsOf, simulateScrim, spotsOf } from './sim.ts';
 import type { ScrimInput, ScrimSim } from './sim.ts';
@@ -44,14 +44,6 @@ function fiveOf(club: RealClub, setup: ScrimSetup): RealPlayer[] {
   return sub ? starters.map((p) => (p.id === setup.bench!.outId ? sub : p)) : starters;
 }
 
-/** O combinado ainda serve? A jogada pode ter saído do livro e alguém do elenco: aí o treino vira o do livro inteiro. */
-function setupNow(state: FmCareerState, mapId: MapId, setup: ScrimSetup): ScrimSetup {
-  if (validSetup(state, mapId, setup)) return setup;
-  const next: ScrimSetup = { ...setup, aim: 'BOOK' };
-  for (const key of ['playId', 'pair', 'bench'] as const) delete next[key];
-  return next;
-}
-
 /** Tudo o que o treino de um dia usa. A tela ao vivo e a agenda chegam ao mesmo placar. */
 export function scrimInput(state: FmCareerState, day: number, mapId: MapId, opponent: RealClub, setup: ScrimSetup = USUAL): ScrimInput {
   const book = getMapPlaybook(state, mapId);
@@ -68,7 +60,7 @@ export function scrimOf(state: FmCareerState, day: number): { input: ScrimInput;
   const opponent = block?.scrim && block.opponentId ? clubById(state, block.opponentId) : undefined;
   if (!opponent) return null;
   const mapId = block.mapId ?? state.selectedMapId;
-  const setup = setupNow(state, mapId, block.scrim!), input = scrimInput(state, day, mapId, opponent, setup);
+  const setup = soundSetup(state, mapId, block.scrim!), input = scrimInput(state, day, mapId, opponent, setup);
   return { input, sim: simulateScrim(input), opponent, mapId, setup };
 }
 
@@ -111,7 +103,7 @@ function learnAim(state: FmCareerState, mapId: MapId, setup: ScrimSetup, total: 
 
 /** Joga contra outro time. O placar não vale ranking: fica o que se aprendeu, e o que cada um viu do outro. */
 export function playAgainst(state: FmCareerState, day: number, mapId: MapId, opponent: RealClub, block: TrainingBlock): FmCareerState {
-  const setup = setupNow(state, mapId, block.scrim ?? USUAL);
+  const setup = block.scrim ? soundSetup(state, mapId, block.scrim) : USUAL;
   const input = scrimInput(state, day, mapId, opponent, setup);
   const { start, rounds, score, lines } = simulateScrim(input);
   // Adversário forte ensina mais.

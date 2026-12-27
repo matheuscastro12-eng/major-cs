@@ -48,7 +48,7 @@ function retarget(state: FmCareerState, from: string, to?: string): FmCareerStat
   const all = (blocks: WeekBlocks) => blocks.map(swap) as WeekBlocks;
   const { schedule, scrimRoom } = getDepth(state), plan = state.workPlan?.schedule;
   return withDepth(plan ? { ...state, workPlan: { ...state.workPlan!, schedule: { ...plan, blocks: all(plan.blocks) } } } : state, {
-    schedule: { ...schedule, blocks: all(schedule.blocks) }, ...(scrimRoom && { scrimRoom: { ...scrimRoom, dates: scrimRoom.dates.map((d) => ({ ...d, before: swap(d.before) })) } }),
+    schedule: { ...schedule, blocks: all(schedule.blocks), ...(schedule.back && { back: schedule.back.map((b) => ({ ...b, block: swap(b.block) })) }) }, ...(scrimRoom && { scrimRoom: { ...scrimRoom, dates: scrimRoom.dates.map((d) => ({ ...d, before: swap(d.before) })) } }),
   });
 }
 

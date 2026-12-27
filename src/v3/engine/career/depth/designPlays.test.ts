@@ -6,6 +6,7 @@ import type { Play } from '../../../data/plays.ts';
 import type { MapId, Side } from '../../../types.ts';
 import { makeRng } from '../../../../engine/rng.ts';
 import { blankPlay, changeOf, fitPlay, hoursOf, isSoundPlay, NADE_KINDS, nextSpots, OWN_LIMIT, SIDE_KINDS, sideSpots, siteSpot, studyPlay, walks, WAY_LIMIT } from '../../playDesign.ts';
+import { swapToday } from './staff.ts';
 import * as F from '../fmCareer.ts';
 import { career, quiet } from './testKit.ts';
 
@@ -40,6 +41,15 @@ describe('jogadas do técnico no save', () => {
     expect(F.getWeeklySchedule(gone).blocks[day].playId).toBeUndefined();
     // A agenda inteira continua aceita: um dia com jogada apagada recusava a semana toda.
     expect(F.setWeeklySchedule(gone, [...F.getWeeklySchedule(gone).blocks])).not.toBe(gone);
+  });
+  it('a jogada mudada na semana da folga também vale no treino que volta na segunda', () => {
+    const play = playsOf('de_mirage', 'TR').find((p) => bookOf(s, p).includes(p.id) && p.id !== F.weakestPlay(s, 'de_mirage'))!, day = F.openDays(s)[1];
+    const resting = swapToday(F.bookPlay(s, play.id, day), day, { ...F.getWeeklySchedule(s).blocks[day], kind: 'DESCANSO', scrim: undefined, opponentId: undefined, playId: undefined });
+    const back = (state: F.FmCareerState) => F.getWeeklySchedule(state).back!.find((b) => b.day === day)!.block.playId;
+    expect(back(resting)).toBe(play.id);
+    const edited = F.saveDesign(resting, { ...F.drawnNow(resting, play), name: 'Outra hora', tempo: play.tempo === 'fast' ? 'late' : 'fast' }, { edit: play.id });
+    expect(back(edited)).toBe(own(edited).id);
+    expect(back(F.dropPlay(resting, play.id))).toBeUndefined();
   });
   it('mudar uma da casa põe a cópia no lugar dela, custa domínio, e a original volta', () => {
     const play = playsOf('de_mirage', 'TR')[1], book = F.getMapPlaybook(s, 'de_mirage');

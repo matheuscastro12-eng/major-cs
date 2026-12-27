@@ -70,6 +70,10 @@ export function validSetup(state: FmCareerState, mapId: MapId, s: ScrimSetup): b
   if (s.aim === 'BENCH') return !!s.bench && five.includes(s.bench.outId) && scrimBench(state).some((p) => p.id === s.bench!.inId);
   return true;
 }
+/** O mesmo treino, só com o livro do mapa. */
+export const plainSetup = ({ open, hour, calls }: ScrimSetup): ScrimSetup => ({ aim: 'BOOK', open, hour, ...(calls && { calls }) });
+/** O combinado como vale hoje: se a dupla, o reserva ou a jogada já não servem, treina o livro. */
+export const soundSetup = (state: FmCareerState, mapId: MapId, s: ScrimSetup): ScrimSetup => (validSetup(state, mapId, s) ? s : plainSetup(s));
 export const scrimAims = (state: FmCareerState): ScrimAim[] =>
   ['BOOK', 'PLAY', 'CALLS', 'PISTOL', 'RETAKE', 'ECO', 'PAIR', ...(scrimBench(state).length ? ['BENCH' as const] : [])];
 
@@ -177,10 +181,12 @@ export function dropBroken(state: FmCareerState): FmCareerState {
 
 /** A data tomou o dia de uma semana só: a agenda que se repete volta. */
 export function returnDays(state: FmCareerState): FmCareerState {
-  const { dates } = getRoom(state);
-  if (!dates.length) return state;
-  const now = dates.reduce((s, d) => (blockOn(s, d.day).scrim ? putBlock(s, d.day, d.before) : s), state);
-  return patchRoom(now, { dates: [] });
+  const { dates } = getRoom(state), { back = [] } = getDepth(state).schedule;
+  if (!dates.length && !back.length) return state;
+  const now = back.reduce((s, b) => putBlock(s, b.day, b.block), dates.reduce((s, d) => (blockOn(s, d.day).scrim ? putBlock(s, d.day, d.before) : s), state));
+  const schedule = { ...getDepth(now).schedule };
+  delete schedule.back;
+  return patchRoom(withDepth(now, { schedule }), { dates: [] });
 }
 
 /** Segunda: a lista de cada grupo fecha, e a conversa começa de novo. */
