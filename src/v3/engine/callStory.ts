@@ -64,7 +64,7 @@ export function callLines(m: LiveMatchState, call: CallRecord): CallLine[] {
     if (!over) {
       const going = call.orders.filter((o) => o.duty !== 'HOLD'), out = going.filter((o) => !o.way && o.mood !== 'STUBBORN').length;
       if (call.doneAt !== undefined) add('done', 'flat', 'live.callDone');
-      else add('doing', 'wait', going.length ? 'live.callOut' : 'live.callPatience', { out, total: going.length });
+      else add('doing', 'wait', going.length ? 'live.callOut' : call.call === 'ROTACAO_CEDO' ? 'live.callNoise' : 'live.callPatience', { out, total: going.length });
     }
     if (side === 'TR' && call.site && !call.planted && !blind && call.arrivedAt !== null) add('there', !call.foesThere || call.foesThere < 2 ? 'good' : call.foesThere > 2 ? 'bad' : 'flat', call.foesThere ? 'live.callMet' : 'live.callEmpty', { site, count: call.foesThere });
   } else if (call.planted) {
@@ -103,7 +103,7 @@ const HEARD = [['LATE', 'live.callLateMen', 'wait'], ['DUEL', 'live.callDuel', '
 export function callWhy(call: CallRecord): (CallText & { tone: CallTone }) | null {
   if (call.won === null || !call.swing || call.call === 'SAVE' || !call.orders.some((o) => o.mood)) return null;
   const { kills, deaths } = call.swing, tone: CallTone = kills > deaths ? 'good' : kills < deaths ? 'bad' : 'flat';
-  const missed = call.orders.filter((o) => o.mood === 'STUBBORN' || o.mood === 'DEAF' || o.way).length;
+  const missed = call.orders.filter((o) => o.mood === 'STUBBORN' || o.mood === 'DEAF' || o.way || o.lost).length;
   const key = !call.won && call.heat && call.heat >= KNOWN_HEAT ? 'live.why.known' : !call.won && missed >= 2 ? 'live.why.apart' : call.won && call.fit === 1 ? 'live.why.right' : !call.won && call.fit === -1 ? 'live.why.wrong' : 'live.why.trade';
   return { tone, key, params: { kills, deaths, missed } };
 }

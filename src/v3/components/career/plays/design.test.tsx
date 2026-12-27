@@ -46,6 +46,15 @@ describe("o desenho da jogada", () => {
     expect(ready).toMatch(/chance no round/);
   });
 
+  it("lado que já tem o limite de jogadas não deixa salvar outra, e diz por quê", () => {
+    let full = s;
+    for (let i = 0; i < 4; i++) full = F.saveDesign(full, { ...F.drawnNow(full, palace), name: `Cópia ${i}` }, { copy: palace.id });
+    expect(F.designsLeft(full, "de_mirage", "TR")).toBe(0);
+    const html = editor(full, { ...F.drawnNow(full, palace), name: "A quinta" }, { copy: palace.id });
+    expect(read(html)).toContain("Você já tem 4 jogadas suas neste lado");
+    expect(html).toMatch(/class="fm-cta" disabled/);
+  });
+
   it("todo aviso do assistente tem frase inteira nos dez idiomas", () => {
     const ids: IssueId[] = ["NAME", "SPOT", "START", "HOP", "LONG", "NADES", "OUT", "NO_ENTRY", "NO_BAIT", "NO_PUSH", "FEW", "NO_C4", "NO_ENTRY_MAN", "APART", "SOLO", "ALONE", "ONE_DOOR", "BARE", "NO_SMOKE", "BLIND", "SELF_FIRE",
       "DETOUR", "FAR_POST", "BUNCHED", "OPEN", "THIN", "SLOW_BACK", "COSTLY", "TOGETHER", "TWO_DOORS", "COVERED", "SMOKED"];
