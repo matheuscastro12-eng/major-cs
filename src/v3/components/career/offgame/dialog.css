@@ -1,0 +1,9 @@
+/* A noite do elenco toma a tela inteira. */
+dialog.og-dialog { position: fixed; inset: 0; width: 100%; max-width: none; height: 100dvh; max-height: none; margin: 0; padding: max(12px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)); overflow: auto; border: 0; background: var(--bg); color: var(--text); overscroll-behavior: contain; }
+.og-dialog::backdrop { background: var(--bg); }
+.og-dialog > header { display: flex; align-items: center; justify-content: space-between; gap: 16px; max-width: 1080px; min-height: 44px; margin: 0 auto 10px; }
+.og-dialog > header b { font: 700 20px/26px var(--font-display); }
+.og-dialog > header p { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin: 0; font: 500 14px/20px var(--font-ui); }
+.og-dialog :is(header, .og-dialog-note) button { min-height: 44px; padding: 0 16px; border: 1px solid var(--control-edge); border-radius: 4px; background: var(--panel); color: var(--text); font: 600 14px/20px var(--font-ui); cursor: pointer; }
+.og-dialog-note { max-width: 60ch; margin: 20vh auto; font: 500 16px/24px var(--font-ui); text-align: center; }
+@media (max-width: 620px) { dialog.og-dialog { padding-inline: 10px; } .og-dialog > header { gap: 8px; } }

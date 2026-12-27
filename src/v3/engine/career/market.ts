@@ -118,7 +118,7 @@ export function signFreeAgent(state: FmCareerState, freeAgentId: string, salaryK
   };
   const next = addToRoster({ ...state, freeAgents: state.freeAgents.filter((p) => p.id !== player.id) }, signed);
   return pushNews(
-    syncFinances(shiftChemistry(recordNegotiation(next, player, free, reply('ACEITA', null, `${player.nick} é nosso, sem taxa.`)), -2)),
+    syncFinances(shiftChemistry(recordNegotiation(next, player, free, reply('ACEITA', null, `${player.nick} é nosso, sem taxa.`)), -2, 'CHEGADA', player.nick)),
     { category: 'Mercado', title: `${player.nick} assina com ${club.name}`, body: `Chega livre. Vínculo de ${months} meses, ${formatMoneyK(salaryK)} por mês.` },
   );
 }
@@ -194,7 +194,7 @@ export function submitTransferBid(
   ));
   const verb = { COMPRA: 'Compra', TROCA: 'Troca', EMPRESTIMO: 'Empréstimo' }[offer.type];
   next = book(next, `${verb}: ${player.nick} (${seller.name})`, -offer.cashK, 'TRANSFERENCIA');
-  return pushNews(shiftChemistry(next, -4), {
+  return pushNews(shiftChemistry(next, -4, 'CHEGADA', player.nick), {
     category: 'Mercado',
     title: `OFICIAL: ${player.nick} é de ${user.name}`,
     body: `${offer.cashK ? `${formatMoneyK(offer.cashK)} à vista.` : 'Nada à vista.'}${swap ? ` ${swap.nick} foi na troca.` : ''}`,
@@ -257,7 +257,7 @@ export function toggleStarterStatus(state: FmCareerState, playerId: string): FmC
   const [up, down] = player.isStarter ? [partner, player] : [player, partner];
   const next = updateUserPlayers(state, (p) => (p.id === up.id ? { ...p, isStarter: true, morale: clamp(p.morale + 4, 0, 100) }
     : p.id === down.id ? { ...p, isStarter: false, morale: clamp(p.morale - 5, 0, 100) } : p));
-  return pushNews(shiftStarterBonds(shiftChemistry(next, -2), up, down), {
+  return pushNews(shiftStarterBonds(shiftChemistry(next, -2, 'TROCA', up.nick), up, down), {
     category: 'Equipe', title: `${up.nick} entra no time titular`, body: `${down.nick} vai para o banco.`,
   });
 }

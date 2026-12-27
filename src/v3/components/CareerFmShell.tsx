@@ -5,6 +5,7 @@ import { Icon } from "./CsIcons";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, useId } from "react";
 import type { ReactNode } from "react";
 import * as F from "../engine/career/fmCareer";
+import ChemScreen from "./career/chem/ChemScreen";
 import BaseScreen from "./career/base/BaseScreen";
 import BoardFinancePanel from "./career/BoardFinancePanel";
 import DemoRoomPanel from "./career/DemoRoomPanel";
@@ -20,7 +21,7 @@ import FmTournamentScreen from "./career/FmTournamentScreen";
 import Arrival from "./career/arrival/Arrival";
 import Campaign from "./career/campaign/Campaign";
 import Fired from "./career/job/Fired";
-import { arrivalStep, atStop, BASE_SUB, cupStepOf, fmHref, itemMissing, jobStepOf, parseFmHash, PHONE, SAVES, stopHref } from "./career/fmRoutes";
+import { arrivalStep, atStop, BASE_SUB, CHEM_SUB, cupStepOf, fmHref, itemMissing, jobStepOf, parseFmHash, PHONE, SAVES, stopHref } from "./career/fmRoutes";
 import type { PageId } from "./career/fmRoutes";
 import CareerView from "./career/CareerView";
 import { PAGE_NAME, pageName } from "./career/pageName";
@@ -272,7 +273,7 @@ function FmShell({
         ) : page === "olheiros" ? (
           <ScoutingPanel s={s} set={set} />
         ) : page === "vestiario" ? (
-          <LockerRoomPanel key={sub} s={s} set={set} focusId={sub} />
+          sub === CHEM_SUB ? <ChemScreen s={s} set={set} /> : <LockerRoomPanel key={sub} s={s} set={set} focusId={sub} />
         ) : page === "staff" && !sub ? (
           <StaffSchedulePanel s={s} set={set} />
         ) : page === "elenco" ? (

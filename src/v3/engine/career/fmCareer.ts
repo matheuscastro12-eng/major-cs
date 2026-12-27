@@ -22,6 +22,8 @@ import { computeHltvPostMatchSummary, createLiveMatchFromLineups, getOpponentSco
 import { simulateStatLines } from '../hltv/hltvEngine.ts';
 import { isUnread, keepUnread, readSave, writeSave } from '../storage.ts';
 import type { SaveStorage } from '../storage.ts';
+import { closeChemWeek, fileDuoTrades, matchBonds, openChem } from './chem/chem.ts';
+import { closeOutingWeek } from './offgame/outings.ts';
 import { clubPrizeK, reviewSeason } from './balance.ts';
 import { advanceBase, hintBase, tellFirsts } from './base/move.ts';
 import { cityOffer, moveCostK, rentK } from './base/rules.ts';
@@ -142,6 +144,15 @@ export {
 } from './living.ts';
 
 export * from './depth/index.ts';
+export { callHearing, chemLedger, chemOf, duoMean, matchBonds, readPairs, STRANGE, TOGETHER_DAYS, togetherDays, USUAL_CHEMISTRY, WORKED_CHEMISTRY } from './chem/chem.ts';
+export type { PairLevel, PairRead, PairTip, PairWhy } from './chem/chem.ts';
+export type { ChemNote, ChemWhy } from './chem/types.ts';
+export { OUTING_IDS, OUTINGS } from './offgame/catalog.ts';
+export {
+  dropOuting, gameSetup, knownTaste, MAX_OUTINGS, outingBlock, outingDays, outingFade, outingForecast, outingLevel, outingToday, outingToll, planOuting, runOuting, setOutingAuto, STAFF_SCORE, suggestGuests, TWIST_TOLL, weekOutings,
+} from './offgame/outings.ts';
+export type { OutingBlock } from './offgame/outings.ts';
+export type { OutingDay, OutingId, OutingNight, OutingPlan, Taste } from './offgame/types.ts';
 export { canCallSale, canJourney, CLOSE_TEAM, clubOffers, currentCalls, decideSquad, DIFFICULTIES, difficultyOf, eventOdds, firstDayWaits, goalRank, openFirstDay, previewCalls, SHORT_CONTRACT, skipFirstDay, squadReport } from './firstDay.ts';
 export type { CallsPreview, ClubOffer, Difficulty, EventOdds, Finding, RivalOdds, SquadCalls, SquadRead, SquadReport } from './firstDay.ts';
 export { chancePoints } from './chance.ts';
@@ -289,7 +300,9 @@ export function createFmCareer(clubIdOrCustom: string, options: CreateFmCareerOp
   const started = openWorldRumors(withDepth(club.building ? opened : sendWelcomeInbox(opened), { shelf: shelved.shelf }));
   const told = tellShelf(started, shelved.shelf, (p) => priceRange(started, p)?.[0] ?? 0);
   const settled = told.base ? book(told, `Instalação da sede: ${VENUE_THEMES[city!.venue].city}`, -moveCostK(told, city!.id), 'SEDE') : told;
-  const ready = club.building ? openRebuild(settled, org?.id ?? null) : settled;
+  // O clube de sempre já joga junto. Quem foi montado agora começa sem se conhecer.
+  const met = openChem(settled, customClub || org ? 'NOVOS' : 'LINHA');
+  const ready = club.building ? openRebuild(met, org?.id ?? null) : met;
   return { ...ready, diary: createDiary(ready) };
 }
 
@@ -341,6 +354,7 @@ export function takeJob(state: FmCareerState, clubId: string): FmCareerState {
   // O celular do clube novo já abre sabendo quem quer vir junto.
   next = { ...next, immersion: { ...carryStory(state, freshPhone(next)).immersion, graffiti, stickers, pickem, hall: wearJersey(hall, club, state.season) } };
   next = shiftRivalry(tellNewJob(sendWelcomeInbox(next), old), old.id, GRUDGE, `${old.name} demitiu o técnico que hoje está em ${club.name}.`);
+  next = openChem(next, 'LINHA');
   return openFirstDay({ ...next, diary: createDiary(next) });
 }
 
@@ -457,7 +471,7 @@ function advanceBootcamp(state: FmCareerState): FmCareerState {
     })),
   }));
   next = {
-    ...shiftChemistry(next, BOOTCAMP_GAIN.chemistry),
+    ...shiftChemistry(next, BOOTCAMP_GAIN.chemistry, 'BOOTCAMP'),
     weeklyPlan: {
       ...next.weeklyPlan,
       proficiency: { ...proficiency, utility: clamp(proficiency.utility + BOOTCAMP_GAIN.utility, 0, 100), retake: clamp(proficiency.retake + BOOTCAMP_GAIN.retake, 0, 100) },
@@ -596,7 +610,7 @@ function applyUserResult(state: FmCareerState, tournament: Tournament, opponent:
   };
   next = { ...next, matchHistory: [record, ...next.matchHistory].slice(0, 300) };
   // Ganhar de quem estava acima vale mais para a diretoria, e a zebra vale mais ainda. O título vale à parte.
-  next = shiftBoard(shiftChemistry(next, won ? 1 : -1), zebra.board + (won ? 1 + (1 - expected) * 2 : -expected * 3));
+  next = shiftBoard(shiftChemistry(next, won ? 1 : -1, won ? 'VITORIA' : 'DERROTA'), zebra.board + (won ? 1 + (1 - expected) * 2 : -expected * 3));
   if (title && !isMajor) next = shiftBoard(next, TITLE_BOARD[tournament.tier]);
   if (last) {
     next = pushNews(next, {
@@ -712,7 +726,7 @@ export function startFmCareerMatch(input: FmCareerState, mapId?: MapId): FmCaree
       ...(series.bestOf > 1 && { series: { bestOf: series.bestOf, map: series.maps.length + 1, user: won, opponent: series.maps.length - won } }),
     },
     psychologistLevel: staffLevel(state, 'PSICOLOGO'),
-    teamwork: getTeamworkBonus(state),
+    teamwork: { ...getTeamworkBonus(state), ...matchBonds(state) },
     prep: matchPrep(state, opponent, map, hit),
     plan: livePlan(state, opponent, map, hit),
     odds,
@@ -799,7 +813,7 @@ export function finishFmCareerMatch(state: FmCareerState, match: LiveMatchState)
   const reasons = match.roundLog.map((r) => r.reason);
   // O que o banco chamou neste mapa entra na conta de quem ouviu que o servidor era dele.
   const calls = benchCalls(match);
-  const charged = settleStories(creditBenchCalls(keepMapMoments(played, tournament, fixture, match), calls), { calls, map: mapDisplayName(match.mapId) });
+  const charged = settleStories(creditBenchCalls(keepMapMoments(fileDuoTrades(played, match.teamwork?.trades), tournament, fixture, match), calls), { calls, map: mapDisplayName(match.mapId) });
   return recordMap(charged, tournament, opponent, fixture, series, {
     mapId: match.mapId, scoreUser: getUserScore(match), scoreOpponent: getOpponentScore(match), playedLive: true, rounds, reasons,
     tallies: tallyMap(state, match.mapId, { rounds, reasons }, match.id, match.roundLog),
@@ -1007,11 +1021,6 @@ export function moraleWeek(state: FmCareerState): { now: number; games: number |
 }
 const rust = (level: number) => level - Math.max(0, level - BASIC_SKILL) * RUST;
 
-/** Sozinho, o grupo chega ao normal do circuito. Dali em diante é trabalho: o assistente, as conversas e as vitórias. */
-const USUAL_CHEMISTRY = 70, WORKED_CHEMISTRY = 90;
-const chemistryDrift = (state: FmCareerState): number =>
-  Number(state.chemistry < USUAL_CHEMISTRY) + (state.chemistry < WORKED_CHEMISTRY ? Math.ceil(staffLevel(state, 'ASSISTENTE_TATICO') / 2) : 0);
-
 /** Chance semanal, por ponto de distância, de um mapa andar um ponto de volta ao nível do quinteto. */
 const MAP_PULL = 0.035;
 
@@ -1154,7 +1163,7 @@ function closeSettledWeek(state: FmCareerState): FmCareerState {
   let next = sendMajorInvites(simulateRivalMatches(awardSpots(closeCompetitions({ ...state, liveMatch: null, series: null }))));
   next = settleMaps(developPlayers(next));
   next = advanceBootcamp(next);
-  next = shiftChemistry(next, chemistryDrift(next));
+  next = closeChemWeek(next);
   next = settleLoans(next);
   next = expireWorkPlan(closeDepthWeek(advanceScouting(next)));
   next = endHeldContracts(checkRankMilestone(next));
@@ -1186,7 +1195,7 @@ export const stepCareerDay = (state: FmCareerState): DayStep => stepDay(state, {
 export function advanceCareerWeek(state: FmCareerState): FmCareerState {
   if (state.liveMatch && !state.liveMatch.finished) return state;
   // A agenda da semana vem antes do jogo que ela prepara.
-  const trained = runWeeklySchedule(state);
+  const trained = closeOutingWeek(runWeeklySchedule(state));
   const settled = trained.liveMatch ? finishFmCareerMatch(trained, trained.liveMatch) : trained;
   // As notícias dos outros saem no dia delas, como no relógio diário: até sábado, antes do jogo; domingo, antes de a semana fechar.
   const monday = firstDayOf(absWeek(state));

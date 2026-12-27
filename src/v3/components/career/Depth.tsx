@@ -1,7 +1,9 @@
-import { useI18n, td, tk, formatNumber } from "../../i18n";
+import { useI18n, td, tk } from "../../i18n";
 import { keys, signed } from "./fmText";
 import { moneyK } from "./fmWeek";
 import { useState } from "react";
+import { chemHref } from "./chem/chemText";
+import "./chem/chem.css";
 import * as F from "../../engine/career/fmCareer";
 import { ageText } from "../../data/realTeams";
 import type { RealPlayer } from "../../data/realTeams";
@@ -219,6 +221,17 @@ function PromiseStakes({ s, id, kind }: { s: F.FmCareerState; id: string; kind: 
     </ul>
   );
 }
+/** A química resumida, com a porta para a página dela. */
+function ChemDoor({ s }: { s: F.FmCareerState }) {
+  const { t } = useI18n(), pairs = F.readPairs(s), nick = (id: string) => F.getUserClub(s).players.find((p) => p.id === id)?.nick ?? "", name = (p: F.PairRead) => `${nick(p.aId)} × ${nick(p.bId)}`;
+  return (
+    <div className="ch-door">
+      <strong>{Math.round(s.chemistry)}</strong>
+      <p><b>{t("chem.title")}</b>{pairs.length > 1 && t("chem.door", { best: name(pairs[0]), worst: name(pairs[pairs.length - 1]) })}</p>
+      <a className="fm-cta" href={chemHref}>{t("chem.open")}</a>
+    </div>
+  );
+}
 export function LockerRoomPanel({ s, set, focusId = "" }: Props & { focusId?: string }) {
   const { t } = useI18n();
   const r = F.getLockerRoomSnapshot(s),
@@ -235,6 +248,7 @@ export function LockerRoomPanel({ s, set, focusId = "" }: Props & { focusId?: st
   return (
     <div className="depth">
       <h1>{t("depth.vestiario", { mood: td(r.mood) })}</h1>
+      <ChemDoor s={s} />
       <div className="st-room">
         <People s={s} focusId={focusId} />
         <Ledger s={s} />
@@ -250,18 +264,6 @@ export function LockerRoomPanel({ s, set, focusId = "" }: Props & { focusId?: st
               <b>{td(g.label)}</b> · {g.memberIds.map(nick).join(", ")} ·{" "}
               {g.affinity}%
             </p>
-          ))}
-          <h2>{t("depth.duplasBonusEmPP")}</h2>
-          {r.pairs.map((p) => (
-            <div className="drow" key={p.aId + p.bId}>
-              <b>
-                {nick(p.aId)} × {nick(p.bId)}
-              </b>
-              <span>
-                {td(p.label)} · {p.affinity}%
-              </span>
-              <small>{t("depth.tradeFlash", { tradeKillBonus: formatNumber(p.tradeKillBonus), flashAssistBonus: formatNumber(p.flashAssistBonus) })}</small>
-            </div>
           ))}
         </section>
         <section>

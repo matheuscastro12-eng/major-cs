@@ -6,7 +6,7 @@ import { LANE_METRES } from '../data/laneLengths.ts';
 import { OPPONENT_LINEUPS } from '../data/initialState.ts';
 import type { Play, PlayKind } from '../data/plays.ts';
 import type {
-  BuyType, CallDuty, CallRecord, CareerState, CircuitStage, ClubInfo, CoachChoice, CoachState, CoachTimeoutSpeech, EmotionalState, GuideDuty, HighlightKind, LethalNade, LiveComm, LiveMatchState,
+  BuyType, CallDuty, CallRecord, CareerState, CareerTeamwork, CircuitStage, ClubInfo, CoachChoice, CoachState, CoachTimeoutSpeech, EmotionalState, GuideDuty, HighlightKind, LethalNade, LiveComm, LiveMatchState,
   LiveContact, LiveQuickCall, LiveUnit, MapId, MapMeta, NerveEvent, PlanMove, PlayerAttributes, PlayerRole, PlayMastery, PlayStyleId, PrepCard, RoundEndReason, RoundOrders, Side, TacticalPlan, TeamBoard, UnitGuide,
   TeamworkBonus, UnitMatchStats, UtilityId, VenueContext, WeaponId,
 } from '../types.ts';
@@ -679,6 +679,13 @@ function respectAngles(m: LiveMatchState, meta: MapMeta): LiveUnit[] {
   });
 }
 
+const duoKey = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
+/** Pontos de troca entre estes dois. Sem conta própria da dupla, a média do time. */
+const duoBonus = (teamwork: CareerTeamwork, a: string, b: string): number => teamwork.duos?.[duoKey(a, b)] ?? teamwork.tradeKillBonus;
+/** O que a dupla soma à chance de ir buscar a troca: um quinto para mais ou para menos nas pontas. */
+const chaseBonus = (m: LiveMatchState, mate: LiveUnit, fallen: LiveUnit): number =>
+  (m.teamwork?.duos && isUserUnit(m, mate) ? duoBonus(m.teamwork, mate.id, fallen.id) * 0.025 : 0);
+
 /** Companheiro caiu ali perto: quem está livre vai buscar a troca. Na execução e na retomada, passa por ali a caminho do bomb. */
 function seekTrade(m: LiveMatchState, victim: LiveUnit, rng: Rng): void {
   const spot = nodeOf(victim);
@@ -687,7 +694,7 @@ function seekTrade(m: LiveMatchState, victim: LiveUnit, rng: Rng): void {
     .sort((a, b) => metresTo(m, a, spot) - metresTo(m, b, spot))[0];
   // Quem retoma não espera mais ninguém depois da primeira morte.
   if (m.c4State === 'planted' && victim.side === 'CT') m.retakeGo = true;
-  if (!mate || isSaving(m, mate.side) || rng() > tradeChance(mate.attributes, m.roundPhase === 'setup' ? 0.7 : 0.6)) return;
+  if (!mate || isSaving(m, mate.side) || rng() > tradeChance(mate.attributes, m.roundPhase === 'setup' ? 0.7 : 0.6) + chaseBonus(m, mate, victim)) return;
   if (m.roundPhase === 'setup') {
     // Quem vai trocar não para na quina.
     m.openerId = mate.id;
@@ -2286,13 +2293,26 @@ const MULTI_KILL_LINES: Record<number, (nick: string) => string[]> = {
   5: (n) => [`ACE! ACE DE ${n.toUpperCase()}!`, `Os cinco! ${n} apaga o time inteiro!`],
 };
 
+/** A dupla entrosada o suficiente para a narração notar. */
+const TIGHT_DUO = 3;
+/** Guarda quem trocou quem. Na primeira troca de uma dupla entrosada, a narração conta de onde ela vem. */
+function noteDuoTrade(m: LiveMatchState, killer: LiveUnit, fallenId: string): void {
+  if (!m.teamwork?.duos || !isUserUnit(m, killer) || killer.id === fallenId) return;
+  const key = duoKey(killer.id, fallenId), { trades = {} } = m.teamwork;
+  m.teamwork = { ...m.teamwork, trades: { ...trades, [key]: (trades[key] ?? 0) + 1 } };
+  const fallen = m.units.find((u) => u.id === fallenId);
+  if (!trades[key] && fallen && duoBonus(m.teamwork, killer.id, fallenId) >= TIGHT_DUO) say(m, 'CASTER', [`${killer.nick} troca ${fallen.nick} na hora. Esses dois se conhecem.`]);
+}
+
 /** Troca, tilt, narração e situação de clutch. Não usa o rng da partida. */
 function registerKill(
   m: LiveMatchState, killer: LiveUnit, victim: LiveUnit, headshot: boolean, assistId: string | null,
 ): void {
   const t = m.roundElapsedSec;
   for (const k of m.roundKills) {
-    if (k.killerId === victim.id && t - k.t <= TRADE_SECONDS) k.traded = true;
+    if (k.killerId !== victim.id || t - k.t > TRADE_SECONDS) continue;
+    k.traded = true;
+    noteDuoTrade(m, killer, k.victimId);
   }
   m.roundKills.push({ t, killerId: killer.id, victimId: victim.id, assistId, weapon: killer.weapon, headshot, traded: false });
   if (headshot) killer.stats.headshots++;
@@ -2356,10 +2376,10 @@ const userEdge = (m: LiveMatchState, foe?: LiveUnit | null): number => benchLogi
  * Pontos percentuais do entrosamento das duplas neste duelo: a troca vale contra quem acabou de matar um companheiro;
  * a flash, quando o time entra no bomb (execução de TR ou retomada de CT); o clutch, para o último vivo.
  */
-function teamworkEdge(m: LiveMatchState, teamwork: TeamworkBonus | undefined, unit: LiveUnit, enemy: LiveUnit): number {
+function teamworkEdge(m: LiveMatchState, teamwork: CareerTeamwork | undefined, unit: LiveUnit, enemy: LiveUnit): number {
   if (!teamwork) return 0;
-  const trade = m.roundKills.some((k) => k.killerId === enemy.id && m.roundElapsedSec - k.t <= TRADE_SECONDS);
-  return (trade ? teamwork.tradeKillBonus : 0) + (isEntering(m, unit.side) ? teamwork.flashAssistBonus : 0)
+  const fallen = m.roundKills.findLast((k) => k.killerId === enemy.id && m.roundElapsedSec - k.t <= TRADE_SECONDS);
+  return (fallen ? duoBonus(teamwork, unit.id, fallen.victimId) : 0) + (isEntering(m, unit.side) ? teamwork.flashAssistBonus : 0)
     + (m.clutch?.unitId === unit.id ? teamwork.clutchBonus ?? 0 : 0);
 }
 
@@ -3116,7 +3136,7 @@ export interface LineupMatchSetup {
   venueContext?: VenueContext;
   antiStrat?: { label: string; bonus: number };
   psychologistLevel?: number;
-  teamwork?: TeamworkBonus;
+  teamwork?: CareerTeamwork;
   rivalTeamwork?: TeamworkBonus;
   playbook?: LiveMatchState['playbook'];
   board?: TeamBoard;

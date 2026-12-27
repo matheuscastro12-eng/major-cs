@@ -491,6 +491,8 @@ export function noteText(s: F.FmCareerState, n: FmDiaryNote): string {
       return t("fm.note.stayKept");
     case "TALK_LEAKED":
       return t("fm.note.leaked", { nick });
+    case "OUTING":
+      return t("fm.note.outing", { what: t(`chem.out.${n.refId}` as TranslationKey) });
     case "MATCH_WON":
     case "MATCH_LOST": {
       const m = s.matchHistory.find((x) => x.id === n.refId);

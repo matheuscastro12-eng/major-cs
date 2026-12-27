@@ -6,7 +6,7 @@ import * as F from "../../engine/career/fmCareer";
 import { getFmDesk } from "../../engine/career/pressDesk";
 import { playName } from "../../engine/plays";
 import { portalName, portalNameAt } from "../portal/portalName";
-import { arrivalStep, BASE_SUB, cupStepOf, fmHref, parseFmHash, RIVAL } from "./fmRoutes";
+import { arrivalStep, BASE_SUB, CHEM_SUB, cupStepOf, fmHref, parseFmHash, RIVAL } from "./fmRoutes";
 import type { PageId } from "./fmRoutes";
 import { mailSubject, tagOf } from "./fmText";
 
@@ -49,6 +49,7 @@ export function pageName(s: F.FmCareerState, hash: string): string {
     if (mail) return mailSubject(s, mail);
   }
   if (page === "tatica" && playById(item)) return t(playName(item));
+  if (page === "vestiario" && sub === CHEM_SUB) return t("chem.title");
   if (page === "diretoria" && sub === BASE_SUB) return t("sede.title");
   if (page === "staff" && sub) return t("tactics.treinoDaSemana");
   if (page === "sala" && sub === RIVAL) return F.getNextFmOpponent(s)?.name ?? t(PAGE_NAME.sala);

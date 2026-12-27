@@ -40,6 +40,9 @@ const portal = (id: string, from: string | null) => (story(id) || (from !== null
 /** A sede pedida na própria Diretoria também tem volta. De uma cidade a outra, a volta segue a mesma. */
 const board = (id: string, from: string | null) => (/^sede(\/|$)/.test(id) && !/^sede(\/|$)/.test(from ?? "") ? "inner" : null);
 
+/** A química é página de dentro do Vestiário, pedida de onde for. Um jogador do elenco abre por cima. */
+const room = (id: string, from: string | null) => (id !== "quimica" ? "away" : from !== "quimica" ? "inner" : null);
+
 /**
  * O que abre por cima da página em que a pessoa está, em vez de tirá-la dela: ver um item, resolver e voltar.
  * O que falta aqui é página. Regras em `over.ts`; quem desenha cada endereço da carreira é `career/CareerView.tsx`.
@@ -51,7 +54,7 @@ export const OVER: Over = {
   // Jogador de fora. A mesa de negociação toma a tela, e leilão e empréstimo moram na lista do Mercado.
   "carreira/mercado": (id) => (/^(mesa|disputa|cedido|teste)-/.test(id) ? null : "any"),
   "carreira/inbox": "away",
-  "carreira/vestiario": "away",
+  "carreira/vestiario": room,
   // Uma jogada. O mapa, o veto e o treino são a própria página.
   "carreira/tatica": (id) => (/\/.+-/.test(id) ? "away" : null),
   // Um dia de treino. A semana inteira mora em Tática e treino.

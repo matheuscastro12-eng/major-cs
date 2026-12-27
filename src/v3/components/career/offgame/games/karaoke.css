@@ -1,0 +1,21 @@
+/* Palco: tudo é desenhado no canvas; por cima, as duas metades são os botões. */
+.og-karaoke-stage { position: absolute; inset: 0; }
+.og-karaoke-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.og-karaoke .og-karaoke-stage button { position: absolute; inset: 0 50% 0 0; display: flex; align-items: flex-end; justify-content: center; min-height: 0; height: auto; padding: 0; border: 0; border-radius: 0; background: none; color: #fff; box-shadow: none; opacity: 1; translate: none; cursor: pointer; touch-action: none; -webkit-tap-highlight-color: transparent; }
+.og-karaoke .og-karaoke-stage button[data-lane="1"] { inset: 0 0 0 50%; }
+.og-karaoke-stage button:focus-visible { outline: 3px solid #fff; outline-offset: -6px; }
+.og-karaoke-stage button > span { display: flex; align-items: flex-end; gap: 10px; position: absolute; bottom: 0; right: min(105px, 31cqi); translate: 50% 0; }
+.og-karaoke-stage button[data-lane="1"] > span { right: auto; left: min(105px, 31cqi); translate: -50% 0; }
+.og-karaoke-stage .og-kit-face { width: 88px; }
+.og-karaoke-stage b { display: grid; gap: 4px; justify-items: start; padding-bottom: 14px; font: 800 26px/28px var(--font-display); }
+.og-karaoke-stage em { position: absolute; bottom: 146px; right: min(105px, 31cqi); translate: 50% 0; padding: 2px 12px; border-radius: 4px; background: #f4f7fc; color: #170f24; font: 800 20px/28px var(--font-display); white-space: nowrap; pointer-events: none; animation: og-karaoke-pop 480ms var(--m-out) both; }
+.og-karaoke-stage button[data-lane="1"] em { right: auto; left: min(105px, 31cqi); translate: -50% 0; }
+.og-karaoke-stage em[data-hit="perfect"] { background: #69dda9; }
+@keyframes og-karaoke-pop { from { transform: scale(.8); } 60% { opacity: 1; } to { opacity: 0; transform: translateY(-26px); } }
+@container (width < 620px) {
+  .og-karaoke-stage .og-kit-face { width: 66px; }
+  .og-karaoke-stage button > span { gap: 4px; }
+  .og-karaoke-stage b { font-size: 19px; line-height: 22px; }
+  .og-karaoke-stage kbd { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { @keyframes og-karaoke-pop { 60% { opacity: 1; } to { opacity: 0; } } }

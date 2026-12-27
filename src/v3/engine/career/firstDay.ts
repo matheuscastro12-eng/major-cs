@@ -271,7 +271,7 @@ export function decideSquad(state: FmCareerState, chosen: SquadCalls): FmCareerS
   let next = closeInherited(withDepth(state, { firstDay: first }));
   for (const p of players) next = calls[p.id] === 'VENDA' ? listPlayer(next, p.id) : unlistPlayer(next, p.id);
   if (heard.length) next = updateUserPlayers(next, (p) => (heard.includes(p.id) ? { ...p, morale: Math.min(100, p.morale + STAY.morale) } : p));
-  if (close) next = shiftBoard(shiftChemistry(next, CLOSE_TEAM.chemistry), CLOSE_TEAM.board);
+  if (close) next = shiftBoard(shiftChemistry(next, CLOSE_TEAM.chemistry, 'FECHADO'), CLOSE_TEAM.board);
   if (fresh.length) {
     const targets = marketTargets(state);
     next = raiseKnowledge(next, Object.fromEntries(fresh.flatMap((r) => huntable(targets, r).slice(0, HUNT_NAMES).map((x) => [x.player.id, HUNT_KNOWLEDGE]))));

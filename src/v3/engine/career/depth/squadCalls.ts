@@ -71,7 +71,7 @@ export function settleStay(state: FmCareerState): FmCareerState {
   const kept = now.word.filter((id) => players.some((p) => p.id === id));
   next = withDepth(next, { firstDay: { ...now, word: [] } });
   if (!kept.length) return next;
-  return addNote(shiftBonds(shiftChemistry(next, STAY.kept.chemistry), Object.fromEntries(kept.map((id) => [id, STAY.kept.bond])), { code: 'FICOU' }), { code: 'STAY_KEPT', delta: kept.length });
+  return addNote(shiftBonds(shiftChemistry(next, STAY.kept.chemistry, 'PALAVRA'), Object.fromEntries(kept.map((id) => [id, STAY.kept.bond])), { code: 'FICOU' }), { code: 'STAY_KEPT', delta: kept.length });
 }
 
 // ─── A busca ─────────────────────────────────────────────────────────────────
