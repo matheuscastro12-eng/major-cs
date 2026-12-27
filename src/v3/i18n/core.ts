@@ -38,7 +38,7 @@ export function addTexts(pack: TextPack): void {
 export const STORAGE_KEY = "rtm-locale-v3";
 export const LEGACY_STORAGE_KEY = "rtm-lang-v1";
 
-/** Primeiro idioma do navegador que o jogo fala. */
+/** Primeiro idioma do navegador que o jogo fala; se ele não fala nenhum, inglês. */
 export function detectLocale(languages: readonly string[]): Locale {
   const byPrefix: Record<string, Locale> = {
     pt: "pt-BR",
@@ -57,7 +57,8 @@ export function detectLocale(languages: readonly string[]): Locale {
     const found = byPrefix[tag.split("-")[0]];
     if (found) return found;
   }
-  return DEFAULT_LOCALE;
+  // Sueco, polonês, turco: o jogo não fala, e quem fala lê mais inglês que português. Sem idioma nenhum, o padrão.
+  return languages.some(Boolean) ? "en" : DEFAULT_LOCALE;
 }
 
 /** A chave antiga guardava "pt", "en" ou "es". */

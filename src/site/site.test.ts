@@ -8,6 +8,7 @@ import { pickHref } from '../v3/components/career/fmRoutes'
 import { SEASON_CALENDAR } from '../v3/data/tournaments'
 import { sitemap, sitePage, siteSheet } from './layout'
 import { playBrazil, playWith, SITE_PAGES, teamsOf } from './pages'
+import { LANGS, said } from './words/index'
 import { CLUBS, CUPS, isInvented, seasonOf, startersOf } from './world'
 
 const at = { sheet: '/assets/site.css', site: 'roadtomajor.com.br', alpha: false }
@@ -18,10 +19,10 @@ const all = (text: string, re: RegExp) => [...text.matchAll(re)].map((m) => m[1]
 const real = new Set(['/', ...html.keys(), ...Object.values(LEGAL_PATHS)])
 
 describe('páginas do site', () => {
-  it('uma para a Carreira, uma lista e uma página por time e por campeonato', () => {
-    expect(SITE_PAGES).toHaveLength(3 + CLUBS.length + CUPS.length)
+  it('em cada idioma, uma para a Carreira, uma lista e uma página por time e por campeonato; fora do português, também a entrada', () => {
+    expect(SITE_PAGES).toHaveLength(LANGS.length * (3 + CLUBS.length + CUPS.length) + LANGS.length - 1)
     expect(new Set(html.keys()).size, 'endereço repetido').toBe(SITE_PAGES.length)
-    for (const path of html.keys()) expect(path).toMatch(/^\/[a-z0-9]+(-[a-z0-9]+)*(\/[a-z0-9]+(-[a-z0-9]+)*)?$/)
+    for (const path of html.keys()) expect(path).toMatch(/^(\/[a-z0-9]+(-[a-z0-9]+)*){1,3}$/)
   })
 
   it('cada uma tem título e descrição só dela, um h1 e o próprio canonical', () => {
@@ -52,8 +53,32 @@ describe('páginas do site', () => {
     }
   })
 
+  it('cada página aponta para a mesma nos outros idiomas, e elas apontam de volta', () => {
+    const others = (page: string) => all(page, /rel="alternate" hreflang="[^"]+" href="https:\/\/roadtomajor\.com\.br([^"]+)"/g)
+    for (const p of SITE_PAGES) {
+      const page = html.get(p.path)!, group = others(page)
+      expect(page).toContain(`<html lang="${p.words.lang}"`)
+      expect(group, p.path).toHaveLength(LANGS.length + 1)
+      expect(group, p.path).toContain(p.path)
+      for (const to of group) expect(others(to === '/' ? home : html.get(to)!), `${p.path} -> ${to}`).toEqual(group)
+      // Quem lê também troca de idioma, e não cai num texto em português sem aviso.
+      for (const a of p.same) if (a.path !== p.path) expect(page).toContain(`<a href="${a.path}" hreflang="${a.hreflang}"`)
+      if (p.words !== LANGS[0]) for (const to of all(page.slice(page.indexOf('<main')), /<a href="(\/[^#"]*)">/g)) expect(to === '/termos' || to.startsWith(p.words.paths.home), `${p.path} -> ${to}`).toBe(true)
+    }
+  })
+
+  it('texto do jogo sai no idioma da página: nada de português nas outras', () => {
+    const words = (page: string) => page.slice(page.indexOf('<body>')).replace(/<nav aria-label="[^"]*">.*?<\/nav>/g, '').replace(/<[^>]*>/g, ' ')
+    const names = new RegExp(CLUBS.map((c) => c.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g')
+    for (const p of SITE_PAGES) if (p.words !== LANGS[0]) expect(words(html.get(p.path)!).replace(names, '').match(/ção|ções|ões |ão |\b(você|não|clubes do jogo|semanas? e|equipes|ranking do jogo|diretoria|jogadores inventados|Cracóvia|Xangai|Colônia|Budapeste)\b/i)?.[0], p.path).toBeUndefined()
+    for (const w of LANGS.slice(1)) {
+      for (const club of CLUBS) expect(said(w, club.boardExpectation), club.name).not.toBe(club.boardExpectation)
+      for (const { label } of SEASON_CALENDAR) if (label.startsWith('Corte') || label.startsWith('Fases')) expect(said(w, label)).not.toBe(label)
+    }
+  })
+
   it('ninguém fica órfão: de alguma outra página dá para chegar em cada uma', () => {
-    for (const path of html.keys()) expect([...html].some(([from, page]) => from !== path && page.includes(`href="${path}"`)), path).toBe(true)
+    for (const path of html.keys()) expect([...html].some(([from, page]) => from !== path && page.slice(page.indexOf('<body>')).includes(`href="${path}"`)), path).toBe(true)
   })
 
   it('o sitemap tem todas, e a Vercel serve o arquivo de cada uma', () => {
@@ -63,7 +88,7 @@ describe('páginas do site', () => {
     expect(existsSync('public/sitemap.xml')).toBe(false)
     for (const path of html.keys()) {
       const rule = vercel.rewrites.find(({ source }) => new RegExp(`^${source.replace('/:path*', '(/.*)?').replace(':slug', '[^/]+')}$`).test(path))
-      expect(rule?.destination.replace(':slug', path.split('/')[2])).toBe(`${path}.html`)
+      expect(rule?.destination.replace(':slug', path.split('/').at(-1)!)).toBe(`${path}.html`)
     }
   })
 
@@ -85,7 +110,7 @@ describe('páginas do site', () => {
 
   it('de pessoa, só nick e função; e jovem da base ou menor de idade não aparece', () => {
     for (const club of CLUBS) {
-      const page = html.get(SITE_PAGES.find((p) => p.crumbs.at(-1)!.name === club.name)!.path)!
+      const page = html.get(SITE_PAGES.find((p) => p.crumbs.at(-1)?.name === club.name)!.path)!
       expect(startersOf(club).every((p) => p.age >= 18 && !p.academy), club.name).toBe(true)
       const squad = all(page, /<ul class="squad">([\s\S]*?)<\/ul>/g)[0]
       expect(all(squad, /<b>(.*?)<\/b>/g)).toHaveLength(5 + Number(!!club.coach))

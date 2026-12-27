@@ -62,6 +62,14 @@ export function Modes({ saves }: { saves?: Record<GameMode, boolean> }) {
   );
 }
 
+/** As páginas do site existem em português, inglês e espanhol (src/site/words). Quem joga em outro idioma lê a em inglês. */
+const ABOUT = {
+  pt: { lang: "pt-BR", career: "/carreira", teams: "/times", cups: "/campeonatos" },
+  es: { lang: "es", career: "/es/carrera", teams: "/es/equipos", cups: "/es/torneos" },
+  en: { lang: "en", career: "/en/career", teams: "/en/teams", cups: "/en/tournaments" },
+};
+const aboutIn = (locale: string) => ABOUT[locale.slice(0, 2) as keyof typeof ABOUT] ?? ABOUT.en;
+
 // Recortes de capa independentes dos elencos salvos.
 const covers = [
   ["furia", "KSCERATO", "yuurih", "FalleN"],
@@ -106,7 +114,8 @@ function Spotlight() {
   );
 }
 export default function LandingPage() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n(),
+    about = aboutIn(locale);
   return (
     <>
       <div className="hero">
@@ -173,9 +182,9 @@ export default function LandingPage() {
         <div className="capFoot">
           <p className="credits">{t("landing.creditos")}</p>
           <nav aria-label={t("landing.informacoesLegais")}>
-            <a href="/carreira" hrefLang="pt-BR">{t("landing.sobreCarreira")}</a>
-            <a href="/times" hrefLang="pt-BR">{t("landing.times")}</a>
-            <a href="/campeonatos" hrefLang="pt-BR">{t("landing.campeonatos")}</a>
+            <a href={about.career} hrefLang={about.lang}>{t("landing.sobreCarreira")}</a>
+            <a href={about.teams} hrefLang={about.lang}>{t("landing.times")}</a>
+            <a href={about.cups} hrefLang={about.lang}>{t("landing.campeonatos")}</a>
             <a href={LEGAL_PATHS.terms} hrefLang="pt-BR">{t("landing.termos")}</a>
             <a href={LEGAL_PATHS.privacy} hrefLang="pt-BR">{t("landing.privacidade")}</a>
             <a href={LEGAL_PATHS.refund} hrefLang="pt-BR">{t("landing.reembolso")}</a>

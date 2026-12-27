@@ -90,7 +90,9 @@ describe("tradução", () => {
     [["ja-JP"], "ja"],
     [["kk-KZ"], "kk"],
     [["sv-SE", "de"], "de"],
-    [["sv-SE"], "pt-BR"],
+    [["sv-SE"], "en"],
+    [["pl-PL", "tr"], "en"],
+    [[""], "pt-BR"],
     [[], "pt-BR"],
   ] as [string[], Locale][])("navegador %j abre em %s", (langs, code) => {
     expect(detectLocale(langs)).toBe(code);

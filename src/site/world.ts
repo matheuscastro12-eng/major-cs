@@ -2,18 +2,18 @@
 import { crestArt, LIGHT_LOGO } from '../v3/data/crest.ts'
 import { REAL_CLUBS, STAND_INS } from '../v3/data/realTeams.ts'
 import type { RealClub, RealPlayer, RegionId } from '../v3/data/realTeams.ts'
-import { getEligibleTournamentsForClub, SEASON_CALENDAR, seriesOf, VENUE_THEMES } from '../v3/data/tournaments.ts'
+import { getEligibleTournamentsForClub, SEASON_CALENDAR, seriesOf } from '../v3/data/tournaments.ts'
 import type { Tournament } from '../v3/data/tournaments.ts'
 import ptBR from '../v3/i18n/locales/pt-BR.ts'
 
-export const REGIONS: { id: RegionId; name: string; from: string; anchor: string }[] = [
-  { id: 'BR/SA', name: 'Brasil e América do Sul', from: 'do Brasil e da América do Sul', anchor: 'america-do-sul' },
-  { id: 'EU', name: 'Europa', from: 'da Europa', anchor: 'europa' },
-  { id: 'CIS', name: 'CIS', from: 'da CIS', anchor: 'cis' },
-  { id: 'NA', name: 'América do Norte', from: 'da América do Norte', anchor: 'america-do-norte' },
-  { id: 'ASIA', name: 'Ásia e Oceania', from: 'da Ásia e da Oceania', anchor: 'asia' },
+export const REGIONS: { id: RegionId; anchor: string }[] = [
+  { id: 'BR/SA', anchor: 'america-do-sul' },
+  { id: 'EU', anchor: 'europa' },
+  { id: 'CIS', anchor: 'cis' },
+  { id: 'NA', anchor: 'america-do-norte' },
+  { id: 'ASIA', anchor: 'asia' },
 ]
-export const regionOf = (id: RegionId) => REGIONS.find((r) => r.id === id)!
+export const anchorOf = (id: RegionId) => REGIONS.find((r) => r.id === id)!.anchor
 
 export const slugOf = (name: string) => name.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
 
@@ -22,7 +22,6 @@ export const slugOf = (name: string) => name.normalize('NFD').replace(/\p{M}/gu,
 export const startersOf = (club: RealClub): RealPlayer[] => club.players.filter((p) => p.isStarter && !p.academy)
 /** Clube sem os cinco não tem o que contar, e não ganha página. */
 export const CLUBS = REAL_CLUBS.filter((c) => startersOf(c).length === 5)
-export const clubPath = (club: Pick<RealClub, 'name'>) => `/times/${slugOf(club.name)}`
 
 /** Titulares inventados para o jogo (realTeams.ts): a página avisa, e a descrição não os cita. */
 const INVENTED = new Set([...Object.values(STAND_INS), 'fnatic-halvorn', 'sangal-bozdag'])
@@ -47,7 +46,7 @@ export function crest(club: RealClub, lazy = true): string {
 export interface Cup {
   series: string
   name: string
-  path: string
+  slug: string
   /** A primeira edição: tier, formato, região e faixa do ranking não mudam entre elas. */
   first: Tournament
   editions: { name: string; weeks: number[]; t: Tournament }[]
@@ -96,7 +95,7 @@ function cups(): Cup[] {
     const series = seriesOf(t.id)
     if (!NAMES[series]) throw new Error(`Campeonato novo no calendário, sem endereço no site: ${series} (${t.name}). Ponha em NAMES, em src/site/world.ts.`)
     const [slug, name] = NAMES[series]
-    const cup = found.get(series) ?? { series, name, path: `/campeonatos/${slug}`, first: t, editions: [] }
+    const cup = found.get(series) ?? { series, name, slug, first: t, editions: [] }
     if (isSecondWeek(t)) cup.editions.at(-1)!.weeks.push(week)
     else cup.editions.push({ name: t.name, weeks: [week], t })
     found.set(series, cup)
@@ -122,15 +121,3 @@ export function seasonOf(club: RealClub): { weeks: number[]; t: Tournament }[] {
   }
   return season
 }
-
-export const placeOf = (t: Tournament) => (t.venue === 'bootcamp' ? 'Online' : VENUE_THEMES[t.venue].city)
-
-// ─── Palavras ────────────────────────────────────────────────────────────────
-
-export const list = (words: (string | number)[]) => (words.length < 2 ? String(words[0] ?? '') : `${words.slice(0, -1).join(', ')} e ${words.at(-1)}`)
-export const weeksText = (weeks: number[]) => `${weeks.length > 1 ? 'Semanas' : 'Semana'} ${list(weeks)}`
-const number = new Intl.NumberFormat('pt-BR')
-export const count = (n: number) => number.format(n)
-export const money = (k: number) => (k >= 1000 ? `US$ ${number.format(k / 1000)} ${k < 2000 ? 'milhão' : 'milhões'}` : `US$ ${k} mil`)
-const countries = new Intl.DisplayNames(['pt-BR'], { type: 'region' })
-export const country = (code: string) => countries.of(code) ?? code
