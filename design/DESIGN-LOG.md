@@ -99,3 +99,13 @@
 - Corrigido na revisão: botão da trava fora da tela com as barras do navegador (agora cabe em 390×664), nomes de jogador cortados, retratos pequenos e desalinhados do nome, data colada no rótulo.
 - Revisão: 1440×900, 820×1100, 390×844 e 390×664 sem rolagem lateral e sem erro no console; tema claro, alemão, nome de clube longo e save antigo sem campanhas conferidos em captura.
 - Não testado: celular e leitor de tela reais, teclado virtual do iPhone. Contraste não foi medido: as cores são os tokens que já existiam. `/unslop` não foi rodado.
+
+## 27/12/2026: rodada 2 da conta vitalícia · promoção, convites na carreira e comparador (modo autônomo)
+- Pedido do Matheus: preço de lançamento de R$ 30 ancorado em R$ 35, com a urgência verdadeira da 1ª semana, o card mais vezes durante a gameplay e benefícios novos.
+- Preço: o cheio vem riscado ao lado do de hoje, e a linha de baixo diz até quando vale e para quanto volta. Sem contador, sem selo e sem cor nova. Passou a data, o risco e a linha somem sozinhos.
+- Convites: placa no pé do menu, selo no alto da Visão Geral onde o menu se recolhe, card na Visão Geral e depois do jogo. A regra de quando o card aparece fica em `moments.ts`: nunca em dois momentos seguidos, vitória que marca uma vez por sessão, "Depois" cala até a semana seguinte.
+- Comparador de reforços: até três nomes do mercado lado a lado, com o melhor de cada linha em cor e peso. Quem joga de graça vê as duas primeiras linhas e o que falta. Só junta o que o mercado já mostra a todos: a conta não vende vantagem no jogo.
+- A compra continua sendo a tela `#entrar/criar`, e não uma janela por cima do jogo, como decidido na rodada 1.
+- Corrigido na revisão: card depois do jogo no fim de uma página de 2.100 px (foi para baixo do desempenho, também na janela da simulação), convite contado como visto sem ninguém rolar até ele, selo repetindo o card no celular, preço riscado colado no novo, última coluna do comparador em negrito, nick quebrado no meio em 390 e placa alta cobrindo o menu.
+- Revisão: 1440×900 e 390×844 em trava, compra, Pix, Visão Geral, pós-jogo, fim de campeonato, mercado, comparador, carreiras salvas e nova carreira; Visão Geral também em 820, 1000 e 1200. Sem rolagem lateral e sem erro no console. Conta paga não vê convite nenhum.
+- Não testado: cobrança real, celular e leitor de tela reais. `/unslop` não foi rodado. A tabela de desempenho da página da partida já se sobrepunha em 390 antes desta mudança e ficou como estava.

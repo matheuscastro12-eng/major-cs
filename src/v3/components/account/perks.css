@@ -15,30 +15,54 @@
   .fm-shell .perk-offer .fm-cta { justify-self: stretch; }
 }
 
-/* O convite dentro da carreira: um card na página e uma placa no pé do menu. */
+/* O preço cheio, riscado, e a linha que diz por quê e até quando. */
+.price-was { color: var(--muted); font: 500 18px/24px var(--sans); text-decoration-thickness: 1px; margin-inline-end: 4px; }
+a > .price-was { font: inherit; }
+.enter-price .price-was { font-size: 24px; line-height: 32px; }
+:is(.rtm, .fm-shell) .promo-note { max-width: 44ch; margin: 2px 0 0; color: var(--text); font: 600 14px/20px var(--sans); text-wrap: pretty; }
+.rtm .enter-cost .promo-note { margin: 0 0 4px; font-size: 15px; line-height: 22px; }
+
+/* O convite dentro da carreira: um card nos momentos que pedem, uma placa no pé do menu e um selo onde o menu se recolhe. */
 .offer-free { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; color: var(--white); font: 600 14px/20px var(--sans); }
 .offer-free > span { display: flex; gap: 4px; }
 .offer-free i { width: 18px; height: 6px; border-radius: 2px; background: color-mix(in srgb, var(--white) 22%, transparent); }
 .offer-free i[data-done] { background: var(--accent); }
-.fm-shell .offer-card { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 12px 28px; align-items: center; margin: 12px 0 20px; padding: 16px 20px; border: 0; border-radius: 6px; background: var(--wash); }
-.fm-shell .offer-card h2 { margin: 0 0 4px; color: var(--white); font: 700 24px/28px var(--display); }
-.fm-shell .offer-card p { max-width: 68ch; margin: 6px 0 0; color: var(--gray); font: 400 15px/22px var(--sans); }
-.fm-shell .offer-card .perk-price { margin: 0; font: 500 14px/20px var(--sans); }
-.offer-card .perk-price b { display: block; }
-.offer-acts { display: grid; justify-items: center; }
-.fm-shell .offer-acts .fm-cta { width: auto; justify-content: center; padding-inline: 24px; text-align: center; }
-.fm-shell .offer-acts .fm-textlink { min-height: 44px; }
+.fm-shell .offer-card { display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, 300px); gap: 16px 40px; align-items: center; margin: 12px 0 20px; padding: 20px; border: 0; border-radius: 6px; background: var(--wash); }
+.fm-shell .offer-card h2 { margin: 0 0 4px; padding: 0; border: 0; color: var(--white); font: 700 26px/30px var(--display); }
+.fm-shell .offer-card > div > p:not(.promo-note) { max-width: 62ch; margin: 0; color: var(--gray); font: 400 15px/22px var(--sans); }
+.offer-card .gives { grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 6px 24px; margin: 14px 0 0; }
+.offer-card .gives b { font: 600 15px/22px var(--sans); }
+.offer-buy { display: grid; }
+.offer-buy .perk-price > span:not(.fm-sr) { display: block; }
+.fm-shell .offer-buy .perk-price { font: 500 14px/20px var(--sans); }
+.fm-shell .offer-buy .fm-cta { justify-content: center; width: 100%; margin-top: 12px; text-align: center; }
+.fm-shell .offer-buy .fm-textlink { min-height: 44px; margin: 0; justify-self: center; }
 .offer-plate { display: grid; gap: 6px; margin: 4px 12px 0; padding: 10px 12px 8px; border-radius: 6px; background: var(--wash); }
-.offer-plate:hover { background: var(--raised); }
+.offer-plate:hover, .offer-chip:hover { background: var(--raised); }
+.offer-plate .offer-free { font-size: 13px; }
+.offer-plate .offer-free > span { flex: 1 0 100%; }
 .offer-plate i { flex: 1; }
-.offer-plate .offer-free { display: flex; }
-.offer-plate .offer-free > span { flex: 1; }
 .offer-go { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 10px; color: var(--accent); font: 600 14px/20px var(--sans); }
+.fm-shell .offer-go > span { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 4px; }
 .offer-go strong { color: var(--white); font: 800 20px/24px var(--display); }
+.offer-go .price-was { font-size: 13px; line-height: 20px; }
+.offer-chip { display: none; }
+@media (width < 1100px) {
+  .fm-shell .fm-ov-title { flex-wrap: wrap; }
+  .fm-shell .offer-chip { display: flex; flex: 1 0 100%; order: 2; margin-top: 8px; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 16px; min-height: 44px; padding: 8px 12px; border-radius: 6px; background: var(--wash); }
+}
+@media (width < 480px) {
+  .offer-chip .offer-free > span { display: none; }
+}
+/* Com o card na tela, o selo diria a mesma coisa duas vezes. */
+.fm-shell .fm-overview:has(.offer-card) .offer-chip { display: none; }
+.fm-note a { color: var(--text); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+/* Na janela do jogo simulado não há fm-work: quem manda é a largura da tela. */
+@media (width < 860px) {
+  .fm-shell .offer-card { grid-template-columns: minmax(0, 1fr); padding: 16px; }
+}
 @container fm-work (width < 860px) {
   .fm-shell .offer-card { grid-template-columns: minmax(0, 1fr); padding: 16px; }
-  .offer-card .perk-price b { display: inline; }
-  .offer-acts { justify-items: stretch; text-align: center; }
 }
 
 /* As carreiras salvas, à vista no menu. */

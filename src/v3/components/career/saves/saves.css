@@ -274,11 +274,11 @@
   color: var(--gray);
   font: 500 14px/20px var(--sans);
 }
-.saves-price b {
+.saves-price .perk-price b {
   color: var(--text);
   font: 800 34px/38px var(--display);
 }
-.saves-price[data-wait] {
+.saves-price .perk-price[data-wait] {
   visibility: hidden;
 }
 .fm-shell .saves-plan .fm-cta {

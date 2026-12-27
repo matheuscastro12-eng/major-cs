@@ -23,7 +23,7 @@ const ALLOWED_TYPES = new Set([
   'share_card',
   'presence',
   // funil de conversão da vitalícia (iter39): visão de paywall → checkout → abandono
-  'paywall_view',     // {src} — superfície de venda vista (1x/sessão/src no cliente)
+  'paywall_view',     // {src, placement, moment?} — superfície de venda vista (1x/sessão/src/momento no cliente)
   'checkout_open',    // {src, method} — Stripe redirect ou QR Pix aberto (substitui o antigo checkout_start)
   'checkout_abandon', // {src, from, closed, method, secondsOpen, step?, copied?, copyFailed?} — QR Pix fechado sem pagar; step = vista na hora ('gerando'|'qr'|'espera'|'expirou'|'erro')
   'pix_copy_click',   // {src, ok} — tocou em "Copiar código Pix" (ok=false: o navegador bloqueou); 1 de cada por abertura do QR
@@ -43,7 +43,8 @@ const ALLOWED_TYPES = new Set([
   'career_step',
   // Da trava ao Pix. src = primeiro lugar da sessão que mostrou a conta; from = o último, de onde a pessoa saiu para a compra.
   // Todo evento leva mobile (tela com menos de 720 px), posto em src/state/track.ts.
-  'paywall_cta_clicked',   // {src, from} — clicou no botão principal da trava
+  'paywall_cta_clicked',   // {src, from, placement, moment?} — clicou para comprar. placement é o do paywall_view: v3-campeonatos (trava), v3-menu, v3-selo,
+                           // v3-visao, v3-resultado, v3-campanha, v3-vaga, v3-carreiras, v3-nuvem, v3-comparador, v3-historia, v3-escudo, v3-hub
   'checkout_view',         // {src, from} — abriu a tela de compra (1x/sessão/from)
   'checkout_form_abandon', // {src, from, secondsOpen, typed} — saiu dela sem gerar cobrança
   'pix_charge_created',    // {src, from} — o Pix foi gerado (1x por código). O par é pix_confirmed, e no servidor purchase_done

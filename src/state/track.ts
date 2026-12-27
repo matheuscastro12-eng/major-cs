@@ -208,7 +208,7 @@ export function trackPaywallView(src: string, extra: Record<string, string | num
   if (seenOnce(`paywall_view:${src}${extra.moment ? `:${extra.moment}` : ''}`)) return;
   // src segue igual (as consultas antigas dependem dele); surface/trigger são o
   // recorte que o Growth pediu: onde apareceu e o que fez aparecer.
-  track('paywall_view', { src, surface: src, trigger: paywallTrigger(src), ...extra });
+  track('paywall_view', { src, surface: src, placement: src, trigger: paywallTrigger(src), ...extra });
 }
 
 // [paywall] Início: o portal mostra várias vitrines ao mesmo tempo (card RtP com
@@ -228,7 +228,7 @@ export function trackHomePaywallView(surfaces: readonly string[]): void {
 //   gate     → o jogador tentou usar algo travado (demo do RtP, mercado, Ultimate sem conta…)
 //   checkout → já está no pagamento (avisos dentro do QR Pix / nudge do checkout)
 //   surface  → viu uma vitrine de venda navegando (landing, Início, perfil, ranking…)
-const PAYWALL_GATES = new Set(['rtp-demo-gate', 'rtp-demo-cliff', 'mkt-lock', 'home-ultimate', 'wl-guest', 'wl-free', 'rtp-demo-match2', 'major-sg-gate', 'major-pickem-gate', 'v3-campeonatos', 'v3-temporada-2', 'v3-solo-semana-4', 'v3-online']);
+const PAYWALL_GATES = new Set(['rtp-demo-gate', 'rtp-demo-cliff', 'mkt-lock', 'home-ultimate', 'wl-guest', 'wl-free', 'rtp-demo-match2', 'major-sg-gate', 'major-pickem-gate', 'v3-campeonatos', 'v3-temporada-2', 'v3-solo-semana-4', 'v3-online', 'v3-vaga', 'v3-comparador']);
 const PAYWALL_IN_CHECKOUT = new Set(['pix-wait-longo', 'pix-cartao-cedo', 'upsell-pix-cartao-cedo', 'checkout-nudge', 'upsell-nudge']);
 export type PaywallTrigger = 'gate' | 'checkout' | 'surface';
 export function paywallTrigger(src: string): PaywallTrigger {
@@ -263,10 +263,11 @@ function getCheckoutFrom(): string {
 }
 const origin = () => { const src = getCheckoutSrc() || 'direto'; return { src, from: getCheckoutFrom() || src }; };
 
-/** Clicou no botão principal da trava. */
-export function trackPaywallCta(src: string): void {
+/** Clicou para comprar, na trava ou em qualquer convite. placement é o mesmo do paywall_view: um dividido pelo outro é a taxa do lugar.
+ *  moment: o que tinha acabado de acontecer, nos lugares que têm mais de um. */
+export function trackPaywallCta(src: string, moment?: string): void {
   setCheckoutSrc(src);
-  track('paywall_cta_clicked', origin());
+  track('paywall_cta_clicked', { ...origin(), placement: src, ...(moment && { moment }) });
 }
 /** A tela de compra abriu, com o e-mail e os botões de pagar. 1x por sessão por origem. */
 export function trackCheckoutView(): void {

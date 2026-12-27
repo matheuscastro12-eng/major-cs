@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { LEGAL_PATHS } from "../../../legal";
 import { AccountError, beginCheckout, beginPix, emailSignup, getToken, refreshAccount, useAccount, useAccountStore } from "../../../state/account";
+import { priceCents } from "../../../state/price";
 import { setCheckoutSrc, trackCheckoutBlocked, trackCheckoutError, trackCheckoutFormAbandon, trackCheckoutOpen, trackCheckoutView, trackPaywallView, trackPixCharge, trackSignup } from "../../../state/track";
 import { useI18n } from "../../i18n";
 import Field from "./Field";
@@ -43,6 +44,8 @@ export default function Buy({ email, back, write, method, settling }: {
   const { t, locale } = useI18n(),
     { account } = useAccount(),
     price = usePriceTag(),
+    /** O valor que está escrito na tela agora. */
+    seen = priceCents(),
     { up } = useOffer(),
     form = useRef<HTMLFormElement>(null),
     carded = useRef(false),
@@ -50,6 +53,7 @@ export default function Buy({ email, back, write, method, settling }: {
     /** Já há cobrança, ou a pessoa voltou de uma: sair daqui não é largar o formulário. */
     billed = useRef(!!settling),
     [bill, open] = useState<Bill | null>(null),
+    [moved, move] = useState(false),
     { busy, trouble, tell, ask } = useAsk(form),
     // O Pix só existe no Brasil.
     order: readonly Method[] = locale === "pt-BR" ? ["pix", "card"] : ["card", "pix"];
@@ -101,10 +105,14 @@ export default function Buy({ email, back, write, method, settling }: {
       return tell({ text: "account.badEmail", field: "email" });
     }
     method(by);
+    move(false);
     return void ask("buy", by, async () => {
+      // A promoção pode acabar com a tela aberta: ninguém é cobrado por mais do que leu. O novo valor aparece, e o próximo clique vale.
+      const dearer = () => priceCents() > seen;
       try {
         if (by === "pix") {
           const charge = await asPayer(beginPix);
+          if (charge && !charge.processing && dearer()) return move(true);
           // null: esta conta já estava paga.
           if (charge) {
             billed.current = true;
@@ -114,6 +122,7 @@ export default function Buy({ email, back, write, method, settling }: {
         } else {
           const url = await asPayer(beginCheckout);
           if (!url) return void (await refreshAccount());
+          if (dearer()) return move(true);
           carded.current = true;
           trackCheckoutOpen("stripe");
           leaveForCard(back, url);
@@ -134,7 +143,7 @@ export default function Buy({ email, back, write, method, settling }: {
     card = (
       <button type="button" className="second" aria-busy={busy === "card" || undefined} onClick={() => pay("card")}>{t(busy === "card" ? "account.wait" : "account.payCard")}</button>
     ),
-    refusal = trouble && !trouble.field && <p className="acct-wrong" role="alert"><Refusal trouble={trouble} /></p>;
+    refusal = moved ? <p className="acct-wrong" role="alert">{t("promo.over", { price })}</p> : trouble && !trouble.field && <p className="acct-wrong" role="alert"><Refusal trouble={trouble} /></p>;
 
   if (settling)
     return (

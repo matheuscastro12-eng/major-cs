@@ -25,7 +25,7 @@ export default function ClubLook({ s, set }: { s: F.FmCareerState; set: (next: F
     [left] = useState(() => readDraft(club.id)),
     [d, draw] = useState<F.ClubDress>(left ?? today),
     [said, say] = useState<"" | "look.worn" | "look.back">(""),
-    { open, price } = usePerk("dress"),
+    open = usePerk("dress"),
     face = F.toClubInfo({ ...club, ...d }),
     inks = (c: Omit<F.ClubDress, "crest">) => INKS.map(([key]) => c[key]).join(),
     was = F.getUserClub(F.undressClub(s)),
@@ -79,7 +79,7 @@ export default function ClubLook({ s, set }: { s: F.FmCareerState; set: (next: F
                 <button type="button" className="fm-cta" disabled={same} onClick={wear}>{t("look.wear")}</button>
                 {changed && <button type="button" className="fm-textlink" onClick={undo}>{t("look.undo")}</button>}
               </>
-            ) : <PerkOffer src="v3-escudo" text={t("look.locked")} act={t("look.buy")} price={price} onLeave={() => keepDraft(club.id, d)} />}
+            ) : <PerkOffer src="v3-escudo" text={t("look.locked")} act={t("look.buy")} onLeave={() => keepDraft(club.id, d)} />}
             <p role="status">{said && t(said)}</p>
           </div>
           {!logo && !club.crest && <p className="lk-today"><Logo id={club.id} clubs={s.clubs} /> {t("look.today")}</p>}

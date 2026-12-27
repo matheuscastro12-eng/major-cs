@@ -3,7 +3,7 @@ import { t, useI18n } from "../../i18n";
 import * as F from "../../engine/career/fmCareer";
 import type { PortalWorld } from "../portal/worlds";
 import { useCloud } from "../account/cloud";
-import OfferCard from "../account/OfferCard";
+import OfferCard, { CloudLink, OfferPlate } from "../account/OfferCard";
 import SupportCard from "../invite/SupportCard";
 import { DayLog } from "./FmAdvanceStrip";
 import FmHltvLeaders from "./FmHltvLeaders";
@@ -68,7 +68,7 @@ function Tip({ s, w }: { s: F.FmCareerState; w: FmWeek }) {
 export function SavedLine() {
   const { t } = useI18n(),
     phase = useCloud((c) => c.views.manager.phase);
-  return <p className="fm-note">{t(phase === "saved" ? "fm.saved.account" : phase === "waiting" || phase === "sending" ? "fm.saved.going" : "fm.saved.here")}</p>;
+  return <p className="fm-note">{t(phase === "saved" ? "fm.saved.account" : phase === "waiting" || phase === "sending" ? "fm.saved.going" : "fm.saved.here")} {(phase === "off" || phase === "none") && <CloudLink />}</p>;
 }
 
 /** Início do Manager: onde o clube está, quem precisa de atenção e o que espera resposta. */
@@ -102,6 +102,7 @@ export default function FmOverviewScreen({
             ))}
           </span>
         </span>
+        <OfferPlate s={s} chip />
       </div>
       <OfferCard s={s} src="v3-visao" />
       <SupportCard s={s} />

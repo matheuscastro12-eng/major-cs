@@ -79,7 +79,7 @@ export default function PathStep({ s, v }: { s: F.FmCareerState; v: FmCompetitio
           {steps.map((x, i) => <Series key={x.key} s={s} x={x} last={i === steps.length - 1} />)}
         </ol>
         {title && <ShareTitle s={s} v={v} />}
-        <KeepRun club={club.name} moment={title ? "titulo" : v.tournament.kind === "MAJOR" ? "major" : "campeonato"} played={cupsPlayed(s).length} />
+        <KeepRun id={`${v.season}-${v.id}`} club={club.name} moment={title ? "titulo" : v.tournament.kind === "MAJOR" ? "major" : "campeonato"} played={cupsPlayed(s).length} />
       </div>
       <dl className="arr-facts">
         <Fact label={t("balanco.series")} note={t("balanco.emMapas", { record: `${won}–${lost}` })}>{run ? `${run.wins}–${run.series - run.wins}` : "—"}</Fact>

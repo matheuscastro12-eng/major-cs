@@ -19,6 +19,7 @@ import MatchCauses from "../MatchCauses";
 import SeriesMaps from "./SeriesMaps";
 import { mapsOf } from "./bracket";
 import type { MapId, VenueContext } from "../../types";
+import OfferCard from "../account/OfferCard";
 import { WorkVerdict } from "./FmWorkPlan";
 import PlanVerdict from "../PlanVerdict";
 import PlayRecap from "../PlayRecap";
@@ -296,6 +297,7 @@ export default function FmQuickMatch({ s, m, report, close }: Report & { close?:
       <div className="fm-sim-body">
         <SeriesMaps bestOf={bestOf} maps={closed} order={done ? [] : maps.slice(0, at + 1).map((x) => x.mapId)} at={at} pick={done ? pick : undefined} />
         {done ? <MatchBoard s={s} m={m} lines={F.withKills(report.lines, (l) => l.mine, total)} maps={boards?.length === maps.length ? boards : undefined} at={picked} pick={pick} /> : null}
+        {done && s.matchHistory[0]?.id === m.id && <OfferCard key={m.id} s={s} src="v3-resultado" />}
         {done && m.upset?.plan && <PlanVerdict plan={m.upset.plan} won={m.result === "V"} odds={m.upset} />}
         {story && (
           <Story m={{

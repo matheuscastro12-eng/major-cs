@@ -11,7 +11,8 @@ import { loadProfile } from "../../../engine/profile";
 import { Icon } from "../../CsIcons";
 import { go } from "../../motion/screen";
 import { Logo } from "../../PlayerJerseyPortrait";
-import { PLANS, usePlan } from "../../account/plan";
+import { usePlan } from "../../account/plan";
+import SlotOffer from "../../account/SlotOffer";
 import type { CareerDesk } from "../careerDesk";
 import { useCareerDesk } from "../careerDesk";
 import { usePress } from "../deal/press";
@@ -197,7 +198,7 @@ export default function ClubPicker({ desk, s, brazil, hash }: Props) {
           <>
             <p role="alert">
               {t("pick.wipe", { club: now.name, week: s.week })}
-              {" "}<span className="pick-limit">{t("saves.taken", { used, limit })} <a href={paid ? SAVES : "#entrar/criar"}>{paid ? t("saves.choose") : t("saves.more", { limit: PLANS.paid.saves })}</a></span>
+              {" "}<span className="pick-limit">{t("saves.taken", { used, limit })} {paid ? <a href={SAVES}>{t("saves.choose")}</a> : <SlotOffer />}</span>
             </p>
             <button type="button" className="fm-choice" autoFocus onClick={() => ask("")}>{t("pick.wipeNo")}</button>
             <button type="button" className="fm-cta" {...press(start)}>{t("pick.wipeYes")} <Icon name="Avançar" size={20} /></button>

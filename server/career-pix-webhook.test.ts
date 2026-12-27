@@ -8,7 +8,7 @@ import webhook from '../api/woovi-webhook.js';
 import { signAccountToken } from './auth.js';
 import { captureRes } from './neon-http.mock.js';
 import { FakeNeonHttp } from './neon-fetch.mock.js';
-import { pixAccountPriceCents } from './payments.js';
+import { accountPriceCents } from './payments.js';
 
 process.env.APP_SECRET = 'test-secret';
 process.env.DATABASE_URL = 'postgresql://user:pw@fake-neon.test/db';
@@ -34,7 +34,7 @@ function world() {
   }).install();
   return { paid, sales, uninstall };
 }
-async function notice({ event = 'OPENPIX:CHARGE_COMPLETED', value = pixAccountPriceCents(), key = ours.privateKey, swap = (raw: string) => raw } = {}) {
+async function notice({ event = 'OPENPIX:CHARGE_COMPLETED', value = accountPriceCents(), key = ours.privateKey, swap = (raw: string) => raw } = {}) {
   const raw = JSON.stringify({ event, charge: { correlationID: `rtm-${EMAIL}-1766700000000`, value, status: event.endsWith('EXPIRED') ? 'EXPIRED' : 'COMPLETED' }, pix: { value, endToEndId: 'E-1' } }),
     signature = createSign('sha256').update(raw).sign(key, 'base64');
   const r = await webhook.fetch(new Request('https://exemplo.test/api/woovi-webhook', { method: 'POST', headers: { 'x-webhook-signature': signature }, body: swap(raw) }));
@@ -63,14 +63,14 @@ test('aviso com outra chave ou mexido no caminho é recusado, e a conta segue gr
   const w = world();
   try {
     assert.equal((await notice({ key: other.privateKey })).status, 401);
-    assert.equal((await notice({ value: 1, swap: (raw) => raw.replaceAll('"value":1', `"value":${pixAccountPriceCents()}`) })).status, 401);
+    assert.equal((await notice({ value: 1, swap: (raw) => raw.replaceAll('"value":1', `"value":${accountPriceCents()}`) })).status, 401);
     assert.equal(w.paid.size, 0);
     assert.equal(await keeps(), 403);
   } finally { w.uninstall(); }
 });
 test('Pix vencido ou abaixo do preço não libera a conta', async () => {
   const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
-  for (const over of [{ event: 'OPENPIX:CHARGE_EXPIRED' }, { value: pixAccountPriceCents() - 1 }]) {
+  for (const over of [{ event: 'OPENPIX:CHARGE_EXPIRED' }, { value: accountPriceCents() - 1 }]) {
     const w = world();
     try {
       const { status, body } = await notice(over);
