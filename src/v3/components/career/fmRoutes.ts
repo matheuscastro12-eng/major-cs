@@ -2,13 +2,12 @@
 import * as F from "../../engine/career/fmCareer";
 import type { FmStop } from "../../engine/career/fmCareer";
 import { MAP_IDS } from "../../data/maps";
-import { playById } from "../../data/plays";
 import { SEASON_CALENDAR } from "../../data/tournaments";
 import { go } from "../motion/screen";
 
 export const PAGE_IDS = [
-  "hub", "inbox", "elenco", "tatica", "calendario", "hltv", "olheiros",
-  "vestiario", "staff", "mercado", "sala", "diretoria",
+  "hub", "inbox", "elenco", "tatica", "treinos", "calendario", "hltv", "olheiros",
+  "vestiario", "staff", "mercado", "sala", "diretoria", "academy",
 ] as const;
 export type PageId = (typeof PAGE_IDS)[number];
 /** Telas internas: têm endereço, mas não linha no menu. */
@@ -102,8 +101,12 @@ export function cupStepOf(hash: string): { id: string; step: CupStep } | null {
 export const RIVAL = "rival";
 /** A agenda, no dia em que a folga prometida ainda não coube. */
 export const REST = "folga";
+/** O treino das chamadas do meio do round, com a chave de uma delas depois. Mora em Tática e treino. */
+export const CALLS_SUB = "calls";
 /** A sede do clube, e o país para onde ele pode ir. Mora em Diretoria. */
 export const BASE_SUB = "sede";
+/** A química do time. Mora no Vestiário. */
+export const CHEM_SUB = "quimica";
 export const BASE = "#carreira/diretoria/sede";
 /** O celular de bastidor abre por cima de qualquer página. */
 export const PHONE = "#carreira/hltv/celular";
@@ -131,7 +134,7 @@ export function stopHref(s: F.FmCareerState, stop: Pick<FmStop, "kind" | "ref">)
     case "DRAW":
       return fmHref("torneio", F.currentCompetitionId(s) ?? "");
     case "TRAINING":
-      return fmHref("staff", String(ref.block));
+      return ref.cause === "DATE" ? fmHref("treinos") : fmHref("staff", String(ref.block));
     case "REST":
       return fmHref("staff", REST);
     case "CONTRACT":
@@ -172,6 +175,8 @@ export function sameRoute(a: string, b: string): boolean {
 export function atStop(s: F.FmCareerState, stop: FmStop, hash: string): boolean {
   const { page, sub } = parseFmHash(hash);
   if (stop.kind === "LINEUP") return page === "elenco" && !sub;
+  // No grupo ou já assistindo: o treino combinado se resolve ali.
+  if (stop.ref?.kind === "TRAINING" && stop.ref.cause === "DATE") return page === "treinos" && !sub;
   if (stop.ref?.kind === "REST" && page === "tatica") return true;
   return sameRoute(hash, stopHref(s, stop));
 }
@@ -194,15 +199,17 @@ export function itemMissing(s: F.FmCareerState, r: FmRoute): boolean {
     case "inbox":
       return !has(s.inbox);
     case "vestiario":
-      return !has(F.getUserClub(s).players);
+      return sub !== CHEM_SUB && !has(F.getUserClub(s).players);
     case "staff":
-      return sub !== REST && !/^[0-4]$/.test(sub);
+      return sub !== REST && sub !== CALLS_SUB && !/^[0-4]$/.test(sub);
+    case "treinos":
+      return sub !== "hoje" && !depth.scrims.some((r) => r.id === sub && r.report);
     case "mercado":
       return !has(depth.tables) && !F.findPlayer(s, sub) && !has(depth.biddingWars) && !has(depth.trials) && !has(F.lineDeals(s)) && (sub === s.userClubId || !has(s.clubs));
     case "sala":
       return sub !== RIVAL && !has(s.comms);
     case "tatica":
-      return !(MAP_IDS as string[]).includes(sub) || (item.includes("-") && playById(item)?.mapId !== sub);
+      return !(MAP_IDS as string[]).includes(sub) || (item.includes("-") && F.playOf(s, item)?.mapId !== sub);
     case "calendario":
       return !(Number(sub) >= 1 && Number(sub) <= SEASON_CALENDAR.length);
     case "hltv":

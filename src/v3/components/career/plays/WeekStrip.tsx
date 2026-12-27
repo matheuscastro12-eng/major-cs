@@ -67,7 +67,7 @@ export default function WeekStrip({ s, set, map, focus, total }: {
           {reserved(i) && <span className="pl-reserved"> {t("plays.plan.mark")}</span>}
         </small>
         <span className="pl-icon" aria-hidden="true"><Icon name={BLOCK_ICON[b.kind]} size={18} /></span>
-        <b>{trainingName(b, lesson)}</b>
+        <b>{trainingName(s, b, lesson)}</b>
         <span className="pl-about">{lesson ? `${where} · ${lesson.from} → ${lesson.to}` : b.playerId ? nickOf(s, b.playerId) : opponentId ? clubOf(s, opponentId)?.name : where}</span>
         {!closed && points !== undefined && <strong data-bad={points < -0.05 || undefined}><NumberShift value={points} digits={1} format={tenths} bare /></strong>}
       </>

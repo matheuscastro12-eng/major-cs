@@ -14,7 +14,7 @@ export function openCall(m: LiveMatchState, side?: Side): CallRecord | undefined
 /** A chamada que este lado ainda cumpre. No PvP os dois chamam no mesmo round, e a de um não derruba a do outro. */
 export function callInForce(m: LiveMatchState, side: Side): LiveQuickCall | null {
   const call = openCall(m, side);
-  return call && !call.dropped ? call.call : null;
+  return call && !call.dropped && call.doneAt === undefined ? call.call : null;
 }
 
 /** Só o que o técnico chamou neste mapa, no round ou escolhendo a jogada no intervalo: a que o time puxa sozinho não conta. */

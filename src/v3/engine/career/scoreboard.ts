@@ -10,6 +10,14 @@ const KILLS = 0.61;
 const ASSISTS = 0.11;
 const HEADSHOTS = 44;
 
+/** O caminho de ida: ADR, KAST e rating de quem tem o TAB contado round a round. */
+export function rateLine(t: Pick<KillLine, 'kills' | 'assists' | 'deaths'> & { damage: number; kastRounds: number }, rounds: number): Pick<HltvStatLine, 'adr' | 'kast' | 'rating'> {
+  const n = Math.max(1, rounds), kpr = t.kills / n, adr = t.damage / n, kast = Math.min(100, (100 * t.kastRounds) / n);
+  const impact = Math.max(0, 2.13 * kpr + (0.42 * t.assists) / n - 0.41);
+  const rating = Math.max(0, 0.0073 * kast + 0.3591 * kpr - (0.5329 * t.deaths) / n + 0.2372 * impact + 0.0032 * adr + 0.1587);
+  return { adr: Math.round(adr * 10) / 10, kast: Math.round(kast * 10) / 10, rating: Math.round(rating * 100) / 100 };
+}
+
 const add = (list: readonly number[]) => list.reduce((a, b) => a + b, 0);
 const killsOf = (l: Rates, assists: number, rounds: number) => ((l.impact + 0.41) * rounds - 0.42 * assists) / 2.13;
 const deathsOf = (l: Rates, kills: number, rounds: number) =>

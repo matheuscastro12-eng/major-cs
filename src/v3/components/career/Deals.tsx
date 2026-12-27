@@ -4,8 +4,6 @@ import { useState } from "react";
 import * as F from "../../engine/career/fmCareer";
 import type { Props } from "./Depth";
 import { keys } from "./fmText";
-import { LoanForm } from "./Grow";
-import { focusText } from "./scoutText";
 import { blockText } from "./deal/dealText";
 import { sit } from "./deal/sit";
 import type { RealPlayer } from "../../data/realTeams";
@@ -142,19 +140,6 @@ export function Deals({ s, set, focusId = "" }: Props & { focusId?: string }) {
             </div>
           );
         })}
-        <details>
-          <summary>{t("deals.emprestimosDaBaseAtivos", { count: d.academyLoans.length })}</summary>
-          {s.academy.length ? <p className="fm-note">{t("deals.loanOdds")}</p> : t("deals.nenhumProspectoRevelado")}
-          {s.academy.map((a) => {
-            const busy = d.academyFocus?.prospectId === a.id;
-            return (
-              <div className="drow" key={a.id}>
-                <b>{a.nick}</b>
-                {busy ? <span>{focusText(d.academyFocus!)}</span> : <LoanForm s={s} set={set} p={a} className="dline" />}
-              </div>
-            );
-          })}
-        </details>
       </section>
     </div>
   );

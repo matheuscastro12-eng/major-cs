@@ -250,6 +250,23 @@ function drawCall(
   for (const o of call.orders) {
     const i = m.units.findIndex((u) => u.id === o.unitId);
     if (i < 0 || o.duty === "HOLD") continue;
+    if (o.mood === "STUBBORN" || (call.doneAt !== undefined && !o.way)) continue;
+    // Quem ainda não ouviu, ou tem posto próprio: o risco vai até o lugar pedido, e quem não saiu fica mais apagado.
+    if (o.mood && (o.way || o.duty === "POST" || !call.site)) {
+      if (!at(o.to)) continue;
+      const goal = at(o.to)!, [x, y] = [px(blips[i].x), py(blips[i].y)];
+      if (!blips[i].alive || Math.hypot(goal[0] - x, goal[1] - y) < 9 * k) continue;
+      const own = o.way ? [] : wayOf(m.units[i], blips[i], at, px, py, walk);
+      drawPath(ctx, own.length > 1 ? own : [[x, y], goal], COLOR[call.side], o.way ? 0.35 : 0.9, 2.2 * k, [(o.way ? 2 : 7) * k, 5 * k], still || o.way ? 0 : -now / 28);
+      ctx.strokeStyle = COLOR[call.side];
+      ctx.globalAlpha = o.way ? 0.5 : 1;
+      ctx.lineWidth = 1.8 * k;
+      ctx.beginPath();
+      ctx.arc(goal[0], goal[1], 4.5 * k, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+      continue;
+    }
     if (o.duty === "GO" && call.arrivedAt !== null) continue;
     path(i, COLOR[call.side], 0.35 + 0.65 * fresh, o.duty === "BAIT" ? [2, 5] : [7, 5]);
   }

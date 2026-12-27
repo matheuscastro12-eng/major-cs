@@ -1,8 +1,7 @@
 // A jogada em números, para o radar: por onde cada um anda, de onde sai e onde cai cada granada, e a que segundo acontece cada coisa.
 import { LANE_PATHS } from "../../../data/lanePaths";
 import { MAP_UNIT_POSITIONS } from "../../../data/maps";
-import { PLAY_THROWS } from "../../../data/playThrows";
-import { PLAY_ROLES } from "../../../data/plays";
+import { PLAY_ROLES, throwsOfPlay } from "../../../data/plays";
 import type { Play, PlayNade } from "../../../data/plays";
 import { RADAR_POINTS } from "../../../data/radarPoints";
 import { findPath, quietPath } from "../../../engine/liveMatch";
@@ -142,9 +141,10 @@ function whenOf({ nades }: Play, mastery: PlayMastery): number[] {
 }
 export function throwsOf(play: Play, spots: Spots, mastery: PlayMastery): Throw[] {
   const { mapId, men } = play,
+    lines = throwsOfPlay(play),
     when = whenOf(play, mastery);
   return play.nades.map((nade, i) => {
-    const line = PLAY_THROWS[play.id]?.[i],
+    const line = lines[i],
       stops = [spots[nade.by], ...men[nade.by].slice(1)],
       p = line && { x: line[13], y: line[14] };
     // O lugar do arremesso fica no andar do callout mais perto dele no caminho.

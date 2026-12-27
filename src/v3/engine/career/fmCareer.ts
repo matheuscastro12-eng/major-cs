@@ -22,6 +22,9 @@ import { computeHltvPostMatchSummary, createLiveMatchFromLineups, getOpponentSco
 import { simulateStatLines } from '../hltv/hltvEngine.ts';
 import { isUnread, keepUnread, readSave, writeSave } from '../storage.ts';
 import type { SaveStorage } from '../storage.ts';
+import { closeChemWeek, fileDuoTrades, matchBonds, openChem } from './chem/chem.ts';
+import { closeOutingWeek } from './offgame/outings.ts';
+import { closeAcademyWeek, leaveAcademies } from './academy/index.ts';
 import { clubPrizeK, reviewSeason } from './balance.ts';
 import { advanceBase, hintBase, tellFirsts } from './base/move.ts';
 import { cityOffer, moveCostK, rentK } from './base/rules.ts';
@@ -70,6 +73,15 @@ import { priceRange } from './depth/table.ts';
 import { openWorldRumors } from './depth/transfers.ts';
 import { deskLock } from './depth/window.ts';
 import { rebaseDiary, stepDay } from './day.ts';
+export { trainToday } from './day.ts';
+export { freeDays } from './diary.ts';
+export { weekOfYear } from './shared.ts';
+export * from './scrim/groups.ts';
+export * from './scrim/play.ts';
+export * from './scrim/room.ts';
+export { repsOf, simulateScrim, spotsOf, tabAt } from './scrim/sim.ts';
+export type { ScrimInput, ScrimPlayer, ScrimSim } from './scrim/sim.ts';
+export type * from './scrim/types.ts';
 import { DECLINE, fallen, fileGrowth, growPlayer, PLAYING } from './growth.ts';
 import { matchPace, rivalHabits, rivalStyle } from './prepCards.ts';
 import { playRows } from '../playRead.ts';
@@ -77,6 +89,7 @@ import { creditCalls, delegatedReceipts, fileReceipts, liveReceipts } from './re
 import { expireWorkPlan, imaginedRounds, reviewMatch, tallyMap } from './review.ts';
 import type { DayStep } from './day.ts';
 import { getAdvanceStops, getDayContext, syncDecisions } from './decisions.ts';
+import { creditCallDrills } from './callDrill.ts';
 import { absDay, addNote, CLOSING_DAY, createDiary, firstDayOf, getDiary, isNewerSave, MATCH_DAY, withDiary } from './diary.ts';
 import { advanceScouting, settleLoans, tellLeft } from './market.ts';
 import { resolveTeamBoard } from './tactics.ts';
@@ -101,6 +114,10 @@ export { orderedStarters, resolveFmSidePlan, resolveTeamBoard, setFmSidePlan } f
 export { jobRating, mainEdge, playEdges, playSpotsNow } from './playCards.ts';
 export type { PlayEdge } from '../../types.ts';
 export type { PlayOn, PlayReason, PlayReasonId } from './playCards.ts';
+export { callBlock, callDays, CALL_LESSON, callDrills, callLevel, drillOfKey, forecast, isDrillKey, learnCall, nextLesson } from './callDrill.ts';
+export type { CallForecast } from './callDrill.ts';
+export { DRILLED_CALLS, drillKey } from '../callBook.ts';
+export type { DrillKey } from '../callBook.ts';
 export { bestDay, bookPlay, dayFor, isWeekClosed, isWithAssistant, openDays, playDays, playLessons, setTrainingFocus, trainingFocus, unbookPlay, withAssistant } from './playWeek.ts';
 export type { PlayDay, PlayLesson } from './playWeek.ts';
 export { loanEnd,
@@ -142,11 +159,21 @@ export {
 } from './living.ts';
 
 export * from './depth/index.ts';
+export { callHearing, chemLedger, chemOf, duoMean, matchBonds, readPairs, STRANGE, TOGETHER_DAYS, togetherDays, USUAL_CHEMISTRY, WORKED_CHEMISTRY } from './chem/chem.ts';
+export type { PairLevel, PairRead, PairTip, PairWhy } from './chem/chem.ts';
+export type { ChemNote, ChemWhy } from './chem/types.ts';
+export { OUTING_IDS, OUTINGS } from './offgame/catalog.ts';
+export {
+  dropOuting, gameSetup, knownTaste, MAX_OUTINGS, outingBlock, outingDays, outingFade, outingForecast, outingLevel, outingToday, outingToll, planOuting, runOuting, setOutingAuto, STAFF_SCORE, suggestGuests, TWIST_TOLL, weekOutings,
+} from './offgame/outings.ts';
+export type { OutingBlock } from './offgame/outings.ts';
+export type { OutingDay, OutingId, OutingNight, OutingPlan, Taste } from './offgame/types.ts';
+export * from './academy/index.ts';
 export { canCallSale, canJourney, CLOSE_TEAM, clubOffers, currentCalls, decideSquad, DIFFICULTIES, difficultyOf, eventOdds, firstDayWaits, goalRank, openFirstDay, previewCalls, SHORT_CONTRACT, skipFirstDay, squadReport } from './firstDay.ts';
 export type { CallsPreview, ClubOffer, Difficulty, EventOdds, Finding, RivalOdds, SquadCalls, SquadRead, SquadReport } from './firstDay.ts';
 export { chancePoints } from './chance.ts';
 export type { ChancePart, MatchChance } from './chance.ts';
-export { BLOCK_SHARPENS, cardShare, analystEdge, careerPrep, chooseAnswer, chosenAnswer, duoAverage, matchPace, playsAgainst, rivalAnswers, rivalAsk, rivalDrill, rivalHabits, rivalStyle, seenPrep, SHARP_FROM, sharpnessOf, styleCards, STYLE_HOLD, weekBlocks, weekDrills, workPp } from './prepCards.ts';
+export { BLOCK_SHARPENS, cardShare, analystEdge, careerPrep, chooseAnswer, chosenAnswer, duoAverage, matchPace, pistolDrillPp, playsAgainst, rivalAnswers, rivalAsk, rivalDrill, rivalHabits, rivalStyle, seenPrep, SHARP_FROM, sharpnessOf, styleCards, STYLE_HOLD, weekBlocks, weekDrills, workPp } from './prepCards.ts';
 export type { RivalAnswer, WeekCard, WeekDrill } from './prepCards.ts';
 export { FEW_CASES, listedReceipts, mergeReceipts, receiptVerdict, weekReceipts } from './receipts.ts';
 export type { ReceiptVerdict } from './receipts.ts';
@@ -289,7 +316,9 @@ export function createFmCareer(clubIdOrCustom: string, options: CreateFmCareerOp
   const started = openWorldRumors(withDepth(club.building ? opened : sendWelcomeInbox(opened), { shelf: shelved.shelf }));
   const told = tellShelf(started, shelved.shelf, (p) => priceRange(started, p)?.[0] ?? 0);
   const settled = told.base ? book(told, `Instalação da sede: ${VENUE_THEMES[city!.venue].city}`, -moveCostK(told, city!.id), 'SEDE') : told;
-  const ready = club.building ? openRebuild(settled, org?.id ?? null) : settled;
+  // O clube de sempre já joga junto. Quem foi montado agora começa sem se conhecer.
+  const met = openChem(settled, customClub || org ? 'NOVOS' : 'LINHA');
+  const ready = club.building ? openRebuild(met, org?.id ?? null) : met;
   return { ...ready, diary: createDiary(ready) };
 }
 
@@ -319,12 +348,12 @@ export function takeJob(state: FmCareerState, clubId: string): FmCareerState {
   const world = handOver(state), old = getUserClub(world), club = clubById(world, clubId)!;
   const { graffiti, stickers, pickem, hall } = state.immersion;
   const taken = new Set([...world.clubs.flatMap((c) => c.players), ...world.freeAgents].map((p) => p.id));
-  const desk = emptyDesk(club, club.region);
+  const desk = emptyDesk(club, club.region), left = leaveAcademies(state);
   const opening = new Set(getCalendarWeek(state.week).tournaments.filter((t) => !t.opensAt && t.majorStage !== 'LEGENDS').map((t) => competitionIdOf(state.season, t)));
   const base: CoreFmCareer = {
     ...(state.matchSalt && { matchSalt: state.matchSalt }), ...(state.seed && { seed: state.seed }), ...(state.saveName && { saveName: state.saveName }), ratingsRev: state.ratingsRev,
-    careerMode: state.careerMode, season: state.season, week: state.week, userClubId: clubId, clubs: world.clubs, freeAgents: world.freeAgents,
-    ...desk, academy: desk.academy.filter((p) => !taken.has(p.id)),
+    careerMode: state.careerMode, season: state.season, week: state.week, userClubId: clubId, clubs: world.clubs, freeAgents: [...world.freeAgents, ...left.free],
+    ...desk, academy: desk.academy.filter((p) => !taken.has(p.id)), ...(left.world && { academies: left.world }),
     chemistry: 62, brazilMilestones: state.brazilMilestones, nextSerial: state.nextSerial,
     majorInvites: state.majorInvites, spots: state.spots,
     // O que abriu nesta segunda abre de novo, com o clube certo dentro. Nenhum jogo dele foi visto.
@@ -341,6 +370,7 @@ export function takeJob(state: FmCareerState, clubId: string): FmCareerState {
   // O celular do clube novo já abre sabendo quem quer vir junto.
   next = { ...next, immersion: { ...carryStory(state, freshPhone(next)).immersion, graffiti, stickers, pickem, hall: wearJersey(hall, club, state.season) } };
   next = shiftRivalry(tellNewJob(sendWelcomeInbox(next), old), old.id, GRUDGE, `${old.name} demitiu o técnico que hoje está em ${club.name}.`);
+  next = openChem(next, 'LINHA');
   return openFirstDay({ ...next, diary: createDiary(next) });
 }
 
@@ -457,7 +487,7 @@ function advanceBootcamp(state: FmCareerState): FmCareerState {
     })),
   }));
   next = {
-    ...shiftChemistry(next, BOOTCAMP_GAIN.chemistry),
+    ...shiftChemistry(next, BOOTCAMP_GAIN.chemistry, 'BOOTCAMP'),
     weeklyPlan: {
       ...next.weeklyPlan,
       proficiency: { ...proficiency, utility: clamp(proficiency.utility + BOOTCAMP_GAIN.utility, 0, 100), retake: clamp(proficiency.retake + BOOTCAMP_GAIN.retake, 0, 100) },
@@ -596,7 +626,7 @@ function applyUserResult(state: FmCareerState, tournament: Tournament, opponent:
   };
   next = { ...next, matchHistory: [record, ...next.matchHistory].slice(0, 300) };
   // Ganhar de quem estava acima vale mais para a diretoria, e a zebra vale mais ainda. O título vale à parte.
-  next = shiftBoard(shiftChemistry(next, won ? 1 : -1), zebra.board + (won ? 1 + (1 - expected) * 2 : -expected * 3));
+  next = shiftBoard(shiftChemistry(next, won ? 1 : -1, won ? 'VITORIA' : 'DERROTA'), zebra.board + (won ? 1 + (1 - expected) * 2 : -expected * 3));
   if (title && !isMajor) next = shiftBoard(next, TITLE_BOARD[tournament.tier]);
   if (last) {
     next = pushNews(next, {
@@ -712,7 +742,7 @@ export function startFmCareerMatch(input: FmCareerState, mapId?: MapId): FmCaree
       ...(series.bestOf > 1 && { series: { bestOf: series.bestOf, map: series.maps.length + 1, user: won, opponent: series.maps.length - won } }),
     },
     psychologistLevel: staffLevel(state, 'PSICOLOGO'),
-    teamwork: getTeamworkBonus(state),
+    teamwork: { ...getTeamworkBonus(state), ...matchBonds(state) },
     prep: matchPrep(state, opponent, map, hit),
     plan: livePlan(state, opponent, map, hit),
     odds,
@@ -799,7 +829,7 @@ export function finishFmCareerMatch(state: FmCareerState, match: LiveMatchState)
   const reasons = match.roundLog.map((r) => r.reason);
   // O que o banco chamou neste mapa entra na conta de quem ouviu que o servidor era dele.
   const calls = benchCalls(match);
-  const charged = settleStories(creditBenchCalls(keepMapMoments(played, tournament, fixture, match), calls), { calls, map: mapDisplayName(match.mapId) });
+  const charged = settleStories(creditBenchCalls(keepMapMoments(fileDuoTrades(creditCallDrills(played, match.calls), match.teamwork?.trades), tournament, fixture, match), calls), { calls, map: mapDisplayName(match.mapId) });
   return recordMap(charged, tournament, opponent, fixture, series, {
     mapId: match.mapId, scoreUser: getUserScore(match), scoreOpponent: getOpponentScore(match), playedLive: true, rounds, reasons,
     tallies: tallyMap(state, match.mapId, { rounds, reasons }, match.id, match.roundLog),
@@ -1007,11 +1037,6 @@ export function moraleWeek(state: FmCareerState): { now: number; games: number |
 }
 const rust = (level: number) => level - Math.max(0, level - BASIC_SKILL) * RUST;
 
-/** Sozinho, o grupo chega ao normal do circuito. Dali em diante é trabalho: o assistente, as conversas e as vitórias. */
-const USUAL_CHEMISTRY = 70, WORKED_CHEMISTRY = 90;
-const chemistryDrift = (state: FmCareerState): number =>
-  Number(state.chemistry < USUAL_CHEMISTRY) + (state.chemistry < WORKED_CHEMISTRY ? Math.ceil(staffLevel(state, 'ASSISTENTE_TATICO') / 2) : 0);
-
 /** Chance semanal, por ponto de distância, de um mapa andar um ponto de volta ao nível do quinteto. */
 const MAP_PULL = 0.035;
 
@@ -1154,9 +1179,9 @@ function closeSettledWeek(state: FmCareerState): FmCareerState {
   let next = sendMajorInvites(simulateRivalMatches(awardSpots(closeCompetitions({ ...state, liveMatch: null, series: null }))));
   next = settleMaps(developPlayers(next));
   next = advanceBootcamp(next);
-  next = shiftChemistry(next, chemistryDrift(next));
+  next = closeChemWeek(next);
   next = settleLoans(next);
-  next = expireWorkPlan(closeDepthWeek(advanceScouting(next)));
+  next = expireWorkPlan(closeAcademyWeek(closeDepthWeek(advanceScouting(next))));
   next = endHeldContracts(checkRankMilestone(next));
 
   next = next.week >= SEASON_WEEKS ? retireVeterans(startNewSeason(closeDueGoals(next, absWeek(next) + 1))) : { ...next, week: next.week + 1 };
@@ -1186,7 +1211,7 @@ export const stepCareerDay = (state: FmCareerState): DayStep => stepDay(state, {
 export function advanceCareerWeek(state: FmCareerState): FmCareerState {
   if (state.liveMatch && !state.liveMatch.finished) return state;
   // A agenda da semana vem antes do jogo que ela prepara.
-  const trained = runWeeklySchedule(state);
+  const trained = closeOutingWeek(runWeeklySchedule(state));
   const settled = trained.liveMatch ? finishFmCareerMatch(trained, trained.liveMatch) : trained;
   // As notícias dos outros saem no dia delas, como no relógio diário: até sábado, antes do jogo; domingo, antes de a semana fechar.
   const monday = firstDayOf(absWeek(state));

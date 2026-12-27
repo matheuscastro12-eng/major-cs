@@ -168,7 +168,7 @@ export const setMove = (state: FmCareerState, id: string, change: Partial<Market
   withDepth(state, { moves: getDepth(state).moves.map((m) => (m.id === id ? { ...m, ...change } : m)) });
 
 /** Clube com gente demais libera o reserva mais fraco. */
-function trimRoster(state: FmCareerState, clubId: string, keepId: string): FmCareerState {
+export function trimRoster(state: FmCareerState, clubId: string, keepId: string): FmCareerState {
   const club = state.clubs.find((c) => c.id === clubId)!;
   if (club.players.length <= RIVAL_ROSTER) return state;
   const busy = inTalks(state);

@@ -30,6 +30,7 @@ import type { StickerSlot } from '../immersion/stickers.ts';
 import { nextMajor, settleBoards } from '../immersion/pickemBoard.ts';
 import type { PickemBoard, PickemWorld } from '../immersion/pickemBoard.ts';
 import { getOpponentScore, getUserScore } from '../liveMatch.ts';
+import { openAcademies } from './academy/desk.ts';
 import { advanceBoardWeek, createBoardroom, freshGoalText, isSplitStart, orgMoraleShift, recordBoardMatch, reviewBoardMonth } from './board.ts';
 import {
   clubMetaEdge, createDemoRoom, createLegacyStaff, createMeta, expireComms, leakComms, legacyCoachSkill, maybeLeakComms,
@@ -134,7 +135,7 @@ function replayHistory(hall: HallOfFameState, state: FmCareerState): HallOfFameS
 export function migrateFmCareer(old: CoreFmCareer): FmCareerState {
   const saved = withCrests(withStandIns(freshRatings(old)));
   const { hltv, boardroom, demoRoom, meta, comms, legacy, immersion } = saved;
-  if (hltv && boardroom && demoRoom && meta && comms && legacy && immersion) return hydrateDiary(upgradeBooks(hydrateDepth(freshGoalText(saved as FmCareerState))), canRunSchedule);
+  if (hltv && boardroom && demoRoom && meta && comms && legacy && immersion) return openAcademies(hydrateDiary(upgradeBooks(hydrateDepth(freshGoalText(saved as FmCareerState))), canRunSchedule));
   const core = saved as FmCareerState;
   const club = getUserClub(core);
   const star = starOf(club);
@@ -157,7 +158,7 @@ export function migrateFmCareer(old: CoreFmCareer): FmCareerState {
   if (!comms) next = leakComms(next, 'abertura', 'LIDERANCA');
   next = trackAlumni(next);
   // Carreira antiga já no Major, ou com vaga, recebe os stickers que teria ganhado.
-  return hydrateDiary(upgradeBooks(hydrateDepth(withCovers(syncMajorStickers(freshGoalText(next))))), canRunSchedule);
+  return openAcademies(hydrateDiary(upgradeBooks(hydrateDepth(withCovers(syncMajorStickers(freshGoalText(next))))), canRunSchedule));
 }
 
 /** O escudo é o do jogo de hoje, não o do dia em que a carreira começou: clube que ganhou (ou perdeu) arquivo depois vem em dia. */

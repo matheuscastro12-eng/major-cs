@@ -39,9 +39,9 @@ function askedTraining(state: FmCareerState): { topic: MatchTopic; block: Traini
   const block = TOPIC_BLOCK[topic];
   const { blocks } = getWeeklySchedule(state);
   const taken = state.workPlan?.schedule?.days ?? [];
-  const left = [0, 1, 2, 3, 4].filter((d) => d >= day && !(trainedDays(state) & (1 << d)) && !taken.includes(d));
+  const left = [0, 1, 2, 3, 4].filter((d) => d >= day && !(trainedDays(state) & (1 << d)) && !taken.includes(d) && !blocks[d].scrim);
   // O dia de uma jogada de CT não responde a quem pede a entrada de TR.
-  const fits = (b: TrainingBlock) => b.kind === block && sharpensOf(b).some((x) => x.when === topic);
+  const fits = (b: TrainingBlock) => b.kind === block && sharpensOf(state, b).some((x) => x.when === topic);
   const done = weekTraining?.weekAbs === absWeek(state) ? weekTraining.applied.filter(fits).length : 0;
   if (done >= SHARP_FROM) return null;
   const marked = left.filter((d) => fits(blocks[d]));

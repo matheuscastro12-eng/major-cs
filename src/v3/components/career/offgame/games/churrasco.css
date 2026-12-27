@@ -1,0 +1,78 @@
+/* Churrasco: quem espera em cima, a carne de cada um embaixo, na mesma coluna. A cena é noite nos dois temas. */
+.og-churrasco { width: 100%; max-width: 1080px; margin-inline: auto; color: var(--text); container-type: inline-size; }
+.og-churrasco-stage { position: relative; height: clamp(440px, 62dvh, 580px); overflow: hidden; border-radius: 4px; background: #101a29; color: #f4f7fc; outline: 0; user-select: none; -webkit-user-select: none; }
+.og-churrasco-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.og-churrasco-guests, .og-churrasco-meats { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; }
+.og-churrasco-guests { position: absolute; inset: 0 0 auto; z-index: 1; }
+.og-churrasco-guests li { position: relative; margin: 0; }
+.og-churrasco .og-churrasco-guests li > :is(button, div) { position: relative; display: grid; grid-template-rows: 64px 24px 34px; justify-items: center; align-items: center; gap: 2px; width: 100%; padding: 12px 4px 10px; border: 0; border-radius: 0; background: none; color: #f4f7fc; box-shadow: none; text-align: center; }
+.og-churrasco .og-churrasco-guests button:hover { background: #ffffff12; }
+.og-churrasco .og-churrasco-guests button[aria-pressed="true"] { background: #f4be5026; box-shadow: inset 0 3px #f4be50; }
+.og-churrasco-face { align-self: end; }
+.og-churrasco-face .portrait { display: block; width: 64px; border-radius: 4px; background: linear-gradient(#5b7090, #31445c); overflow: hidden; }
+.og-churrasco-guests li[data-shy] .og-churrasco-face { filter: grayscale(1) brightness(0.7); }
+.og-churrasco-guests b { max-width: 100%; overflow: hidden; font: 700 20px/24px var(--font-display); text-overflow: ellipsis; white-space: nowrap; }
+.og-churrasco-order { display: flex; align-items: center; justify-content: center; gap: 6px; align-self: start; color: #d3deeb; font: 600 13px/16px var(--font-ui); }
+.og-churrasco-guests li[data-grade] .og-churrasco-order { visibility: hidden; }
+/* O miolo do bife no ponto pedido. */
+.og-churrasco-order i { flex: none; width: 22px; height: 14px; border: 2px solid #5c3420; border-radius: 8px 9px 7px 9px; background: #a4553f; }
+.og-churrasco-order i[data-point="rare"] { background: #c93545; }
+.og-churrasco-order i[data-point="mrare"] { background: #c9535a; }
+.og-churrasco-order i[data-point="medium"] { background: #c47c70; }
+.og-churrasco-order i[data-point="mwell"] { background: #a87258; }
+.og-churrasco-order i[data-point="well"] { background: #7a4c30; }
+.og-churrasco-star { position: absolute; top: 6px; right: 50%; translate: calc(50% + 70px); max-width: 92px; padding: 2px 6px; overflow-wrap: normal; border-radius: 3px; background: #f4be50; color: #1c1406; font: 700 11px/13px var(--font-ui); }
+.og-churrasco .og-churrasco-say { position: absolute; bottom: 10px; display: block; padding: 6px 12px; border-radius: 4px; background: #f4f7fc; color: #101c30; font: 800 20px/22px var(--font-display); letter-spacing: 0; animation: og-churrasco-pop 320ms var(--m-out) 260ms backwards; }
+.og-churrasco .og-churrasco-say[data-grade="perfect"] { background: #69dda9; color: #06251a; }
+.og-churrasco .og-churrasco-say:is([data-grade="under"], [data-grade="over"]) { background: #f4be50; color: #1c1406; }
+.og-churrasco .og-churrasco-say[data-grade="burnt"] { background: #8d2620; color: #fff; }
+.og-churrasco-guests li[data-grade="perfect"] .og-churrasco-face { animation: og-churrasco-hop 520ms var(--m-out) 260ms; }
+@keyframes og-churrasco-pop { from { opacity: 0; transform: translateY(14px) scale(0.8); } 60% { transform: scale(1.08); } }
+@keyframes og-churrasco-hop { 30% { transform: translateY(-9px); } 60% { transform: none; } 78% { transform: translateY(-4px); } }
+.og-churrasco-meats { position: absolute; inset: 158px 0 0; }
+.og-churrasco .og-churrasco-meats button { display: flex; align-items: end; justify-content: center; min-width: 0; padding: 0 2px 20px; border: 0; border-radius: 0; background: none; box-shadow: none; opacity: 1; translate: none; touch-action: none; -webkit-tap-highlight-color: transparent; }
+.og-churrasco-meats [aria-disabled="true"] { cursor: default; }
+.og-churrasco-meats button:focus-visible { outline: 3px solid #fff; outline-offset: -8px; }
+.og-churrasco-meats span { display: flex; align-items: center; gap: 7px; padding: 5px 11px; border-radius: 4px; background: #0b1017e6; color: #f4f7fc; font: 700 18px/22px var(--font-display); }
+.og-churrasco-meats button:active span { translate: 0 2px; }
+.og-churrasco-meats [data-ready] span { background: #69dda9; color: #06251a; }
+.og-churrasco-meats kbd { min-width: 18px; border-radius: 3px; background: #ffffff24; font: 600 12px/18px var(--font-ui); text-align: center; }
+.og-churrasco-meats [data-ready] kbd { background: #06251a24; }
+.og-churrasco-note { position: absolute; z-index: 2; inset: 150px 8px auto; margin: 0; text-align: center; pointer-events: none; }
+.og-churrasco-note span { display: inline-block; padding: 6px 14px; border-radius: 4px; background: #0b1017f0; color: #fff; font: 600 15px/20px var(--font-ui); animation: og-churrasco-note 2.8s ease both; }
+@keyframes og-churrasco-note { from { opacity: 0; transform: translateY(8px); } 8%, 86% { opacity: 1; transform: none; } to { opacity: 0; } }
+.og-churrasco-foot { display: flex; align-items: center; justify-content: space-between; gap: 28px; min-height: 84px; padding: 16px 0 0; }
+.og-churrasco-foot > div { flex: 1; }
+.og-churrasco .og-churrasco-foot h2 { display: block; min-height: 0; margin: 0 0 4px; padding: 0; border: 0; font: 800 30px/32px var(--font-display); }
+.og-churrasco-foot p { max-width: 68ch; margin: 0 0 4px; color: var(--muted); font: 400 15px/22px var(--font-ui); }
+.og-churrasco-foot p b { color: var(--text); font-weight: 600; }
+.og-churrasco .og-churrasco-go, .og-churrasco .og-churrasco-cool { flex: none; min-height: 52px; padding: 0 24px; border: 0; border-radius: 4px; font: 800 20px/24px var(--font-display); }
+.og-churrasco .og-churrasco-go, .og-churrasco .og-churrasco-go:hover:enabled { background: #f4be50; color: #1c1406; }
+.og-churrasco .og-churrasco-go:hover:enabled { filter: brightness(1.08); }
+.og-churrasco .og-churrasco-cool { display: flex; align-items: center; gap: 14px; border: 1px solid var(--control-edge); background: var(--raised); color: var(--text); }
+.og-churrasco-cool b { font: 800 26px/28px var(--font-display); }
+.og-churrasco .og-churrasco-count { display: flex; align-items: baseline; gap: 8px; margin: 0; color: var(--muted); font: 600 15px/20px var(--font-ui); }
+.og-churrasco .og-churrasco-count b { color: var(--text); font: 800 64px/60px var(--font-display); }
+@container (width < 620px) {
+  .og-churrasco .og-churrasco-guests li > :is(button, div) { grid-template-rows: 52px 20px 46px; padding: 12px 2px 8px; }
+  .og-churrasco-face .portrait { width: 52px; }
+  .og-churrasco-guests b { font-size: 17px; line-height: 20px; }
+  .og-churrasco-order { flex-direction: column; gap: 3px; font-size: 12px; line-height: 14px; }
+  /* Sem espaço para o nome: fica a estrela, e o texto segue para o leitor de tela. */
+  .og-churrasco-star { top: 4px; right: 4px; translate: none; width: 24px; height: 24px; padding: 0; overflow: hidden; }
+  .og-churrasco-star::before { content: ""; position: absolute; inset: 4px; background: currentColor; clip-path: polygon(50% 0, 63% 34%, 100% 36%, 71% 59%, 81% 95%, 50% 74%, 19% 95%, 29% 59%, 0 36%, 37% 34%); }
+  .og-churrasco-star > span { position: absolute; opacity: 0; }
+  .og-churrasco .og-churrasco-say { padding: 5px 6px; font-size: 16px; line-height: 17px; }
+  .og-churrasco-meats span { padding: 5px 7px; font-size: 16px; }
+  .og-churrasco-meats kbd, .og-churrasco-keys { display: none; }
+  .og-churrasco-foot { flex-direction: column; align-items: stretch; gap: 12px; }
+  .og-churrasco-foot[data-end] { display: grid; grid-template-columns: auto 1fr; }
+  .og-churrasco-foot[data-end] > button { grid-column: 1 / -1; }
+  .og-churrasco .og-churrasco-count { flex-direction: column; align-items: center; gap: 0; }
+  .og-churrasco .og-churrasco-cool { justify-content: center; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .og-churrasco .og-churrasco-say, .og-churrasco-guests li[data-grade="perfect"] .og-churrasco-face { animation: none; }
+  .og-churrasco-note span { animation-name: og-churrasco-fade; }
+}
+@keyframes og-churrasco-fade { from { opacity: 0; } 8%, 86% { opacity: 1; } to { opacity: 0; } }

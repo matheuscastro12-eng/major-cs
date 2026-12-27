@@ -5,6 +5,7 @@ import { Icon } from "./CsIcons";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, useId } from "react";
 import type { ReactNode } from "react";
 import * as F from "../engine/career/fmCareer";
+import ChemScreen from "./career/chem/ChemScreen";
 import BaseScreen from "./career/base/BaseScreen";
 import BoardFinancePanel from "./career/BoardFinancePanel";
 import DemoRoomPanel from "./career/DemoRoomPanel";
@@ -21,7 +22,7 @@ import FmTournamentScreen from "./career/FmTournamentScreen";
 import Arrival from "./career/arrival/Arrival";
 import Campaign from "./career/campaign/Campaign";
 import Fired from "./career/job/Fired";
-import { arrivalStep, atStop, BASE_SUB, cupStepOf, fmHref, itemMissing, jobStepOf, parseFmHash, PHONE, SAVES, stopHref } from "./career/fmRoutes";
+import { arrivalStep, atStop, BASE_SUB, CALLS_SUB, CHEM_SUB, cupStepOf, fmHref, itemMissing, jobStepOf, parseFmHash, PHONE, SAVES, stopHref } from "./career/fmRoutes";
 import type { PageId } from "./career/fmRoutes";
 import CareerView from "./career/CareerView";
 import { PAGE_NAME, pageName } from "./career/pageName";
@@ -37,6 +38,7 @@ import MarketPanel from "./career/MarketPanel";
 import ClubPicker from "./career/pick/ClubPicker";
 import { fmWeek, moneyK } from "./career/fmWeek";
 import type { FmWeek } from "./career/fmWeek";
+import CallsScreen from "./career/calls/CallsScreen";
 import PlaysScreen from "./career/plays/PlaysScreen";
 import HltvPortalPanel from "./HltvPortalPanel";
 import NumberShift from "./motion/NumberShift";
@@ -48,8 +50,10 @@ import WayBack from "./motion/WayBack";
 import { Logo } from "./PlayerJerseyPortrait";
 import { fmWorld } from "./portal/worlds";
 import type { PortalWorld } from "./portal/worlds";
+import AcademyScreen from "./career/academy/AcademyScreen";
 import RosterScreen from "./RosterScreen";
 /** O celular e as falas dele baixam depois da tela. */
+const Scrims = lazy(() => import("./career/scrim/Scrims"));
 const PhoneRise = lazy(() => import("./phone/PhoneRise"));
 type Props = {
   /** Todas as carreiras do aparelho, e a troca de uma para outra. */
@@ -101,9 +105,11 @@ const NAV: { title?: string; items: NavItem[] }[] = [
     items: [
       { id: "elenco", icon: "Equipe" },
       { id: "tatica", icon: "Tática" },
+      { id: "treinos", icon: "Relato" },
       { id: "sala", icon: "Filme" },
       { id: "vestiario", icon: "Camisa" },
       { id: "staff", icon: "Folha" },
+      { id: "academy", icon: "Broto" },
     ],
   },
   {
@@ -270,16 +276,22 @@ function FmShell({
           <FmResultScreen s={s} id={sub} />
         ) : view === "pre-jogo" ? (
           <FmPreMatchScreen s={s} set={set} w={w} fixtureKey={sub} onAsk={onAsk} onVeto={() => raise(".fm-vetoshow", () => openVeto({ next: null }))} covered={!!veto} />
+        ) : page === "academy" ? (
+          <AcademyScreen s={s} set={set} />
         ) : page === "olheiros" ? (
           <ScoutingPanel s={s} set={set} />
         ) : page === "vestiario" ? (
-          <LockerRoomPanel key={sub} s={s} set={set} focusId={sub} />
+          sub === CHEM_SUB ? <ChemScreen s={s} set={set} /> : <LockerRoomPanel key={sub} s={s} set={set} focusId={sub} />
         ) : page === "staff" && !sub ? (
           <StaffSchedulePanel s={s} set={set} />
         ) : page === "elenco" ? (
           <RosterScreen s={s} set={set} />
+        ) : page === "staff" && sub === CALLS_SUB ? (
+          <CallsScreen key={item} s={s} set={set} initial={item} />
         ) : home === "tatica" ? (
           <PlaysScreen key={sub + "/" + item} s={s} set={set} w={w} initialMap={sub} initialPane={page === "staff" ? sub : item} />
+        ) : page === "treinos" ? (
+          <Suspense fallback={null}><Scrims key={sub} s={s} set={set} sub={sub} /></Suspense>
         ) : page === "calendario" ? (
           <FmCalendarScreen key={sub} s={s} set={set} focusWeek={Number(sub) || null} />
         ) : page === "diretoria" ? (
@@ -380,6 +392,7 @@ function SideNav({
         n: s.inbox.filter((m) => !m.read).length,
         label: t("career.mensagensNaoLidas"),
       },
+      academy: { n: F.academyDesk(s).offers.length, label: t("academy.offers") },
       sala: {
         n: s.comms.filter((x) => x.status === "ABERTA").length,
         label: t("career.comunicacoesAbertas"),

@@ -1,7 +1,10 @@
 // Contrato dos seis sistemas de profundidade da carreira. Tudo mora em FmCareerState.depth e passa por JSON.
+import type { Play } from '../../../data/plays.ts';
 import type { BenchReason } from '../../../data/marketNow.ts';
 import type { MapId, PlayerRole, Side } from '../../../types.ts';
 import type { MapZone, StaffRole } from '../types.ts';
+import type { ChemState } from '../chem/types.ts';
+import type { ScrimReport, ScrimRoom, ScrimSetup } from '../scrim/types.ts';
 import type { SaidLine, StoryArc, StoryEffect } from '../story/types.ts';
 
 // ─── 1. Olheiros ─────────────────────────────────────────────────────────────
@@ -258,6 +261,10 @@ export interface TrainingBlock {
   playerId?: string;
   /** UTILITARIO: a jogada do mapa que o dia ensaia. Sem ela, a menos dominada do livro. */
   playId?: string;
+  /** UTILITARIO: a chamada do meio do round que o dia ensaia, no lugar da jogada. */
+  callId?: string;
+  /** SCRIM combinada no grupo: o que se treina, e como. */
+  scrim?: ScrimSetup;
 }
 export type WeekBlocks = [TrainingBlock, TrainingBlock, TrainingBlock, TrainingBlock, TrainingBlock];
 
@@ -277,6 +284,8 @@ export interface ScrimResult {
   mapId: MapId;
   roundsUser: number;
   roundsOpponent: number;
+  /** O TAB e o que ficou. Só os mais recentes guardam. */
+  report?: ScrimReport;
 }
 
 /** O que não cabe em RealPlayer: fadiga continua lá. */
@@ -754,16 +763,26 @@ export interface FmDepthState {
   languageAdaptation: Record<string, number>;
   /** Chave de pairKey(a, b). */
   pairAffinity: Record<string, number>;
+  /** Extrato da química e atividades fora do jogo. Save antigo ganha na primeira virada de semana. */
+  chem?: ChemState;
   /** Mais recente primeiro. */
   promises: PlayerPromise[];
 
   playbooks: Partial<Record<MapId, MapPlaybook>>;
+  /** Jogadas que o técnico desenhou. Save antigo não tem: ler com ownPlays.ts. */
+  ownPlays?: Play[];
+  /** Ids que saíram de circulação, da mais recente à mais antiga. */
+  droppedPlays?: string[];
+  /** Domínio de cada chamada do meio do round, de 0 a 100. Só as que já mudaram: leia com callLevel. */
+  callDrills?: Record<string, number>;
   /** Mais recente primeiro; no máximo um ATIVO. */
   antiStratPlans: AntiStratPlan[];
 
   staffMarket: StaffMarket;
   schedule: WeeklySchedule;
   scrims: ScrimResult[];
+  /** Grupos de treino. Nasce na primeira semana que os usa. */
+  scrimRoom?: ScrimRoom;
   condition: Record<string, StoredCondition>;
   /** Fuso em que o time está, em horas de UTC. */
   timezone: number;

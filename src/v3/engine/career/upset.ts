@@ -339,7 +339,7 @@ export function planDays(state: FmCareerState, opponent: RealClub, path: UpsetPa
   const today = getDiary(state).day;
   if (today >= MATCH_DAY || !canRunSchedule(state) || state.lastMatchAbsWeek === absWeek(state)) return [];
   const { blocks } = getWeeklySchedule(state);
-  const ahead = [0, 1, 2, 3, 4].filter((d) => d >= today && !(trainedDays(state) & (1 << d)) && !blocks[d].playerId);
+  const ahead = [0, 1, 2, 3, 4].filter((d) => d >= today && !(trainedDays(state) & (1 << d)) && !blocks[d].playerId && !blocks[d].scrim);
   const program = programOf(state, opponent, path);
   const plan = upsetPlanFor(state, opponent.id);
   if (plan?.path === path) for (const { kind } of rehearsedDays(state, opponent, plan)) program.splice(program.indexOf(kind), 1);

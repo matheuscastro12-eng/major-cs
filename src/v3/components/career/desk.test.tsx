@@ -4,7 +4,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { advance, atEvent, pass, patch, playWeek, quiet, setPlayers, starters } from "../../engine/career/depth/testKit";
 import * as F from "../../engine/career/fmCareer";
 import { getLocale, LOCALES, setLocale, t } from "../../i18n";
-import RosterScreen from "../RosterScreen";
+import AcademyScreen from "./academy/AcademyScreen";
 import { DeskNames, DeskStrip } from "./Desk";
 import { WeekRuler } from "./FmAdvanceStrip";
 import FmCalendarScreen from "./FmCalendarScreen";
@@ -75,8 +75,8 @@ describe("o mercado fechado", () => {
     for (const page of [who, sheet]) expect([count(page, "Falar depois do torneio"), count(page, "Reabre domingo.")]).toEqual([1, 1]);
     expect(who).not.toContain("Empréstimo de");
     expect(sheet).not.toContain("Renovar contrato");
-    // Na tabela, a base diz por que ninguém sobe hoje.
-    expect(read(<RosterScreen s={shut} set={set} />)).toMatch(/Academia 2 Mercado fechado: .* Reabre domingo\./);
+    // O academy diz por que ninguém chega nem sobe hoje.
+    expect(read(<AcademyScreen s={shut} set={set} />)).toMatch(/Contratar de outros academies .* Mercado fechado: .* Reabre domingo\./);
   });
 
   it("a mesa aberta fica legível e nada nela responde", () => {

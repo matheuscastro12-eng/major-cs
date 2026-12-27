@@ -4,6 +4,7 @@ import type { FmStop } from './decisions.ts';
 import { enterDay } from './dailyEvents.ts';
 import { finishScheduleWeek, pendingBlock, runHomeDay, runScheduleDay } from './depth/staff.ts';
 import { addNote, CLOSING_DAY, firstDayOf, getDiary, MATCH_DAY, withDiary } from './diary.ts';
+import { closeOutingDay } from './offgame/outings.ts';
 import { absWeek } from './shared.ts';
 import type { FmCareerState, FmDay, FmDiary, FmDiaryNote, FmWorkday } from './types.ts';
 import { noteWorth } from './weekWorth.ts';
@@ -45,18 +46,22 @@ export function startWeek(state: FmCareerState): FmCareerState {
   return { ...state, diary };
 }
 
+/** Faz o treino de hoje, uma vez. Quem assiste ao treino chega aqui pela tela; quem não, ao avançar o dia. */
+export function trainToday(state: FmCareerState): FmCareerState {
+  const day = getDiary(state).day;
+  const block = pendingBlock(state, day);
+  if (!block) return state;
+  const trained = noteWorth(state, runScheduleDay(state, day as FmWorkday), day as FmWorkday);
+  return addNote(trained, { code: `BLOCK_${block.kind}`, ...(block.opponentId ? { refId: block.opponentId } : {}) });
+}
+
 /** Avança zero ou um dia. Nunca joga, delega nem responde por conta própria. */
 export function stepDay(input: FmCareerState, ops: WeekOps): DayStep {
   let state = openCalendarStops(syncDecisions(input));
   if (getAdvanceStops(state).length) return answer(input, state, false);
   const { day } = getDiary(state);
   if (day < MATCH_DAY) {
-    const block = pendingBlock(state, day);
-    if (block) {
-      const rival = block.opponentId;
-      const trained = noteWorth(state, runScheduleDay(state, day as FmWorkday), day as FmWorkday);
-      state = addNote(trained, { code: `BLOCK_${block.kind}`, ...(rival ? { refId: rival } : {}) });
-    }
+    state = trainToday(state);
     if (day === FRIDAY) state = finishScheduleWeek(state);
     // O bloco pode ter criado um fato. Se parar aqui, ele já está feito e não se repete.
     state = syncDecisions(state);
@@ -66,6 +71,8 @@ export function stepDay(input: FmCareerState, ops: WeekOps): DayStep {
     const trained = runHomeDay(state);
     if (trained !== state) state = addNote(trained, { code: `BLOCK_${getDiary(trained).weekTraining!.applied.at(-1)!.kind}` });
   }
+  // Ninguém conduziu a atividade marcada: a comissão toca antes de o dia virar.
+  state = closeOutingDay(state, day);
   if (day < CLOSING_DAY) return answer(input, enterDay(withDiary(state, { day: (day + 1) as FmDay })), true);
   const week = absWeek(state);
   const closed = ops.closeWeek(getDiary(state).legacyBatchDue ? ops.runBatch(state) : state);

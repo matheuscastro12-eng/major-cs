@@ -12,7 +12,8 @@ import Portrait from "../../PlayerJerseyPortrait";
 import { mapName } from "../fmWeek";
 import { ROLE } from "../roles";
 import { placesOn, placeText } from "./places";
-import { apart, boardOf, CLOCK, filmOf, fit, FLIGHT, forksOf, pointOf, shiftOf, STEPS, stopsOf, throwsOf, wayOf } from "./ways";
+import RadarImage from "./RadarImage";
+import { apart, boardOf, CLOCK, filmOf, fit, FLIGHT, forksOf, pointOf, STEPS, stopsOf, throwsOf, wayOf } from "./ways";
 import type { Bomb, Box, Frame, Point, Spots } from "./ways";
 
 /** Um dos cinco: em que posição da jogada ele está. */
@@ -248,12 +249,10 @@ export default function PlayRadar({ play, mastery, men, spots, allowed, theirs, 
     pick(null);
   };
 
-  const shift = shiftOf(map),
-    names = fit(placesOn(map, script.said).map((p) => ({ ...p, ...px(pointOf(map, p.id)), half: halfOf(p.text), tall: 8 })), [
+  const names = fit(placesOn(map, script.said).map((p) => ({ ...p, ...px(pointOf(map, p.id)), half: halfOf(p.text), tall: 8 })), [
       ...home.map((p) => ({ ...p, half: disc / 2 + 2, tall: disc / 2 })), ...drops, ...sites,
       ...allowed.map((id) => ({ ...px(pointOf(map, id)), half: 8, tall: 8, soft: true })),
     ], width, tall),
-    image = `${import.meta.env.BASE_URL}maps3d/${map}_radar`,
     shine = hand ?? lit,
     called = (id: string) => placeText(map, id),
     /** Dois pontos do mesmo lugar: quem ouve a tela distingue um do outro pelo número. */
@@ -267,12 +266,8 @@ export default function PlayRadar({ play, mastery, men, spots, allowed, theirs, 
         <svg viewBox={`${board.x} ${board.y} ${board.w} ${board.h}`} role="img" aria-label={t("common.radarDaLado", { name: mapName(map), side: play.side })}>
           <defs>
             <marker id="pl-arrow" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="4.5" markerHeight="4.5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="context-stroke" /></marker>
-            {/* corta o fio de borda que vem no próprio arquivo de alguns radares */}
-            <clipPath id="pl-up"><rect x={4} y={4} width={992} height={992} /></clipPath>
-            {board.lower && <clipPath id="pl-low"><rect x={board.lower[0] - 8} y={board.lower[1] - 8} width={board.lower[2] - board.lower[0] + 16} height={board.lower[3] - board.lower[1] + 16} /></clipPath>}
           </defs>
-          <image className="fm-radar-image" clipPath="url(#pl-up)" href={`${image}.png`} width={1000} height={1000} />
-          {board.lower && <g transform={`translate(${shift} 0)`}><image className="fm-radar-image" clipPath="url(#pl-low)" href={`${image}_lower.png`} width={1000} height={1000} /></g>}
+          <RadarImage map={map} />
           {[...script.ways.map(({ slot, way }) => ({ key: slot as string, way, fork: false })), ...script.forks.map((way, i) => ({ key: `fork-${i}`, way, fork: true }))].map(({ key, way, fork }) => way.map((part, i) => part.length > 1 && (
             <polyline key={`${key}-${i}`} className="pl-way" data-fork={fork || undefined} data-lit={shine === key || undefined} data-dim={(!!shine && shine !== key) || undefined} points={line(part)} strokeWidth={2.5 * unit}
               strokeDasharray={fork ? `${3 * unit} ${7 * unit}` : `${9 * unit} ${5 * unit}`} markerEnd={i === way.length - 1 ? "url(#pl-arrow)" : undefined} />

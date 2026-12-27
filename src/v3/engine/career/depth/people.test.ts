@@ -104,7 +104,7 @@ describe('vestiário', () => {
 
     const bonded = F.growPairs(s, starters(s).map((p) => p.id), 60);
     const live = F.startFmCareerMatch(bonded).liveMatch!;
-    expect(live.teamwork).toEqual(F.getTeamworkBonus(bonded));
+    expect(live.teamwork).toMatchObject(F.getTeamworkBonus(bonded));
     expect(live.teamwork!.tradeKillBonus).toBeGreaterThan(F.getTeamworkBonus(s).tradeKillBonus);
     expect(live.teamwork!.flashAssistBonus).toBeGreaterThan(0);
     expect(F.estimateFmWinProbability(bonded)!).toBeGreaterThan(F.estimateFmWinProbability(s)!);

@@ -1,0 +1,39 @@
+/* Pano vinho, luz de cima, cartas claras. */
+.og-cartas .og-kit-stage { background: radial-gradient(ellipse 80% 90% at 50% 20%, #6b2436, #35111c); }
+.og-cartas-table { position: absolute; inset: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; }
+.og-cartas-table ul { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); align-items: center; gap: 8px; max-width: 940px; width: 100%; margin: 0 auto; padding: 16px 12px 0; list-style: none; }
+.og-cartas-table li { display: grid; grid-template-rows: auto 28px 104px 62px; justify-items: center; align-items: center; margin: 0; text-align: center; transition: transform 200ms var(--m-out), opacity 200ms; }
+.og-cartas-table li[data-turn] { transform: scale(1.06); }
+.og-cartas-table li[data-idle] { opacity: .5; }
+.og-cartas-table .og-kit-face { width: min(100%, 104px); }
+.og-cartas-table li > b { max-width: 100%; overflow: hidden; font: 800 22px/28px var(--font-display); text-overflow: ellipsis; white-space: nowrap; }
+.og-cartas-card { display: grid; place-items: center; width: 66px; height: 92px; border-radius: 6px; background: #20406f; box-shadow: inset 0 0 0 5px #2b538d, 0 6px 14px #0006; color: #17261d; font: 800 44px/1 var(--font-display); }
+.og-cartas-card[data-up] { background: #f2ead9; box-shadow: inset 0 0 0 4px #1f8a5b, 0 6px 14px #0006; }
+.og-cartas-card[data-up][data-bluff] { box-shadow: inset 0 0 0 4px #b8452f, 0 6px 14px #0006; color: #a13420; }
+.og-cartas-tell { display: flex; align-items: center; gap: 8px; align-self: center; padding: 5px 10px; border-radius: 4px; background: #f4f7fc; color: #35111c; font: 600 14px/18px var(--font-ui); text-align: start; animation: og-cartas-tell 260ms var(--m-out); }
+.og-cartas-tell svg { flex: none; width: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.og-cartas-tell[data-note] { background: #0004; color: #f4d9df; font-weight: 500; animation: none; }
+.og-cartas-ask { display: grid; justify-items: center; gap: 10px; padding: 10px 16px 18px; background: #0003; }
+.og-cartas-ask p { margin: 0; font: 700 24px/30px var(--font-display); text-align: center; }
+.og-cartas-ask > div { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: min(100%, 520px); }
+.og-cartas .og-cartas-ask button { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 60px; padding: 0 20px; border: 0; border-radius: 4px; background: #f4f7fc; color: #35111c; box-shadow: none; opacity: 1; font: 800 24px/28px var(--font-display); cursor: pointer; touch-action: manipulation; }
+.og-cartas .og-cartas-ask button:hover { background: #fff; color: #35111c; }
+.og-cartas .og-cartas-ask .og-cartas-go { background: #f4be50; color: #1c1406; }
+.og-cartas-ask button:focus-visible { outline: 3px solid #f4be50; outline-offset: 2px; }
+.og-cartas .og-cartas-ask [data-pick="right"] { background: #69dda9; color: #06251a; }
+.og-cartas .og-cartas-ask [data-pick="wrong"] { background: #f0a08e; color: #3b0d05; }
+.og-cartas-ask kbd { background: #35111c1f; }
+@keyframes og-cartas-tell { from { opacity: 0; transform: translateY(-8px); } }
+@container (width < 620px) {
+  .og-cartas-table ul { gap: 4px; padding-inline: 6px; }
+  .og-cartas-table li { grid-template-rows: auto 24px 84px 78px; }
+  .og-cartas-table li > b { font-size: 17px; }
+  .og-cartas-table .og-kit-face { width: min(100%, 78px); }
+  .og-cartas-card { width: 52px; height: 74px; font-size: 34px; }
+  .og-cartas-tell { flex-direction: column; gap: 2px; width: 100%; padding: 4px 2px; font-size: 12px; line-height: 15px; text-align: center; }
+  .og-cartas-tell svg { width: 20px; }
+  .og-cartas-ask p { font-size: 20px; line-height: 25px; }
+  .og-cartas .og-cartas-ask button { min-height: 56px; padding: 0 10px; font-size: 20px; }
+  .og-cartas-ask kbd { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .og-cartas-tell { animation: none; } .og-cartas-table li { transition: none; } }

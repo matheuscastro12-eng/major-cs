@@ -9,7 +9,7 @@ import { noteBoard } from '../board.ts';
 import { absDay, getDiary, isPending, onCooldown, openDecision, setCooldown } from '../diary.ts';
 import { transferAskK, transferBlocker } from '../market.ts';
 import {
-  absWeek, benchOf, book, clubById, ensureFiveStarters, getUserClub, hiredStaffLevel, isBuilding, MAX_ROSTER, mean, rngFor, startersOf, syncFinances, toFreeAgent, updateClub, updateUserPlayers,
+  absWeek, benchOf, book, clubById, ensureFiveStarters, getUserClub, hiredStaffLevel, isBuilding, MAX_ROSTER, mean, noteChemistry, rngFor, startersOf, syncFinances, toFreeAgent, updateClub, updateUserPlayers,
 } from '../shared.ts';
 import { syncRebuild } from '../rebuild/rebuild.ts';
 import { ownersCapK, ownersPull } from '../rebuild/will.ts';
@@ -603,7 +603,7 @@ function assemble(state: FmCareerState, deal: LineDeal, coming: readonly Coming[
   // Os donos cobrem o que falta para pagar a line e ainda sobrar o fôlego que a diretoria exige.
   const ownersK = clamp(Math.ceil((payrollOf(getUserClub(next)) + next.finances.monthlyStaffK) * SAFE_MONTHS - getUserClub(next).balanceK), 0, lineBackingK(state, deal));
   if (ownersK) next = { ...book(next, lineWord('donos'), ownersK, 'PATROCINIO'), rebuild: { ...next.rebuild!, backedK: ownersK } };
-  next = syncFinances({ ...next, chemistry, hltv: shiftFans(next.hltv, fans) });
+  next = syncFinances({ ...noteChemistry(next, chemistry - next.chemistry, 'CHEGADA', fresh.map((p) => p.nick).join(', ')), chemistry, hltv: shiftFans(next.hltv, fans) });
   next = exits.length ? dropGoneStories(next) : next;
   return { next, outcome: {
     came: fresh, exits, benched: benched.map((p) => p.nick), cashK, laterK, monthK, ownersK, balanceK: [user.balanceK, getUserClub(next).balanceK],
@@ -910,7 +910,7 @@ function trade(state: FmCareerState, deal: LineDeal, scope: 'LINE' | 'CORE'): { 
   const drop = mean(out.map((p) => p.overall)) - mean(back.map((p) => p.overall));
   const fans = -clamp(Math.round(4 + ids.length + drop), 5, 18);
   const board = clamp(Math.round((cashK / Math.max(1, state.finances.monthlyPayrollK)) * 0.5 - drop * 1.5), -10, 6) + 0;
-  next = syncFinances({ ...next, chemistry, hltv: shiftFans(next.hltv, fans) });
+  next = syncFinances({ ...noteChemistry(next, chemistry - next.chemistry, 'CHEGADA', back.map((p) => p.nick).join(', ')), chemistry, hltv: shiftFans(next.hltv, fans) });
   if (scope === 'CORE') next = updateUserPlayers(next, (p) => (user.players.some((x) => x.id === p.id && x.isStarter) ? { ...p, morale: pct(p.morale + OUT_MORALE) } : p));
   return { next: dropGoneStories(next), sale: { cashK, back, out, fieldPp: fieldDeltaPp(state, next), payrollK: [payrollOf(user), payrollOf(getUserClub(next))], fans, board, chemistry: [state.chemistry, chemistry] } };
 }

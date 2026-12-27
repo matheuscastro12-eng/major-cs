@@ -1,0 +1,22 @@
+/* Moldura dos jogos: palco escuro nos dois temas, rodapé com as cores da tela. */
+.og-kit { width: 100%; max-width: 1080px; margin-inline: auto; color: var(--text); container-type: inline-size; }
+.og-kit-stage { position: relative; height: clamp(420px, 62dvh, 580px); overflow: hidden; border-radius: 4px; background: #101a29; color: #f4f7fc; outline: 0; user-select: none; -webkit-user-select: none; }
+.og-kit-foot { display: flex; align-items: center; justify-content: space-between; gap: 28px; min-height: 96px; padding: 16px 0 0; }
+.og-kit-foot > div { flex: 1; }
+.og-kit .og-kit-foot h2 { display: block; min-height: 0; margin: 0 0 4px; padding: 0; border: 0; font: 800 30px/32px var(--font-display); }
+.og-kit-foot p { max-width: 68ch; margin: 0; color: var(--muted); font: 400 15px/22px var(--font-ui); }
+.og-kit .og-kit-level { margin-top: 4px; color: var(--text); font-weight: 600; }
+.og-kit .og-kit-go { flex: none; min-height: 52px; padding: 0 24px; border: 0; border-radius: 4px; background: #f4be50; color: #1c1406; font: 800 20px/24px var(--font-display); }
+.og-kit .og-kit-go:hover:enabled { background: #f4be50; color: #1c1406; filter: brightness(1.08); }
+.og-kit .og-kit-go:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
+.og-kit-face .portrait { display: block; width: 100%; background: none; }
+.og-kit-score { display: flex; align-items: baseline; gap: 8px; }
+.og-kit-foot .og-kit-score b { color: var(--text); font: 800 40px/40px var(--font-display); }
+.og-kit kbd { min-width: 18px; padding: 0 4px; border-radius: 3px; background: #ffffff24; font: 600 12px/18px var(--font-ui); text-align: center; }
+.og-kit-clock { position: absolute; z-index: 3; inset: 0 0 auto; height: 5px; background: #ffffff1f; }
+.og-kit .og-kit-clock i { display: block; width: 100%; height: 100%; margin: 0; border-radius: 0; animation: none; background: #f4be50; transform-origin: left; }
+[dir="rtl"] .og-kit-clock i { transform-origin: right; }
+@container (width < 620px) {
+  .og-kit-foot { flex-direction: column; align-items: stretch; gap: 12px; }
+  .og-kit .og-kit-foot h2 { font-size: 26px; line-height: 28px; }
+}

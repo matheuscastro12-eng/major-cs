@@ -1,7 +1,9 @@
 import { useMemo, useRef } from "react";
 import type { ReactNode } from "react";
+import { isOwnPlay } from "../../../data/plays";
 import * as F from "../../../engine/career/fmCareer";
-import { playName } from "../../../engine/plays";
+import { playTitle } from "./playTitle";
+import { OWN_LIMIT } from "../../../engine/playDesign";
 import { td, useI18n } from "../../../i18n";
 import type { PlayerRole } from "../../../types";
 import { C4Icon, UtilityIcon } from "../../GearIcons";
@@ -12,12 +14,13 @@ import { dayFull } from "../fmText";
 import { mapName } from "../fmWeek";
 import { tenths } from "../prepText";
 import { ROLE } from "../roles";
+import { craftText } from "./designText";
 import type { Man } from "./PlayRadar";
 import { placeText } from "./places";
 import { edgesText, lastText, pathText, reasonText, TEMPO, trainingName } from "./playText";
 
 /** A jogada escolhida por extenso: quanto vale e por quê, quem faz o quê, contra quem serve, e o treino dela a um toque. */
-export default function PlayDetail({ s, set, on, men, spots, stops, light, children }: {
+export default function PlayDetail({ s, set, on, men, spots, stops, light, design, children }: {
   s: F.FmCareerState;
   set: (n: F.FmCareerState) => void;
   on: F.PlayOn;
@@ -27,6 +30,8 @@ export default function PlayDetail({ s, set, on, men, spots, stops, light, child
   stops: Record<PlayerRole, string[]>;
   /** Quem está sob o ponteiro: o caminho dele acende no mapa. */
   light: (slot: PlayerRole | null) => void;
+  /** Mudar, copiar e apagar. A gaveta não tem: lá só se lê e se treina. */
+  design?: { redraw: (id: string, how: "edit" | "copy") => void; drop: (id: string) => void };
   /** O desenho da jogada, quando ele vem na mesma coluna. */
   children?: ReactNode;
 }) {
@@ -50,7 +55,11 @@ export default function PlayDetail({ s, set, on, men, spots, stops, light, child
     change = best?.change ?? null,
     { good, bad } = F.playEdges(play),
     tally = book.tally?.[play.id],
-    toggled = F.togglePlay(s, play.id);
+    toggled = F.togglePlay(s, play.id),
+    craft = craftText(play.side, on.mastery),
+    lone = F.isLastPlay(s, id),
+    original = F.originalOf(s, id),
+    room = F.designsLeft(s, play.mapId, play.side) > 0;
   // O aviso nasce embaixo do botão, e no telefone ali já é fora da tela.
   const train = (next: F.FmCareerState) => {
     set(next);
@@ -60,7 +69,7 @@ export default function PlayDetail({ s, set, on, men, spots, stops, light, child
     <section className="pl-detail" aria-labelledby="pl-name">
       <div className="pl-title">
         <div>
-          <h2 id="pl-name">{t(playName(play.id))}</h2>
+          <h2 id="pl-name">{playTitle(play.id, [play])}</h2>
           <p>{[t(TEMPO[play.tempo]), inBook && t("plays.often", { n: Math.max(1, Math.round(on.calls)) })].filter(Boolean).join(" · ")}</p>
         </div>
         <p className="pl-worth">
@@ -95,6 +104,8 @@ export default function PlayDetail({ s, set, on, men, spots, stops, light, child
         ))}
       </ol>
       <dl className="pl-edges">
+        <div><dt>{t("design.does")}</dt><dd>{craft.does}</dd></div>
+        {craft.lacks && <div><dt>{t("design.lacks")}</dt><dd>{craft.lacks}. {craft.next}</dd></div>}
         {good.length > 0 && <div><dt>{t("plays.good")}</dt><dd>{edgesText(good)}</dd></div>}
         {bad.length > 0 && <div><dt>{t("plays.bad")}</dt><dd>{edgesText(bad)}</dd></div>}
         {tally && <div><dt>{t("plays.tally")}</dt><dd>{t("plays.tallyOf", { won: tally.won, total: tally.total })}</dd></div>}
@@ -107,7 +118,7 @@ export default function PlayDetail({ s, set, on, men, spots, stops, light, child
             {best && after ? (
               <>
                 <small>{t("plays.lesson", { day: dayFull(best.day), from: last?.to ?? after.from, to: after.to })}</small>
-                <small>{t("plays.leaves", { block: trainingName(F.getWeeklySchedule(s).blocks[best.day], out) })}</small>
+                <small>{t("plays.leaves", { block: trainingName(s, F.getWeeklySchedule(s).blocks[best.day], out) })}</small>
               </>
             ) : <small>{t("plays.weekFull")}</small>}
           </span>
@@ -128,6 +139,15 @@ export default function PlayDetail({ s, set, on, men, spots, stops, light, child
         )}
         {book.moves?.[play.id] && <p><button type="button" className="fm-textlink" onClick={() => set(F.resetPlay(s, play.id))}>{t("tactics.restaurarPadrao")}</button></p>}
       </div>
+      {design && (
+        <div className="pd-edit">
+          <button type="button" disabled={!room && !isOwnPlay(id)} onClick={() => design.redraw(id, "edit")}>{t("design.edit")}</button>
+          <button type="button" disabled={!room} onClick={() => design.redraw(id, "copy")}>{t("design.copy")}</button>
+          <button type="button" disabled={lone} onClick={() => design.drop(id)}>{t("design.drop")}</button>
+          {original && <button type="button" onClick={() => set(F.backToOriginal(s, id))}>{t("design.back")}</button>}
+          {lone ? <small>{t("design.min", { min: F.BOOK_SIZE[play.side].min })}</small> : !room && <small>{t("design.limit", { max: OWN_LIMIT })}</small>}
+        </div>
+      )}
     </section>
   );
 }

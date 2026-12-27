@@ -393,6 +393,36 @@ export function playRadio(): void {
   });
 }
 
+/** O que a música do karaokê precisa: tempo, tônica, baixo por compasso e a melodia de cada voz. */
+export interface Song { bpm: number; length: number; root: number; chords: readonly number[]; chorus: readonly number[]; notes: readonly { at: number; lane: 0 | 1; pitch: number }[] }
+/**
+ * Toca a música inteira a partir de agora e devolve como parar. Tudo é sintetizado: bumbo, caixa, chimbal, baixo, acorde e o guia das vozes.
+ * Vai marcando compasso a compasso, para sair no meio não deixar meio minuto de som na fila.
+ */
+export function playSong({ bpm, length, root, chords, chorus, notes }: Song): () => void {
+  const beat = 60 / bpm, bar = beat * 4, hz = (semi: number) => root * 2 ** (semi / 12), begun = performance.now();
+  let next = 0;
+  const lay = () => {
+    const past = (performance.now() - begun) / 1000;
+    while (next < chords.length && next * bar < past + bar * 0.75 && next * bar < length) {
+      const b = next++, from = b * bar - past, sung = chorus.includes(b), chord = chords[b] - 12;
+      withAudio((o) => {
+        const at = (x: number) => Math.max(0, from + x * beat);
+        for (const x of [0, 2, ...(sung ? [2.5] : [])]) tone(o, { at: at(x), freq: 130, to: 44, duration: 0.17, gain: 0.34 });
+        if (b) for (const x of [1, 3]) burst(o, { at: at(x), duration: 0.12, gain: 0.13, filter: 'bandpass', freq: 1900, q: 0.7 });
+        for (let x = 0; x < 4; x += sung ? 0.5 : 1) burst(o, { at: at(x + (sung ? 0 : 0.5)), duration: 0.04, gain: 0.05, filter: 'highpass', freq: 7600 });
+        for (const x of [0, 1.5, 2.5]) tone(o, { at: at(x), freq: hz(chord - 12), duration: beat * 0.9, gain: 0.17, type: 'triangle' });
+        for (const third of [0, chords[b] === 9 ? 3 : 4, 7]) for (const x of sung ? [0, 1.5, 3] : [0, 2]) tone(o, { at: at(x), freq: hz(chord + third), duration: beat * 1.1, gain: 0.032, type: 'sawtooth' });
+        for (const n of notes) if (n.at >= b * bar && n.at < (b + 1) * bar) tone(o, { at: Math.max(0, n.at - past), freq: hz(n.pitch), duration: beat * 0.42, gain: 0.07, type: n.lane ? 'square' : 'triangle' });
+      });
+    }
+    if (next >= chords.length) clearInterval(timer);
+  };
+  const timer = setInterval(lay, 120);
+  lay();
+  return () => clearInterval(timer);
+}
+
 /** A chamada virou alguma coisa: dois toques que sobem quando deu certo e descem quando deu errado. */
 export function playCallTurn(turn: 'good' | 'bad' | 'flat' | 'wait'): void {
   const notes = turn === 'good' ? [587, 880] : turn === 'bad' ? [440, 311] : [523];

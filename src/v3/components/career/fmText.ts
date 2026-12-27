@@ -2,7 +2,7 @@
 import { formatNumber, t, td, tk } from "../../i18n";
 import type { TranslationKey } from "../../i18n";
 import * as F from "../../engine/career/fmCareer";
-import { playName } from "../../engine/plays";
+import { playTitle } from "./plays/playTitle";
 import type { DecisionChoice, FmStop } from "../../engine/career/fmCareer";
 import type { DecisionRef, FmDecision, FmDiaryNote, InboxMessage } from "../../engine/career/types";
 import { MAJOR_FIELD, SEASON_CALENDAR, SEASON_WEEKS } from "../../data/tournaments";
@@ -105,7 +105,7 @@ export function stopLabel(s: F.FmCareerState, stop: Pick<FmStop, "kind" | "ref">
     case "DRAW":
       return t("fm.stop.draw");
     case "TRAINING":
-      return t("fm.stop.training");
+      return ref.cause === "DATE" ? t("fm.stop.date", { tag: scrimTag(s, ref.block) }) : t("fm.stop.training");
     case "REST":
       return t("fm.stop.rest", { nick: owedNick(s, ref.sourceId) });
     case "CONTRACT":
@@ -160,7 +160,7 @@ export function refTitle(s: F.FmCareerState, ref: DecisionRef): string {
     case "DRAW":
       return t("fm.event.draw", { tag: tagOf(s, ref.opponentId) });
     case "TRAINING":
-      return ref.cause === "SCRIM"
+      return ref.cause === "DATE" ? t("fm.event.date", { tag: scrimTag(s, ref.block) }) : ref.cause === "SCRIM"
         ? t("fm.event.training", { tag: scrimTag(s, ref.block) })
         : t("fm.event.load", { day: dayFull(ref.block) });
     case "REST":
@@ -229,7 +229,7 @@ export function stopDetail(s: F.FmCareerState, stop: Pick<FmStop, "kind" | "ref"
     case "DRAW":
       return [stakes(s), ...weekSpotLines(s).map((x) => x.text)].join(" ");
     case "TRAINING":
-      return ref.cause === "FATIGUE"
+      return ref.cause === "DATE" ? t("fm.detail.date") : ref.cause === "FATIGUE"
         ? t("fm.detail.load")
         : t(F.trainingNeed(s)?.invalidOpponent ? "fm.detail.scrimInvalid" : "fm.detail.scrim");
     case "REST": {
@@ -312,9 +312,9 @@ export function boardFixText(s: F.FmCareerState, topic: MatchTopic, mapId: MapId
   const fix = F.boardFix(s, topic, mapId);
   if (!fix) return "";
   if (fix.antiEco) return `${td(F.ANTI_ECO_PROTOCOLS[fix.antiEco])} · ${signed(fix.pp)} ${t("prep.when.ANTI_ECO")}`;
-  const play = t(playName(fix.play!));
+  const play = playTitle(fix.play!, F.ownPlays(s));
   return [
-    fix.out ? t("playbook.swap", { play, out: t(playName(fix.out)) }) : play, t("playbook.level", { from: fix.from, to: fix.to }), `${signed(fix.pp)} ${t("prep.when.PLAY")}`,
+    fix.out ? t("playbook.swap", { play, out: playTitle(fix.out, F.ownPlays(s)) }) : play, t("playbook.level", { from: fix.from, to: fix.to }), `${signed(fix.pp)} ${t("prep.when.PLAY")}`,
   ].join(" · ");
 }
 
@@ -326,6 +326,7 @@ export function choiceLabel(s: F.FmCareerState, ref: DecisionRef, choice: Decisi
     return answerLabel(s, ref.topic, choice === "TALK" ? "TALK" : choice === "REBOARD" ? "BOARD" : "DRILL", F.drillDays(s), F.topicMatch(s, ref.topic)!.mapId, ref.playerId);
   if (ref.kind === "REST")
     return choice === "REST" ? t("fm.choice.restDays", { days: (F.restDuty(s)?.swap ?? []).map(dayFull).join(", ") }) : t("fm.choice.trainAnyway");
+  if (ref.kind === "TRAINING" && ref.cause === "DATE") return t(choice === "REST" ? "fm.choice.dateOff" : "fm.choice.dateStaff");
   switch (choice) {
     case "ACCEPT":
       return t("fm.offer.review");
@@ -433,13 +434,15 @@ export function outcomeText(s: F.FmCareerState, d: FmDecision): string {
   return t(OUTCOME[code] ?? "fm.advance.unavailable", { nick, week: rest ? weekOf(rest.deadlineAbsWeek) : 0 });
 }
 
-const GAIN: Record<Exclude<F.BlockGain["of"], "MAP" | "PLAY">, TranslationKey> = {
+const GAIN: Record<Exclude<F.BlockGain["of"], "MAP" | "PLAY" | "CALL">, TranslationKey> = {
   UTILITY: "roster.utilitaria", RETAKE: "cause.retake", ANTI_ECO: "tactics.antiEco", PAIRS: "ut.entrosamento2", RIVAL: "training.rival",
   SKILL: "training.skill", FANS: "press.torcida", MORALE: "career.moral", FATIGUE: "roster.fadiga",
 };
+/** O nome de uma chamada pela chave de treino dela. */
+export const callTitle = (key: string): string => t(`calls.name.${key as F.DrillKey}`);
 /** O nome da medida e o quanto ela andou: "Rush B" e "71 → 74". Atributo é só o que somou. */
-export const gainText = ({ of, from, to, mapId, playId }: F.BlockGain): { name: string; value: string; bad: boolean } => ({
-  name: of === "PLAY" ? t(playName(playId!)) : of === "MAP" ? mapName(mapId!) : t(GAIN[of]),
+export const gainText = (s: F.FmCareerState, { of, from, to, mapId, playId, callId }: F.BlockGain): { name: string; value: string; bad: boolean } => ({
+  name: of === "CALL" ? callTitle(callId!) : of === "PLAY" ? playTitle(playId!, F.ownPlays(s)) : of === "MAP" ? mapName(mapId!) : t(GAIN[of]),
   value: of === "SKILL" ? signed(to - from) : `${from} → ${to}`,
   bad: of === "FATIGUE" ? to > from : to < from,
 });
@@ -498,6 +501,8 @@ export function noteText(s: F.FmCareerState, n: FmDiaryNote): string {
       return t("fm.note.stayKept");
     case "TALK_LEAKED":
       return t("fm.note.leaked", { nick });
+    case "OUTING":
+      return t("fm.note.outing", { what: t(`chem.out.${n.refId}` as TranslationKey) });
     case "MATCH_WON":
     case "MATCH_LOST": {
       const m = s.matchHistory.find((x) => x.id === n.refId);
@@ -511,7 +516,7 @@ export function noteText(s: F.FmCareerState, n: FmDiaryNote): string {
         week = s.diary?.weekTraining,
         [gain] = (week && Math.floor(n.at / F.DAYS_PER_WEEK) === week.weekAbs - 1 && week.gains?.[(n.at % F.DAYS_PER_WEEK) as F.FmWorkday]) || [];
       if (!gain) return line;
-      const { name, value } = gainText(gain);
+      const { name, value } = gainText(s, gain);
       return `${line} · ${name} ${value}`;
     }
   }

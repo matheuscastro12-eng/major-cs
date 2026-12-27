@@ -43,6 +43,7 @@ const LINKS: Record<InboxLink, { href: string; label: string }> = {
   ELENCO: { href: "#carreira/elenco", label: tk("inbox.verElenco") },
   AGENDA: { href: fmHref("staff", REST), label: tk("tactics.treinoDaSemana") },
   MERCADO: { href: "#carreira/mercado", label: tk("inbox.verMercado") },
+  ACADEMY: { href: "#carreira/academy", label: tk("academy.open") },
   SEDE: { href: BASE, label: tk("inbox.verSede") },
   HLTV: { href: "#carreira/hltv/noticias", label: tk("inbox.abrirHltv") },
 };

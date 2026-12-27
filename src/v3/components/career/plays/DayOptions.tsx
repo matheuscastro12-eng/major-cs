@@ -1,10 +1,11 @@
 import { useMemo } from "react";
 import * as F from "../../../engine/career/fmCareer";
-import { playName } from "../../../engine/plays";
+import { playTitle } from "./playTitle";
 import { td, useI18n } from "../../../i18n";
 import type { MapId } from "../../../types";
 import { Icon } from "../../CsIcons";
-import { dayFull, keys, signed } from "../fmText";
+import { fmHref } from "../fmRoutes";
+import { clubOf, dayFull, keys, signed } from "../fmText";
 import { decimal, mapName, moneyK } from "../fmWeek";
 import { pp, tenths } from "../prepText";
 import { BLOCK_ICON } from "./weekIcons";
@@ -55,7 +56,7 @@ export default function DayOptions({ s, set, day, map }: { s: F.FmCareerState; s
         {plays.map(({ playId, next, lesson, gain }) => (
           <button key={playId} type="button" className="pl-option" aria-pressed={playId === current} onClick={() => set(put(next))}>
             <span>
-              {t(playName(playId))}
+              {playTitle(playId, F.ownPlays(s))}
               {lesson && <small>{t("playbook.level", { from: lesson.from, to: lesson.to })}</small>}
             </span>
             {figure(gain)}
@@ -87,13 +88,10 @@ export default function DayOptions({ s, set, day, map }: { s: F.FmCareerState; s
               : td(F.TRAINING_BLOCKS[block.kind].effect)}
         </p>
         {block.kind === "SCRIM" && (
-          <label>
-            {t("staff.adversario")}
-            <select value={block.opponentId ?? ""} onChange={(e) => set(put({ kind: "SCRIM", mapId: block.mapId, ...(e.target.value && { opponentId: e.target.value }) }))}>
-              <option value="">{t("training.internal")}</option>
-              {s.clubs.filter((c) => F.canScrimAgainst(s, c.id).ok).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
-          </label>
+          <p>
+            {block.scrim ? t("training.dated", { club: clubOf(s, block.opponentId!)?.name ?? "" }) : block.opponentId ? clubOf(s, block.opponentId)?.name : t("training.internal")}
+            {" "}<a className="fm-textlink" href={fmHref("treinos")}>{t("training.group")}</a>
+          </p>
         )}
         {(block.kind === "AIM_DM" || block.kind === "UTILITARIO") && (
           <label>

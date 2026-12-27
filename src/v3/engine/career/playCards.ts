@@ -1,20 +1,23 @@
 // O que cada jogada do mapa vale contra este adversário, e por quê: o domínio, o homem de quem ela depende, o costume
 // deles e o quanto ela já foi vista. A partida, o jogo do assistente e as telas leem a mesma conta.
 import { MAP_UNIT_POSITIONS } from '../../data/maps.ts';
-import { playsOf } from '../../data/plays.ts';
+import { isOwnPlay } from '../../data/plays.ts';
 import type { Play, PlayKind } from '../../data/plays.ts';
 import type { RealClub, RealPlayer } from '../../data/realTeams.ts';
 import type { BoardPlay, MapId, PlayEdge, PlayerRole, PlayMastery, Side, TeamStyle } from '../../types.ts';
 import { ATTR, clamp } from '../career.ts';
 import { addressOf, AGAIN, averageRepeat } from '../playMemory.ts';
+import { designPp, sameIdea } from '../playDesign.ts';
 import { masteryOf, playWay } from '../plays.ts';
 import { demoAttackShare } from '../tactics/demoPlaybooks.ts';
 import { readHeatmap, usualDefense, zoneOf } from './demo.ts';
 import { getRevealedVices } from './depthMechanics.ts';
+import { ownPlays, playOf, poolOf } from './depth/ownPlays.ts';
 import { getMapPlaybook, hasStudied, levelOf, playCast } from './depth/playbook.ts';
 import type { MapPlaybook } from './depth/types.ts';
 import { bookShare, rivalStyle } from './prepCards.ts';
 import type { WeekCard } from './prepCards.ts';
+import { seenInScrims } from './scrim/play.ts';
 import { getUserClub, mean, startersOf } from './shared.ts';
 import type { FmCareerState, MapZone, OpponentHeatmap, ViceKind } from './types.ts';
 
@@ -25,10 +28,10 @@ const round1 = (n: number) => Math.round(n * 10) / 10 + 0;
 /**
  * Cada parcela do valor da jogada, em pontos nos rounds em que ela sai. LEVEL: o domínio. STAR: o homem de quem ela depende.
  * LIGHT: TR entrando onde eles deixam pouca gente. LEAN: CT com gente a mais no bomb para onde eles vão. HABIT e STYLE: o
- * que a demo mostrou deles. FRESH: quanto os rivais já viram. REPEAT: quantas vezes ela deve sair no mesmo mapa, e quantas o
+ * que a demo mostrou deles. DESIGN: o que o desenho do técnico tem de torto. FRESH: quanto os rivais já viram. REPEAT: quantas vezes ela deve sair no mesmo mapa, e quantas o
  * time deve entrar no mesmo bomb.
  */
-export type PlayReasonId = 'LEVEL' | 'STAR' | 'LIGHT' | 'LEAN' | 'HABIT' | 'STYLE' | 'FRESH' | 'REPEAT';
+export type PlayReasonId = 'LEVEL' | 'DESIGN' | 'STAR' | 'LIGHT' | 'LEAN' | 'HABIT' | 'STYLE' | 'FRESH' | 'REPEAT';
 export interface PlayReason {
   of: PlayReasonId;
   pp: number;
@@ -221,9 +224,14 @@ const REHEARSED_LEVEL = 45;
 export function mapPlays(state: FmCareerState, opponent: RealClub | null, mapId: MapId, rehearsed?: RehearsedCall, book: MapPlaybook = getMapPlaybook(state, mapId)): PlayOn[] {
   const starters = startersOf(getUserClub(state));
   const heat = opponent && readHeatmap(state, opponent, mapId);
+  const shown = opponent ? seenInScrims(state, opponent.id, mapId) : {};
   const rounds = CALLED_ROUNDS * (opponent ? bookShare(state, opponent.id) : 1);
+  // Copiar uma jogada batida não a deixa nova: quem viu a original já conhece a cópia.
+  const twins = ownPlays(state).some((p) => p.mapId === mapId);
+  const known = Object.entries(shown).reduce<Record<string, number>>((all, [id, times]) => ({ ...all, [id]: (all[id] ?? 0) + times }), { ...book.seen });
+  const seenOf = (play: Play) => Object.entries(known).reduce((most, [id, times]) => (id === play.id || (twins && (isOwnPlay(id) || isOwnPlay(play.id)) && sameIdea(playOf(state, id), play)) ? Math.max(most, times) : most), 0);
   return SIDES.flatMap((side) => {
-    const all = playsOf(mapId, side);
+    const all = poolOf(state, mapId, side);
     const answer = rehearsed && all.filter(rehearsed);
     const extra = answer?.length && !answer.some((p) => book.plays[side].includes(p.id)) ? answer[0].id : null;
     const list = all.map((play) => {
@@ -234,8 +242,9 @@ export function mapPlays(state: FmCareerState, opponent: RealClub | null, mapId:
         { of: 'LEVEL' as const, pp: round1((level - NEUTRAL) * LEVEL_PP) },
         starReason(starters, play, playCast(state, play, book)),
         ...(heat ? [side === 'CT' ? leanReason(heat, play, spots) : lightReason(heat, play), ...readReasons(state, opponent, play)] : []),
-        freshReason(book.seen?.[play.id] ?? 0),
-      ].filter((r): r is PlayReason => !!r);
+        { of: 'DESIGN' as const, pp: designPp(play) },
+        freshReason(seenOf(play)),
+      ].filter((r): r is PlayReason => !!r && (r.of !== 'DESIGN' || r.pp !== 0));
       const pp = reasons.reduce((sum, r) => sum + r.pp, 0);
       const [low, high] = CALL_RANGE;
       return { play, inBook, level, mastery: masteryOf(level), pp, reasons, weight: clamp(2 ** (pp / CALL_PP), low, high) * (answer?.includes(play) ? REHEARSED_WEIGHT : 1), calls: 0 };
@@ -250,7 +259,9 @@ export function mapPlays(state: FmCareerState, opponent: RealClub | null, mapId:
       const times = at < 0 ? rounds / (inBook.length + 1) : calls[at];
       const site = addressOf(p.play);
       const part = site ? Math.min(1, (into(site) + (at < 0 ? times : 0)) / rounds) : 0;
-      const repeat: PlayReason = { of: 'REPEAT', pp: round1(averageRepeat(p.play, p.pp, times, part, rounds)), ...(site && part >= CROWDED && { site }) };
+      // Duas quase iguais no livro cansam juntas.
+      const kin = twins ? inBook.reduce((sum, q, i) => sum + (q !== p && sameIdea(q.play, p.play) ? calls[i] : 0), times) : times;
+      const repeat: PlayReason = { of: 'REPEAT', pp: round1(averageRepeat(p.play, p.pp, kin, part, rounds)), ...(site && part >= CROWDED && { site }) };
       return { ...p, weight: round1(p.weight), calls: at < 0 ? 0 : times, pp: round1(p.pp + repeat.pp), reasons: [...p.reasons, repeat] };
     });
   });

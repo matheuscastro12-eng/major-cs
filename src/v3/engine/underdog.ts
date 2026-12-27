@@ -1,6 +1,6 @@
 // O plano contra o favorito em campo: o que o time combina para cada round. Aqui só a regra; quem monta o round e fala é
 // liveMatch.ts.
-import { playById } from '../data/plays.ts';
+import { findPlay } from '../data/plays.ts';
 import type { LiveMatchState, PlanMove, PlayCall, Side } from '../types.ts';
 import { HABIT_ROUNDS, habitRoll, hitSite, stackSite } from './habits.ts';
 import { isLive, MOVE_ROUNDS } from './prep.ts';
@@ -35,7 +35,7 @@ export function planMove(m: LiveMatchState, drawn?: PlayCall | null): PlanMove |
   const card = m.prep?.find((c) => c.source === 'PLAN');
   if (!plan || !card || plan.dropped !== undefined) return null;
   const attack = userSide === 'TR';
-  const play = drawn ? playById(drawn.id) : undefined;
+  const play = drawn ? findPlay(drawn.id, m.board?.own) : undefined;
   const [roll, side] = [habitRoll(m, 'plano'), habitRoll(m, 'lado')];
   if (plan.path === 'HIDDEN') return isLive(m, card) ? { kind: 'HIDDEN', site: attack ? either(side < 0.5) : theirSite(m) } : null;
   if (card.when === 'MOVE') {

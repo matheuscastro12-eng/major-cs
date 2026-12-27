@@ -1,25 +1,30 @@
 // O que um time já viu do outro no mapa: a jogada que se repete rende menos, e no bomb que se repete o outro lado já espera.
 // A partida, os rounds de quem não assistiu e a ficha da semana perguntam aqui.
-import { playById } from '../data/plays.ts';
+import { findPlay } from '../data/plays.ts';
 import type { Play } from '../data/plays.ts';
 import type { BoardPlay, RoundFacts, RoundResult, Side } from '../types.ts';
 import { HALFTIME_AFTER_ROUND } from './overtime.ts';
+import { sameIdea } from './playDesign.ts';
 
 type Bomb = 'A' | 'B';
 const BOMBS = ['A', 'B'] as const;
-/** Os rounds já jogados do mapa. */
-export interface Rounds { roundLog: readonly Pick<RoundResult, 'facts'>[] }
+/** Os rounds já jogados do mapa, e as jogadas que o técnico desenhou para ele. */
+export interface Rounds { roundLog: readonly Pick<RoundResult, 'facts'>[]; board?: { own?: readonly Play[] } }
+
+/** Foi esta que saiu naquele round? A cópia com um retoque conta como a mesma: quem está do outro lado não vê diferença. */
+const isSame = ({ board }: Rounds, a: string | undefined, b: string): boolean =>
+  !!a && (a === b || (!!board?.own?.length && sameIdea(findPlay(a, board.own), findPlay(b, board.own))));
 
 /** Quantas vezes a jogada já saiu neste mapa. */
-export const timesCalled = ({ roundLog }: Rounds, id: string): number => roundLog.filter((r) => r.facts?.play === id).length;
+export const timesCalled = (m: Rounds, id: string): number => m.roundLog.filter((r) => isSame(m, r.facts?.play, id)).length;
 
 /** Até onde a memória de um time vai: repetição além disto não pesa mais. */
 const MEMORY = 3;
 /** Quanto de uma jogada eles esquecem em cada round em que ela não sai. */
 const FORGET = 0.5;
 /** Quanto a jogada vem se repetindo: soma um no round em que ela sai, e eles vão esquecendo nos outros. */
-export const seenLately = ({ roundLog }: Rounds, id: string): number =>
-  roundLog.reduce((n, r) => (r.facts?.play === id ? Math.min(MEMORY, n + 1) : Math.max(0, n - FORGET)), 0);
+export const seenLately = (m: Rounds, id: string): number =>
+  m.roundLog.reduce((n, r) => (isSame(m, r.facts?.play, id) ? Math.min(MEMORY, n + 1) : Math.max(0, n - FORGET)), 0);
 
 /** Entradas seguidas no mesmo bomb até o outro time esperar a próxima lá. Cada round sem ela desfaz uma. */
 const EXPECTED = 2;
@@ -37,7 +42,7 @@ export const addressOf = (play: Play | undefined): Bomb | null =>
   (play && (play.side === 'TR' ? play.kind !== 'DEFAULT' : play.kind === 'STACK') ? play.site : null);
 /** O bomb em que eles já nos esperam. De TR vale onde o time entrou de verdade, que o banco pode ter trocado no meio do round. */
 export const awaitedAt = (m: Rounds, side: Side): Bomb | null => repeated(m, ({ play: id, site }) => {
-  const play = playById(id), address = addressOf(play);
+  const play = findPlay(id, m.board?.own), address = addressOf(play);
   return address && play!.side === side ? (side === 'TR' ? site : address) : null;
 });
 /** O bomb em que o nosso CT já espera o ataque deles, pela mesma régua. */
@@ -50,7 +55,7 @@ const SHY = 0.3;
 const ANSWER = 2.5;
 /** Quanto o IGL pende para esta jogada agora, com o que já aconteceu no mapa. */
 export function callOdds(m: Rounds, { id, weight = 1 }: Pick<BoardPlay, 'id' | 'weight'>): number {
-  const play = playById(id)!;
+  const play = findPlay(id, m.board?.own)!;
   const address = addressOf(play);
   const theirs = play.side === 'CT' && address ? awaitingAt(m) : null;
   return weight * AGAIN ** timesCalled(m, id) * (address && awaitedAt(m, play.side) === address ? SHY : 1) * (theirs ? (theirs === address ? ANSWER : 1 / ANSWER) : 1);

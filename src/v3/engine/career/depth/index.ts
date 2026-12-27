@@ -4,6 +4,8 @@ import { getActiveTournamentForWeek } from '../../../data/tournaments.ts';
 import type { Tournament } from '../../../data/tournaments.ts';
 import { ageGrowthFactor, getUserClub, mean, rngFor, startersOf, updateUserPlayers } from '../shared.ts';
 import type { FmCareerState, FmMatchRecord } from '../types.ts';
+import { rustCalls } from '../callDrill.ts';
+import { openAcademyWeek } from '../academy/week.ts';
 import { advanceDeals, payMajorBonuses, payPrizeShares, settleBenchCuts } from './deals.ts';
 import { advanceLockerRoom, evaluatePromisesWeekly, getLanguageAdaptation, growPairs, languagePenalty } from './lockerRoom.ts';
 import { advanceGrowPlans } from './growPlan.ts';
@@ -13,6 +15,8 @@ import { advanceScouts, getPersonalityTraits } from './scouting.ts';
 import { chargeRiders, payGoalBonuses, pruneTies } from './signing.ts';
 import { settleStay } from './squadCalls.ts';
 import { advanceCondition, applyTravel, conditionSkillDelta, endRest, refreshStaffMarket } from './staff.ts';
+import { markChemWeek } from '../chem/chem.ts';
+import { openScrimWeek, returnDays } from '../scrim/room.ts';
 import { closeStoryWeek, openStoryWeek } from '../story/story.ts';
 
 export type { BlockGain } from './blockGains.ts';
@@ -22,6 +26,8 @@ export * from './deals.ts';
 export { contractEnd, deskOpenedToday, deskPending, hasNames, heldContract, isQueued, monthEnd, queueTalk, termEnd, unqueueTalk, whoWaits } from './desk.ts';
 export * from './growPlan.ts';
 export * from './lockerRoom.ts';
+export * from './designPlays.ts';
+export { droppedPlays, livePlay, ownPlays, playOf, poolOf } from './ownPlays.ts';
 export * from './playbook.ts';
 export * from './press.ts';
 export * from './radar.ts';
@@ -81,12 +87,13 @@ function breakThrough(state: FmCareerState): FmCareerState {
 
 /** Fim da semana, ainda no calendário dela. */
 export const closeDepthWeek = (state: FmCareerState): FmCareerState =>
-  rustPlays(coolRivalries(pruneTies(advanceDeals(advanceScouts(breakThrough(advanceGrowPlans(advanceCondition(advanceLockerRoom(closeStoryWeek(chargeRiders(endRest(settleStay(evaluatePromisesWeekly(state))))))))))))));
+  returnDays(rustCalls(rustPlays(coolRivalries(pruneTies(advanceDeals(advanceScouts(breakThrough(advanceGrowPlans(advanceCondition(advanceLockerRoom(closeStoryWeek(chargeRiders(endRest(settleStay(evaluatePromisesWeekly(state))))))))))))))));
 
 /** Começo da semana nova, com adversário definido. */
 export function openDepthWeek(state: FmCareerState, isNewMonth: boolean): FmCareerState {
-  let next = payGoalBonuses(payMajorBonuses(applyTravel(refreshStaffMarket(closeAntiStrat(state, 'EXPIRADO')))));
+  let next = markChemWeek(state);
+  next = payGoalBonuses(payMajorBonuses(applyTravel(refreshStaffMarket(closeAntiStrat(next, 'EXPIRADO')))));
   if (isNewMonth) next = settleBenchCuts(next);
-  next = openStoryWeek(next);
+  next = openScrimWeek(openAcademyWeek(openStoryWeek(next)));
   return sendPreMatchPress(next, getActiveTournamentForWeek(next), next.clubs.find((c) => c.id === next.nextOpponentId) ?? null);
 }

@@ -1,0 +1,119 @@
+/* O desenho da jogada: o que ela é, o radar em que se desenha, e os cinco com a leitura do assistente. */
+.pl-page[data-design] { grid-template-rows: auto minmax(0, 1fr); }
+.fm-shell .pd { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 12px; min-width: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; outline: none; scroll-margin-top: 12px; }
+.pd-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.fm-shell .pd-head h2 { margin: 0; font: 800 26px/28px var(--display); }
+.fm-shell .pd-head p { margin: 0; color: var(--gray); font: 500 14px/20px var(--sans); }
+.fm-shell .pd-head .pd-note { flex: 1 0 100%; }
+.fm-shell .pd-head > .fm-textlink { min-height: 44px; margin: 0 0 0 auto; }
+.fm-shell .pd-head :is(select, .fm-side button) { min-height: 44px; margin: 0; }
+.pd-stage { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr) minmax(0, 420px); gap: 20px; min-height: 0; }
+
+.pd-form { display: grid; align-content: start; gap: 16px; min-width: 0; }
+.pd-form fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.fm-shell .pd-form legend { display: grid; gap: 6px; margin: 0 0 6px; padding: 0; color: var(--gray); font: 600 13px/18px var(--sans); letter-spacing: 0; text-transform: none; }
+.pd-name { flex: 1 1 260px; max-width: 420px; }
+.fm-shell .pd-name { display: flex; align-items: center; gap: 10px; margin: 0; color: var(--gray); font: 600 13px/18px var(--sans); letter-spacing: 0; text-transform: none; }
+.fm-shell .pd-name input { flex: 1; min-width: 0; min-height: 44px; margin: 0; padding: 8px 12px; border: 1px solid var(--control-edge); border-radius: 6px; background: var(--panel); color: var(--white); font: 600 16px/22px var(--sans); }
+.pd-pick { display: flex; flex-wrap: wrap; gap: 6px; }
+.fm-shell .pd-pick button { flex: 1 1 auto; min-width: 48px; min-height: 40px; margin: 0; padding: 4px 10px; border: 1px solid transparent; border-radius: 6px; background: var(--panel); color: var(--white); font: 600 14px/18px var(--sans); }
+.fm-shell .pd-pick button:hover { border-color: var(--control-edge); }
+.fm-shell .pd-pick button[aria-pressed="true"] { border-color: var(--accent); background: var(--selected); }
+.fm-shell .pd-form small { display: block; margin-top: 6px; color: var(--gray); font: 500 13px/18px var(--sans); }
+
+.pd-map { display: grid; grid-template-rows: auto minmax(420px, 1fr) auto auto; gap: 8px; min-width: 0; min-height: 0; }
+.fm-shell .pd-hint { min-height: 24px; margin: 0; color: var(--white); font: 600 16px/24px var(--sans); text-wrap: balance; }
+.fm-shell .pd-hint[data-bad] { color: var(--negative); }
+.pd-map .pl-board { width: min(100cqw, 100cqh * var(--ratio)); }
+.pd-map .pl-map:has(.pl-ruler) .pl-board { width: min(100cqw, (100cqh - 56px) * var(--ratio)); }
+.pd-board { cursor: pointer; touch-action: manipulation; }
+/* O toque é lido no quadro inteiro: o ponto mais perto do dedo vale, e não o alvo que ele acertou. */
+.fm-shell .pd-board :is(.pl-spot, .pd-man, .pl-nade, .pd-dark) { pointer-events: none; }
+.pd-board .pl-spot::before { border-color: #0b1017; background: #f4f7fc; box-shadow: 0 0 0 2px #f4f7fc66; }
+.fm-shell .pd-board .pl-spot:focus-visible { border-radius: 50%; outline: 3px solid #f4f7fc; outline-offset: -8px; }
+.pd-dark { position: absolute; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: #f4f7fc; opacity: 0.35; }
+.pd-man { opacity: 0.6; }
+.fm-shell .pd-man[data-on] { z-index: 2; border-color: #fff; opacity: 1; }
+.pd-board .pl-nade[data-dim] { opacity: 0.5; }
+.pd-tools, .pd-steps { display: flex; flex-wrap: wrap; gap: 6px; }
+.fm-shell :is(.pd-tools, .pd-steps) button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; margin: 0; padding: 4px 12px; border: 1px solid transparent; background: var(--panel); color: var(--white); font: 600 14px/18px var(--sans); }
+.fm-shell .pd-tools button[aria-pressed="true"] { border-color: var(--accent); background: var(--selected); }
+.fm-shell .pd-tools button[data-kind] { display: grid; grid-template-columns: auto auto; gap: 0 6px; flex: 1 1 0; text-align: start; }
+.pd-tools button[data-kind] svg { grid-row: 1 / 3; }
+.fm-shell .pd-tools small { color: var(--gray); font: 500 13px/18px var(--sans); font-variant-numeric: tabular-nums; }
+.fm-shell .pd-steps button { background: none; color: var(--accent); }
+.fm-shell .pd-steps button:disabled { color: var(--gray); opacity: 0.6; }
+.fm-shell .pd-steps .pd-see { margin-inline-start: auto; background: var(--raised); color: var(--white); }
+
+.pd-side { display: grid; align-content: start; gap: 14px; min-width: 0; }
+.pd :is(ol, ul) { margin: 0; padding: 0; list-style: none; }
+.pd-men { display: grid; gap: 4px; }
+.pd-men > li { border-radius: 6px; background: var(--panel); }
+.fm-shell .pd-men > li > button { display: grid; grid-template-columns: 14px 32px minmax(0, 1fr) auto; align-items: center; gap: 0 10px; width: 100%; min-height: 50px; margin: 0; padding: 5px 10px; border: 1px solid transparent; border-radius: 6px; background: none; color: var(--white); text-align: start; }
+.fm-shell .pd-men > li > button:hover { border-color: var(--control-edge); }
+.fm-shell .pd-men > li > button[aria-pressed="true"] { border-color: var(--accent); background: var(--selected); }
+.pd-men button > b { color: var(--gray); font: 700 16px/18px var(--display); text-align: center; }
+.pd-men .portrait { width: 32px; height: 32px; }
+.pd-men button > span { min-width: 0; }
+.pd-men strong { display: block; font: 600 14px/19px var(--sans); }
+.pd-men em { color: var(--gray); font: 500 13px/18px var(--sans); }
+.fm-shell .pd-men small { display: block; overflow: hidden; color: var(--gray); font: 500 13px/18px var(--sans); text-overflow: ellipsis; white-space: nowrap; }
+.fm-shell .pd-men [aria-pressed="true"] small { white-space: normal; }
+.fm-shell .pd-men .pd-sec { grid-column: 3 / -1; font-variant-numeric: tabular-nums; }
+.pd-men li li { display: flex; align-items: center; gap: 8px; min-height: 44px; padding-inline: 44px 4px; font: 500 14px/20px var(--sans); }
+.pd-men li li > span { flex: 1; min-width: 0; }
+.fm-shell .pd-men li li button { min-width: 44px; min-height: 44px; margin: 0; }
+.fm-shell .pd-men .pd-drop { display: grid; place-items: center; padding: 0; border: 0; background: none; color: var(--gray); }
+
+.pd-worth { display: flex; align-items: start; justify-content: space-between; gap: 16px; }
+.fm-shell .pd-study h3 { margin: 0; font: 700 18px/24px var(--display); letter-spacing: 0; text-transform: none; }
+.fm-shell .pd-study p { margin: 0; color: var(--gray); font: 500 14px/20px var(--sans); }
+.pd-worth p { display: grid; justify-items: end; max-width: 200px; text-align: end; text-wrap: balance; }
+.fm-shell .pd-worth strong { display: block; font: 800 42px/40px var(--display); font-variant-numeric: lining-nums tabular-nums; }
+.pd-worth [data-tone="good"] { color: var(--positive); }
+.pd-worth [data-tone="bad"] { color: var(--negative); }
+.pd-study { display: grid; gap: 8px; }
+.pd-study li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; padding-block: 4px; color: var(--white); font: 500 14px/20px var(--sans); }
+.pd-study li + li { border-top: 1px solid var(--line); }
+.pd-study li[data-tone="block"] { color: var(--negative); }
+.pd-study li[data-tone="good"] { color: var(--positive); }
+.pd-study li b { color: var(--negative); font: 700 16px/20px var(--display); font-variant-numeric: lining-nums tabular-nums; }
+.fm-shell .pd-side > .fm-cta { min-height: 54px; margin: 0; }
+
+/* Na lista e na ficha da jogada. */
+.pd-new { display: flex; align-items: center; gap: 4px 12px; margin-top: 6px; }
+.fm-shell .pd-new button { flex: none; min-height: 44px; margin: 0; }
+.fm-shell .pd-new small { color: var(--gray); font: 500 13px/18px var(--sans); }
+.fm-shell .pd-mine { margin-inline-end: 6px; color: var(--accent); font: inherit; }
+.pd-shelf summary { display: flex; align-items: center; gap: 8px; min-height: 44px; color: var(--gray); font: 600 13px/18px var(--sans); cursor: pointer; }
+.fm-shell .pd-shelf button { width: 100%; min-height: 44px; margin: 0; border: 0; background: none; color: var(--accent); font: 600 14px/20px var(--sans); text-align: start; }
+.fm-shell .pd-shelf button:disabled { color: var(--gray); }
+.pd-edit { display: flex; flex-wrap: wrap; gap: 4px; margin-inline-start: -8px; }
+.fm-shell .pd-edit button { min-height: 44px; margin: 0; padding: 4px 10px; border: 0; background: none; color: var(--accent); font: 600 14px/20px var(--sans); }
+.fm-shell .pd-edit button:disabled { color: var(--gray); opacity: 0.6; }
+.fm-shell .pd-edit small { flex: 1 0 100%; padding-inline-start: 10px; color: var(--gray); font: 500 13px/18px var(--sans); }
+
+@container fm-work (width < 1500px) {
+  .pd-stage { grid-template-columns: minmax(0, 240px) minmax(0, 1fr) minmax(0, 340px); gap: 16px; }
+}
+@container fm-work (width < 1080px) {
+  .pd-stage { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); }
+  .pd-map { grid-column: 1 / -1; grid-template-rows: none; }
+  .pd-map .pl-board, .pd-map .pl-map:has(.pl-ruler) .pl-board { width: min(100cqw, 60dvh * var(--ratio)); }
+}
+@container fm-work (width < 700px) {
+  .pd-stage { grid-template-columns: minmax(0, 1fr); }
+  .pd-side { order: 1; }
+  .pd-form { order: 2; }
+  .pl-page .pd-map .pl-map { position: static; padding-top: 0; }
+  .fm-shell .pd-hint { min-height: 48px; }
+  /* As quatro granadas e o caminho numa linha só: o nome fica para quem ouve a tela, o desenho e o preço dizem o resto. */
+  .pd-tools { flex-wrap: wrap; }
+  .fm-shell .pd-tools button:not(.pd-hour) { flex: 1 1 17%; min-width: 0; padding-inline: 2px; }
+  .fm-shell .pd-tools button[data-kind] { grid-template-columns: auto; justify-items: center; }
+  .pd-tools button[data-kind] svg { grid-row: auto; }
+  .pd-tools button > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .fm-shell .pd-hour { flex: 1 1 40%; }
+  .pd-name { flex: 1 0 100%; max-width: none; }
+  .fm-shell .pd-side > .fm-cta { position: sticky; bottom: 8px; z-index: 2; }
+}

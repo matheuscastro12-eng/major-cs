@@ -28,6 +28,13 @@ export async function loadLocale(l: Locale): Promise<void> {
   CATALOGS[l] = (await FILES[l]()).default;
 }
 
+/** Textos que chegam com a tela que os usa, como os dos minigames: os dez idiomas de cada um vêm no mesmo arquivo. */
+export type TextPack = Record<Locale, Record<string, string>>;
+const PACKED: Partial<Record<Locale, Record<string, string>>> = {};
+export function addTexts(pack: TextPack): void {
+  for (const l of Object.keys(pack) as Locale[]) PACKED[l] = { ...PACKED[l], ...pack[l] };
+}
+
 export const STORAGE_KEY = "rtm-locale-v3";
 export const LEGACY_STORAGE_KEY = "rtm-lang-v1";
 
@@ -149,7 +156,7 @@ export function translate(
   key: TranslationKey,
   params?: TranslationParams,
 ): string {
-  const text = interpolate(CATALOGS[locale]?.[key] || ptBR[key] || key, params);
+  const text = interpolate(CATALOGS[locale]?.[key] || ptBR[key] || PACKED[locale]?.[key] || PACKED["pt-BR"]?.[key] || key, params);
   return params && isPortuguese(locale) ? agree(text) : text;
 }
 export const t = (key: TranslationKey, params?: TranslationParams): string =>

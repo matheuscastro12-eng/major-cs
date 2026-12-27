@@ -1,5 +1,4 @@
 import { useMemo, useState } from "react";
-import { playById } from "../../../data/plays";
 import * as F from "../../../engine/career/fmCareer";
 import type { PlayerRole } from "../../../types";
 import PlayDetail from "./PlayDetail";
@@ -10,7 +9,7 @@ import "./plays.css";
 
 /** Uma jogada aberta por cima de outra tela: o desenho, o que ela vale e o treino dela, sem sair de onde a pessoa está. */
 export default function PlayPeek({ s, set, id }: { s: F.FmCareerState; set: (n: F.FmCareerState) => void; id: string }) {
-  const play = playById(id)!,
+  const play = F.livePlay(s, id)!,
     [lit, light] = useState<PlayerRole | null>(null),
     { rival, on } = useMemo(() => {
       const rival = F.getNextFmOpponent(s) ?? null;

@@ -1,0 +1,60 @@
+/* Chamadas do meio do round: os dois lados em lista, e a escolhida por extenso. A largura que manda é a da área de trabalho. */
+.cl-tabs { display: flex; gap: 4px; }
+.fm-shell .cl-tabs a { display: grid; align-items: center; min-height: 44px; padding: 0 14px; border-bottom: 2px solid transparent; color: var(--gray); font: 600 15px/20px var(--sans); text-decoration: none; }
+.fm-shell .cl-tabs a:hover { color: var(--white); }
+.fm-shell .cl-tabs a[aria-current] { border-bottom-color: var(--accent); color: var(--white); }
+/* Na página das jogadas a cabeça já é cheia: as abas dividem a segunda linha com o botão do assistente. */
+@media (max-width: 1760px) {
+  .pl-head > .cl-tabs { flex: 1 0 50%; order: 1; }
+  .fm-shell .pl-head > :is(button, .pl-handed) { order: 2; }
+}
+.cl-page { display: grid; align-content: start; gap: 16px; padding-block: 10px 24px; }
+.cl-page :is(ul, ol, dl, dd) { margin: 0; padding: 0; list-style: none; }
+.cl-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 20px; min-height: 48px; }
+.fm-shell .cl-page p { margin: 0; color: var(--gray); font: 500 14px/20px var(--sans); }
+.cl-head > p { flex: 1 1 260px; }
+.cl-stage { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.35fr); gap: 20px; }
+.fm-shell .cl-stage > section { min-width: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; }
+.fm-shell .cl-list h2 { margin: 0 0 8px; color: var(--gray); font: 600 14px/20px var(--sans); letter-spacing: 0; text-transform: none; }
+.cl-list ul { display: grid; gap: 4px; }
+.fm-shell .cl-list button { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 12px; width: 100%; min-height: 48px; margin: 0; padding: 5px 12px 7px; border: 1px solid transparent; border-radius: 6px; background: var(--panel); color: var(--white); text-align: start; }
+.fm-shell .cl-list button:hover { border-color: var(--control-edge); }
+.fm-shell .cl-list button[aria-pressed="true"] { border-color: var(--accent); background: var(--selected); }
+.cl-list button > span { font: 600 15px/19px var(--sans); }
+.fm-shell .cl-list small { color: var(--accent); font: 600 13px/18px var(--sans); }
+.cl-list button > b { font: 800 24px/26px var(--display); font-variant-numeric: lining-nums tabular-nums; }
+.cl-list i { display: block; width: 100%; grid-column: 1 / -1; height: 3px; overflow: hidden; border-radius: 2px; background: var(--line); }
+.cl-list em { display: block; width: 100%; height: 100%; background: var(--accent); transform-origin: 0 50%; }
+.cl-detail { display: grid; align-content: start; gap: 14px; }
+.fm-shell .cl-detail h2 { margin: 0; font: 800 28px/30px var(--display); text-wrap: balance; }
+.fm-shell .cl-detail h3 { margin: 4px 0 0; color: var(--white); font: 600 15px/20px var(--sans); letter-spacing: 0; text-transform: none; }
+.fm-shell .cl-detail > p:not(.cl-note, .cl-keys) { color: var(--white); font-size: 15px; line-height: 22px; }
+.cl-when { display: grid; gap: 6px; }
+.cl-when > div { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 12px; font: 500 14px/20px var(--sans); }
+.cl-when dt { font-weight: 600; }
+.cl-when [data-tone="good"] dt { color: var(--positive); }
+.cl-when [data-tone="bad"] dt { color: var(--negative); }
+.cl-figs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.cl-figs dt { color: var(--gray); font: 500 13px/18px var(--sans); }
+.cl-figs dd { color: var(--positive); font: 700 18px/40px var(--display); font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
+.fm-shell .cl-figs strong { display: inline; color: var(--white); font: 800 34px/40px var(--display); }
+.cl-days { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+.fm-shell .cl-days button { display: grid; align-content: start; gap: 2px; width: 100%; min-width: 0; min-height: 78px; margin: 0; padding: 8px 5px; border: 1px solid var(--line); border-radius: 6px; background: none; color: var(--white); text-align: start; }
+.fm-shell .cl-days button:hover:enabled { border-color: var(--control-edge); }
+.fm-shell .cl-days button[aria-pressed="true"] { border-color: var(--accent); background: var(--selected); }
+.fm-shell .cl-days button:disabled { opacity: 0.55; }
+.cl-days b { font: 700 15px/18px var(--display); }
+.fm-shell .cl-days small { overflow: hidden; color: var(--gray); font: 500 13px/16px var(--sans); letter-spacing: -0.02em; overflow-wrap: break-word; hyphens: auto; }
+.cl-days em { color: var(--positive); font: 700 14px/18px var(--display); font-style: normal; }
+.cl-days em[data-bad] { color: var(--negative); }
+.cl-keys kbd { margin-inline-start: 4px; padding: 2px 8px; border: 1px solid var(--control-edge); border-radius: 4px; color: var(--white); font: 700 14px/20px var(--sans); }
+@media (max-width: 1240px) {
+  .cl-stage { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cl-detail { grid-column: 1 / -1; grid-row: 1; }
+}
+@media (max-width: 600px) {
+  .cl-stage { gap: 16px; grid-template-columns: minmax(0, 1fr); }
+  .cl-figs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cl-days { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fm-shell .cl-days button { min-height: 62px; }
+}

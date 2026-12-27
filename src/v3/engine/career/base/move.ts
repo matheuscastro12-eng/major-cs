@@ -108,7 +108,7 @@ export function settleIn(state: FmCareerState, place: BasePlace): FmCareerState 
   const adapting = Object.fromEntries(movers.filter((m) => m.weeks).map((m) => [m.id, m.weeks]));
   const lived = livedSoFar(state);
   const leaves = !isAway(state) && region !== originOf(state);
-  let next: FmCareerState = shiftChemistry({ ...state, base: { city: place, region, since: absWeek(state), lived, adapting } }, chemistryToll(movers));
+  let next: FmCareerState = shiftChemistry({ ...state, base: { city: place, region, since: absWeek(state), lived, adapting } }, chemistryToll(movers), 'SEDE');
   if (leaves) next = { ...next, hltv: shiftFans(next.hltv, FANS_LEFT.fans), immersion: { ...next.immersion, phone: shiftPhone(next.immersion.phone, 0, FANS_LEFT.hype) } };
   const lost = new Set(lostPlans(next));
   if (lost.size) next = { ...next, plans: next.plans!.filter((x) => !lost.has(x)) };

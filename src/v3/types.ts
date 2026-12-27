@@ -1,4 +1,5 @@
 // Contrato de dados da Cabine V3. A UI só depende deste arquivo, de data/ e de engine/.
+import type { Play } from './data/plays.ts';
 import type { ArenaPressure, VenueThemeId } from './data/tournaments.ts';
 import type { DemoLog } from './engine/cs/demo.ts';
 import type { Sim, Stage } from './engine/cs/state.ts';
@@ -253,6 +254,15 @@ export interface TeamworkBonus {
   /** Último vivo contra dois ou mais. */
   clutchBonus?: number;
 }
+/** O entrosamento da carreira: além da média, o de cada dupla. Chave "id|id", em ordem alfabética. */
+export interface CareerTeamwork extends TeamworkBonus {
+  /** Pontos percentuais de troca de cada dupla. */
+  duos?: Record<string, number>;
+  /** Pontos de clareza que a química soma à chamada, por jogador, de -6 a 6. */
+  hear?: Record<string, number>;
+  /** Trocas de abate feitas entre os dois neste mapa. */
+  trades?: Record<string, number>;
+}
 
 export type EmotionalState = 'ON_FIRE' | 'FOCO' | 'TENSO' | 'TILTADO';
 
@@ -371,16 +381,37 @@ export interface PlayCall {
 export interface TeamBoard {
   /** O livro do mapa, dos dois lados. O IGL sorteia entre as jogadas dele. */
   plays?: BoardPlay[];
+  /** As jogadas deste mapa que o técnico desenhou: o id delas não está no catálogo da casa. */
+  own?: Play[];
   /** Dono de cada bomb. */
   anchors?: { A: string | null; B: string | null };
   /** O que o time trabalhou para esta partida, com a vantagem em logit quando a situação aparece. */
   focus?: { topic: MatchTopic; logit: number };
+  /** Quanto o time domina cada chamada do meio do round, de 0 a 100. Presente, até as quatro de sempre dependem de quem ouve. */
+  drills?: Record<string, number>;
 }
 
 export type CoachTimeoutSpeech = 'ACALMAR' | 'COBRAR' | 'MOTIVAR' | 'AJUSTE_FRIO';
-export type LiveQuickCall = 'ROTACIONAR' | 'FAKE' | 'SEGURAR_BOMB' | 'SAVE';
-/** O que a chamada mandou cada um fazer. */
-export type CallDuty = 'GO' | 'BAIT' | 'HOLD' | 'SAVE';
+/** As do livro de chamadas: cada uma de um lado só, com treino próprio. */
+export type BookCall =
+  | 'EXECUTAR' | 'SPLIT' | 'CONTATO' | 'MEIO' | 'PICK' | 'LURK' | 'POS_CRUZADO' | 'JOGAR_BOMBA'
+  | 'AVANCO' | 'CEDER' | 'INFO' | 'ROTACAO_CEDO' | 'CRUZADO' | 'DOBRAR_AWP' | 'CACAR_ECO';
+export type LiveQuickCall = 'ROTACIONAR' | 'FAKE' | 'SEGURAR_BOMB' | 'SAVE' | BookCall;
+/** O que a chamada mandou cada um fazer. POST: vai a um posto e fica nele. */
+export type CallDuty = 'GO' | 'BAIT' | 'HOLD' | 'SAVE' | 'POST';
+/** Como ele recebeu a ordem: na hora, atrasado, no meio de um duelo, sem ouvir, ou de teimosia. */
+export type CallMood = 'NOW' | 'LATE' | 'DUEL' | 'DEAF' | 'STUBBORN';
+export interface CallOrder {
+  unitId: string;
+  duty: CallDuty;
+  to: string;
+  /** Quem obedece no próprio tempo: como recebeu, o segundo em que sai, e o caminho que ainda não começou. */
+  mood?: CallMood;
+  starts?: number;
+  way?: string[];
+  /** Para onde ele volta quando a saída acaba. */
+  back?: string;
+}
 /** Uma chamada no meio do round e o que ela causou. Alimenta a tela, o desfecho do round e o resumo da partida. */
 export interface CallRecord {
   id: string;
@@ -393,7 +424,7 @@ export interface CallRecord {
   site: 'A' | 'B' | null;
   decoy: 'A' | 'B' | null;
   planted: boolean;
-  orders: { unitId: string; duty: CallDuty; to: string }[];
+  orders: CallOrder[];
   /** Segundo do round em que a isca vai à prova, quando ela foi, e quem acreditou nela. */
   baitAt?: number;
   testedAt: number | null;
@@ -411,6 +442,18 @@ export interface CallRecord {
   rehearsed?: boolean;
   /** O plano da pausa entrou no lugar dela. */
   dropped?: boolean;
+  /** Em que passo a do livro está e desde quando, quem puxa e quem cobre, e o segundo em que ela acabou. */
+  stage?: number;
+  stageAt?: number;
+  star?: string;
+  mate?: string;
+  doneAt?: number;
+  /** Quanto o outro lado já conhecia esta chamada, de 0 a 1. */
+  heat?: number;
+  /** 1: chamada na hora certa. -1: na errada. */
+  fit?: number;
+  /** Abates e baixas do time entre a chamada e o fim do round. */
+  swing?: { kills: number; deaths: number };
 }
 /** O que o técnico pediu a um jogador só, no meio do round. */
 export type GuideDuty = 'AVANCA' | 'SEGURA' | 'APOIA';
@@ -834,7 +877,7 @@ export interface LiveMatchState {
   antiStratBonus: number;
   antiStratLabel: string | null;
   /** Entrosamento do usuário. A carreira de técnico e o Ultimate Team preenchem. */
-  teamwork?: TeamworkBonus;
+  teamwork?: CareerTeamwork;
   /** O mesmo para o adversário. Só o Ultimate Team preenche. */
   rivalTeamwork?: TeamworkBonus;
   /** Livro de táticas do usuário neste mapa, em pontos percentuais por situação. */

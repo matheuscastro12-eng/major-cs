@@ -1,6 +1,5 @@
 // A partida alimenta a semana: o que custou rounds vira treino, prancheta ou conversa, e o jogo seguinte diz se funcionou.
 import { weightedIndex } from '../../../engine/rng.ts';
-import { playById } from '../../data/plays.ts';
 import type { PlayKind } from '../../data/plays.ts';
 import type { LiveMatchState, MapId, MatchTopic, PlayMastery, PlayRun, Side, TopicTallies, TopicTally } from '../../types.ts';
 import { TELLS_AFTER } from '../coach.ts';
@@ -10,15 +9,17 @@ import { rivalLean } from './demo.ts';
 import { growPairs } from './depth/lockerRoom.ts';
 import { callOdds } from '../playMemory.ts';
 import { CRAFT } from '../plays.ts';
+import { playOf } from './depth/ownPlays.ts';
 import { ANTI_ECO_PROTOCOLS, BOOK_SIZE, cheapValues, getMapPlaybook, learnPlay, levelOf, setMapPlaybook, togglePlay } from './depth/playbook.ts';
 import { round1, withDepth } from './depth/state.ts';
 import { getWeeklySchedule } from './depth/staff.ts';
 import type { AntiEcoProtocol, TrainingBlockKind, WeekBlocks } from './depth/types.ts';
-import { addNote, getDiary, MATCH_DAY, stampPrep, trainedDays } from './diary.ts';
+import { addNote, freeDays, getDiary, MATCH_DAY, stampPrep, trainedDays } from './diary.ts';
 import { LEVEL_PP } from './playCards.ts';
 import type { PlayOn } from './playCards.ts';
 import { bookShare, playsAgainst } from './prepCards.ts';
 import { quickRounds } from './quickMatch.ts';
+import { returnDays } from './scrim/room.ts';
 import { absWeek, getUserClub, mean, rngFor, startersOf, updateUserPlayers } from './shared.ts';
 import type { FmCareerState, FmMapResult, FmMatchRecord, FmWorkAnswer, FmWorkPlan, FmWorkResult } from './types.ts';
 
@@ -91,7 +92,7 @@ export interface BoardFix {
 
 /** O livro com a jogada ensaiada no domingo. A que menos rende daquele lado dá o lugar quando ele já está cheio. */
 function rehearse(state: FmCareerState, playId: string): { state: FmCareerState; out?: string } {
-  const play = playById(playId)!;
+  const play = playOf(state, playId)!;
   const learned = learnPlay(state, playId, REVIEW_LESSON);
   const book = getMapPlaybook(learned, play.mapId).plays[play.side];
   if (book.includes(playId)) return { state: learned };
@@ -126,7 +127,7 @@ export function boardFix(state: FmCareerState, topic: MatchTopic, mapId: MapId):
 export function drillDays(state: FmCareerState): number[] {
   const { day } = getDiary(state);
   if (day >= MATCH_DAY || state.lastMatchAbsWeek === absWeek(state)) return DRILL_DAYS;
-  const free = [0, 1, 2, 3, 4].filter((d) => d >= day && !(trainedDays(state) & (1 << d)));
+  const free = [0, 1, 2, 3, 4].filter((d) => d >= day && !(trainedDays(state) & (1 << d)) && !getWeeklySchedule(state).blocks[d].scrim);
   return DRILL_DAYS.every((d) => free.includes(d)) ? DRILL_DAYS : free.slice(0, 2);
 }
 
@@ -149,7 +150,7 @@ export function openWorkPlan(input: FmCareerState, topic: MatchTopic, answer: Fm
   const last = topicMatch(input, topic);
   const before = mergeTallies(weekRecords(input).map((m) => m.tallies ?? {}))[topic] ?? last?.tallies?.[topic];
   if (!last || !before) return input;
-  const state = releaseSchedule(input);
+  const state = releaseSchedule(freeDays(input).length ? input : returnDays(input));
   const plan: FmWorkPlan = { topic, answer, before, opponentId: last.opponentId, mapId: last.mapId, openedAbsWeek: absWeek(state) };
   if (answer === 'BOARD') {
     const fix = boardFix(state, topic, last.mapId);
