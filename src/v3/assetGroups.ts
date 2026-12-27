@@ -4,5 +4,8 @@
  */
 export const ASSET_ROOTS = ['maps3d', 'models', 'textures', 'audio'] as const;
 
+/** O que o site baixa do R2, e não da Vercel. O bucket guarda os mesmos arquivos de public/, com o mesmo caminho. */
+export const REMOTE_ROOTS = ['maps3d', 'models'] as const;
+
 /** path sem barra na frente: "maps3d/de_mirage_nav.json" → "maps3d/de_mirage". */
 export const assetGroup = (path: string): string => /^maps3d\/de_[a-z0-9]+/.exec(path)?.[0] ?? path.split('/')[0];
