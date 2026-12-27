@@ -1,5 +1,5 @@
 // O academy do clube: o que espera resposta, o jogo da semana, quem está subindo, onde investir tempo e o mercado de garotos.
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { academyInfo } from "../../../data/academies";
 import { MAP_IDS } from "../../../data/maps";
 import { PLAYER_ROLES } from "../../../data/realTeams";
@@ -93,10 +93,10 @@ function Decide({ s, set }: Props) {
                   {blocker && <> · {blockLine(s, blocker)}</>}
                 </small>
               </span>
-              <span className="ac-acts">
+              <div className="ac-acts">
                 <button type="button" className="fm-choice" disabled={!!blocker} {...once(() => set(F.acceptKidOffer(s, o.id)))}>{t(o.weeks ? "deals.emprestar" : "academy.sell")}</button>
                 <button type="button" className="fm-textlink" {...once(() => set(F.refuseKidOffer(s, o.id)))}>{t("solo.recusar")}</button>
-              </span>
+              </div>
             </li>
           );
         })}
@@ -107,7 +107,7 @@ function Decide({ s, set }: Props) {
               <b>{t("academy.ready", { nick: p.nick })}</b>
               <small>{gapLine(s, p)} · {t("academy.salary", { salary: moneyK(p.salaryK) })}</small>
             </span>
-            <span className="ac-acts"><button type="button" className="fm-choice" {...once(() => set(F.promoteAcademyProspect(s, p.id)))}>{t("roster.promover")}</button></span>
+            <div className="ac-acts"><button type="button" className="fm-choice" {...once(() => set(F.promoteAcademyProspect(s, p.id)))}>{t("roster.promover")}</button></div>
           </li>
         ))}
       </ul>
@@ -265,7 +265,7 @@ function Squad({ s, set }: Props) {
         <tbody>
           {list.map((p) => {
             const log = F.kidLog(s, p), odds = F.kidOdds(s, p), loan = F.getAcademyLoan(s, p.id), plays = five.has(p.id), guest = F.isGuest(s, p.id), up = p.overall - log.from,
-              faster = odds.now > odds.alone + 0.005;
+              faster = pct(odds.now) !== pct(odds.alone) && odds.now > odds.alone;
             return (
               <tr key={p.id}>
                 <th scope="row">
@@ -317,7 +317,12 @@ function Hunt({ s, set }: Props) {
     [open, bid] = useState(""),
     [said, say] = useState(""),
     [pages, more] = useMore("academy/mais", role + region),
-    list = F.academyTargets(s).filter((x) => (!role || x.kid.role === role) && (!region || x.club.region === region)),
+    // Quem o dono não vende fica no fim: a lista começa por quem dá para trazer.
+    sorted = useMemo(() => {
+      const kept = (x: F.AcademyTarget) => ["READY", "FAR"].includes(F.bidBlocker(s, x.kid.id) ?? "");
+      return F.academyTargets(s).map((x) => ({ x, last: kept(x) })).sort((a, b) => Number(a.last) - Number(b.last)).map(({ x }) => x);
+    }, [s]),
+    list = sorted.filter((x) => (!role || x.kid.role === role) && (!region || x.club.region === region)),
     lock = F.deskLock(s);
   return (
     <div className="mkt-block">
@@ -377,10 +382,10 @@ function Target({ s, x, open, toggle, offer }: { s: F.FmCareerState; x: F.Academ
         <small>{td(ROLE[kid.role])} · {t("chegada.idade", { age: kid.age })} · {academyInfo(club).name}</small>
       </span>
       <p className="ac-worth"><b className="ac-num">{kid.overall}</b> <small>→ {x.ceiling[0]}–{x.ceiling[1]}</small><small>{t("academy.worth", { value: moneyK(worth) })}</small></p>
-      <span className="ac-acts">
+      <div className="ac-acts">
         <button type="button" className="fm-choice" aria-expanded={open} disabled={!!blocker} onClick={toggle}>{t("academy.bid")}</button>
         {blocker && blocker !== "CLOSED" && <small>{blockLine(s, blocker)}</small>}
-      </span>
+      </div>
       {open && !blocker && (
         <form className="ac-bid" onSubmit={(e) => { e.preventDefault(); offer(value, wish || undefined); }}>
           <label><span>{t("academy.bid.cash")}</span><input type="number" min={1} step={1} value={value} onChange={(e) => setCash(Math.max(0, Number(e.target.value)))} /></label>
@@ -391,7 +396,7 @@ function Target({ s, x, open, toggle, offer }: { s: F.FmCareerState; x: F.Academ
               <option value="FIRST">{t("academy.wish.FIRST")}</option>
             </select>
           </label>
-          <button type="submit" className="action" disabled={poor || !value}>{t("academy.bid.send", { value: moneyK(value) })}</button>
+          <button type="submit" className="fm-cta" disabled={poor || !value}>{t("academy.bid.send", { value: moneyK(value) })}</button>
           {poor && <small>{t("academy.block.CASH")}</small>}
         </form>
       )}

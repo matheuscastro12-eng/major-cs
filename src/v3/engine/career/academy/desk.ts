@@ -12,6 +12,13 @@ import type { FmCareerState } from '../types.ts';
 import type { AcademyDesk, AcademyKid, AcademyWorld } from './types.ts';
 import { coachFive, createWorld, nextKid, paceOf, rivalKid, setSlot, slotOf, takenKids, weekRng } from './world.ts';
 
+/** Cópia sem um dos campos. */
+export function omit<T extends object, K extends keyof T>(from: T, key: K): Omit<T, K> {
+  const copy: Partial<T> = { ...from };
+  delete copy[key];
+  return copy as Omit<T, K>;
+}
+
 // ─── Abrir ───────────────────────────────────────────────────────────────────
 
 const newKid = (p: RealPlayer, abs: number): AcademyKid => ({ from: p.overall, since: abs, mine: 0, maps: 0, sum: 0 });
@@ -66,8 +73,7 @@ export function leaveAcademies(state: FmCareerState): { world?: AcademyWorld; fr
     const from = originOf(p.id);
     // A vaga dele já rodou, ou ele veio de fora: quem existe de verdade segue no mercado.
     if (from?.clubId !== state.userClubId || slotOf(world, from.clubId, from.slot)[0] !== from.gen + 1) {
-      const { region: _region, ...player } = p;
-      if (p.name) free.push(toFreeAgent(player));
+      if (p.name) free.push(toFreeAgent(omit(p, 'region')));
       continue;
     }
     // A semana de largada é a que devolve o nível em que ele está.
@@ -97,7 +103,7 @@ export const MAX_GUESTS = 2;
 export const TALK_GAP = 3;
 export const TALK_MORALE = 10;
 /** Cansaço que cada garoto no treino do principal deixa em cada titular, por semana. */
-export const GUEST_FATIGUE = 2;
+export const GUEST_FATIGUE = 1;
 export const MAP_TOP = 20;
 const MAP_STEP = 2;
 
@@ -174,8 +180,10 @@ export function kidOdds(state: FmCareerState, p: AcademyProspect): KidOdds {
   const { focus, five } = academyDesk(state), now = absWeek(state), base = paceOf(p);
   const inOf = (list: readonly RealPlayer[]) => list.some((x) => x.id === p.id);
   const plays = inOf(academyFive(state));
-  const care = (focus && focus.until >= now ? CARE.focus : 0) + (isGuest(state, p.id) ? CARE.guest : 0) + (five && plays ? CARE.chosen : 0) + clamp((p.morale - 70) / 100, -0.3, 0.3);
-  return { alone: base * (inOf(coachFive(atAcademy(state))) ? 1 : BENCH), now: base * (plays ? 1 : BENCH) * (1 + care) };
+  // A moral conta nos dois ritmos. O que uma conversa recente somou a ela é da pessoa.
+  const mood = (value: number) => clamp((value - 70) / 100, -0.3, 0.3), talked = canTalk(state, p) ? 0 : TALK_MORALE;
+  const care = (focus && focus.until >= now ? CARE.focus : 0) + (isGuest(state, p.id) ? CARE.guest : 0) + (five && plays ? CARE.chosen : 0) ;
+  return { alone: base * (inOf(coachFive(atAcademy(state))) ? 1 : BENCH) * (1 + mood(p.morale - talked)), now: base * (plays ? 1 : BENCH) * (1 + mood(p.morale) + care) };
 }
 
 /** Pontos esperados numa temporada inteira nos dois ritmos, até o teto. */

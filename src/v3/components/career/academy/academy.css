@@ -9,7 +9,8 @@
 .ac-on { color: var(--text) !important; font-weight: 600; }
 .ac-line { display: block; }
 .ac-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.fm-shell .ac .fm-choice { margin: 0; }
+.fm-shell .ac .fm-choice { width: auto; margin: 0; justify-content: center; }
+.ac-squad .ac-acts { flex-wrap: nowrap; justify-content: flex-end; }
 .fm-shell .ac .fm-choice[aria-pressed="true"] { border-color: var(--accent); background: var(--selected); }
 
 /* O jogo da semana */
@@ -42,6 +43,9 @@
 
 /* Elenco e garotos de fora */
 .fm-shell .ac-squad td[data-cell="act"] { padding-inline-end: 0; }
+.fm-shell .ac-squad :is(td, .fm-choice) { white-space: normal; }
+.fm-shell .ac-squad td:is(:nth-child(2), :nth-child(4)) { white-space: nowrap; }
+.fm-shell .ac-squad .fm-choice { overflow-wrap: normal; word-break: normal; }
 .ac-hunt > li { flex-wrap: wrap; }
 .ac-hunt .ac-worth { display: grid; grid-template-columns: auto auto; align-items: baseline; justify-content: end; gap: 0 6px; min-width: 170px; text-align: end; }
 .ac-hunt .ac-worth > small:last-child { grid-column: 1 / -1; }
@@ -50,13 +54,16 @@
 .ac-bid { display: flex; flex-wrap: wrap; flex-basis: 100%; align-items: end; gap: 12px; padding: 12px 0 8px; }
 .ac-bid label { display: grid; gap: 4px; margin: 0; color: var(--muted); font: var(--label); }
 .fm-shell .ac-bid :is(input, select, button) { min-height: 44px; margin: 0; }
+.fm-shell .ac-bid .fm-cta { width: auto; padding-inline: 20px; }
 
 @container fm-work (width < 860px) {
   .ac-squad, .ac-squad tbody { display: grid; }
   .ac-squad thead { display: none; }
   .ac-squad tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; padding: 12px 0; border-top: 1px solid var(--line); }
   .fm-shell .ac-squad :is(th, td) { display: block; padding: 0; border: 0; }
+  .fm-shell .ac-squad td:nth-child(n) { white-space: normal; }
   .ac-squad tr > :is(th, [data-cell="act"]) { grid-column: 1 / -1; }
+  .ac-squad .ac-acts { flex-wrap: wrap; justify-content: flex-start; }
   .ac-squad td[data-label]::before { content: attr(data-label); display: block; color: var(--muted); font: var(--label); }
 }
 @container fm-work (width < 560px) {
@@ -65,5 +72,9 @@
   .ac .mkt-feed > li { flex-wrap: wrap; }
   .ac-hunt .ac-worth { justify-content: start; min-width: 0; text-align: start; }
   .ac-hunt > li > .ac-acts, .ac .mkt-feed > li > .ac-acts { flex-basis: 100%; justify-content: flex-start; min-width: 0; }
+  .fm-shell .ac .ac-acts .fm-choice { flex: 1 1 auto; }
+  .ac-hunt .ac-worth { flex: none; margin-inline-start: 72px; }
+  .ac .ac-hunt > li > span:not(.portrait) { flex-basis: calc(100% - 90px); }
   .ac-bid > * { flex: 1 1 100%; }
+  .fm-shell .ac .mkt-roles button { height: auto; min-height: 44px; white-space: normal; overflow-wrap: anywhere; }
 }

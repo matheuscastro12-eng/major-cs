@@ -10,7 +10,7 @@ import { trimRoster } from '../depth/transfers.ts';
 import { tellDeal } from '../news.ts';
 import { absWeek, book, clubById, ensureFiveStarters, getUserClub, MAX_ROSTER, pushInbox, pushNews, rungOf, startersOf, syncFinances, toFreeAgent, updateClub } from '../shared.ts';
 import type { AcademyOrder, FmCareerState, InboxChoice, ScoutOrder } from '../types.ts';
-import { academyDesk, academyWorld, atAcademy, fillAcademy, giveMinutes, kidLog, openAcademies, patchKid, setKid, withDesk } from './desk.ts';
+import { academyDesk, academyWorld, atAcademy, fillAcademy, giveMinutes, kidLog, omit, openAcademies, patchKid, setKid, withDesk } from './desk.ts';
 import type { AcademyBid, AcademyOffer, AcademyWish, AcademyWorld } from './types.ts';
 import { nextKid, rivalKid, weekRng } from './world.ts';
 
@@ -18,15 +18,16 @@ import { nextKid, rivalKid, weekRng } from './world.ts';
 export const MAX_ACADEMY = 10;
 const withWorld = (state: FmCareerState, world: AcademyWorld): FmCareerState => ({ ...state, academies: world });
 
+/** Teto de joia: vale mais, para comprar e para vender. */
+const PEARL = 87;
 /** Quanto vale um garoto que ainda não jogou no principal. */
-export const kidValueK = (p: RealPlayer): number => Math.max(8, Math.round(marketBuyoutK(p.overall, Math.min(p.potential, p.overall + 10), 24, p.salaryK) * 0.4));
+export const kidValueK = (p: RealPlayer): number => Math.max(8, Math.round(marketBuyoutK(p.overall, Math.min(p.potential, p.overall + 10), 24, p.salaryK) * 0.4 * (p.potential >= PEARL ? 1.5 : 1)));
 
 /** Tira um garoto do nosso academy sem deixar rastro na mesa. Faltou gente, alguém é chamado. */
 function dropKid(state: FmCareerState, id: string): FmCareerState {
   const desk = academyDesk(state), { academyFocus, academyLoans } = getDepth(state);
-  const { [id]: _log, ...kids } = desk.kids, { [id]: _first, ...first } = desk.first;
   let next = withDesk({ ...state, academy: state.academy.filter((p) => p.id !== id) }, {
-    kids, first, guests: desk.guests.filter((g) => g.id !== id), listed: desk.listed.filter((x) => x !== id), offers: desk.offers.filter((o) => o.playerId !== id),
+    kids: omit(desk.kids, id), first: omit(desk.first, id), guests: desk.guests.filter((g) => g.id !== id), listed: desk.listed.filter((x) => x !== id), offers: desk.offers.filter((o) => o.playerId !== id),
     ...(desk.five && { five: desk.five.filter((x) => x !== id) }),
   });
   next = withDepth(next, { academyLoans: academyLoans.filter((l) => l.prospectId !== id), academyFocus: academyFocus?.prospectId === id ? undefined : academyFocus });
@@ -64,8 +65,7 @@ export function sendToAcademy(input: FmCareerState, id: string): FmCareerState {
   const state = openAcademies(input), club = getUserClub(state), p = club.players.find((x) => x.id === id)!;
   const kid: AcademyProspect = { ...p, region: club.region, clubId: ACADEMY_POOL_CLUB_ID, isStarter: false, contractMonths: 0, buyoutK: 0, morale: clamp(p.morale + BACK_MORALE, 0, 100) };
   let next = updateClub(forgetPlayer(state, id), club.id, (c) => ensureFiveStarters({ ...c, players: c.players.filter((x) => x.id !== id) }, `a${absWeek(state)}`));
-  const { [id]: _up, ...grads } = academyDesk(next).grads;
-  next = setKid(withDesk({ ...next, academy: [...next.academy, kid] }, { grads }), kid, {});
+  next = setKid(withDesk({ ...next, academy: [...next.academy, kid] }, { grads: omit(academyDesk(next).grads, id) }), kid, {});
   return pushNews(syncFinances(next), { category: 'Equipe', title: `${p.nick} volta ao academy`, body: 'Treina e joga por lá até a próxima chance no principal.' });
 }
 
@@ -78,11 +78,11 @@ function ceilingOf(p: RealPlayer, level: number): [number, number] {
   return [Math.max(p.overall, p.potential + shift - width), Math.min(97, p.potential + shift + width)];
 }
 const TIER_ASK = { 1: 1.2, 2: 1.1, 3: 1 } as const;
-export const askFor = (club: RealClub, p: RealPlayer): number => Math.round(kidValueK(p) * 1.35 * TIER_ASK[club.tier] * (p.potential >= 87 ? 1.5 : 1));
+export const askFor = (club: RealClub, p: RealPlayer): number => Math.round(kidValueK(p) * 1.35 * TIER_ASK[club.tier]);
 /** O que este dono costuma pedir junto: metade não pede nada. Por uma joia, sempre uma parte da revenda. */
 export function wishOf(p: RealPlayer): AcademyWish | undefined {
   const roll = hash01(`${p.id}-pedido`);
-  return p.potential >= 87 || roll < 0.25 ? 'PCT' : roll < 0.5 ? 'FIRST' : undefined;
+  return p.potential >= PEARL || roll < 0.25 ? 'PCT' : roll < 0.5 ? 'FIRST' : undefined;
 }
 export const WISH_PCT = 20;
 
@@ -100,6 +100,8 @@ export function academyTargets(state: FmCareerState): AcademyTarget[] {
   return list;
 }
 
+/** Daqui para cima, o dono responde com o preço dele. */
+const COUNTER_AT = 0.5;
 const BID_LOCK = 8, MAX_TRIES = 3;
 /** Clube pequeno não tira joia de clube grande. */
 const FAR = 25, GEM = 85;
@@ -130,14 +132,14 @@ export function bidForKid(input: FmCareerState, id: string, cashK: number, wish?
   if (cashK < askK) {
     const old = desk.bids[id], tries = (old && abs - old.abs < BID_LOCK ? old.tries : 0) + 1, wants = wishOf(kid);
     const bid: AcademyBid = { abs, tries, askK, ...(wants && { wish: wants }) };
-    return { state: withDesk(state, { bids: { ...desk.bids, [id]: bid } }), reply: cashK >= askK * 0.75 && tries < MAX_TRIES ? 'CONTRA' : 'NAO' };
+    return { state: withDesk(state, { bids: { ...desk.bids, [id]: bid } }), reply: cashK >= askK * COUNTER_AT && tries < MAX_TRIES ? 'CONTRA' : 'NAO' };
   }
-  const paidK = Math.round(cashK), { [id]: _bid, ...bids } = desk.bids;
+  const paidK = Math.round(cashK);
   let next = withWorld(state, nextKid(academyWorld(state), club.id, slot, abs));
   next = updateClub(next, club.id, (c) => ({ ...c, balanceK: c.balanceK + paidK }));
   next = book({ ...next, academy: [...next.academy, structuredClone(kid)] }, `Academy: ${kid.nick} (${club.name})`, -paidK, 'TRANSFERENCIA');
   next = withDepth(next, { ties: { ...getDepth(next).ties, [id]: { paidK, absWeek: abs, ...(wish === 'PCT' && { sellOn: { clubId: club.id, clubName: club.name, pct: WISH_PCT } }) } } });
-  next = setKid(withDesk(next, { bids, ...(wish === 'FIRST' && { first: { ...desk.first, [id]: club.id } }) }), kid, {});
+  next = setKid(withDesk(next, { bids: omit(desk.bids, id), ...(wish === 'FIRST' && { first: { ...desk.first, [id]: club.id } }) }), kid, {});
   return { state: pushNews(next, { category: 'Mercado', title: `${kid.nick} chega ao nosso academy`, body: `${formatMoneyK(paidK)} pagos ao ${club.name}.` }), reply: 'SIM' };
 }
 
@@ -202,7 +204,7 @@ export function acceptKidOffer(state: FmCareerState, offerId: string): FmCareerS
     const gone = loanAcademyProspect(state, p.id, buyer.id, offer.weeks);
     return gone === state ? state : settleMail(coverAcademy(closeOffer(pay(gone, `Empréstimo do academy: ${p.nick}`), offerId)), offerId, 'Empréstimo fechado.');
   }
-  const { region: _region, ...player } = p;
+  const player = omit(p, 'region');
   let next = paySellOn(pay(state, `Venda do academy: ${p.nick}`), p.id, p.nick, offer.priceK);
   next = trimRoster(joinRival(dropKid(next, p.id), { ...player, academy: true }, buyer.id, `ac${absWeek(state)}`), buyer.id, p.id);
   next = forgetPlayer(next, p.id);
@@ -220,7 +222,7 @@ export const expireOffers = (state: FmCareerState): FmCareerState =>
 export function releaseKid(state: FmCareerState, id: string): FmCareerState {
   const p = state.academy.find((x) => x.id === id);
   if (!p || getAcademyLoan(state, id)) return state;
-  const { region: _region, ...player } = p;
+  const player = omit(p, 'region');
   const next = dropKid({ ...state, freeAgents: [...state.freeAgents, toFreeAgent(player)] }, id);
   return pushNews(next, { category: 'Equipe', title: `${p.nick} deixa o academy`, body: 'Está livre no mercado.' });
 }
@@ -272,7 +274,7 @@ export function rivalsPromote(state: FmCareerState, day: number): FmCareerState 
     if (club.players.length >= MAX_ROSTER) continue;
     const weakest = Math.min(...startersOf(club).map((p) => p.overall));
     const best = Array.from({ length: ACADEMY_SIZE }, (_, slot) => ({ slot, kid: rivalKid(world, club, slot, abs) })).sort((a, b) => b.kid.overall - a.kid.overall)[0];
-    const { region: _region, ...player } = best.kid;
+    const player = omit(best.kid, 'region');
     if (up < MONTH_UP && player.overall >= weakest - 1) {
       up++;
       next = trimRoster(joinRival(withWorld(next, nextKid(world, id, best.slot, abs)), player, id, `ac${abs}`), id, player.id);

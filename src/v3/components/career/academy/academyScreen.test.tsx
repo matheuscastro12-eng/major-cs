@@ -21,7 +21,7 @@ for (let i = 0; i < 52 && !s.fired; i++) {
   for (const p of F.atAcademy(s)) if (!F.academyDesk(s).listed.includes(p.id)) s = F.toggleListed(s, p.id);
   s = quiet(advance(s));
   for (const n of s.news) if (/academ|revelação/i.test(n.title + n.body)) [n.title, n.body].forEach((x) => said.add(x));
-  for (const m of s.inbox) if (m.link === "ACADEMY") [m.subject, ...m.body.split(/(?<=\.) (?=[A-ZÀ-Ú])/), ...m.choices.map((c) => c.label), m.answerSummary ?? ""].filter(Boolean).forEach((x) => said.add(x));
+  for (const m of s.inbox) if (m.link === "ACADEMY") [m.subject, m.body, ...m.choices.map((c) => c.label), m.answerSummary ?? ""].filter(Boolean).forEach((x) => said.add(x));
   const [offer] = F.academyDesk(s).offers;
   if (offer && !F.offerBlocker(s, offer.id) && i > 20) s = F.acceptKidOffer(s, offer.id);
   for (const l of s.finances.ledger) if (/academy/i.test(l.label)) said.add(l.label);

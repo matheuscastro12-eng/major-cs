@@ -1205,7 +1205,7 @@ const catalog: Catalog = {
   "market.elencoCheio": "Plantel cheio",
   "market.academiaSub19": "Academia sub-19",
   "market.missaoDeOlheiroK": "Missão de olheiro: {scoutingCostK}",
-  "market.missaoTraz": "Cada missão volta em {weeks} sem. com até {names} nomes para a formação.",
+  "market.missaoTraz": "Cada missão volta em {weeks} sem. com até {names} nomes para o academy.",
   "market.voltaEmSem": "volta em {weeksLeft} sem.",
   "market.enviarOlheiro": "enviar olheiro",
   "market.semCaixa": "sem caixa",

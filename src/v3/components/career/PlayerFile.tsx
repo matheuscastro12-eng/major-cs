@@ -59,7 +59,7 @@ export default function PlayerFile({ s, set, id }: Props & { id: string }) {
         <div>
           <h2 tabIndex={-1} data-fm-focus>{p.nick}</h2>
           {p.name && <p>{p.name}</p>}
-          <small>{t("roster.anos2", { nationality: p.nationality, age: ageText(p), value: mine ? club.tag : t("roster.academia") })}</small>
+          <small>{t("roster.anos2", { nationality: p.nationality, age: ageText(p), value: mine ? club.tag : t("academy.title") })}</small>
           <span className="fm-role" data-role={p.role}>
             <RoleBadgeIcon role={p.role} /> {td(ROLE[p.role])}
             {p.role === "ANCHOR" && (" " + t("roster.ancoraNaDefesa"))}
@@ -93,7 +93,7 @@ export default function PlayerFile({ s, set, id }: Props & { id: string }) {
       <div className="fm-file-sides">
         <div>
           <section>
-            <h3>{t("roster.lugar")} <small>{t(!mine ? "roster.academia" : p.isStarter ? "solo.titular" : "solo.reserva")}</small></h3>
+            <h3>{t("roster.lugar")} <small>{t(!mine ? "academy.title" : p.isStarter ? "solo.titular" : "solo.reserva")}</small></h3>
             {mine
               ? <Place s={s} p={p} go={(x) => { say({ key: "roster.trocou", nick: x.up.nick, nick2: x.down.nick }); set(x.next); }} />
               : <Promote s={s} p={p} go={(next) => { say({ key: "roster.subiu", nick: p.nick, nick2: "" }); set(next); }} />}
