@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { firstMatchPayload, onceKey, paywallTrigger, pixStep, setPixStep, trackCheckoutAbandon, trackCheckoutOpen, trackPixCopy } from '../src/state/track.ts';
+import { firstMatchPayload, onceKey, paywallTrigger, pixStep, setPixStep, trackCheckoutAbandon, trackCheckoutCtaClick, trackCheckoutOpen, trackPixCopy } from '../src/state/track.ts';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url)); // fileURLToPath: pasta com espaço (test-paths-with-spaces)
@@ -96,4 +96,25 @@ test('pix_copy_click 1x de cada por abertura e checkout_abandon com step/copied'
 test('pix_copy_click está liberado no cliente e no servidor', () => {
   assert.ok(setLiteral(client, 'FUNNEL_TYPES').includes('pix_copy_click'));
   assert.ok(setLiteral(server, 'ALLOWED_TYPES').includes('pix_copy_click'));
+});
+
+test('checkout_cta_click está liberado no cliente e no servidor e deduplica por src', async () => {
+  assert.ok(setLiteral(client, 'FUNNEL_TYPES').includes('checkout_cta_click'));
+  assert.ok(setLiteral(server, 'ALLOWED_TYPES').includes('checkout_cta_click'));
+
+  const sent: { type: string; data: Record<string, unknown> }[] = [];
+  const prev = globalThis.fetch;
+  globalThis.fetch = (async (_u: unknown, init?: { body?: string }) => {
+    sent.push(JSON.parse(String(init?.body)));
+    return new Response('{}');
+  }) as typeof fetch;
+  try {
+    trackCheckoutCtaClick('home-ultimate-teste');
+    trackCheckoutCtaClick('home-ultimate-teste'); // 2º clique na mesma sessão não duplica
+    trackCheckoutCtaClick('outra-superficie-teste'); // src diferente conta à parte
+  } finally { globalThis.fetch = prev; }
+  assert.deepEqual(sent.map((e) => [e.type, e.data.src]), [
+    ['checkout_cta_click', 'home-ultimate-teste'],
+    ['checkout_cta_click', 'outra-superficie-teste'],
+  ]);
 });

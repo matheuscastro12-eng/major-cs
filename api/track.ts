@@ -24,6 +24,11 @@ const ALLOWED_TYPES = new Set([
   'presence',
   // funil de conversão da vitalícia (iter39): visão de paywall → checkout → abandono
   'paywall_view',     // {src} — superfície de venda vista (1x/sessão/src no cliente)
+  // home-ultimate (trava do Ultimate pra quem está deslogado) tem paywall_view
+  // alto e checkout_open zero (28d) — este evento mede o CLIQUE no CTA, entre a
+  // visão e o cadastro/checkout, pra separar "não clica" de "clica e o passo
+  // seguinte perde todo mundo" (src/state/track.ts)
+  'checkout_cta_click', // {src} — tocou no CTA de criar conta/pagar (1x/sessão/src)
   'checkout_open',    // {src, method} — Stripe redirect ou QR Pix aberto (substitui o antigo checkout_start)
   'checkout_abandon', // {src, method, secondsOpen, step?, copied?, copyFailed?} — QR Pix fechado sem pagar; step = vista na hora ('gerando'|'qr'|'espera'|'expirou'|'erro')
   'pix_copy_click',   // {src, ok} — tocou em "Copiar código Pix" (ok=false: o navegador bloqueou); 1 de cada por abertura do QR
