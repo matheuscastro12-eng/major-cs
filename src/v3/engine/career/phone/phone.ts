@@ -8,20 +8,30 @@ import { clamp, hashSeed } from '../../career.ts';
 import { publishArticle, shiftFans } from '../../hltv/hltvEngine.ts';
 import { shiftPhone } from '../../immersion/backstagePhone.ts';
 import type { PhoneMessage, SocialPost } from '../../immersion/backstagePhone.ts';
-import { goalBaseK, noteBoard } from '../board.ts';
+import { noteBoard } from '../board.ts';
 import { rivalryHeat, shiftRivalry } from '../depth/press.ts';
 import { getDepth, hash01, withDepth } from '../depth/state.ts';
 import { deskLock } from '../depth/window.ts';
 import { absDay, firstDayOf, getDiary, MATCH_DAY } from '../diary.ts';
-import { drawKey, absWeek, benchOf, book, getUserClub, mean, shiftBoard, startersOf, updateUserPlayers } from '../shared.ts';
+import { addEffect, storyChips } from '../story/effects.ts';
+import { drawKey, absWeek, benchOf, book, getUserClub, mean, shiftBoard, startersOf, updateUserPlayers, weekOfYear } from '../shared.ts';
 import { bondOf, formerOf, shiftBonds } from '../story/people.ts';
 import type { FmCareerState, FmMatchRecord } from '../types.ts';
 import { choicesAfter, ENDINGS, fxOf, MISS_COST, readFx, SCRIPTS } from './scripts.ts';
 import type { ScriptId } from './scripts.ts';
-import type { ArcId, Caller, NetComment, NetThread, NetTone, PhoneArc, PhoneCall, PhoneStory, StoryFacts, StoryFx } from './types.ts';
+import type { ArcId, Caller, NetComment, NetThread, NetTone, PhoneArc, PhoneCall, PhoneStory, PhoneWord, StoryFacts, StoryFx } from './types.ts';
+import { draftWord, factsAfter, giveWord, inCash, moneyUnit, paidElsewhere, readWord, specOf, stretchWord, tellWord, WORD_LIMIT } from './words.ts';
+import type { WordNow } from './words.ts';
 
-/** Interrupções: uma por dia e três por semana, somando ligação e rede. */
+/** Interrupções: uma por dia e três por semana, somando ligação e rede. A terceira fica para quem liga de volta por um combinado. */
 export const MAX_RINGS = 3;
+const NEW_RINGS = 2;
+/** Vezes por temporada que a mesma pessoa volta com a mesma notícia, e dias que ela espera um dia livre antes de escrever. */
+const MAX_BACKS = 2;
+const BACK_DAYS = 9;
+/** O que se diz ao rival pesa em campo por estas semanas, e a frase que deu certo embala o time por outras. */
+const WALL_WEEKS = 3;
+const LIFT_WEEKS = 2;
 /** A mesma frase, no máximo, por temporada. */
 export const MAX_SAID = 2;
 /** Dias em que uma mensagem ou um comentário ainda aceita resposta. */
@@ -130,8 +140,6 @@ export function carryStory(old: FmCareerState, next: FmCareerState): FmCareerSta
 
 // ─── Efeitos ─────────────────────────────────────────────────────────────────
 
-/** Quanto vale cada ponto de caixa: um décimo do patrocínio do mês. */
-const moneyUnit = (state: FmCareerState) => Math.max(2, Math.round(goalBaseK(state) * 0.25));
 const moraleOf = (state: FmCareerState) => mean(startersOf(getUserClub(state)).map((p) => p.morale));
 
 /** Aplica e conta o que andou de verdade: medidor no teto ou no chão não passa dali. */
@@ -152,8 +160,13 @@ export function applyFx(state: FmCareerState, fx: StoryFx, facts: StoryFacts): {
     if (mine) next = shiftBonds(next, { [playerId]: fx.bond }, { code: 'CELULAR' });
     else if (former?.[playerId]) next = withDepth(next, { former: { ...former, [playerId]: { ...former[playerId], bond: clamp(former[playerId].bond + fx.bond, 0, 100) } } });
   }
+  // Frase na parede do rival, ou time embalado. A do vestiário que já está valendo não se troca.
+  const code = (fx.field ?? 0) < 0 ? 'REVANCHE' : 'EMBALO';
+  const field = fx.field && (fx.field > 0 || facts.rivalId) && !storyChips(next).some((c) => c.code === code) ? fx.field : 0;
+  if (field) next = addEffect(next, { kind: 'CAMPO', code, value: field, arcId: 'fone', ...(field < 0 && { clubId: facts.rivalId! }) }, field < 0 ? WALL_WEEKS : LIFT_WEEKS);
   const by = (read: (s: FmCareerState) => number) => Math.round(read(next) - read(state));
   const all: StoryFx = {
+    field,
     // Com um jogador só na conversa, a média do elenco não é assunto.
     morale: fx.morale ? by(moraleOf) : 0, pressure: by((s) => s.immersion.phone.pressure), hype: by((s) => s.immersion.phone.hype), fans: by((s) => s.hltv.fanSupport),
     board: by((s) => s.board.confidence), moneyK: by((s) => getUserClub(s).balanceK), rivalry: facts.rivalId ? by((s) => rivalryHeat(s, facts.rivalId!)) : 0,
@@ -172,7 +185,10 @@ const runOf = (state: FmCareerState, result: FmMatchRecord['result']) => {
 const scoreOf = (m: FmMatchRecord) => `${m.scoreUser}–${m.scoreOpponent}`;
 export const isTitleRun = (m: FmMatchRecord) => m.place?.[1] === 1;
 
-interface Lead { script: ScriptId; weight: number; facts: StoryFacts; /** Tem hora: um fato de agora puxou. */ hot?: true }
+/** Um fato do save que faz alguém ligar. Sem fato, ninguém liga. */
+interface Lead { script: ScriptId; weight: number; facts: StoryFacts }
+/** Rivalidade a partir da qual o outro lado tem o que dizer. */
+const WARM = 25;
 
 /** Por quantos dias a line comprada ou vendida ainda é assunto de ligação. */
 const LINE_DAYS = 6;
@@ -182,7 +198,7 @@ function leadsOf(state: FmCareerState, story: PhoneStory, rng: Rng): Lead[] {
   const today = absDay(state);
   const { day } = getDiary(state);
   const leads: Lead[] = [];
-  const add = (script: ScriptId, weight: number, facts: StoryFacts = {}, hot = false) => void leads.push({ script, weight, facts, ...(hot && { hot: true as const }) });
+  const add = (script: ScriptId, weight: number, facts: StoryFacts = {}) => void leads.push({ script, weight, facts });
   const about = (p: Pick<RealPlayer, 'id' | 'nick'>): StoryFacts => ({ nick: p.nick, playerId: p.id });
   const starters = startersOf(club);
   const brand = state.boardroom.goals.find((g) => g.sponsor !== 'Conselho do clube')?.sponsor;
@@ -192,86 +208,93 @@ function leadsOf(state: FmCareerState, story: PhoneStory, rng: Rng): Lead[] {
   const won = runOf(state, 'V');
 
   if (fresh) {
-    const met = { rival: last.opponentName, rivalId: last.opponentId };
-    const full = { ...met, score: scoreOf(last), event: last.tournamentName };
+    const met = { rival: last.opponentName, rivalId: last.opponentId, score: scoreOf(last), event: last.tournamentName };
     if (isTitleRun(last)) {
-      add('pres_taca', 3, { event: last.tournamentName }, true);
-      add('ami_taca', 2, {}, true);
+      add('pres_taca', 3, met);
+      if (!story.arc && state.hltv.fanSupport >= 50) add('faixa', 2, met);
     } else if (last.result === 'D') {
       const out = !!last.place;
-      if (out) add('pres_queda', 3, full, true);
-      if (out) add('ami_queda', 2, {}, true);
-      add('jorn_queda', 1.5, full, out);
-      if (out || lost >= 3) add('torc_queda', 2, {}, true);
-      if (lost >= 3) add('pres_seca', 3, { n: lost }, true);
-      if (starters.length) add('jog_insone', 1.5, { ...about(starters[Math.floor(rng() * starters.length)]), map: last.mapId }, out);
+      if (out) add('pres_queda', 3, met);
+      add('jorn_queda', out ? 2 : 0.8, met);
+      if (out || lost >= 3) add('torc_queda', 2, { ...met, n: lost });
+      if (lost >= 3) add('pres_seca', 3, { n: lost });
+      if (starters.length && out) add('jog_insone', 1.5, { ...about(starters[Math.floor(rng() * starters.length)]), ...met, map: last.mapId });
     } else {
-      if (last.topic === 'VIRADA') add('torc_virada', 3, met, true);
-      if (won >= 4 && brand) add('patro_boa', 2, { n: won, brand }, true);
+      if (last.topic === 'VIRADA') add('torc_virada', 3, met);
+      if (won >= 4 && brand) add('patro_boa', 2, { n: won, brand });
       const star = starters.find((p) => p.id === last.star?.playerId);
-      if (star) add('agente_oferta', last.star!.feat === 'MVP' ? 0.8 : 2, { ...about(star), ...met }, last.star!.feat !== 'MVP');
+      if (star) add('agente_oferta', last.star!.feat === 'MVP' ? 0.8 : 2, { ...about(star), ...met });
     }
-    add('riv_depois', 0.8, full);
+    // Só liga quem saiu do jogo com alguma coisa entalada: clássico, ou placar no detalhe.
+    if (rivalryHeat(state, last.opponentId) >= WARM || Math.abs(last.scoreUser - last.scoreOpponent) <= 1) add('riv_depois', 1, met);
   }
 
   const { print } = story;
   if (print && today > print.day && today - print.day <= PRINT_DAYS) {
-    add('pres_treta', 4, { who: print.who }, true);
-    add('jorn_treta', 3, { who: print.who }, true);
-    if (brand) add('patro_treta', 4, { who: print.who, brand }, true);
+    add('pres_treta', 4, { who: print.who });
+    add('jorn_treta', 3, { who: print.who });
+    if (brand) add('patro_treta', 4, { who: print.who, brand });
   }
 
   const line = (getDepth(state).lineDeals ?? []).find((d) => d.status === 'ASSINADA' && today > (d.closedDay ?? today) && today - d.closedDay! <= LINE_DAYS);
   if (line) {
     const met = { rival: line.clubName, rivalId: line.clubId, n: line.came ?? line.playerIds.length };
-    if (line.side === 'VENDA') add('torc_line', 4, met, true);
+    if (line.side === 'VENDA') add('torc_line', 4, met);
     else {
-      add('pres_line', 3, met, true);
-      add('riv_line', 3, met, true);
+      add('pres_line', 3, met);
+      add('riv_line', 3, met);
       const old = benchOf(club).find((p) => !line.playerIds.includes(p.id));
-      if (old) add('jog_line', 3, { ...met, ...about(old) }, true);
+      if (old) add('jog_line', 3, { ...met, ...about(old) });
     }
   }
 
   const opponent = state.lastMatchAbsWeek === absWeek(state) ? undefined : state.clubs.find((c) => c.id === state.nextOpponentId);
-  if (opponent) {
-    const met = { rival: opponent.name, rivalId: opponent.id };
+  const cup = getActiveTournamentForWeek(state);
+  if (opponent && cup) {
+    const heat = rivalryHeat(state, opponent.id);
+    const met = { rival: opponent.name, rivalId: opponent.id, event: cup.name };
     const mate = opponent.players.find((p) => formerOf(state, p.id));
-    if (mate && day >= 1 && day < MATCH_DAY) add('ex_reencontro', 3, { ...about(mate), ...met }, true);
+    if (mate && day >= 1 && day < MATCH_DAY) add('ex_reencontro', 3, { ...about(mate), ...met });
     if (day === MATCH_DAY - 1) {
-      const heat = rivalryHeat(state, opponent.id);
-      const big = heat >= 25 || getActiveTournamentForWeek(state)?.kind === 'MAJOR';
-      add('jorn_vespera', big ? 2 : 1, met, big);
-      add('torc_vespera', 1, met, big);
-      add('riv_vespera', heat >= 25 ? 3 : 0.8, met, heat >= 25);
+      const big = heat >= WARM || cup.kind === 'MAJOR';
+      add('jorn_vespera', big ? 2 : 0.7, met);
+      add('torc_vespera', big ? 1.5 : 0.7, met);
+      add('riv_vespera', heat >= WARM ? 3 : 0.5, met);
     }
-    if (day < 4 && Math.abs(opponent.vrsRank - club.vrsRank) <= 15) add('aposta', 0.8, met);
+    // Aposta de ranking só entre quem já se estranhou e está perto na tabela.
+    if (!story.arc && day < 4 && heat >= WARM && Math.abs(opponent.vrsRank - club.vrsRank) <= 15) add('aposta', 1.5, { ...met, n: club.vrsRank, m: opponent.vrsRank });
   }
 
-  const promise = getDepth(state).promises.find((p) => p.status === 'ATIVA' && p.deadlineAbsWeek - absWeek(state) <= 1 && club.players.some((x) => x.id === p.playerId));
-  if (promise) add('jog_promessa', 3, { nick: promise.playerNick, playerId: promise.playerId }, true);
+  const promise = getDepth(state).promises.find((p) => p.status === 'ATIVA' && !p.arcId?.startsWith('fone-') && p.deadlineAbsWeek - absWeek(state) <= 1 && club.players.some((x) => x.id === p.playerId));
+  if (promise) add('jog_promessa', 3, { nick: promise.playerNick, playerId: promise.playerId, pledge: promise.kind });
   const ending = club.players.find((p) => !p.loan && p.contractMonths > 1 && p.contractMonths <= 6);
   if (ending && !deskLock(state)) add('agente_contrato', 1, { ...about(ending), n: ending.contractMonths });
-  const [sub] = benchOf(club);
-  if (sub) add('jog_banco', 0.8, about(sub));
-  const low = club.players.find((p) => p.morale < 50);
-  if (low) add('jog_moral', 2, about(low), true);
-  if (club.balanceK < club.players.reduce((sum, p) => sum + p.salaryK, 0) * 2) add('pres_caixa', 1.2);
-  if (state.comms.some((c) => c.status === 'ABERTA')) add('jorn_vaza', 2, {}, true);
-  add('ami_calma', 0.6);
-  add('torc_calma', 0.7);
-  add('jorn_calma', 0.7);
-  if (!story.arc) {
-    if (state.hltv.fanSupport >= 50) add('faixa', 0.8);
-    if (brand) add('comercial', 0.7, { brand });
-    if (absWeek(state) > 4) add('vazador', 0.6);
-    if (club.vrsRank > 20) add('lan', 0.8);
+  // O reserva só cobra vaga quando joga no nível de quem está nela.
+  for (const sub of benchOf(club)) {
+    const rivals = starters.filter((p) => p.role === sub.role);
+    const holder = [...(rivals.length ? rivals : starters)].sort((a, b) => a.overall - b.overall)[0];
+    if (holder && sub.overall >= holder.overall - 1) { add('jog_banco', 1, { ...about(sub), n: sub.overall, other: holder.nick, m: holder.overall }); break; }
   }
+  const low = club.players.find((p) => p.morale < 50);
+  if (low) add('jog_moral', 2, { ...about(low), n: Math.round(low.morale) });
+  const payK = club.players.reduce((sum, p) => sum + p.salaryK, 0);
+  if (club.balanceK < payK * 2) add('pres_caixa', 1.2, { cashK: Math.round(club.balanceK), payK });
+  if (state.comms.some((c) => c.status === 'ABERTA')) add('jorn_vaza', 2);
   const told = (id: ScriptId) => story.seen[id]?.[0] === state.season;
   // História que atravessou o ano conta para os dois.
   return leads.filter((l) => !told(l.script) && !(l.script in ENDINGS && (told(`${l.script}_a` as ScriptId) || told(`${l.script}_b` as ScriptId))))
     // Quem já ligou no ano passado dá a vez a quem ainda não ligou.
     .map((l) => (story.seen[l.script] ? { ...l, weight: l.weight * 0.4 } : l));
+}
+
+/** Depois da taça ou da queda, a amiga da lan escreve. Não toca: é só carinho. */
+function friendWrites(state: FmCareerState, d: PhoneStory, rng: Rng): void {
+  const [last] = state.matchHistory;
+  if (!last?.place || absDay(state) - dayOf(last) > 3) return;
+  const script = isTitleRun(last) ? 'ami_taca' : last.result === 'D' ? 'ami_queda' : null;
+  if (!script || d.seen[script]?.[0] === state.season) return;
+  ring(state, d, script, { event: last.tournamentName, rival: last.opponentName, rivalId: last.opponentId, score: scoreOf(last) }, rng);
+  d.calls[0].status = 'ESCRITA';
 }
 
 // ─── O dia ───────────────────────────────────────────────────────────────────
@@ -354,15 +377,70 @@ function endsWell(state: FmCareerState, arc: PhoneArc): boolean | null {
   }
 }
 
-const HOT_CHANCE = [0.8, 0.6, 0.4, 0.3];
-const CALM_CHANCE = 0.13;
+/** Chance de alguém ligar num dia com fato novo: a primeira da semana e a segunda. */
+const RING_CHANCE = [0.6, 0.35];
+
+// ─── O que ficou combinado ───────────────────────────────────────────────────
+
+const callerScript = (word: PhoneWord): ScriptId | null => {
+  const id = `${word.who.toLowerCase()}_${word.status === 'CUMPRIDA' ? 'cumpriu' : 'quebrou'}`;
+  return id in SCRIPTS ? (id as ScriptId) : null;
+};
+
+/** Fecha o que o save já respondeu: paga cada final no lugar dele e deixa a pessoa devendo a ligação. */
+function settleWords(input: FmCareerState): FmCareerState {
+  let state = input;
+  for (const { id } of storyOf(input).words ?? []) {
+    const open = storyOf(state).words!.find((w) => w.id === id)!;
+    if (open.status !== 'ABERTA') continue;
+    const long = stretchWord(state, open);
+    let { word } = long;
+    state = long.state;
+    const now: WordNow = readWord(state, word);
+    if (now.status !== 'ABERTA') {
+      const fx = now.status === 'CUMPRIDA' ? word.win : now.status === 'QUEBRADA' ? word.lose : {};
+      const facts = factsAfter(word, now);
+      let moved: StoryFx = inCash(state, fx);
+      // A rivalidade e a notícia são com quem estava do outro lado do jogo.
+      if (!paidElsewhere(word.kind)) ({ state, moved } = applyFx(state, fx, facts));
+      // Fechado, só interessa o que foi dito e no que deu.
+      word = { ...word, facts, status: now.status, closed: absDay(state), moved, win: {}, lose: {} };
+      delete word.after;
+      delete word.five;
+      if (now.status !== 'CAIU') {
+        state = tellWord(state, word, now);
+        if (callerScript(word)) word.owes = true;
+      }
+    }
+    if (word !== open) state = keep(state, { ...storyOf(state), words: storyOf(state).words!.map((w) => (w.id === id ? word : w)) });
+  }
+  return state;
+}
+
+/** Quem ouviu a garantia e ainda não ligou de volta. Em dia cheio espera; depois de dias esperando, escreve. */
+function callBack(state: FmCareerState, d: PhoneStory, rng: Rng, late: boolean): PhoneCall | null {
+  for (const word of [...(d.words ?? [])].reverse()) {
+    if (!word.owes || (late && absDay(state) - word.closed! < BACK_DAYS)) continue;
+    const script = callerScript(word)!;
+    delete word.owes;
+    const backs = (d.used.backs ??= {});
+    if ((backs[script] ?? 0) >= MAX_BACKS) continue;
+    backs[script] = (backs[script] ?? 0) + 1;
+    ring(state, d, script, word.facts, rng, word.name);
+    const [call] = d.calls;
+    call.back = { script: word.script, choice: word.choice, week: weekOfYear(Math.floor(word.day / 7) + 1), moved: word.moved ?? {} };
+    if (late) call.status = 'ESCRITA';
+    return call;
+  }
+  return null;
+}
 
 /** O celular do dia. `free`: nada pede decisão hoje, então ele pode tocar. O que ficou de ontem se resolve em qualquer dia. */
 export function tellPhone(input: FmCareerState, free: boolean): FmCareerState {
   const today = absDay(input);
-  let state = input;
+  let state = settleWords(input);
   for (const c of storyOf(state).calls) if (c.status === 'TOCANDO' && c.day < today) state = unanswered(state, c.id, false);
-  const old = storyOf(state).calls.some((c) => (c.status === 'ABERTA' && c.day < today) || (c.status === 'ESCRITA' && today - c.day >= OPEN_DAYS));
+  const old = storyOf(state).calls.some((c) => (c.status === 'ABERTA' && c.day < today) || (c.status === 'ESCRITA' && today - c.day >= OPEN_DAYS)) || storyOf(state).words?.some((w) => w.owes && today - w.closed! >= BACK_DAYS);
   if (!free && !old) return state;
   const d = draftOf(state);
   for (const c of d.calls) {
@@ -373,8 +451,9 @@ export function tellPhone(input: FmCareerState, free: boolean): FmCareerState {
       if (d.arc && d.arc.due < 0 && c.script.startsWith(`${d.arc.id}_`)) delete d.arc;
     }
   }
+  const wrote = callBack(state, d, dice(state, 'atrasado'), true);
   if (d.rings.week !== absWeek(state)) d.rings = { week: absWeek(state), n: 0, day: d.rings.day };
-  if (!free || d.rings.n >= MAX_RINGS || d.rings.day === today) return keep(state, d);
+  if (!free || d.rings.n >= MAX_RINGS || d.rings.day === today || wrote) return keep(state, d);
 
   const rng = dice(state, 'dia');
   let end: StoryFx | null = null;
@@ -392,6 +471,8 @@ export function tellPhone(input: FmCareerState, free: boolean): FmCareerState {
         return true;
       }
     }
+    if (callBack(state, d, rng, false)) return true;
+    if (d.rings.n >= NEW_RINGS) return false;
     const step = advanceArc(state, d, rng);
     if (step === 'STEP') return true;
     if (step) {
@@ -400,13 +481,12 @@ export function tellPhone(input: FmCareerState, free: boolean): FmCareerState {
       return true;
     }
     const leads = leadsOf(state, d, rng);
-    const hot = leads.filter((l) => l.hot);
-    const pool = hot.length && rng() < HOT_CHANCE[d.rings.n] ? hot : rng() < CALM_CHANCE ? leads.filter((l) => !l.hot) : [];
-    if (pool.length) {
-      const { script, facts } = pool[weightedIndex(rng, pool.map((l) => l.weight))];
+    if (leads.length && rng() < RING_CHANCE[d.rings.n]) {
+      const { script, facts } = leads[weightedIndex(rng, leads.map((l) => l.weight))];
       ring(state, d, script, facts, rng);
       return true;
     }
+    friendWrites(state, d, rng);
     // Sem ninguém na linha, sobe o assunto que está rodando a rede.
     const thread = d.threads.find((t) => today - t.day <= 2 && t.day < today && (t.pile || ['c.TITLE_F', 'c.OUT_H'].some((k) => t.comments.some((c) => c.k === k))));
     if (!thread || d.hot?.post === thread.post || rng() > 0.5) return false;
@@ -433,16 +513,21 @@ export const findCall = (state: FmCareerState, id: number) => storyOf(state).cal
 export const answerCall = (state: FmCareerState, id: number): FmCareerState => (findCall(state, id)?.status === 'TOCANDO' ? editCall(state, id, { status: 'ABERTA' }) : state);
 export const declineCall = (state: FmCareerState, id: number): FmCareerState => (findCall(state, id)?.status === 'TOCANDO' ? unanswered(state, id, true) : state);
 
-export interface StoryChoice { choice: number; fx: StoryFx; /** A história continua depois desta escolha. */ next: boolean }
+export interface StoryChoice { choice: number; fx: StoryFx; /** A história continua depois desta escolha. */ next: boolean; /** O combinado que nasce dela, com o prazo e os dois finais já em dinheiro. */ word?: PhoneWord }
 const arcOf = (script: ScriptId): ArcId | null => { const id = script.replace(/_[ab]$/, ''); return id in ENDINGS ? (id as ArcId) : null; };
 /** As respostas à mão, com o que cada uma mexe agora. A ordem muda de ligação para ligação. */
 export function callChoices(state: FmCareerState, id: number): StoryChoice[] {
   const call = findCall(state, id);
   if (!call || !canTalk(call) || call.end !== undefined) return [];
-  return choicesAfter(call.script, call.path)
+  return choicesAfter(call.script, call.path).filter((choice) => canSay(state, call, choice))
     .sort((a, b) => hash01(`${salt(state)}-${id}-${a}`) - hash01(`${salt(state)}-${id}-${b}`))
-    .map((choice) => ({ choice, fx: applyFx(state, fxOf(call.script, choice), call.facts).moved, next: !!arcOf(call.script) && choice < 2 }));
+    .map((choice) => {
+      const word = draftWord(state, storyOf(state).words ?? [], call, choice);
+      return { choice, fx: applyFx(state, fxOf(call.script, choice), call.facts).moved, next: !!arcOf(call.script) && choice < 2, ...(word && { word: { ...word, win: inCash(state, word.win), lose: inCash(state, word.lose) } }) };
+    });
 }
+/** Garantia que não cabe hoje não vira frase vazia: ela some da lista. */
+const canSay = (state: FmCareerState, call: PhoneCall, choice: number) => !specOf(call.script, choice) || !!draftWord(state, storyOf(state).words ?? [], call, choice);
 /** O que custa deixar tocar. */
 export const missCost = (state: FmCareerState, call: PhoneCall): StoryFx => applyFx(state, readFx(MISS_COST[call.who]), call.facts).moved;
 
@@ -463,9 +548,14 @@ function closeCall(state: FmCareerState, d: PhoneStory, call: PhoneCall): void {
 /** Uma fala sua. Serve à ligação e à mensagem que ficou no lugar dela. */
 export function replyCall(state: FmCareerState, id: number, choice: number): FmCareerState {
   const call = findCall(state, id);
-  if (!call || !canTalk(call) || !choicesAfter(call.script, call.path).includes(choice)) return state;
+  if (!call || !canTalk(call) || !choicesAfter(call.script, call.path).includes(choice) || !canSay(state, call, choice)) return state;
+  // A conta do combinado é a que a tela mostrou, de antes de a resposta mexer em qualquer coisa.
+  const word = draftWord(state, storyOf(state).words ?? [], call, choice);
   const paid = applyFx(state, fxOf(call.script, choice), call.facts);
+  const given = word && giveWord(paid.state, word);
+  if (given) paid.state = given.state;
   const d = draftOf(paid.state);
+  if (given) d.words = trimWords([given.word, ...(d.words ?? [])]);
   const mine = d.calls.find((c) => c.id === id)!;
   if (mine.status === 'TOCANDO') mine.status = 'ABERTA';
   mine.path.push(choice);
@@ -473,6 +563,16 @@ export function replyCall(state: FmCareerState, id: number, choice: number): FmC
   if (!choicesAfter(mine.script, mine.path).length) closeCall(state, d, mine);
   return keep(paid.state, d);
 }
+
+/** Aberto nunca sai da lista, nem quem ainda deve uma ligação; dos fechados, ficam os mais novos. */
+const trimWords = (words: PhoneWord[]): PhoneWord[] => {
+  const busy = words.filter((w) => w.status === 'ABERTA' || w.owes).length;
+  let room = Math.max(0, WORD_LIMIT - busy);
+  return words.filter((w) => w.status === 'ABERTA' || w.owes || room-- > 0);
+};
+/** O que ficou combinado e como está hoje, do mais novo ao mais velho. */
+export const wordsNow = (state: FmCareerState): { word: PhoneWord; now: WordNow }[] =>
+  (storyOf(state).words ?? []).map((word) => ({ word, now: word.status === 'ABERTA' ? readWord(state, word) : { status: word.status, until: word.until } }));
 
 export function setQuiet(state: FmCareerState, quiet: boolean): FmCareerState {
   const d = draftOf(state);
@@ -574,12 +674,16 @@ const baseFx = (comment: NetComment, tone: NetTone): StoryFx => {
   return sumFx(readFx(TONE_FX[side === 'F' ? 'F' : 'H'][tone]), side === 'R' ? { rivalry: RIVAL_HEAT[tone] } : {});
 };
 
+/** O combinado de ficar quieto, ou de não xingar, que esta resposta quebra. */
+const silenced = (w: PhoneWord, tone: NetTone) => w.status === 'ABERTA' && !w.bust && (w.kind === 'REDE' || (w.kind === 'LIMPO' && tone === 'XINGA'));
+
 /** As três respostas de um comentário, com o efeito certo e a chance de print. null: já respondido, vencido ou só de passagem. */
-export function netChoices(state: FmCareerState, post: string, at: number): { tone: NetTone; line: number; fx: StoryFx; riskPct: number }[] | null {
+export function netChoices(state: FmCareerState, post: string, at: number): { tone: NetTone; line: number; fx: StoryFx; riskPct: number; /** Você disse que não faria isto. */ breaks: boolean }[] | null {
   const open = openComment(state, post, at);
   return open && (['PAZ', 'IRONIA', 'XINGA'] as const).map((tone, i) => ({
     tone, line: open.comment.o![i], fx: applyFx(state, baseFx(open.comment, tone), open.thread.facts).moved,
     riskPct: tone === 'XINGA' ? Math.round(printRisk(state, commentSide(open.comment)) * 100) : 0,
+    breaks: (storyOf(state).words ?? []).some((w) => silenced(w, tone)),
   }));
 }
 
@@ -601,6 +705,7 @@ export function replyNet(state: FmCareerState, post: string, at: number, tone: N
   const line = group && takeLine(d, group, rng);
   if (group && typeof line === 'number') comment.back = [group, line];
   comment.a = tone;
+  for (const w of d.words ?? []) if (silenced(w, tone)) w.bust = true;
   comment.got = got;
   const person = d.people[comment.by] ?? { mood: 0, n: 0 };
   const mood = side === 'F' ? (tone === 'XINGA' ? -2 : 1) : tone === 'XINGA' ? (got === 'BEM' ? 2 : -1) : got === 'BEM' ? 1 : tone === 'PAZ' ? 0 : -1;

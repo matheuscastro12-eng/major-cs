@@ -45,4 +45,23 @@ describe("celular da Carreira", () => {
     expect(html.match(/data-tone-of/g)).toHaveLength(3);
     expect(plain(html)).toContain(T.ui.ignore.replaceAll("'", "&#x27;"));
   });
+
+  it.each(Object.keys(PHONE_FILES) as Locale[])("%s: por que ligou, o combinado antes e depois, e a volta com a frase dita", async (locale) => {
+    setLocale(locale);
+    const T = (await PHONE_FILES[locale]()).default,
+      html = (s: F.FmCareerState, id = 1) => plain(renderToStaticMarkup(<CallScreen s={s} set={set} T={T} call={F.findCall(s, id)!} />)).replaceAll("&#x27;", "'"),
+      open = F.answerCall(on("torc_vespera"), 1);
+    expect(html(on("torc_vespera"))).toContain(T.ui.why);
+    for (const label of [T.ui.stake, T.ui.pact, T.ui.kept, T.ui.broke]) expect(html(open)).toContain(label);
+    const given = F.replyCall(open, 1, 0);
+    expect(html(given)).toContain(T.ui.ABERTA);
+    const back = { script: "torc_vespera", choice: 0, week: 3, moved: { fans: -6 } } as const;
+    for (const script of Object.keys(SCRIPTS).filter((x) => /_(cumpriu|quebrou)$/.test(x)) as ScriptId[]) {
+      const shown = html(F.answerCall(on(script, { back }), 1));
+      expect(shown).toContain(T.s.torc_vespera[2]);
+      expect(shown, script).not.toMatch(/\{|undefined|NaN/);
+    }
+    // Save antigo não guardava o fato: a linha some, o texto não quebra.
+    expect(html(on("pres_caixa", { facts: {} }))).not.toMatch(/\{|undefined|NaN/);
+  });
 });

@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import * as F from '../fmCareer.ts';
-import type { FmCareerState } from '../fmCareer.ts';
+import type { FmCareerState, FmMatchRecord } from '../fmCareer.ts';
+import { getDepth, withDepth } from '../depth/state.ts';
 import { career, pass } from '../depth/testKit.ts';
 import { sendPreMatchPress } from '../depth/press.ts';
 import { getEntryEventsForWeek } from '../../../data/tournaments.ts';
 import type { NetTone, PhoneCall, PhoneStory } from './types.ts';
 import type { ScriptId } from './scripts.ts';
-import { choicesAfter, fxOf, SCRIPTS } from './scripts.ts';
-import { carryStory, commentSide, MAX_RINGS, OPEN_DAYS, openThread, sideOf, tellPhone } from './phone.ts';
+import { choicesAfter, fxOf, RETIRED, SCRIPTS } from './scripts.ts';
+import { specOf, WORD_LIMIT } from './words.ts';
+import { carryStory, commentSide, MAX_RINGS, OPEN_DAYS, openThread, sideOf, tellPhone, wordsNow } from './phone.ts';
 
 const plain = (s: FmCareerState): FmCareerState => { const phone = { ...s.immersion.phone }; delete phone.story; return { ...s, immersion: { ...s.immersion, phone } }; };
 const withStory = (s: FmCareerState, change: Partial<PhoneStory>): FmCareerState =>
@@ -36,12 +38,16 @@ describe('ligações', () => {
       const start = F.answerCall(ringing(script), 1);
       expect(call(start).status).toBe('ABERTA');
       const first = F.callChoices(start, 1);
-      expect(first.map((c) => c.choice).sort(), script).toEqual([0, 1, 2]);
+      // Sem jogador nem rival de verdade, a garantia sobre eles não aparece. As outras, sempre.
+      const shown = first.map((c) => c.choice).sort();
+      expect([0, 1, 2].filter((x) => !shown.includes(x) && !specOf(script, x)), script).toEqual([]);
+      expect(shown.length, script).toBeGreaterThanOrEqual(2);
       for (const c of first) {
         expect(Object.keys(fxOf(script, c.choice)).length, script).toBeGreaterThan(0);
         const after = F.replyCall(start, 1, c.choice);
         expect(call(after).moved, `${script} ${c.choice}`).toEqual([c.fx]);
-        expect(F.callChoices(after, 1).map((x) => x.choice).sort()).toEqual(choicesAfter(script, [c.choice]));
+        const next = F.callChoices(after, 1).map((x) => x.choice).sort();
+        expect(choicesAfter(script, [c.choice]).filter((x) => !next.includes(x) && !specOf(script, x))).toEqual([]);
         for (const d of F.callChoices(after, 1)) expect(call(F.replyCall(after, 1, d.choice)).status).toBe('FEITA');
       }
     }
@@ -94,6 +100,87 @@ describe('ligações', () => {
     expect(F.storyOf(due).calls.some((c) => c.script === 'lan_b')).toBe(false);
     const later = tellPhone(tomorrow(withStory(s, { arc: { ...arc!, due: F.absDay(s) + 1 }, rings: { week: 0, n: 0, day: -1 } })), true);
     expect([F.storyOf(later).calls[0].script, F.storyOf(later).arc?.due]).toEqual(['lan_b', -1]);
+  });
+});
+
+describe('o que ficou combinado', () => {
+  const foe = career().clubs.find((c) => c.id !== career().userClubId)!;
+  const versus = { rival: foe.name, rivalId: foe.id };
+  const say = (script: ScriptId, path: number[], facts: PhoneCall['facts'] = {}, s = career()) =>
+    path.reduce((x, choice) => F.replyCall(x, 1, choice), F.answerCall(ringing(script, { facts }, s), 1));
+  const played = (s: FmCareerState, result: 'V' | 'D', id = 'jogo-novo'): FmCareerState =>
+    ({ ...s, matchHistory: [{ id, season: s.season, week: s.week, opponentId: foe.id, opponentName: foe.name, tournamentName: 'Copa', mapId: 'de_mirage', scoreUser: result === 'V' ? 13 : 8, scoreOpponent: result === 'V' ? 8 : 13, result } as FmMatchRecord, ...s.matchHistory] });
+  const word = (s: FmCareerState) => F.storyOf(s).words![0];
+  /** Dias livres até a pessoa ligar. */
+  const later = (s: FmCareerState) => {
+    let next = tellPhone(tomorrow(s), true);
+    for (let i = 0; i < 4 && !F.storyOf(next).calls[0].back; i++) next = tellPhone(tomorrow({ ...next }), true);
+    return next;
+  };
+
+  it('a tela diz a condição, o prazo e os dois finais antes de a pessoa escolher', () => {
+    const s = F.answerCall(ringing('torc_vespera', { facts: versus }), 1);
+    const [sure, ...rest] = F.callChoices(s, 1).sort((a, b) => a.choice - b.choice);
+    expect(sure.word).toMatchObject({ kind: 'DUELO', until: F.absWeek(s) + 1, status: 'ABERTA' });
+    expect([sure.word!.win.fans! > 0, sure.word!.lose.fans! < 0]).toEqual([true, true]);
+    expect(rest.map((c) => c.word)).toEqual([undefined, undefined]);
+    expect(word(F.replyCall(s, 1, 0))).toMatchObject({ kind: 'DUELO', choice: 0, win: sure.word!.win, lose: sure.word!.lose });
+  });
+
+  it.each([['V', 'CUMPRIDA', 'torc_cumpriu', 1], ['D', 'QUEBRADA', 'torc_quebrou', -1]] as const)('jogo %s: paga o final, vira notícia e a mesma pessoa liga lembrando a frase', (result, status, script, sign) => {
+    const s = played(say('torc_vespera', [0], versus), result);
+    const after = tellPhone(tomorrow(s), false);
+    expect(word(after)).toMatchObject({ status, owes: true });
+    expect(Math.sign(after.hltv.fanSupport - s.hltv.fanSupport)).toBe(sign);
+    expect(after.hltv.articles[0].headline).toContain(foe.name);
+    const back = F.storyOf(later(s)).calls[0];
+    expect(back).toMatchObject({ script, name: 'Teste', back: { script: 'torc_vespera', choice: 0 } });
+    // Paga uma vez só.
+    expect(tellPhone(tomorrow(after), false).hltv.fanSupport).toBe(after.hltv.fanSupport);
+  });
+
+  it('o jogo não aconteceu até o prazo: ninguém paga e ninguém liga', () => {
+    const s = say('torc_vespera', [0], versus);
+    const late = tellPhone({ ...s, season: s.season + 1 }, true);
+    expect(word(late)).toMatchObject({ status: 'CAIU', moved: {} });
+    expect(word(late).owes).toBeUndefined();
+    expect(late.hltv.fanSupport).toBe(s.hltv.fanSupport);
+  });
+
+  it('prometer a vaga cria a promessa do vestiário, que cobra na conta dela', () => {
+    const base = career(), sub = F.getUserClub(base).players.find((p) => !p.isStarter)!;
+    const s = say('jog_banco', [0], { nick: sub.nick, playerId: sub.id });
+    const [promise] = getDepth(s).promises;
+    expect(promise).toMatchObject({ playerId: sub.id, kind: 'TITULAR_FIXO', status: 'ATIVA', arcId: 'fone-1' });
+    expect(word(s).ref).toBe(promise.id);
+    const closed = withDepth(s, { promises: [{ ...promise, status: 'QUEBRADA' }] });
+    const after = tellPhone(tomorrow(closed), false);
+    expect(word(after)).toMatchObject({ status: 'QUEBRADA', owes: true });
+    // A moral dele quem mexe é o vestiário; o celular não cobra de novo.
+    expect(F.getUserClub(after).players).toEqual(F.getUserClub(closed).players);
+    expect(F.storyOf(later(closed)).calls[0].script).toBe('jog_quebrou');
+  });
+
+  it('meta dita à presidência entra nas metas do conselho', () => {
+    const s = say('pres_seca', [1], { n: 3 });
+    expect(s.boardroom.goals.find((g) => g.id === word(s).ref)).toMatchObject({ kind: 'VITORIAS', status: 'ATIVA', target: word(s).n });
+  });
+
+  it('a mesma garantia não se dá duas vezes, nem sobre quem não está no jogo', () => {
+    const s = say('torc_vespera', [0], versus);
+    const again = F.answerCall(withStory(s, { calls: [{ ...F.storyOf(ringing('riv_vespera', { facts: versus })).calls[0], id: 9 }] }), 9);
+    expect(F.callChoices(again, 9).map((c) => c.choice).sort()).toEqual([0, 1]);
+    expect(F.replyCall(again, 9, 2)).toBe(again);
+    expect(F.callChoices(F.answerCall(ringing('riv_vespera'), 1), 1).map((c) => c.choice).sort()).toEqual([0, 1]);
+  });
+
+  it('quem disse que ficaria longe da rede vê o aviso, e a resposta quebra o combinado', () => {
+    const s = say('pres_treta', [0, 4], { who: '@zeca_do_smoke' });
+    const talk = withStory(s, { threads: F.storyOf(thread()).threads });
+    expect(F.netChoices(talk, postOf(s), 0)!.map((c) => c.breaks)).toEqual([true, true, true]);
+    const spoke = F.replyNet(talk, postOf(s), 0, 'PAZ');
+    expect(word(tellPhone(tomorrow(spoke), false)).status).toBe('QUEBRADA');
+    expect(word(tellPhone(tomorrow(talk), false)).status).toBe('ABERTA');
   });
 });
 
@@ -215,6 +302,32 @@ describe('o celular no calendário', () => {
     expect(calls.length).toBeLessThanOrEqual(24);
     expect(threads.length).toBeLessThanOrEqual(12);
     expect(JSON.stringify(base.s.immersion.phone.story).length).toBeLessThan(16_000);
+  });
+
+  it('ninguém liga sem fato, e a conversa solta não volta', () => {
+    for (const c of F.storyOf(base.s).calls) {
+      expect(RETIRED.has(c.script), c.script).toBe(false);
+      if (c.script !== 'jorn_vaza') expect(Object.entries(c.facts).filter(([k, v]) => k !== 'us' && v !== undefined).length, c.script).toBeGreaterThan(0);
+    }
+  });
+
+  it('garantindo tudo a todo mundo, a lista tem teto, o save não incha e sobe até três vezes por semana', () => {
+    const { s, risen } = run('furia', 'c', 140, (x) => {
+      let next = x;
+      for (const { id } of F.waitingCalls(x)) {
+        next = F.answerCall(next, id);
+        for (let list = F.callChoices(next, id); list.length; list = F.callChoices(next, id)) next = F.replyCall(next, id, (list.find((c) => c.word) ?? list[0]).choice);
+      }
+      return next;
+    });
+    const story = F.storyOf(s), weeks = risen.map(([w]) => w);
+    expect(story.words!.length).toBeGreaterThan(5);
+    expect(story.words!.length).toBeLessThanOrEqual(WORD_LIMIT);
+    expect(story.calls.some((c) => c.back)).toBe(true);
+    expect(wordsNow(s)).toHaveLength(story.words!.length);
+    expect(JSON.stringify(story).length).toBeLessThan(16_000);
+    expect(Math.max(...weeks.map((w) => weeks.filter((x) => x === w).length))).toBeLessThanOrEqual(MAX_RINGS);
+    expect(F.storyOf(reload(s))).toEqual(JSON.parse(JSON.stringify(story)));
   });
 
   it('clube novo leva a conta das frases, não as conversas', () => {
