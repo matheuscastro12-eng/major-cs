@@ -11,7 +11,7 @@ import { DemoLog, F_FLAGS, F_HP, F_X, F_Y, F_Z, FRAME, ON_AIR } from './demo.ts'
 import { drive } from './feet.ts';
 import { Ground } from './ground.ts';
 import { eyeHeight, KNIFE_TOP } from './guns.ts';
-import { flyNades, release, repeat, solveThrow } from './nades.ts';
+import { FIRE_R, flyNades, release, repeat, solveThrow } from './nades.ts';
 import { SPAWNS } from './spawns.ts';
 import { cloneSim, createSim, TICK } from './state.ts';
 import type { Report, Stage } from './state.ts';
@@ -121,6 +121,32 @@ describe('a partida na engine', () => {
     expect(after.units[0].money - m.units[0].money).toBe(300);
     expect(after.units[0].stats.awpKills ?? 0).toBe(0);
   }, 60_000);
+
+  it('quem é pego pelo fogo corre para fora, sobrevive e não volta a pisar nele', () => {
+    for (const [seed, sec] of [[8, 12], [21, 6], [5, 20]]) {
+      const m = play(start('de_dust2', seed), (x) => x.roundElapsedSec > sec);
+      for (const i of m.sim!.bots.filter((b) => b.alive && !b.hop).map((b) => b.i)) {
+        const sim = cloneSim(m.sim!);
+        const b = sim.bots[i];
+        b.hp = 100;
+        const fire = { id: 999, by: (i + 5) % 10, x: b.x, y: b.y, z: b.z, born: sim.t, ends: sim.t + 7 };
+        sim.fires = [fire];
+        const inside = (x: LiveMatchState) => Math.hypot(x.sim!.bots[i].x - fire.x, x.sim!.bots[i].z - fire.z) < FIRE_R;
+        let x: LiveMatchState = { ...m, sim };
+        let [burned, back, out] = [0, 0, false];
+        for (let k = 0; k < 60 && x.sim!.bots[i].alive; k++) {
+          x = tickLiveMatch(x, 0.1, meta);
+          if (inside(x)) [burned, back] = [burned + 0.1, back + (out ? 1 : 0)];
+          else out = true;
+        }
+        const who = `semente ${seed}, ${sec} s, jogador ${i}`;
+        expect(out, who).toBe(true);
+        expect(burned, who).toBeLessThan(2);
+        expect(x.sim!.bots[i].hp, who).toBeGreaterThan(40);
+        expect(back, who).toBe(0);
+      }
+    }
+  }, 90_000);
 
   it('sem o mundo da engine a partida corre na simulação antiga', () => {
     const m = play(start('de_dust2', 3), (x) => x.round > 1, undefined, metaOf('de_dust2'));

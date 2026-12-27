@@ -8,7 +8,7 @@ import { approach, peeking, skip } from './feet.ts';
 import { EXPOSED } from './ground.ts';
 import type { LineUp, Watch } from './ground.ts';
 import { eyeHeight, GUNS, NADE_TOP } from './guns.ts';
-import { FIRE_R, LEAP_SPEEDS, LEAP_UP, release, repeat, RUN_SPEEDS, solveThrow, SPEEDS, WINDUP } from './nades.ts';
+import { burnsAt, FIRE_R, LEAP_SPEEDS, LEAP_UP, release, repeat, RUN_SPEEDS, solveThrow, SPEEDS, WINDUP } from './nades.ts';
 import { between, gunOf, KEPT, lasting, nearestEnemy, quiet, roll } from './state.ts';
 import type { Bot, Hand, Sim, Stage, Toss } from './state.ts';
 
@@ -38,6 +38,10 @@ export function think(st: Stage, s: Sim, b: Bot): void {
   const had = b.foe;
   pickFoe(s, b);
   if (b.reloading && b.foe >= 0 && b.ammo >= CUT_AMMO) cutReload(s, b);
+  if ((b.scald || s.fires.length) && flee(st, s, b)) {
+    if (b.foe < 0) gaze(st, s, b);
+    return;
+  }
   if (b.mode === 'toss') return tossing(st, s, b);
   if (b.mode === 'cover' && !cornered(s, b)) {
     const there = Math.hypot(w.cellX(b.refuge) - b.x, w.cellZ(b.refuge) - b.z) < 0.5;
@@ -117,6 +121,49 @@ function handle(s: Sim, b: Bot, was: Bot['mode']): void {
 }
 
 // ─── Esperar ─────────────────────────────────────────────────────────────────
+
+/** Do vidro quebrar até ele correr, e a que distância da borda do fogo ele para. */
+const FLEE_SEC = 0.25;
+const CLEAR_M = 0.7;
+/** Metros a mais que ele corre para sair do fogo num lugar que o inimigo à vista não enxerga. */
+const DETOUR_M = 2.5;
+
+/** O fogo pegou onde ele está: larga tudo e corre para o chão limpo mais perto. Só fica quem não pode mais soltar a bomba. */
+function flee(st: Stage, s: Sim, b: Bot): boolean {
+  const w = st.world;
+  const clean = (c: number) => !burnsAt(s, w.cellX(c), w.cellY(c), w.cellZ(c), CLEAR_M);
+  if (b.scald) {
+    if (burnsAt(s, b.x, b.y, b.z, CLEAR_M / 2)) {
+      if (clean(b.refuge)) return true;
+    } else {
+      b.scald = false;
+      b.mode = 'hold';
+      b.until = s.t;
+      return false;
+    }
+  }
+  const fire = burnsAt(s, b.x, b.y, b.z);
+  if (!fire || s.t - fire.born < FLEE_SEC || (b.mode === 'bomb' && b.stick)) return false;
+  const seen = s.bots.filter((e) => e.alive && b.vis[e.i]).map((e) => e.cell);
+  const back = w.local(b.cell);
+  let found = -1;
+  let far = Infinity;
+  w.around(b.cell, 16, (node, metres) => {
+    if (metres > far + DETOUR_M) return true;
+    const c = w.nodeCell[node];
+    if (back[node] === Infinity || w.data.room[c] < 40 || !clean(c)) return false;
+    const hidden = seen.every((e) => !st.ground.sees(c, e));
+    if (found < 0 || hidden) [found, far] = [c, Math.min(far, metres)];
+    return hidden;
+  });
+  if (found < 0) return false;
+  if (b.mode === 'toss') b.toss = null;
+  if (b.hand !== 'gun' && b.hand !== 'knife') draw(s, b, 'gun', 0.6);
+  b.peek = null;
+  b.blindfire = 0;
+  b.scald = true;
+  return dive(s, b, found, 3);
+}
 
 /** O próximo passo entra em fogo aceso. */
 function burning(s: Sim, b: Bot): boolean {
