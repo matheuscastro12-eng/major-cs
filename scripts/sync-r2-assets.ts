@@ -1,4 +1,4 @@
-// Deixa o bucket do R2 igual a public/maps3d, public/models e public/audio. O site baixa essas pastas de lá, e não da Vercel.
+// Deixa o bucket do R2 igual a public/maps3d, public/models, public/textures e public/audio. O site baixa essas pastas de lá, e não da Vercel.
 // Uso: npm run r2:sync -- [--dry-run] [--prune]
 //   --dry-run  só mostra o que subiria. Sem credenciais, compara pelo endereço público.
 //   --prune    apaga do bucket o que não existe mais em public/. Só depois do deploy: o site no ar ainda pode pedir o arquivo.
@@ -23,6 +23,8 @@ const TYPES: Record<string, string> = {
   '.webp': 'image/webp',
   '.png': 'image/png',
   '.ogg': 'audio/ogg',
+  /** Par de cada .ogg para Safari e iOS, que não abrem Vorbis em decodeAudioData. */
+  '.mp3': 'audio/mpeg',
   '.txt': 'text/plain; charset=utf-8',
   '.md': 'text/markdown; charset=utf-8',
 };

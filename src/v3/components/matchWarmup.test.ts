@@ -10,6 +10,7 @@ const TRAIN = "de_train" as MapId,
   RADAR_FILES = ["de_train.bin", "de_train_meta.json", "de_train_engine.bin", "de_train_nav.json"];
 interface Link {
   rel: string;
+  crossOrigin?: string;
   href: string;
   onload: () => void;
   cut: boolean;
@@ -57,6 +58,8 @@ describe("o que a partida pede antes de abrir", () => {
     await settle();
     expect(asked()).toEqual(expect.arrayContaining([...RADAR_FILES, "de_train_gi.webp", "de_train.webp", "awp.glb"]));
     expect(new Set(links.map((x) => x.rel))).toEqual(new Set(["prefetch"]));
+    // Mesmo modo do fetch e do TextureLoader que vêm depois: o R2 é outro site.
+    expect(new Set(links.map((x) => x.crossOrigin))).toEqual(new Set(["anonymous"]));
     expect(startScene).not.toHaveBeenCalled();
   });
 

@@ -52,6 +52,7 @@ export default function ReplayTheater({
     clip = useMemo(() => ({ ...play.clip, id: play.clip.id + "#" + take }), [play, take]);
   useEffect(() => {
     sheet.current?.showModal();
+    audio.preloadMatchAudio();
     return audio.stopBroadcastAudio;
   }, []);
   async function toggleRecording() {
