@@ -1,5 +1,6 @@
 // Cenário modelado na tela: carrega <mapa>_dress.bin e monta um bloco por malha, com a luz que já veio assada.
 import * as THREE from 'three';
+import { assetUrl } from '../../../assets.ts';
 import type { MapId } from '../../../types.ts';
 import { sceneSignal } from '../../matchLoad.ts';
 import { offThread } from '../../offThread.ts';
@@ -16,7 +17,7 @@ import { SPRAY_TONE } from './foliage.ts';
 export async function loadDress(mapId: MapId): Promise<DressData | null> {
   const signal = sceneSignal();
   try {
-    const res = await fetch(`${import.meta.env.BASE_URL}maps3d/${mapId}_dress.bin`, { signal });
+    const res = await fetch(assetUrl(`maps3d/${mapId}_dress.bin`), { signal });
     // Servidor de SPA responde index.html com 200 para arquivo que não existe.
     if (!res.ok || res.headers.get('content-type')?.includes('text/html')) return null;
     return await offThread('dress', await res.blob());

@@ -1,3 +1,4 @@
+import { assetUrl } from "../../assets";
 import { useI18n, td } from "../../i18n";
 import { MAP_IDS } from "../../data/maps";
 import { RADAR_POINTS } from "../../data/radarPoints";
@@ -95,7 +96,7 @@ export default function RivalStudy({ s, set }: Props) {
                 </radialGradient>
               ))}
             </defs>
-            <image href={"/maps3d/" + map + "_radar.png"} width="100" height="100" />
+            <image href={assetUrl(`maps3d/${map}_radar.png`)} width="100" height="100" />
             {review.points.map((p, i) => (
               <circle key={i} cx={p.rx * 100} cy={p.ry * 100} r={5 + p.weight * 4} fill={`url(#study-${p.side})`} opacity={0.35 + p.weight * 0.65} />
             ))}

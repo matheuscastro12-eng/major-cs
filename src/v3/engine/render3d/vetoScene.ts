@@ -1,6 +1,7 @@
 // Mesa do veto: os mapas em maquete, numa fila que corre para o lado. O mapa banido desmorona e sai da fila.
 // As maquetes vêm de scripts/bake-mini3d.ts: a malha da partida vista de cima e um mapa de alturas, de onde o shader tira sombra.
 import * as THREE from 'three';
+import { assetUrl } from '../../assets.ts';
 import type { MapId } from '../../types.ts';
 import { MAP_THEMES } from './mapThemes.ts';
 import { MINI, miniSun, unpackMini } from './miniFormat.ts';
@@ -198,7 +199,7 @@ export class VetoScene {
     this.dust = createDust();
     this.table.add(this.dust);
     this.scene.add(this.table);
-    this.index = fetch(`${import.meta.env.BASE_URL}maps3d/mini.json`).then((r) => r.json() as Promise<MiniIndex>);
+    this.index = fetch(assetUrl('maps3d/mini.json')).then((r) => r.json() as Promise<MiniIndex>);
     this.index.then((sites) => { this.sites = sites; }, () => {});
     this.accent = new THREE.Color(accent);
     canvas.addEventListener('pointerdown', this.onDown);
@@ -279,11 +280,11 @@ export class VetoScene {
   private load(id: MapId): Promise<Mini | null> {
     const known = this.loads.get(id);
     if (known) return known;
-    const base = `${import.meta.env.BASE_URL}maps3d/${id}_mini`;
+    const file = (end: string) => assetUrl(`maps3d/${id}_mini${end}`);
     const pending = Promise.all([
       this.index,
-      fetch(`${base}.bin`).then((r) => { if (!r.ok || !r.body) throw new Error(`HTTP ${r.status}`); return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); }),
-      new THREE.ImageBitmapLoader().setOptions({ imageOrientation: 'none', colorSpaceConversion: 'none', premultiplyAlpha: 'none' }).loadAsync(`${base}.webp`),
+      fetch(file('.bin')).then((r) => { if (!r.ok || !r.body) throw new Error(`HTTP ${r.status}`); return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); }),
+      new THREE.ImageBitmapLoader().setOptions({ imageOrientation: 'none', colorSpaceConversion: 'none', premultiplyAlpha: 'none' }).loadAsync(file('.webp')),
     ]).then(([index, buffer, image]) => {
       if (this.gone) return null;
       const mini = createMini(id, buffer, image, index[id].tall, this.accent);

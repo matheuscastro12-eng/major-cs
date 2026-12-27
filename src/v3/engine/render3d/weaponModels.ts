@@ -2,6 +2,7 @@
 // O .glb traz só geometria: cada malha se chama "parte|material" e o material é o compartilhado da WeaponLibrary.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { assetBytes, assetUrl } from '../../assets.ts';
 import { sceneSignal } from '../matchLoad.ts';
 import type { ArsenalId } from './arsenal/draws.ts';
 import type { ArsenalPart, PartMaterial, Slot } from './arsenal/kit.ts';
@@ -17,7 +18,6 @@ export const WEAPON_GLB: Record<ArsenalId, string> = {
 /** Nome do modelo dentro do arquivo: a versão de 1ª pessoa, ou a leve que os outros jogadores carregam. */
 export const modelName = (id: ArsenalId, fine: boolean): string => (fine ? id : `${id}|longe`);
 
-const BASE = '/models/weapons/';
 const requests = new Map<string, Promise<void>>();
 const models = new Map<string, ArsenalPart[]>();
 
@@ -53,9 +53,9 @@ export async function parseModelGlb(data: ArrayBuffer): Promise<Map<string, Arse
 }
 
 async function download(name: string): Promise<ArrayBuffer> {
-  const response = await fetch(`${BASE}${name}.glb`, { signal: sceneSignal() });
+  const response = await fetch(assetUrl(`models/weapons/${name}.glb`), { signal: sceneSignal() });
   if (!response.ok) throw new Error(`${name}.glb: ${response.status}`);
-  return response.arrayBuffer();
+  return assetBytes(response);
 }
 
 function once(name: string, read: (data: ArrayBuffer) => Promise<void>): Promise<void> {

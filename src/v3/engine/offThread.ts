@@ -1,5 +1,6 @@
 // Conta pesada fora da thread da tela: um punhado de workers pega a tarefa pelo nome e devolve os vetores sem cópia.
 // Sem Worker ou com qualquer falha dele, a mesma função roda aqui: o resultado é igual, só prende a tela enquanto conta.
+import { assetUrl } from '../assets.ts';
 import type { JOBS } from './offThread.jobs.ts';
 
 type Jobs = typeof JOBS;
@@ -92,4 +93,4 @@ export async function offThread<K extends keyof Jobs>(name: K, ...args: Args<K>)
 }
 
 /** Endereço completo de um arquivo público: dentro do worker o relativo partiria de outro lugar. */
-export const publicUrl = (path: string): string => new URL(`${import.meta.env?.BASE_URL ?? '/'}${path}`, document.baseURI).href;
+export const publicUrl = (path: string): string => new URL(assetUrl(path), document.baseURI).href;

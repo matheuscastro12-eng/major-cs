@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent, PointerEvent, RefObject } from "react";
+import { assetUrl } from "../../../assets";
 import { MAP_UNIT_POSITIONS } from "../../../data/maps";
 import { PLAY_ROLES } from "../../../data/plays";
 import type { Play } from "../../../data/plays";
@@ -253,7 +254,7 @@ export default function PlayRadar({ play, mastery, men, spots, allowed, theirs, 
       ...home.map((p) => ({ ...p, half: disc / 2 + 2, tall: disc / 2 })), ...drops, ...sites,
       ...allowed.map((id) => ({ ...px(pointOf(map, id)), half: 8, tall: 8, soft: true })),
     ], width, tall),
-    image = `${import.meta.env.BASE_URL}maps3d/${map}_radar`,
+    image = (floor: string) => assetUrl(`maps3d/${map}_radar${floor}.png`),
     shine = hand ?? lit,
     called = (id: string) => placeText(map, id),
     /** Dois pontos do mesmo lugar: quem ouve a tela distingue um do outro pelo número. */
@@ -271,8 +272,8 @@ export default function PlayRadar({ play, mastery, men, spots, allowed, theirs, 
             <clipPath id="pl-up"><rect x={4} y={4} width={992} height={992} /></clipPath>
             {board.lower && <clipPath id="pl-low"><rect x={board.lower[0] - 8} y={board.lower[1] - 8} width={board.lower[2] - board.lower[0] + 16} height={board.lower[3] - board.lower[1] + 16} /></clipPath>}
           </defs>
-          <image className="fm-radar-image" clipPath="url(#pl-up)" href={`${image}.png`} width={1000} height={1000} />
-          {board.lower && <g transform={`translate(${shift} 0)`}><image className="fm-radar-image" clipPath="url(#pl-low)" href={`${image}_lower.png`} width={1000} height={1000} /></g>}
+          <image className="fm-radar-image" clipPath="url(#pl-up)" href={image("")} width={1000} height={1000} />
+          {board.lower && <g transform={`translate(${shift} 0)`}><image className="fm-radar-image" clipPath="url(#pl-low)" href={image("_lower")} width={1000} height={1000} /></g>}
           {[...script.ways.map(({ slot, way }) => ({ key: slot as string, way, fork: false })), ...script.forks.map((way, i) => ({ key: `fork-${i}`, way, fork: true }))].map(({ key, way, fork }) => way.map((part, i) => part.length > 1 && (
             <polyline key={`${key}-${i}`} className="pl-way" data-fork={fork || undefined} data-lit={shine === key || undefined} data-dim={(!!shine && shine !== key) || undefined} points={line(part)} strokeWidth={2.5 * unit}
               strokeDasharray={fork ? `${3 * unit} ${7 * unit}` : `${9 * unit} ${5 * unit}`} markerEnd={i === way.length - 1 ? "url(#pl-arrow)" : undefined} />
