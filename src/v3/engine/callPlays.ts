@@ -282,9 +282,9 @@ export function rotationPace(m: LiveMatchState): number {
   return (ours === 'ROTACAO_CEDO' ? 0.25 : ours === 'INFO' ? 0.35 : 1) * (1 - 0.5 * (openCall(m, 'TR')?.heat ?? 0));
 }
 /** O que a repetição tira de quem cumpre a chamada, em pontos de habilidade: o rival já espera por ela. */
-const READ_POINTS = 5;
+const READ_POINTS = 8;
 /** Chamada na hora certa dá confiança a quem cumpre, e o treino multiplica; na errada, tira. */
-const FIT_POINTS = { good: 1.5, drilled: 2, bad: -3 };
+const FIT_POINTS = { good: 2, drilled: 4, bad: -5 };
 export function callPoints(m: LiveMatchState, u: LiveUnit): number {
   const call = openCall(m, u.side), order = orderOf(call, u);
   if (!call || !order || call.dropped || call.doneAt !== undefined) return 0;
