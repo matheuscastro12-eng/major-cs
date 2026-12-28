@@ -29,6 +29,7 @@ import {
   PASS_PRICE_CENTS,
   retrieveCheckout,
   stripeClient,
+  createCheckoutSession,
   stripeBrlPresentation,
 } from '../server/payments.js';
 import { openSave } from '../server/cloud-save-codec.js';
@@ -891,7 +892,7 @@ export default async function handler(
       }
     } catch { /* colunas ainda não migradas: segue sem atribuição */ }
     try {
-      const session = await stripeClient().checkout.sessions.create({
+      const session = await createCheckoutSession(stripeClient(), {
         ...stripeBrlPresentation(body.locale), // [paywall] BRL sem conversão, idioma de quem paga, "ROAD TO MAJOR" na fatura
         mode: 'payment',
         customer_email: em,
@@ -1048,7 +1049,7 @@ export default async function handler(
     const base = checkoutBase(body.origin); // [O0-40] allowlist; origin desconhecido cai no domínio oficial
     await sql`INSERT INTO rtm_coin_orders (correlation_id, email, tier, coins, cents, method) VALUES (${corr}, ${em}, ${tier}, 0, ${PASS_PRICE_CENTS}, 'stripe') ON CONFLICT (correlation_id) DO NOTHING`;
     try {
-      const session = await stripeClient().checkout.sessions.create({
+      const session = await createCheckoutSession(stripeClient(), {
         ...stripeBrlPresentation(body.locale), // [paywall] BRL sem conversão, idioma de quem paga, "ROAD TO MAJOR" na fatura
         mode: 'payment',
         customer_email: em,

@@ -1,4 +1,4 @@
-// Karaokê em dupla, nos dez idiomas.
+// Karaokê em dupla, em todos os idiomas.
 export default {
   "pt-BR": {
     "offgame.karaoke.title": "Karaokê em dupla",
@@ -139,5 +139,33 @@ export default {
     "offgame.karaoke.story.encore": "{a} мен {b} сахнадан «тағы» деген айқаймен түсті. Ең ұзақ серия: {streak}.",
     "offgame.karaoke.story.fine": "{a} мен {b} қайырмада үнін тапты. Ең ұзақ серия: {streak}.",
     "offgame.karaoke.story.rough": "{a} мен {b} әрқайсысы өз ырғағымен айтып, бірге күлді. Ең ұзақ серия: {streak}.",
+  },
+  "pl": {
+    "offgame.karaoke.title": "Duet karaoke",
+    "offgame.karaoke.how": "Każdy śpiewa pas. Uderz w prawą stronę, gdy nuta dotrze do linii. W refrenie oboje razem.",
+    "offgame.karaoke.start": "Włącz muzykę",
+    "offgame.karaoke.streak": "smuga",
+    "offgame.karaoke.keys": "F i J, strzałki lub dotknij każdej strony.",
+    "offgame.karaoke.sing": "Zaśpiewaj linię {nick}",
+    "offgame.karaoke.perfect": "W zgodzie!",
+    "offgame.karaoke.good": "Dobrze",
+    "offgame.karaoke.miss": "Nieodebrane",
+    "offgame.karaoke.story.encore": "{a} i {b} opuścili scenę, prosząc o bis. Najlepsza passa: {streak}.",
+    "offgame.karaoke.story.fine": "{a} i {b} znalazły tonację w refrenie. Najlepsza passa: {streak}.",
+    "offgame.karaoke.story.rough": "{a} i {b} śpiewali do własnego rytmu i wspólnie się z tego śmiali. Najlepsza passa: {streak}.",
+  },
+  "tr": {
+    "offgame.karaoke.title": "Karaoke düeti",
+    "offgame.karaoke.how": "Her biri bir şeritte şarkı söylüyor. Not çizgiye ulaştığında sağ tarafa vurun. Koroda ikisi bir arada.",
+    "offgame.karaoke.start": "Müziği başlat",
+    "offgame.karaoke.streak": "çizgi",
+    "offgame.karaoke.keys": "F ve J, oklara veya her iki tarafa dokunun.",
+    "offgame.karaoke.sing": "{nick}'ın şeridini söyleyin",
+    "offgame.karaoke.perfect": "Uyumlu!",
+    "offgame.karaoke.good": "İyi",
+    "offgame.karaoke.miss": "Cevapsız",
+    "offgame.karaoke.story.encore": "{a} ve {b} tekrar çağrısı yapmak üzere sahneyi terk etti. En iyi seri: {streak}.",
+    "offgame.karaoke.story.fine": "{a} ve {b} nakarattaki anahtarı buldu. En iyi seri: {streak}.",
+    "offgame.karaoke.story.rough": "{a} ve {b}'in her biri kendi ritmine göre şarkı söyledi ve birlikte güldüler. En iyi seri: {streak}.",
   },
 };

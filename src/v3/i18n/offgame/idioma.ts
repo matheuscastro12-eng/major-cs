@@ -1,4 +1,4 @@
-// Textos da aula de calls, nos dez idiomas. As palavras das outras línguas moram na regra do jogo.
+// Textos da aula de calls, em todos os idiomas. As palavras das outras línguas moram na regra do jogo.
 const ptBR = {
   "offgame.idioma.title": "Aula de calls",
   "offgame.idioma.how": "Aprenda as palavras, ligue cada uma e responda no rádio.",
@@ -113,5 +113,19 @@ export default {
     "Бұл басқасы еді. Енді білесің.", "Шын ойын", "Колл келді. Мағынасын бас.", "Рация нашар", "Дәл солай!", "Кеш қалдың", "Бұл емес", "Командамен қайту", "Енді бірін-бірі түсінеді", "Сөйлесуге жарайды", "Әлі сабақ керек",
     "Бірден қосылғаны", "Дұрыс коллдар", "{n}/{total}", "артта", "сол жақ", "оң жақ", "күт", "алға", "көмектес", "бомба", "түтін", "терезе", "есік", "абайла", "бірге",
     "Бірде-бір колл жіберілмеді. {nick} күліп, қиынырақ сөз сұрады.", "{nick} күні бойы үйде «{word}» деп айқайлап жүрді.", "Команда енді {nick} сөзіне «{word}» деп жауап береді, акцент күлкіге айналды.", "Бір күнге сөз тым көп болды. {nick} рақмет айтып, қайталауды сұрады.",
+  ),
+  pl: same(
+    "Klasa wywołania", "Naucz się słówek, połącz je i odpowiedz przez radio.", "{nick}, a zespół dorastał i mówił różnymi językami.", "Zespół już się rozumie. Dziś ćwiczysz rozmowy zagraniczne z {nick}.", "Jak chcesz to uruchomić?",
+    "Tylko z {nick}", "Więcej czasu na rozmowę. Tylko {nick} naprawdę przynosi korzyści.", "Z całym zespołem", "Szybciej dzięki podwójnym połączeniom. Korzysta cała grupa.", "Zapamiętaj te słowa", "Następny", "Połącz każde słowo", "Przeciągnij z jednej strony na drugą lub dotknij obu.",
+    "To był inny. Teraz wiesz.", "Naprawdę", "Nadchodzi wezwanie. Kliknij, co to oznacza.", "Złe radio", "To wszystko!", "Za późno", "Nie ten", "Wracaj z zespołem", "Teraz się rozumieją", "Wystarczająco dobre, żeby porozmawiać", "Potrzebne więcej zajęć",
+    "Połączona pierwsza próba", "Dzwoni prawidłowo", "{n} z {total}", "z tyłu", "lewo", "prawda", "poczekaj", "idź", "pomóc", "bomba", "smoke", "okno", "drzwi", "ostrożny", "razem",
+    "Ani jedno nieodebrane call. {nick} zaśmiał się i poprosił o ostrzejsze słowo.", "{nick} spędził resztę dnia krzycząc „{word}” po całym domu.", "Zespół odpowiada teraz na {nick} „{word}”, a akcent jest nowym żartem.", "Za dużo słów jak na jeden dzień. {nick} podziękował i poprosił o zrobienie tego jeszcze raz.",
+  ),
+  tr: same(
+    "Belirtme çizgisi sınıfı", "Kelimeleri öğrenin, her birini bağlayın ve radyoda cevaplayın.", "{nick} ve ekip farklı diller konuşarak büyüdü.", "Ekip zaten birbirini anlıyor. Bugün {nick} ile yurtdışı aramaları yapıyorsunuz.", "Nasıl çalıştırmak istiyorsun?",
+    "Sadece {nick} ile", "Arama başına daha fazla zaman. Yalnızca {nick} gerçekten fayda sağlıyor.", "Tüm ekiple", "Çift aramayla daha hızlı. Tüm grup faydalanıyor.", "Bu sözleri hatırla", "Sonraki", "Her kelimeyi bağlayın", "Bir taraftan diğerine sürükleyin veya her ikisine de dokunun.",
+    "Bu farklıydı. Artık biliyorsun.", "Gerçekten", "İşte bir çağrı geliyor. Bunun ne anlama geldiğine dokunun.", "Kötü radyo", "İşte bu!", "Çok geç", "O değil", "Ekiple birlikte geri dönün", "Artık birbirlerini anlıyorlar", "Konuşacak kadar iyi", "Daha fazla derse ihtiyaç var",
+    "Bağlantılı ilk deneme", "Sağa aramalar", "{n} / {total}", "arkasında", "sol", "doğru", "bekle", "git", "yardım", "bomba", "duman", "pencere", "kapı", "dikkatli", "birlikte",
+    "Tek bir çağrı bile cevapsız kalmadı. {nick} güldü ve daha sert bir kelime istedi.", "{nick} günün geri kalanını evin içinde \"{word}\" diye bağırarak geçirdi.", "Ekip artık {nick}'a \"{word}\" ile yanıt veriyor ve aksan yeni şaka oluyor.", "Bir gün için çok fazla kelime var. {nick} teşekkür etti ve bunu tekrar yapmasını istedi.",
   ),
 };

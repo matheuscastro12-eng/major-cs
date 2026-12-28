@@ -21,6 +21,8 @@ const FILES: Record<Exclude<Locale, "pt-BR">, () => Promise<{ default: Catalog }
   "zh-CN": () => import("./locales/zh-CN"),
   ja: () => import("./locales/ja"),
   kk: () => import("./locales/kk"),
+  pl: () => import("./locales/pl"),
+  tr: () => import("./locales/tr"),
 };
 /** Baixa os textos de um idioma, uma vez. Falhou: a próxima chamada tenta de novo. */
 export async function loadLocale(l: Locale): Promise<void> {
@@ -50,6 +52,8 @@ export function detectLocale(languages: readonly string[]): Locale {
     zh: "zh-CN",
     ja: "ja",
     kk: "kk",
+    pl: "pl",
+    tr: "tr",
   };
   for (const raw of languages) {
     const tag = String(raw).toLowerCase().replace("_", "-");
@@ -57,7 +61,7 @@ export function detectLocale(languages: readonly string[]): Locale {
     const found = byPrefix[tag.split("-")[0]];
     if (found) return found;
   }
-  // Sueco, polonês, turco: o jogo não fala, e quem fala lê mais inglês que português. Sem idioma nenhum, o padrão.
+  // Sueco e outros idiomas que o jogo não fala: quem fala lê mais inglês que português. Sem idioma nenhum, o padrão.
   return languages.some(Boolean) ? "en" : DEFAULT_LOCALE;
 }
 

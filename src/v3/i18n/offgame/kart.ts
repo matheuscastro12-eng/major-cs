@@ -1,4 +1,4 @@
-// Textos da corrida de kart, nos dez idiomas.
+// Textos da corrida de kart, em todos os idiomas.
 const ptBR = {
   "offgame.kart.title": "Kart com o elenco",
   "offgame.kart.how": "Duas voltas. Você larga em último.",
@@ -121,5 +121,21 @@ export default {
     "{a} мен {b} соқтығысты", "Соңғы айналым", "Әй! Есің дұрыс па?", "Мұны ұмытпаймын!", "Енді теңестік!", "Керемет!", "Алдыңа қара!", "Сен жеңдің", "Орның: {n} ішінен {place}", "Басып озу", "Итеру", "Турбо",
     "{nick} сенің кесіріңнен {n} рет айналып кетті де, үндемей қайтты.", "Сен итердің, {nick} қайтарып итерді. Бұл әңгіме көлікке дейін созылды.", "Сен жеңдің, бірақ {nick} бәрі итерумен болды дейді.",
     "Соңғы орыннан таза жеңіске жеттің. {nick} қазірдің өзінде қайта жарысуды сұрап жүр.", "Сен және {nick} {n} рет орын ауыстырдыңдар. Бәрі тек соны айтады.", "{a} мен {b} соқтығысты, әркім өзінше айтады.", "{nick} бәрінен бұрын жетті. Сенің орның: {place}.",
+  ),
+  pl: same(
+    "Karting z drużyną", "Dwa okrążenia. Zaczynasz ostatni.", "Zatrzymaj się za kimś lub wejdź w zakręt, aby napełnić turbosprężarkę.", "Turbo w czyjś tył otwiera drogę. Ktokolwiek się wykręci, pamięta.",
+    "Strzałki sterują. Spacja uruchamia turbo.", "Przeciągnij palcem po torze, aby sterować.", "Gokart podąża za myszką. Kliknięcie uruchamia turbo.", "Rozpocznij wyścig", "Wracaj z zespołem", "Turbo", "Wypełnienie", "Pozycja", "okrążenie", "Ty",
+    "Tor kartingowy. Strzałki w lewo i w prawo sterują, spacja uruchamia turbo.", "Turbo na zielono", "Idź!", "Za wcześnie. Zalałeś silnik", "Idealny początek", "Zdałeś {nick}", "{nick} Cię wyprzedziło", "Wytrąciłeś {nick} z toru", "Zwrot od {nick}",
+    "{a} i {b} się poplątały", "Ostatnie okrążenie", "Hej! Czy jesteś szalony?", "Zapłacisz za to!", "Teraz jesteśmy kwita!", "Niezły!", "Uważaj, dokąd idziesz!", "Wygrałeś", "Ukończyłeś {place} z {n}", "Wyprzedza", "Pchnięcia", "Turbosprężarki",
+    "{nick} wykręciło się {n} razy z Twojego powodu i wróciło bez słowa.", "Wepchnąłeś {nick}, a {nick} odrzuciłeś. Rozmawiali o tym przez całą drogę do furgonetki.", "Wygrałeś, ale {nick} przysięga, że ​​wszystko było naciągane.",
+    "Przeszedłeś od ostatniego do pierwszego, uczciwie i uczciwie. {nick} już chce rewanżu.", "Ty i {nick} zamieniliście się miejscami {n} razy. Nikt nie mówi o niczym innym.", "{a} i {b} się poplątały i każdy ma swoją wersję.", "{nick} ukończył wyścig przed wszystkimi. Przyszedłeś {place}.",
+  ),
+  tr: same(
+    "Takımla karting", "İki tur. En son sen başla.", "Turboyu doldurmak için birinin arkasına geçin veya bir virajın içine girin.", "Turbonun birinin arkasına çarpması yolu açar. Kim dönerse hatırlar.",
+    "Oklar yönlendirir. Boşluk tuşu turboyu çalıştırır.", "Yönlendirmek için parmağınızı pist üzerinde sürükleyin.", "Kart fareyi takip eder. Tıklama turboyu çalıştırır.", "Yarışı başlat", "Ekiple birlikte geri dönün", "Turbolu", "Doldurma", "Pozisyon", "Tur", "sen",
+    "Kart yolu. Sol ve sağ oklar yönlendirir, boşluk tuşu turboyu çalıştırır.", "Turbo yeşil renkte", "Git!", "Çok erken. Motoru su bastın", "Mükemmel başlangıç", "{nick}'ı geçtiniz", "{nick} seni geçti", "{nick}'ı pistten çıkardınız", "{nick}'dan itibaren geri ödeme",
+    "{a} ve {b} birbirine karıştı", "Son tur", "Hey! Sen deli misin?", "Bunun bedelini ödeyeceksin!", "Artık ödeştik!", "Güzel bir!", "Nereye gittiğine dikkat et!", "Sen kazandın", "{n} / {place} bitirdiniz", "Sollamalar", "iter", "Turbolar",
+    "{nick} senin yüzünden {n} kez geri döndü ve tek kelime etmeden geri döndü.", "Siz {nick}'ı ittiniz ve {nick} geri itti. Minibüse kadar bu konuyu konuştular.", "Sen kazandın ama {nick} her şeyin itici olduğuna yemin ediyor.",
+    "Adil ve düzgün bir şekilde sondan birinciye gittiniz. {nick} zaten bir rövanş maçı istiyor.", "Siz ve {nick}, {n} kez yer değiştirdiniz. Kimse başka bir şeyden bahsetmiyor.", "{a} ve {b} birbirine karıştı ve her birinin kendi sürümü var.", "{nick} herkesten önce bitirdi. {place}'de geldiniz.",
   ),
 };

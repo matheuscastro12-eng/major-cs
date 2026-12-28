@@ -282,12 +282,47 @@ export function legacyCheckoutUrl(email: string): string {
   return checkoutUrl(email);
 }
 
+// PayPal no Checkout do Stripe.
+// - Sem STRIPE_PAYPAL, a sessão sai como sempre saiu: o Stripe mostra as formas ligadas no painel (cartão, Link, carteiras).
+// - Com STRIPE_PAYPAL=1, a sessão pede cartão e PayPal. O Stripe só aceita PayPal para conta de empresa em país europeu
+//   aceito e cobrança em AUD, CAD, CHF, CZK, DKK, EUR, GBP, HKD, NOK, NZD, PLN, SEK, SGD ou USD. Conta brasileira cobrando
+//   em BRL recebe erro, e aí a sessão é refeita sem a lista: o cartão nunca deixa de abrir por causa do PayPal.
+// - Depois de uma recusa, as próximas sessões desta instância nem tentam o PayPal por 10 minutos.
+const PAYPAL_RETRY_MS = 600_000;
+let paypalRefusedAt = Number.NEGATIVE_INFINITY;
+export const paypalWanted = (): boolean => /^(1|true|on|sim)$/i.test(cleanEnv(process.env.STRIPE_PAYPAL));
+export function paypalRefused(error: unknown): boolean {
+  const e = error as { type?: string; param?: string; message?: string } | null;
+  if (!e || typeof e !== 'object') return false;
+  const text = `${e.param ?? ''} ${e.message ?? ''}`;
+  return /payment_method_types|paypal/i.test(text) && (e.type === undefined || /invalid_request/i.test(e.type));
+}
+export async function createCheckoutSession(
+  stripe: Pick<Stripe, 'checkout'>,
+  params: Stripe.Checkout.SessionCreateParams,
+  now = Date.now(),
+): Promise<Stripe.Checkout.Session> {
+  if (paypalWanted() && now - paypalRefusedAt >= PAYPAL_RETRY_MS) {
+    const base = (params.payment_method_types ?? ['card']) as Stripe.Checkout.SessionCreateParams.PaymentMethodType[];
+    const types = base.includes('paypal') ? base : [...base, 'paypal' as const];
+    try {
+      return await stripe.checkout.sessions.create({ ...params, payment_method_types: types });
+    } catch (error) {
+      if (!paypalRefused(error)) throw error;
+      paypalRefusedAt = now;
+      console.warn('stripe_paypal_refused', error instanceof Error ? error.message : error);
+    }
+  }
+  return stripe.checkout.sessions.create(params);
+}
+export const resetPaypalRefusal = (): void => { paypalRefusedAt = Number.NEGATIVE_INFINITY; };
+
 // Checkout de cartão da vitalícia com o preço configurado (price_data em BRL,
 // igual coins/passe). Sem chave do Stripe, cai no Payment Link legado.
 export async function accountCheckoutUrl(email: string, origin?: unknown, locale?: unknown): Promise<string> {
   let stripe: Stripe;
   try { stripe = stripeClient(); } catch { return legacyCheckoutUrl(email); }
-  const session = await stripe.checkout.sessions.create(accountCheckoutParams(email, checkoutBase(origin), locale));
+  const session = await createCheckoutSession(stripe, accountCheckoutParams(email, checkoutBase(origin), locale));
   return session.url || legacyCheckoutUrl(email);
 }
 

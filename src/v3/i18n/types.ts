@@ -10,7 +10,9 @@ export type Locale =
   | "ru"
   | "zh-CN"
   | "ja"
-  | "kk";
+  | "kk"
+  | "pl"
+  | "tr";
 
 export interface LocaleMeta {
   code: Locale;
@@ -24,7 +26,7 @@ export interface LocaleMeta {
   currency: string;
 }
 
-/** Toda chave nasce no catálogo pt-BR; os outros nove têm de cobrir as mesmas. */
+/** Toda chave nasce no catálogo pt-BR; os outros têm de cobrir as mesmas. */
 export type TranslationKey = keyof typeof ptBR;
 export type Catalog = Record<TranslationKey, string>;
 /** null, undefined e booleanos viram texto vazio, como no JSX. */
@@ -65,6 +67,8 @@ export const LOCALES: readonly LocaleMeta[] = [
   meta("zh-CN", "简体中文", "ZH", "Simplified Chinese", "zh-CN", "CNY"),
   meta("ja", "日本語", "JA", "Japanese", "ja-JP", "JPY"),
   meta("kk", "Қазақша", "KK", "Kazakh", "kk-KZ", "KZT"),
+  meta("pl", "Polski", "PL", "Polish", "pl-PL", "PLN"),
+  meta("tr", "Türkçe", "TR", "Turkish", "tr-TR", "TRY"),
 ];
 
 export const isLocale = (v: unknown): v is Locale =>
