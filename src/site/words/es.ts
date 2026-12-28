@@ -31,11 +31,11 @@ export const es: Words = {
 
   nav: { career: 'Carrera', teams: 'Equipos', cups: 'Torneos', play: 'Jugar', trail: 'Estás en', pages: 'Páginas', languages: 'Idiomas' },
   independent: 'Road to Major es un juego independiente, sin vínculo con Valve, HLTV, los organizadores, los clubes ni los jugadores citados. El ranking, las plantillas y el calendario son los del juego.',
-  free: 'Se abre en el navegador, sin instalar nada. Los 3 primeros torneos son gratis y no piden cuenta.',
+  free: 'Se abre en el navegador, sin instalar nada. Los 5 primeros torneos son gratis y no piden cuenta.',
 
   club: {
     title: (name) => `${name}: plantilla de CS2 y torneos · Road to Major`,
-    description: (name, rank, known) => `Dirige a ${name} en Road to Major, mánager de CS2 en el navegador. ${rank}.º en el ranking del juego, con ${list(known)}. 3 torneos gratis.`,
+    description: (name, rank, known) => `Dirige a ${name} en Road to Major, mánager de CS2 en el navegador. ${rank}.º en el ranking del juego, con ${list(known)}. 5 torneos gratis.`,
     intro: (name, rank, clubs, goal) => `${name} empieza la carrera ${rank}.º entre los ${clubs} clubes del juego. Lo que pide la directiva: ${goal}.`,
     play: (name) => `Dirigir a ${name}`,
     journey: (href) => `También puedes empezar por el <a href="${href}">Camino Brasil</a>, solo con clubes sudamericanos y con el Major como destino.`,
@@ -121,7 +121,7 @@ export const es: Words = {
 
   career: {
     title: 'Modo Carrera: sé el entrenador de un club de CS2 · Road to Major',
-    description: (n) => `Elige uno de los ${n} clubes, entrena, ficha, haz el veto y llega al Major. Mánager de CS2 en el navegador, con 3 torneos gratis.`,
+    description: (n) => `Elige uno de los ${n} clubes, entrena, ficha, haz el veto y llega al Major. Mánager de CS2 en el navegador, con 5 torneos gratis.`,
     kicker: 'Modo Carrera',
     h1: 'Dirige un club de CS2',
     intro: 'Eres el entrenador: eliges a los cinco, preparas la semana, haces el veto y respondes por los resultados. El destino es el Major.',
@@ -150,7 +150,7 @@ export const es: Words = {
     seasonText: (field, majors) => `Ganar da puntos en el ranking, y el ranking abre torneos más grandes. Los ${field} primeros son invitados a cada Major: ${list(majors)}. Los demás suben desde la base o por un clasificatorio.`,
     allCups: (n) => `Ver los ${n} torneos y el calendario`,
     free: 'Gratis para empezar',
-    freeText: 'Los 3 primeros torneos son gratis y sin cuenta, y la carrera queda guardada en tu navegador. Después, el juego pide la cuenta vitalicia: un solo pago, sin mensualidad, con hasta cinco carreras guardadas, guardado en la nube, los colores de tu club y la historia completa de la carrera. Te avisa antes, y tu carrera sigue guardada.',
+    freeText: 'Los 5 primeros torneos son gratis y sin cuenta, y la carrera queda guardada en tu navegador. Después, el juego pide la cuenta vitalicia: un solo pago, sin mensualidad, con hasta cinco carreras guardadas, guardado en la nube, los colores de tu club y la historia completa de la carrera. Te avisa antes, y tu carrera sigue guardada.',
     terms: 'Leer los términos (en portugués)',
     clubs: 'Clubes de la región',
     clubsNote: 'Los mejor ubicados de Brasil y Sudamérica al empezar el juego.',
@@ -179,13 +179,13 @@ export const es: Words = {
     majorsText: (field) => `Los ${field} primeros clubes del ranking son invitados a cada uno:`,
     questions: 'Preguntas',
     faq: [
-      ['¿Es gratis?', 'Los 3 primeros torneos son gratis y no piden cuenta. Para seguir después, hay una cuenta vitalicia: un solo pago, sin mensualidad.'],
+      ['¿Es gratis?', 'Los 5 primeros torneos son gratis y no piden cuenta. Para seguir después, hay una cuenta vitalicia: un solo pago, sin mensualidad.'],
       ['¿Hay que descargar algo?', 'No. El juego funciona en el navegador, en la computadora o en el celular.'],
       ['¿Necesito tener Counter-Strike 2?', 'No. Eres el entrenador: tomas las decisiones, y tu equipo juega el partido.'],
       ['¿Se guarda mi progreso?', 'Sí, en tu navegador. Con la cuenta vitalicia también queda en la nube y se abre en cualquier dispositivo.'],
       ['¿En qué idiomas está?', 'En diez: español, inglés, portugués (de Brasil y de Portugal), francés, alemán, ruso, kazajo, chino y japonés.'],
     ],
     about: 'Juego de mánager de Counter-Strike 2 en el navegador: dirige un club, entrena, ficha, haz el veto y compite por el Major.',
-    offer: 'Tres torneos de la Carrera, sin cuenta',
+    offer: 'Cinco torneos de la Carrera, sin cuenta',
   },
 }

@@ -38,12 +38,12 @@ export const pt = {
   // ─── Moldura ───
   nav: { career: 'Carreira', teams: 'Times', cups: 'Campeonatos', play: 'Jogar', trail: 'Você está em', pages: 'Páginas', languages: 'Idiomas' },
   independent: 'Road to Major é um jogo independente, sem vínculo com a Valve, a HLTV, os organizadores, os clubes ou os jogadores citados. Ranking, elencos e calendário são os do jogo.',
-  free: 'Abre no navegador, sem instalar. Os 3 primeiros campeonatos são grátis e não pedem conta.',
+  free: 'Abre no navegador, sem instalar. Os 5 primeiros campeonatos são grátis e não pedem conta.',
 
   // ─── Clube ───
   club: {
     title: (name: string) => `${name}: elenco de CS2 e campeonatos · Road to Major`,
-    description: (name: string, rank: number, known: string[]) => `Comande ${name} no Road to Major, manager de CS2 no navegador. ${rank}º no ranking do jogo, com ${list(known)}. 3 campeonatos grátis.`,
+    description: (name: string, rank: number, known: string[]) => `Comande ${name} no Road to Major, manager de CS2 no navegador. ${rank}º no ranking do jogo, com ${list(known)}. 5 campeonatos grátis.`,
     intro: (name: string, rank: number, clubs: number, goal: string) => `${name} começa a carreira em ${rank}º entre os ${clubs} clubes do jogo. O que a diretoria pede: ${goal}.`,
     play: (name: string) => `Assumir ${name}`,
     journey: (href: string) => `Também dá para começar pela <a href="${href}">Jornada Brasil</a>, só com clubes daqui e com o Major como destino.`,
@@ -132,7 +132,7 @@ export const pt = {
   // ─── Carreira ───
   career: {
     title: 'Modo Carreira: seja o técnico de um clube de CS2 · Road to Major',
-    description: (n: number) => `Escolha um dos ${n} clubes, treine, contrate, faça o veto e chegue ao Major. Manager de CS2 no navegador, com 3 campeonatos grátis.`,
+    description: (n: number) => `Escolha um dos ${n} clubes, treine, contrate, faça o veto e chegue ao Major. Manager de CS2 no navegador, com 5 campeonatos grátis.`,
     kicker: 'Modo Carreira',
     h1: 'Comande um clube de CS2',
     intro: 'Você é o técnico: escolhe os cinco, prepara a semana, faz o veto e responde pela campanha. O destino é o Major.',
@@ -161,7 +161,7 @@ export const pt = {
     seasonText: (field: number, majors: string[]) => `Ganhar rende pontos no ranking, e o ranking abre campeonatos maiores. Os ${field} primeiros são convidados para cada Major: ${list(majors)}. Quem está fora sobe pela base ou por um qualificatório.`,
     allCups: (n: number) => `Ver os ${n} campeonatos e o calendário`,
     free: 'Grátis para começar',
-    freeText: 'Os 3 primeiros campeonatos são grátis e sem conta, e a carreira fica salva no seu navegador. Depois deles, o jogo pede a conta vitalícia: um pagamento só, sem mensalidade, com até cinco carreiras salvas, save na nuvem, cores do seu clube e a história completa da carreira. Ele avisa antes, e a sua carreira continua guardada.',
+    freeText: 'Os 5 primeiros campeonatos são grátis e sem conta, e a carreira fica salva no seu navegador. Depois deles, o jogo pede a conta vitalícia: um pagamento só, sem mensalidade, com até cinco carreiras salvas, save na nuvem, cores do seu clube e a história completa da carreira. Ele avisa antes, e a sua carreira continua guardada.',
     terms: 'Ler os termos',
     clubs: 'Clubes daqui',
     clubsNote: 'Os mais bem colocados do Brasil e da América do Sul no começo do jogo.',

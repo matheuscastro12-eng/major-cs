@@ -464,7 +464,7 @@ function Game() {
           />
         </MatchLoading>
       ) : entering ? (
-        <EnterPage tab={tab} back={stop} cards={cards} nick={p.nick === P.createProfile().nick ? "" : p.nick} career={fromCareer} />
+        <EnterPage tab={tab} back={stop} cards={cards} nick={p.nick === P.createProfile().nick ? "" : p.nick} career={fromCareer} playing={f} />
       ) : gate ? (
         <GateStop at={gate} cards={cards} career={f} />
       ) : mode === "convite" ? (

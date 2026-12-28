@@ -43,7 +43,7 @@ const FUNNEL_TYPES = new Set([
   // indicação e pedido de apoio no X: no máximo um punhado por pessoa
   'career_step',
   // da trava ao Pix, e os primeiros passos da carreira: um por clique, por cobrança ou por carreira
-  'paywall_cta_clicked', 'checkout_view', 'checkout_form_abandon', 'pix_charge_created',
+  'paywall_cta_clicked', 'checkout_view', 'checkout_form_abandon', 'checkout_cancel', 'pix_charge_created',
   'career_hub_opened', 'first_match_started', 'first_match_finished', 'week_2_reached',
   'invite_link', 'support_view', 'support_click', 'support_done', 'support_later',
   // apoio mensal de quem já é vitalício
@@ -275,6 +275,17 @@ export function trackPaywallCta(src: string, moment?: string): void {
 export function trackCheckoutView(): void {
   const at = origin();
   if (!seenOnce(`checkout_view:${at.from}`)) track('checkout_view', at);
+}
+/** A tela de compra apareceu. Ela não é uma oferta: conta como checkout, nunca como paywall_view. selling false: é a volta de um
+ *  pagamento, e ninguém está comprando de novo. */
+export function trackBuyPage(selling: boolean): void {
+  // O primeiro lugar que trouxe a pessoa até aqui vence.
+  setCheckoutSrc('v3-conta', true);
+  if (selling) trackCheckoutView();
+}
+/** Voltou da página do cartão sem pagar. A origem é a de quando saiu: a aba é a mesma. */
+export function trackCheckoutCancel(): void {
+  track('checkout_cancel', { ...origin(), method: 'stripe' });
 }
 /** Saiu da tela de compra sem gerar cobrança. typed: chegou a escrever um e-mail (o e-mail nunca vai). */
 export function trackCheckoutFormAbandon(secondsOpen: number, typed: boolean): void {

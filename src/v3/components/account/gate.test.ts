@@ -26,14 +26,14 @@ describe("a trava de pagamento", () => {
     ["online", { mode: "ut", tab: "online" }, true],
     ["online", { mode: "ut", tab: "elenco" }, false],
   ])("%s com %j: %s", (gate, where, stops) => expect(stopsAt(gate, at(where))).toBe(stops));
-  it("quem não tem a conta joga três campeonatos do Manager, e para depois do terceiro", () => {
+  it("quem não tem a conta joga cinco campeonatos do Manager, e para depois do quinto", () => {
     const stops = (manager: Whereabouts["manager"], tab = "hub") => stopsAt(CHOSEN, at({ mode: "carreira", tab, manager }));
-    expect([0, 1, 2, 3, 4].map((n) => stops(cups(n)))).toEqual([false, false, false, true, true]);
+    expect([0, 1, 2, 3, 4, 5, 6].map((n) => stops(cups(n)))).toEqual([false, false, false, false, false, true, true]);
     // A copa de domingo não gasta nenhum.
-    expect(stops(cups(2, true, 5))).toBe(false);
-    // O balanço do terceiro abre antes da trava; o resto da carreira, não.
-    expect(["hub", "balanco", "elenco", "mercado"].map((tab) => stops(cups(3, false), tab))).toEqual([false, false, true, true]);
-    expect([PLANS.free.cups, PLANS.paid.cups]).toEqual([3, Infinity]);
+    expect(stops(cups(4, true, 5))).toBe(false);
+    // O balanço do quinto abre antes da trava; o resto da carreira, não.
+    expect(["hub", "balanco", "elenco", "mercado"].map((tab) => stops(cups(5, false), tab))).toEqual([false, false, true, true]);
+    expect([PLANS.free.cups, PLANS.paid.cups]).toEqual([5, Infinity]);
   });
   it("nunca no meio de uma partida, nem fora do modo dela", () => {
     for (const gate of GATES) {

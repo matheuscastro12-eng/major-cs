@@ -9,6 +9,7 @@ import { oldSavesHere } from "./oldSaves";
 import { brl, inviteSeen, inviteSupport, readSupportNote, useSupportView } from "./support";
 import { openSupport } from "./ui";
 import { Was } from "./Price";
+import { useSeen } from "./useSeen";
 import "./account.css";
 
 const READ = "rtm-v3-saves-antigos";
@@ -28,14 +29,16 @@ export default function HubNotes({ has }: { /** Há algum save desta versão nes
     [old, tell] = useState(news),
     alone = has && !!up && ready && !account?.paid,
     note = useRef<HTMLParagraphElement>(null),
+    ask = useRef<HTMLParagraphElement>(null),
+    seen = useSeen(ask, alone),
     [read, hide] = useState(readSupportNote),
     // Só para quem já é vitalício e joga. Um aviso por vez: o dos saves antigos vem antes.
     cents = has && ready && !old && !read ? inviteSupport(account) : 0,
     enough = () => { hide(true); inviteSeen(); };
   useSupportView("hub", note, !!cents);
   useEffect(() => {
-    if (alone) trackPaywallView("v3-hub");
-  }, [alone]);
+    if (seen) trackPaywallView("v3-hub");
+  }, [seen]);
   return (
     <>
       {old && (
@@ -64,7 +67,7 @@ export default function HubNotes({ has }: { /** Há algum save desta versão nes
         </p>
       )}
       {alone && (
-        <p className="hub-note">
+        <p ref={ask} className="hub-note">
           <span>{t("account.onlyHere")}</span>
           <a className="second" href="#entrar/criar" onClick={() => trackPaywallCta("v3-hub")}><span>{t("offer.cloud")}{price && <> · <Was />{price}</>}</span></a>
           <a className="second" href="#convite">{t("invite.open")}</a>

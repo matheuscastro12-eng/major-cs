@@ -22,6 +22,7 @@ import EvolutionPanel, { Legends } from "./ut/EvolutionPanel";
 import Modes from "./ut/Modes";
 import type { Run } from "./ut/adapters";
 import { Message, RevealStage } from "./ut/UtParts";
+import ObjectivesPanel from "./ut/ObjectivesPanel";
 import PacksPanel from "./ut/PacksPanel";
 import { utRoute } from "./ut/pages";
 import RivalsPanel, { History } from "./ut/RivalsPanel";
@@ -130,6 +131,8 @@ export default function UT({
         <ArenaPanel key={view} s={s} set={set} run={run} record={record} start={view} />
       ) : tab === "historico" ? (
         <History s={s} />
+      ) : tab === "objetivos" ? (
+        <ObjectivesPanel s={s} run={run} />
       ) : tab === "totw" ? (
         <TotwPanel s={s} set={set} run={run} />
       ) : tab === "passe" ? (

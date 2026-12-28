@@ -93,9 +93,9 @@ type Reply = { status: number; body: Record<string, unknown> };
 const no = (status: number, error: string): Reply => ({ status, body: { error } });
 
 /** O que a própria pessoa faz com o apoio. Cancelar e ver o estado funcionam mesmo com o convite desligado. */
-export async function supporterAction(sql: Sql, stripe: Stripe, action: string, email: string, origin: unknown): Promise<Reply> {
+export async function supporterAction(sql: Sql, stripe: Stripe, action: string, email: string, origin: unknown, locale?: unknown): Promise<Reply> {
   const now = async (extra = {}): Promise<Reply> => ({ status: 200, body: { supporter: await supporterOf(sql, email), ...extra } });
-  if (action === 'supporterCheckout') return checkout(sql, stripe, email, origin, now);
+  if (action === 'supporterCheckout') return checkout(sql, stripe, email, origin, locale, now);
   const customer = await customerOf(sql, email);
   if (!customer) return now();
   const subs = await syncSupporter(sql, stripe, customer);
@@ -119,7 +119,7 @@ export async function supporterAction(sql: Sql, stripe: Stripe, action: string, 
   return now();
 }
 
-async function checkout(sql: Sql, stripe: Stripe, email: string, origin: unknown, now: (extra?: object) => Promise<Reply>): Promise<Reply> {
+async function checkout(sql: Sql, stripe: Stripe, email: string, origin: unknown, locale: unknown, now: (extra?: object) => Promise<Reply>): Promise<Reply> {
   const account = await sql`SELECT nick FROM rtm_accounts WHERE email=${email} AND paid`;
   if (!account.length) return no(403, 'O apoio mensal é para quem já tem a conta vitalícia.');
   if (!supporterOffer()) return no(503, 'O apoio mensal ainda não está disponível.');
@@ -146,11 +146,10 @@ async function checkout(sql: Sql, stripe: Stripe, email: string, origin: unknown
       ON CONFLICT (email) DO UPDATE SET customer_id = s.customer_id RETURNING customer_id`;
     customer = String(row.customer_id);
   }
-  const base = checkoutBase(origin), metadata = { kind: SUPPORTER_KIND };
+  const base = checkoutBase(origin), metadata = { kind: SUPPORTER_KIND }, { adaptive_pricing, locale: language } = stripeBrlPresentation(locale);
   const session = await stripe.checkout.sessions.create({
     // payment_intent_data não existe em assinatura: vão só a moeda sem conversão e o idioma
-    adaptive_pricing: stripeBrlPresentation.adaptive_pricing,
-    locale: stripeBrlPresentation.locale,
+    adaptive_pricing, locale: language,
     mode: 'subscription',
     payment_method_types: ['card'],
     customer,

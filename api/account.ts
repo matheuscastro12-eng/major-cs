@@ -42,8 +42,8 @@ import { exportReferrals, giveAccount, inviteStatus, openInvite, recordReferral,
 // [preço] cobrança de cartão da vitalícia (signup, login e checkout): Checkout
 // Session com o preço de agora; Stripe ausente ou com erro → Payment Link legado.
 // null: na promoção o link legado cobraria outro valor, então não há cartão.
-async function safeCheckoutUrl(email: string, origin: unknown): Promise<string | null> {
-  try { return await accountCheckoutUrl(email, origin); } catch { /* segue para o link legado */ }
+async function safeCheckoutUrl(email: string, origin: unknown, locale: unknown): Promise<string | null> {
+  try { return await accountCheckoutUrl(email, origin, locale); } catch { /* segue para o link legado */ }
   try { return legacyCheckoutUrl(email); } catch (e) { console.error('[checkout]', e instanceof Error ? e.message : e); return null; }
 }
 import { loadAccountSummary } from '../server/account-summary.js';
@@ -430,7 +430,7 @@ export default async function handler(
       }
     } catch { /* colunas ainda não migradas: segue sem atribuição */ }
     await recordReferral(sql, email, body.invite);
-    const url = await safeCheckoutUrl(email, body.origin);
+    const url = await safeCheckoutUrl(email, body.origin, body.locale);
     if (url) await holdPending(email);
     res.status(200).json({ token: issueAccountToken(email, passHash), email, nick, paid: false, pending: true, founder: false, founderNo: null, admin: false, url });
     return;
@@ -458,8 +458,9 @@ export default async function handler(
       paidEmail: paidEm.length > 0,
       pending: pend.length ? { setup: isSetupHash(pend[0].pass_hash), sameKey: setupKeyMatches(pend[0].pass_hash, setupKey, verifyPw), ageSec: Number(pend[0].age ?? 0), heldSec: pend[0].held == null ? null : Number(pend[0].held) } : null,
     });
-    if (decision === 'login') { res.status(409).json({ error: 'Esse e-mail já tem conta. Entre com a sua senha (ou use "Esqueci minha senha").', login: true }); return; }
-    if (decision === 'busy') { res.status(409).json({ error: 'Já tem um pagamento em andamento com esse e-mail em outro aparelho. Termine por lá ou tente de novo mais tarde.' }); return; }
+    // reason: o que o painel conta. login continua indo nos dois primeiros: é o que as abas abertas antes deste campo entendem.
+    if (decision === 'login') { res.status(409).json({ error: 'Esse e-mail já tem conta. Entre com a sua senha (ou use "Esqueci minha senha").', login: true, reason: acc.length ? 'ja-tem-conta' : 'ja-pago' }); return; }
+    if (decision === 'busy') { res.status(409).json({ error: 'Já tem um pagamento em andamento com esse e-mail em outro aparelho. Termine por lá ou tente de novo mais tarde.', reason: 'pagamento-aberto' }); return; }
     // mesma chave (reabriu o modal): mantém o pendente como está
     let setupHash = pend.length ? String(pend[0].pass_hash) : '';
     if (!pend.length || !setupKeyMatches(pend[0].pass_hash, setupKey, verifyPw)) {
@@ -515,7 +516,7 @@ export default async function handler(
     if (!r.length || !verifyPw(password, String(r[0].pass_hash))) { res.status(401).json({ error: 'E-mail ou senha incorretos.' }); return; }
     await ensureReference(email);
     const paid = await resolvePaid(email, Boolean(r[0].paid), true);
-    if (!paid) { res.status(403).json({ error: 'Esta conta ainda não foi ativada. Finalize o pagamento do save na nuvem.', url: await safeCheckoutUrl(email, body.origin) }); return; }
+    if (!paid) { res.status(403).json({ error: 'Esta conta ainda não foi ativada. Finalize o pagamento do save na nuvem.', url: await safeCheckoutUrl(email, body.origin, body.locale) }); return; }
     res.status(200).json({ token: issueAccountToken(email, r[0].pass_hash), email, nick: r[0].nick, paid: true, ...(await founderOf(email)) });
     return;
   }
@@ -678,7 +679,7 @@ export default async function handler(
     if (!em) { res.status(401).json({ error: 'Sessão inválida.' }); return; }
     if (await limited('supporter', em)) return;
     try {
-      const r = await supporterAction(sql, stripeClient(), action, em, body.origin);
+      const r = await supporterAction(sql, stripeClient(), action, em, body.origin, body.locale);
       res.status(r.status).json(r.body);
     } catch (error) {
       console.error('supporter_failed', action, error instanceof Error ? error.message : error);
@@ -730,7 +731,7 @@ export default async function handler(
     await recordReferral(sql, em, body.invite); // cadastro feito antes de abrir o link do amigo
     await holdPending(em);
     // [preço] sessão dinâmica com o preço de agora; falha no Stripe → Payment Link legado (fora da promoção).
-    const url = await safeCheckoutUrl(em, body.origin);
+    const url = await safeCheckoutUrl(em, body.origin, body.locale);
     if (!url) { res.status(502).json({ error: 'O cartão não respondeu. Tente de novo ou pague no Pix.', ...accountPriceOut() }); return; }
     res.status(200).json({ paid: false, ...accountPriceOut(), url });
     return;
@@ -891,7 +892,7 @@ export default async function handler(
     } catch { /* colunas ainda não migradas: segue sem atribuição */ }
     try {
       const session = await stripeClient().checkout.sessions.create({
-        ...stripeBrlPresentation, // [paywall] BRL sem conversão, pt-BR, "ROAD TO MAJOR" na fatura
+        ...stripeBrlPresentation(body.locale), // [paywall] BRL sem conversão, idioma de quem paga, "ROAD TO MAJOR" na fatura
         mode: 'payment',
         customer_email: em,
         client_reference_id: corr,
@@ -1048,7 +1049,7 @@ export default async function handler(
     await sql`INSERT INTO rtm_coin_orders (correlation_id, email, tier, coins, cents, method) VALUES (${corr}, ${em}, ${tier}, 0, ${PASS_PRICE_CENTS}, 'stripe') ON CONFLICT (correlation_id) DO NOTHING`;
     try {
       const session = await stripeClient().checkout.sessions.create({
-        ...stripeBrlPresentation, // [paywall] BRL sem conversão, pt-BR, "ROAD TO MAJOR" na fatura
+        ...stripeBrlPresentation(body.locale), // [paywall] BRL sem conversão, idioma de quem paga, "ROAD TO MAJOR" na fatura
         mode: 'payment',
         customer_email: em,
         client_reference_id: corr,

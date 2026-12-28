@@ -14,6 +14,7 @@ import { arrive } from "../motion/screen";
 import Portrait from "../PlayerJerseyPortrait";
 import { mapName, num, pct, photoFirst, roleName, ROLES, signed, type Run } from "./adapters";
 import { PlayButton } from "./CompetitivePanel";
+import DebutTrail from "./DebutTrail";
 import Foil from "./Foil";
 import Fresh, { FRESH_MS } from "./Fresh";
 import { lastVisit, noteVisit } from "./lastVisit";
@@ -578,8 +579,8 @@ function Week({ s, now }: Pick<Club, "s" | "now">) {
             )}
           </small>
         </a>
-        <a href="#ut/passe">
-          <b>{t("ut.pass.missions")}</b>
+        <a href="#ut/objetivos">
+          <b>{t("ut.objectives.tab")}</b>
           <span className="uth-missions">
             {missions.map((m) => (
               <span key={m.id} data-done={m.done || undefined}>
@@ -701,6 +702,7 @@ export default function Casa({ s, run }: { s: U.UtState; run: Run }) {
   }, [key]);
   return (
     <div className="uth">
+      <DebutTrail s={s} run={run} />
       <Stage ref={stage} step={step} title={titleOf(step)} s={s} run={run} now={now} />
       {others.length > 0 && (
         <Fresh key={key} className="uth-next">

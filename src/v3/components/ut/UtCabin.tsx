@@ -1,5 +1,6 @@
 import { useRef, useEffect, type ReactNode } from "react";
 import { dueRewards, waitingCapsules, waitingPacks } from "../../engine/ut/home";
+import { claimableObjectivesCount } from "../../engine/ut/objectives";
 import type { UtDue } from "../../engine/ut/home";
 import type { UtState } from "../../engine/ut/types";
 import { Icon } from "../CsIcons";
@@ -13,7 +14,7 @@ const PAYS_AT: Record<UtDue["id"], string> = { RIVALS: "online", CHECKPOINT: "on
 /** Quanto espera um toque em cada página: prêmio ganho, pack e cápsula fechados. */
 function waitingAt(s: UtState): Record<string, number> {
   const sum = (list: [string, number][]) => list.reduce((n, [, k]) => n + k, 0),
-    at: Record<string, number> = { packs: sum(waitingPacks(s)), capsulas: sum(waitingCapsules(s)) };
+    at: Record<string, number> = { packs: sum(waitingPacks(s)), capsulas: sum(waitingCapsules(s)), objetivos: claimableObjectivesCount(s) };
   for (const { id } of dueRewards(s)) at[PAYS_AT[id]] = (at[PAYS_AT[id]] ?? 0) + 1;
   return at;
 }

@@ -139,6 +139,12 @@ export {
   PREMIUM_PASS_PRICE, PREMIUM_XP_BONUS, premiumPassStoreValue, SEASON_MILESTONES, seasonEndsAt, unlockPremiumPass, SEASON_PASS_LEVELS, SEASON_PASS_TIERS, seasonOf, seasonPassLevel, UT_MISSIONS, XP_PER_LEVEL,
 } from './seasonPass.ts';
 export type * from './seasonPass.ts';
+import { recordObjectiveSquad } from './objectives.ts';
+export {
+  claimAllObjectives, claimableObjectivesCount, claimDebutStep, claimObjective, DEBUT_STEPS,
+  getDebutTrail, getObjectives, getObjectivesState, setDebutTrailDismissed, UT_OBJECTIVES,
+} from './objectives.ts';
+export type * from './objectives.ts';
 export {
   cosmeticSticker, equipUtCosmetic, getEquippedCosmetics, getProfileBanner, getUtCosmetic, ownsCosmetic, unlockUtCosmetic, UT_COSMETICS, UT_PREMIUM_COSMETICS, viewmodelCosmetics,
 } from './cosmetics.ts';
@@ -264,7 +270,7 @@ export function setSquadCard(state: UtState, slot: PlayerRole, cardId: string | 
   squad[slot] = cardId;
   const twin = PLAYER_ROLES.some((r) => r !== slot && squad[r] && state.clubCards.find((c) => c.id === squad[r])?.playerId === card.playerId);
   if (twin) return fail(state, `${card.nick} já está no quinteto em outra versão.`);
-  return { state: { ...state, activeSquad: squad }, ok: true, message: `${card.nick} é titular.` };
+  return { state: recordObjectiveSquad({ ...state, activeSquad: squad }), ok: true, message: `${card.nick} é titular.` };
 }
 
 /** Química de CS do quinteto atual, com notas, avisos e bônus prontos para a tela. */
@@ -282,7 +288,7 @@ export function setCoach(state: UtState, coachId: string | null): UtResult {
   const coach = findCoach(coachId);
   if (coachId !== null && !coach) return fail(state, 'Coach desconhecido.');
   if (coach && !UT_COACHES.includes(coach) && !state.unlockedCoaches?.includes(coach.id)) return fail(state, `${coach.nick} só assina por DME.`);
-  return { state: { ...state, coachId: coach?.id }, ok: true, message: coach ? `${coach.nick} assume a prancheta.` : 'Sem coach.' };
+  return { state: recordObjectiveSquad({ ...state, coachId: coach?.id }), ok: true, message: coach ? `${coach.nick} assume a prancheta.` : 'Sem coach.' };
 }
 
 /** O quinteto de hoje contra este adversário, para ler a chance antes de abrir a partida. Sem mapa, o veto ainda decide. */
@@ -318,7 +324,10 @@ export function autoBuildSquad(state: UtState, goal: 'FORCA' | 'QUIMICA' = 'FORC
   const today = getActiveSquad(state);
   const gain = squadProblem(today) ? null : evenPoints(squadPower(squad, context) - squadPower(today, context));
   return {
-    state: { ...state, activeSquad: Object.fromEntries(PLAYER_ROLES.map((r, i) => [r, squad[i].id])) as UtSquad }, ok: true,
+    state: (() => {
+      const built = { ...state, activeSquad: Object.fromEntries(PLAYER_ROLES.map((r, i) => [r, squad[i].id])) as UtSquad };
+      return now === null ? built : recordObjectiveSquad(built, now);
+    })(), ok: true,
     message: goal === 'QUIMICA' ? `Quinteto com química ${lineup(squad)}/100.`
       : gain === null ? 'Quinteto completo.'
         : gain > 0 ? `Quinteto novo: +${decimalText(gain, 1)} pts de chance num jogo parelho.` : 'Este já é o quinteto mais forte do clube.',

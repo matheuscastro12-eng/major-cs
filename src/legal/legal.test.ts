@@ -14,12 +14,12 @@ const words = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' 
 const article = (html: string) => /<article>([\s\S]*?)<\/article>/.exec(html)![1]
 
 describe('páginas jurídicas', () => {
-  // Resumo do texto publicado: as três páginas de 27 de dezembro de 2026 (três campeonatos grátis, Woovi, indicação de amigos e lançamento só com a carreira, a pedido do Matheus). É contrato com quem pagou:
+  // Resumo do texto publicado: as três páginas de 27 de dezembro de 2026 (cinco campeonatos grátis, Woovi, indicação de amigos e lançamento só com a carreira, a pedido do Matheus). É contrato com quem pagou:
   // se este teste quebrar, o texto mudou, e a mudança precisa da aprovação do dono e de data nova.
   it.each<[LegalKind, string]>([
-    ['terms', '34afd538ee1bb715c6f4621dd4bcd70de848f0f20a92b583fa0c5809e52cf8fe'],
-    ['privacy', '3f60ad6440d0c98a93b8a29468e873260f5e8b01e1a3f84ae4682fe3a0a82c9a'],
-    ['refund', '7a20660f4dfeefe70c09211b8a6db56c39b929812360465da5bd19fd989d9854'],
+    ['terms', '5aaec2c4920a1e761f5eae0ac58f608c875fbf50bcfd03dfd4c6b517537fa397'],
+    ['privacy', 'a55528d10cbb6e4eede9d4d836c9918c1b1fed4f73c8c8156e15bb21a56d2e2e'],
+    ['refund', '15440e0ef7dd7f09f3979ff1070c0ca711729c86c4928e4fa2a3de4f94962847'],
   ])('%s: o texto é o aprovado, palavra por palavra', (kind, sum) => {
     expect(createHash('sha256').update(words(article(page(kind)))).digest('hex')).toBe(sum)
   })
@@ -36,7 +36,7 @@ describe('páginas jurídicas', () => {
 
   it('os textos dizem o que o jogo faz: a trava, a Woovi no Pix e a indicação', () => {
     const terms = words(page('terms')), privacy = words(page('privacy'))
-    expect(terms).toContain('os três primeiros campeonatos são gratuitos')
+    expect(terms).toContain('os cinco primeiros campeonatos são gratuitos')
     expect(terms).toContain('8 dias depois do segundo pagamento')
     expect(terms).not.toMatch(/Não existe compra obrigatória, conteúdo jogável exclusivo/)
     expect(privacy).toContain('a Woovi processa o Pix e o Stripe processa o cartão')

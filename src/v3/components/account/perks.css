@@ -76,3 +76,13 @@ a > .price-was { font: inherit; }
   .fm-sidebar .fm-saves a { justify-content: center; padding: 0; }
   .fm-sidebar .fm-saves a > span, .fm-sidebar .fm-saves a + a { display: none; }
 }
+
+/* A janela entre um campeonato grátis e o outro. */
+.fm-shell dialog.cup-break { width: min(480px, calc(100vw - 24px)); padding: 24px; border-radius: 6px; }
+.fm-shell .cup-break h2 { margin: 16px 0 8px; padding: 0; border: 0; color: var(--white); font: 800 36px/38px var(--display); text-wrap: balance; }
+.fm-shell .cup-break > p:not(.offer-free, .perk-price, .promo-note) { margin: 0 0 16px; color: var(--gray); font: 400 16px/24px var(--sans); }
+.fm-shell .cup-break :is(.offer-free, .perk-price) { margin: 0; }
+.fm-shell .cup-break .perk-price { font: 500 14px/20px var(--sans); }
+.cup-break-acts { display: grid; gap: 8px; margin-top: 20px; }
+.fm-shell .cup-break-acts .fm-cta { justify-content: center; min-height: 52px; text-align: center; }
+.fm-shell .cup-break-acts button { min-height: 48px; border: 1px solid var(--control-edge); border-radius: 4px; background: none; color: var(--white); font: 600 15px/20px var(--sans); }

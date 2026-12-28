@@ -32,11 +32,11 @@ export const en: Words = {
 
   nav: { career: 'Career', teams: 'Teams', cups: 'Tournaments', play: 'Play', trail: 'You are in', pages: 'Pages', languages: 'Languages' },
   independent: 'Road to Major is an independent game, not affiliated with Valve, HLTV, or the organizers, clubs and players mentioned. Rankings, rosters and calendar are the ones in the game.',
-  free: 'Runs in your browser, nothing to install. The first 3 tournaments are free, no account needed.',
+  free: 'Runs in your browser, nothing to install. The first 5 tournaments are free, no account needed.',
 
   club: {
     title: (name) => `${name}: CS2 roster and tournaments · Road to Major`,
-    description: (name, rank, known) => `Manage ${name} in Road to Major, a CS2 manager game in your browser. Ranked ${nth(rank)} in the game, with ${list(known)}. 3 free tournaments.`,
+    description: (name, rank, known) => `Manage ${name} in Road to Major, a CS2 manager game in your browser. Ranked ${nth(rank)} in the game, with ${list(known)}. 5 free tournaments.`,
     intro: (name, rank, clubs, goal) => `${name} starts the career ranked ${nth(rank)} of the ${clubs} clubs in the game. What the board asks for: ${goal}.`,
     play: (name) => `Manage ${name}`,
     journey: (href) => `You can also start from the <a href="${href}">Brazil Journey</a>, with South American clubs only and the Major as the destination.`,
@@ -122,7 +122,7 @@ export const en: Words = {
 
   career: {
     title: 'Career mode: coach a CS2 club to the Major · Road to Major',
-    description: (n) => `Pick one of ${n} clubs, train, sign players, run the map veto and reach the Major. A CS2 manager in your browser, with 3 free tournaments.`,
+    description: (n) => `Pick one of ${n} clubs, train, sign players, run the map veto and reach the Major. A CS2 manager in your browser, with 5 free tournaments.`,
     kicker: 'Career mode',
     h1: 'Run a CS2 club',
     intro: 'You are the coach: you pick the five, plan the week, run the veto and answer for the results. The destination is the Major.',
@@ -151,7 +151,7 @@ export const en: Words = {
     seasonText: (field, majors) => `Winning earns ranking points, and the ranking opens bigger tournaments. The top ${field} are invited to each Major: ${list(majors)}. Everyone else climbs through the lower tiers or a qualifier.`,
     allCups: (n) => `See all ${n} tournaments and the calendar`,
     free: 'Free to start',
-    freeText: 'The first 3 tournaments are free with no account, and your career is saved in your browser. After that, the game asks for the lifetime account: a single payment, no subscription, with up to five saved careers, cloud saves, your club\'s colors and the full history of your career. It tells you beforehand, and your career stays saved.',
+    freeText: 'The first 5 tournaments are free with no account, and your career is saved in your browser. After that, the game asks for the lifetime account: a single payment, no subscription, with up to five saved careers, cloud saves, your club\'s colors and the full history of your career. It tells you beforehand, and your career stays saved.',
     terms: 'Read the terms (in Portuguese)',
     clubs: 'Top clubs',
     clubsNote: 'The highest ranked clubs when the game begins.',
@@ -180,13 +180,13 @@ export const en: Words = {
     majorsText: (field) => `The top ${field} clubs in the ranking are invited to each one:`,
     questions: 'Questions',
     faq: [
-      ['Is it free?', 'The first 3 tournaments are free and need no account. To keep going after that, there is a lifetime account: one payment, no subscription.'],
+      ['Is it free?', 'The first 5 tournaments are free and need no account. To keep going after that, there is a lifetime account: one payment, no subscription.'],
       ['Do I need to download anything?', 'No. The game runs in the browser, on a computer or a phone.'],
       ['Do I need Counter-Strike 2 installed?', 'No. You are the coach, not the player: you make the decisions, and your team plays the match.'],
       ['Is my progress saved?', 'Yes, in your browser. With the lifetime account it is also saved to the cloud and opens on any device.'],
       ['Which languages does it have?', 'Ten: English, Spanish, Portuguese (Brazil and Portugal), French, German, Russian, Kazakh, Chinese and Japanese.'],
     ],
     about: 'A Counter-Strike 2 manager game in the browser: run a club, train, sign players, run the map veto and compete for the Major.',
-    offer: 'Three Career tournaments, no account',
+    offer: 'Five Career tournaments, no account',
   },
 }

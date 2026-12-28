@@ -8,6 +8,7 @@ import type { ChemistryContext } from './chemistry.ts';
 import { DIVISION_THRESHOLDS, UT_DIVISIONS } from './divisions.ts';
 import type { UtMatchLine } from './performance.ts';
 import { recordRivalsResult } from './rivals.ts';
+import { recordObjectiveMatch } from './objectives.ts';
 import { recordPassMatch } from './seasonPass.ts';
 import type { UtCard, UtDivision, UtMatchRecord, UtState } from './types.ts';
 
@@ -51,7 +52,7 @@ export function recordMatch(state: UtState, record: UtMatchRecord, progress: Mat
   // Desistir não rende progresso.
   if (!progress || (record.forfeit && !won)) return { state: next, upgrades: [] };
   const report = { matchId: record.id, mapId: record.mapId, won, lines: progress.lines };
-  const passed = recordPassMatch(next, record.mode, report, progress.now);
+  const passed = recordObjectiveMatch(recordPassMatch(next, record.mode, report, progress.now), record.mode, won, progress.now);
   const ranked = record.mode === 'PVP' || record.mode === 'RIVALS' ? recordRivalsResult(passed, won, progress.now) : passed;
   const { state: evolved, upgrades } = recordEvoMatchProgress(ranked, report);
   return { state: { ...evolved, clubCards: logMatch(evolved.clubCards, record, progress.lines) }, upgrades };
