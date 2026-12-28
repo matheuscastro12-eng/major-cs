@@ -56,7 +56,7 @@ beforeEach(async () => {
 function fiveTemplates(offset: number): string[] {
   const roles = ['IGL', 'AWP', 'ENTRY', 'LURKER', 'ANCHOR'] as const;
   return roles.map((role) => {
-    const pool = UT_CARD_CATALOG.filter((t) => t.role === role);
+    const pool = UT_CARD_CATALOG.filter((t) => t.rarity === 'BASE' && t.overall <= 80 && t.role === role);
     return pool[offset % pool.length].templateId;
   });
 }
@@ -80,7 +80,7 @@ describe('clube autoritativo e anti-cheat do Road to Ultimate', () => {
       ownedCards: owned.map((templateId, i) => ({ id: `${templateId}~${i + 1}`, templateId })),
       activeSquad: owned.map((templateId, i) => `${templateId}~${i + 1}`),
     });
-    expect(boot.coins).toBeLessThanOrEqual(5_000);
+    expect(boot.coins).toBeLessThanOrEqual(85_000);
     expect(boot.elo).toBe(1000);
 
     // Tentar escalar carta que não pertence à conta é recusado tanto em updateLineup quanto no online.

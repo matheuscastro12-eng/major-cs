@@ -1,17 +1,28 @@
 // Clube autoritativo do Road to Ultimate no Postgres (rtm_ult_clubs e rtm_ult_matches).
 // Autentica pela sessão oficial de rtm_accounts (server/session.ts), valida propriedade de cartas,
-// reconstrói bônus de EVO pelo catálogo e grava resultados oficiais de Rivals, Weekend Major e Draft.
+// reconstrói bônus de EVO pelo catálogo, rola packs e Draft no servidor e grava resultados oficiais
+// de Rivals, Weekend Major, Draft, Objetivos e Trilha de Estreia.
+import { randomBytes, randomInt } from 'node:crypto';
+import { makeRng, shuffle } from '../src/engine/rng.ts';
+import { PLAYER_ROLES } from '../src/v3/data/realTeams.ts';
 import { applyEvoToCard } from '../src/v3/engine/ut/cardEvo.ts';
-import { averageOverall, cardFromId, computeUtChemistry, squadProblem } from '../src/v3/engine/ut/cards.ts';
+import {
+  averageOverall, cardFromId, computeUtChemistry, createUtCard, PRINT_RUN, squadProblem, UT_CARD_CATALOG,
+} from '../src/v3/engine/ut/cards.ts';
 import { computeCsChemistry, findCoach } from '../src/v3/engine/ut/chemistry.ts';
 import { DIVISION_THRESHOLDS, UT_DIVISIONS } from '../src/v3/engine/ut/divisions.ts';
-import { DRAFT_ENTRY_COINS, DRAFT_REWARDS } from '../src/v3/engine/ut/draft.ts';
+import { DRAFT_CHOICES, DRAFT_ENTRY_COINS, DRAFT_REWARDS } from '../src/v3/engine/ut/draft.ts';
+import { DEBUT_STEPS, UT_OBJECTIVES } from '../src/v3/engine/ut/objectives.ts';
+import type { DebutStepId } from '../src/v3/engine/ut/objectives.ts';
 import type { OnlineClub, OnlineOpponent } from '../src/v3/engine/ut/protocol.ts';
 import { verifyOnlineClub } from '../src/v3/engine/ut/pvp.ts';
 import type { VerifiedClub } from '../src/v3/engine/ut/pvp.ts';
 import { RIVALS_STREAK_FROM, RIVALS_STREAK_MULTIPLIER } from '../src/v3/engine/ut/rivals.ts';
+import { starterCards, starterCores } from '../src/v3/engine/ut/starters.ts';
+import { getUtPack, rollPack } from '../src/v3/engine/ut/store.ts';
 import { swissWindow } from '../src/v3/engine/ut/swiss.ts';
-import type { UtCard, UtDivision } from '../src/v3/engine/ut/types.ts';
+import { weekOf } from '../src/v3/engine/ut/totw.ts';
+import type { UtCard, UtDivision, UtPackId } from '../src/v3/engine/ut/types.ts';
 import { WEEKEND_MAJOR_MATCHES, weekendMajorTier } from '../src/v3/engine/ut/weekendMajor.ts';
 import type { RateSql } from './rate-limit.ts';
 import { sessionEmail } from './session.js';
@@ -49,11 +60,29 @@ export interface ServerDraftState {
   claimed: boolean;
 }
 
+export type ServerDraftOffers = Record<string, string[]>;
+
 export interface ServerWeeklyTargets {
   week: string;
   wins: number;
   matches: number;
   points: number;
+}
+
+export interface ServerProgressionState {
+  day?: string;
+  week?: string;
+  dailyClaimed?: string[];
+  weeklyClaimed?: string[];
+  milestoneClaimed?: string[];
+  dailyProgress?: Record<string, number>;
+  weeklyProgress?: Record<string, number>;
+  debutClaimed?: DebutStepId[];
+  packsOpened?: number;
+  rivalsPlayed?: number;
+  totalWins?: number;
+  passXp?: number;
+  unopenedPacks?: Partial<Record<UtPackId, number>>;
 }
 
 export interface AuthoritativeClubSnapshot {
@@ -71,7 +100,9 @@ export interface AuthoritativeClubSnapshot {
   activeSquad: string[];
   weekendState: ServerWeekendState | null;
   draftState: ServerDraftState | null;
+  draftOffers: ServerDraftOffers | null;
   weeklyTargets: ServerWeeklyTargets | null;
+  progressionState: ServerProgressionState;
   version: number;
 }
 
@@ -85,8 +116,11 @@ export interface AuthoritativeMatchUpdate {
   draftState: ServerDraftState | null;
 }
 
-const STARTER_COINS_CAP = 5_000;
-const MAX_OWNED_BOOTSTRAP = 40;
+/** Teto de moedas no primeiro bootstrap (alinha com STARTING_COINS de utEngine.ts). */
+export const STARTER_COINS_CAP = 85_000;
+/** Máximo de cartas aceitas do cliente no primeiro bootstrap (todas precisam ser BASE <= 80 OVR). */
+const MAX_OWNED_BOOTSTRAP = 12;
+const MAX_STARTER_OVR = 80;
 const MAX_CARD_ID = 80;
 
 const cleanText = (value: unknown, max: number): string => (typeof value === 'string'
@@ -104,8 +138,13 @@ const parseJson = <T>(raw: unknown, fallback: T): T => {
   return raw as T;
 };
 
+const dayOf = (now: number) => new Date(now).toISOString().slice(0, 10);
 const baseTemplateOf = (id: string): string => id.split('~')[0] ?? id;
 const cardFromTemplateOrId = (id: string): UtCard | null => cardFromId(id.includes('~') ? id : `${id}~1`);
+
+function cryptoSeed(): number {
+  return randomBytes(4).readUInt32BE(0) || 1;
+}
 
 function divisionForPoints(points: number): UtDivision {
   let div: UtDivision = 'DIV_10';
@@ -122,6 +161,29 @@ export function reconstructOwnedCard(record: OwnedCardRecord): UtCard | null {
   if (!base) return null;
   const withId: UtCard = { ...base, id: typeof record.id === 'string' && record.id.length <= MAX_CARD_ID ? record.id : base.id };
   return record.evo ? applyEvoToCard(withId, record.evo) : withId;
+}
+
+function normalizeProgression(raw: ServerProgressionState | null | undefined, now: number): Required<ServerProgressionState> {
+  const day = dayOf(now);
+  const week = weekOf(now);
+  const prev = raw ?? {};
+  const sameDay = prev.day === day;
+  const sameWeek = prev.week === week;
+  return {
+    day,
+    week,
+    dailyClaimed: sameDay && Array.isArray(prev.dailyClaimed) ? [...prev.dailyClaimed] : [],
+    weeklyClaimed: sameWeek && Array.isArray(prev.weeklyClaimed) ? [...prev.weeklyClaimed] : [],
+    milestoneClaimed: Array.isArray(prev.milestoneClaimed) ? [...prev.milestoneClaimed] : [],
+    dailyProgress: sameDay && prev.dailyProgress ? { ...prev.dailyProgress } : {},
+    weeklyProgress: sameWeek && prev.weeklyProgress ? { ...prev.weeklyProgress } : {},
+    debutClaimed: Array.isArray(prev.debutClaimed) ? [...prev.debutClaimed] : [],
+    packsOpened: Math.max(0, Math.round(Number(prev.packsOpened) || 0)),
+    rivalsPlayed: Math.max(0, Math.round(Number(prev.rivalsPlayed) || 0)),
+    totalWins: Math.max(0, Math.round(Number(prev.totalWins) || 0)),
+    passXp: Math.max(0, Math.round(Number(prev.passXp) || 0)),
+    unopenedPacks: prev.unopenedPacks && typeof prev.unopenedPacks === 'object' ? { ...prev.unopenedPacks } : {},
+  };
 }
 
 function rowToSnapshot(row: Record<string, unknown>): AuthoritativeClubSnapshot {
@@ -144,7 +206,9 @@ function rowToSnapshot(row: Record<string, unknown>): AuthoritativeClubSnapshot 
     activeSquad: parseJson<string[]>(row.active_squad, []),
     weekendState: parseJson<ServerWeekendState | null>(row.weekend_state, null),
     draftState: parseJson<ServerDraftState | null>(row.draft_state, null),
+    draftOffers: parseJson<ServerDraftOffers | null>(row.draft_offers, null),
     weeklyTargets: parseJson<ServerWeeklyTargets | null>(row.weekly_targets, null),
+    progressionState: parseJson<ServerProgressionState>(row.progression_state, {}),
     version: Math.max(1, Math.round(Number(row.version) || 1)),
   };
 }
@@ -166,18 +230,44 @@ export async function loadAuthoritativeClub(sql: RateSql, email: string): Promis
   }
 }
 
-function sanitizeOwnedCards(input: unknown): OwnedCardRecord[] {
+/** Gera 10 cartas iniciais legítimas no servidor caso o cliente não envie um kit inicial válido. */
+function generateServerStarterKit(): { ownedCards: OwnedCardRecord[]; activeSquad: string[]; coachId: string | null } {
+  const rng = makeRng(cryptoSeed());
+  const cores = starterCores(cryptoSeed());
+  const core = cores[0];
+  if (!core) {
+    const fallback = PLAYER_ROLES.map((role, i) => {
+      const tpl = UT_CARD_CATALOG.find((c) => c.rarity === 'BASE' && c.role === role && c.overall <= MAX_STARTER_OVR)!;
+      return { id: `${tpl.templateId}~s${i + 1}`, templateId: tpl.templateId };
+    });
+    return { ownedCards: fallback, activeSquad: fallback.map((c) => c.id), coachId: null };
+  }
+  const templates = starterCards(core, rng);
+  const ownedCards = templates.map((t, i) => ({ id: `${t.templateId}~s${i + 1}`, templateId: t.templateId }));
+  return { ownedCards, activeSquad: ownedCards.slice(0, 5).map((c) => c.id), coachId: core.coach.id };
+}
+
+/**
+ * Sanitiza cartas no primeiro bootstrap: só aceita cartas iniciais legítimas (raridade BASE e overall <= 80).
+ * Cartas de raridade alta (DESTAQUE, MVP EVENTO, MAJOR FOIL, LENDA) são rejeitadas para impedir injeção.
+ */
+function sanitizeStarterOwnedCards(input: unknown): OwnedCardRecord[] {
   if (!Array.isArray(input)) return [];
   const out: OwnedCardRecord[] = [];
   const seen = new Set<string>();
+  const seenPlayers = new Set<string>();
   for (const item of input.slice(0, MAX_OWNED_BOOTSTRAP)) {
     if (!item || typeof item !== 'object') continue;
     const raw = item as Partial<OwnedCardRecord>;
     const templateId = typeof raw.templateId === 'string' ? raw.templateId.slice(0, MAX_CARD_ID) : '';
-    if (!templateId || !cardFromTemplateOrId(templateId)) continue;
+    if (!templateId) continue;
+    const card = cardFromTemplateOrId(templateId);
+    if (!card || card.rarity !== 'BASE' || card.overall > MAX_STARTER_OVR) continue;
+    if (seenPlayers.has(card.playerId)) continue;
     const id = typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim().slice(0, MAX_CARD_ID) : `${templateId}#${out.length + 1}`;
     if (seen.has(id)) continue;
     seen.add(id);
+    seenPlayers.add(card.playerId);
     // No bootstrap inicial nenhuma EVO vem pronta do cliente: EVOs só avançam no servidor.
     out.push({ id, templateId });
   }
@@ -202,12 +292,26 @@ export async function bootstrapAuthoritativeClub(
 
   const clubName = cleanText(input.clubName, 24) || 'Meu Clube';
   const clubTag = cleanText(input.clubTag, 5).toUpperCase() || 'CLB';
-  const coachId = findCoach(typeof input.coachId === 'string' ? input.coachId : null)?.id ?? null;
-  const coins = Math.max(0, Math.min(STARTER_COINS_CAP, Math.round(Number(input.coins) || 0)));
-  const ownedCards = sanitizeOwnedCards(input.ownedCards);
-  const ownedIds = new Set(ownedCards.map((c) => c.id));
-  const rawSquad = Array.isArray(input.activeSquad) ? input.activeSquad.filter((id): id is string => typeof id === 'string') : [];
-  const activeSquad = rawSquad.filter((id) => ownedIds.has(id)).slice(0, 5);
+  const rawCoins = Number(input.coins);
+  const coins = Number.isFinite(rawCoins)
+    ? Math.max(0, Math.min(STARTER_COINS_CAP, Math.round(rawCoins)))
+    : STARTER_COINS_CAP;
+
+  let ownedCards = sanitizeStarterOwnedCards(input.ownedCards);
+  let coachId = findCoach(typeof input.coachId === 'string' ? input.coachId : null)?.id ?? null;
+  let activeSquad: string[];
+
+  if (ownedCards.length < 5) {
+    const kit = generateServerStarterKit();
+    ownedCards = kit.ownedCards;
+    activeSquad = kit.activeSquad;
+    coachId = coachId ?? kit.coachId;
+  } else {
+    const ownedIds = new Set(ownedCards.map((c) => c.id));
+    const rawSquad = Array.isArray(input.activeSquad) ? input.activeSquad.filter((id): id is string => typeof id === 'string') : [];
+    activeSquad = rawSquad.filter((id) => ownedIds.has(id)).slice(0, 5);
+    if (activeSquad.length < 5) activeSquad = ownedCards.slice(0, 5).map((c) => c.id);
+  }
 
   const [row] = await sql`
     INSERT INTO rtm_ult_clubs (email, club_name, club_tag, coach_id, coins, elo, division, owned_cards, active_squad)
@@ -264,7 +368,49 @@ export async function updateAuthoritativeLineup(
   return { ok: true, club: rowToSnapshot(updated) };
 }
 
-/** Inicia uma campanha de UT Draft Online no servidor, descontando a taxa de entrada em moedas. */
+/** Sorteia no servidor as 4 opções por função do UT Draft e salva em draft_offers para impedir escolha arbitrária. */
+export async function rollAuthoritativeDraft(
+  sql: RateSql,
+  email: string,
+): Promise<{ ok: true; club: AuthoritativeClubSnapshot; offers: ServerDraftOffers } | { ok: false; code: string; message: string }> {
+  const club = await loadAuthoritativeClub(sql, email);
+  if (!club) return { ok: false, code: 'NO_CLUB', message: 'Clube ainda não inicializado nesta conta.' };
+  if (club.draftState?.active) return { ok: false, code: 'DRAFT_ACTIVE', message: 'Já existe uma campanha de UT Draft em andamento.' };
+  if (club.coins < DRAFT_ENTRY_COINS) {
+    return { ok: false, code: 'LOW_COINS', message: `Faltam ${DRAFT_ENTRY_COINS - club.coins} moedas para entrar no UT Draft.` };
+  }
+  const rng = makeRng(cryptoSeed());
+  const usedPlayers = new Set<string>();
+  const offers: ServerDraftOffers = {};
+  for (const role of PLAYER_ROLES) {
+    const pool = shuffle(rng, UT_CARD_CATALOG.filter((c) => c.role === role && !usedPlayers.has(c.playerId)));
+    const picks: string[] = [];
+    for (const c of pool) {
+      if (usedPlayers.has(c.playerId)) continue;
+      usedPlayers.add(c.playerId);
+      picks.push(c.templateId);
+      if (picks.length >= DRAFT_CHOICES) break;
+    }
+    offers[role] = picks;
+  }
+  try {
+    const [updated] = await sql`
+      UPDATE rtm_ult_clubs
+         SET draft_offers = ${JSON.stringify(offers)}::jsonb,
+             version = version + 1,
+             updated_at = now()
+       WHERE email = ${email}
+       RETURNING *`;
+    return { ok: true, club: rowToSnapshot(updated), offers };
+  } catch (error) {
+    if (errorCode(error) === '42703') {
+      return { ok: true, club: { ...club, draftOffers: offers }, offers };
+    }
+    throw error;
+  }
+}
+
+/** Inicia uma campanha de UT Draft Online no servidor, validando contra draft_offers (quando presente) e descontando a taxa. */
 export async function startAuthoritativeDraft(
   sql: RateSql,
   email: string,
@@ -282,6 +428,13 @@ export async function startAuthoritativeDraft(
     if (typeof id !== 'string' || id.length > MAX_CARD_ID) return { ok: false, code: 'BAD_SQUAD', message: 'Carta inválida no Draft.' };
     const card = cardFromTemplateOrId(id);
     if (!card) return { ok: false, code: 'BAD_SQUAD', message: 'Carta do Draft fora do catálogo.' };
+    // Se o servidor sorteou ofertas, cada carta precisa estar na oferta da sua função.
+    if (club.draftOffers) {
+      const roleOffers = club.draftOffers[card.role];
+      if (!Array.isArray(roleOffers) || !roleOffers.includes(card.templateId)) {
+        return { ok: false, code: 'BAD_SQUAD', message: 'Elenco recusado: escolha apenas cartas sorteadas pelo servidor neste UT Draft.' };
+      }
+    }
     cards.push(card);
     cleanIds.push(card.templateId);
   }
@@ -291,51 +444,131 @@ export async function startAuthoritativeDraft(
     return { ok: false, code: 'LOW_COINS', message: `Faltam ${DRAFT_ENTRY_COINS - club.coins} moedas para entrar no UT Draft.` };
   }
   const draftState: ServerDraftState = { active: true, round: 0, wins: 0, losses: 0, squad: cleanIds, claimed: false };
-  const [updated] = await sql`
-    UPDATE rtm_ult_clubs
-       SET coins = coins - ${DRAFT_ENTRY_COINS},
-           draft_state = ${JSON.stringify(draftState)}::jsonb,
-           version = version + 1,
-           updated_at = now()
-     WHERE email = ${email} AND coins >= ${DRAFT_ENTRY_COINS}
-     RETURNING *`;
-  if (!updated) return { ok: false, code: 'LOW_COINS', message: 'Saldo insuficiente para iniciar o UT Draft.' };
-  return { ok: true, club: rowToSnapshot(updated) };
+  try {
+    const [updated] = await sql`
+      UPDATE rtm_ult_clubs
+         SET coins = coins - ${DRAFT_ENTRY_COINS},
+             draft_state = ${JSON.stringify(draftState)}::jsonb,
+             draft_offers = NULL,
+             version = version + 1,
+             updated_at = now()
+       WHERE email = ${email} AND coins >= ${DRAFT_ENTRY_COINS}
+       RETURNING *`;
+    if (!updated) return { ok: false, code: 'LOW_COINS', message: 'Saldo insuficiente para iniciar o UT Draft.' };
+    return { ok: true, club: rowToSnapshot(updated) };
+  } catch (error) {
+    if (errorCode(error) === '42703') {
+      const [updated] = await sql`
+        UPDATE rtm_ult_clubs
+           SET coins = coins - ${DRAFT_ENTRY_COINS},
+               draft_state = ${JSON.stringify(draftState)}::jsonb,
+               version = version + 1,
+               updated_at = now()
+         WHERE email = ${email} AND coins >= ${DRAFT_ENTRY_COINS}
+         RETURNING *`;
+      if (!updated) return { ok: false, code: 'LOW_COINS', message: 'Saldo insuficiente para iniciar o UT Draft.' };
+      return { ok: true, club: rowToSnapshot(updated) };
+    }
+    throw error;
+  }
 }
 
-/** Resgata a recompensa em moedas da Weekend Major ou do UT Draft diretamente no servidor. */
-export async function claimAuthoritativeReward(
+/** Abre um pacote no servidor (consome pack grátis se houver ou desconta moedas), sorteia cartas e salva em owned_cards. */
+export async function openAuthoritativePack(
   sql: RateSql,
   email: string,
-  kind: 'weekend' | 'draft',
+  packIdRaw: unknown,
+  now = Date.now(),
+): Promise<{ ok: true; club: AuthoritativeClubSnapshot; cards: UtCard[]; usedFreePack: boolean } | { ok: false; code: string; message: string }> {
+  const club = await loadAuthoritativeClub(sql, email);
+  if (!club) return { ok: false, code: 'NO_CLUB', message: 'Clube ainda não inicializado nesta conta.' };
+  const packId = String(packIdRaw ?? '') as UtPackId;
+  const pack = getUtPack(packId);
+  if (!pack) return { ok: false, code: 'BAD_PACK', message: 'Pacote desconhecido.' };
+
+  const prog = normalizeProgression(club.progressionState, now);
+  const freeOwned = Math.max(0, Math.round(Number(prog.unopenedPacks[packId] ?? 0)));
+  const cost = freeOwned > 0 ? 0 : pack.price;
+  if (cost > 0 && club.coins < cost) {
+    return { ok: false, code: 'LOW_COINS', message: `Faltam ${cost - club.coins} moedas para abrir ${pack.name}.` };
+  }
+
+  const rng = makeRng(cryptoSeed());
+  const templates = rollPack(pack, rng);
+  const baseSerial = club.ownedCards.length + 1;
+  const cards = templates.map((t, i) => {
+    const serial = baseSerial + i;
+    const print = 1 + randomInt(PRINT_RUN[t.rarity]);
+    return createUtCard(t, print, serial, false);
+  });
+  const newRecords: OwnedCardRecord[] = cards.map((c) => ({ id: c.id, templateId: c.templateId }));
+  const nextOwned = [...club.ownedCards, ...newRecords];
+  if (freeOwned > 0) prog.unopenedPacks[packId] = freeOwned - 1;
+  prog.packsOpened += 1;
+  prog.dailyProgress.clubAction = (prog.dailyProgress.clubAction ?? 0) + 1;
+
+  try {
+    const [updated] = await sql`
+      UPDATE rtm_ult_clubs
+         SET coins = coins - ${cost},
+             owned_cards = ${JSON.stringify(nextOwned)}::jsonb,
+             progression_state = ${JSON.stringify(prog)}::jsonb,
+             version = version + 1,
+             updated_at = now()
+       WHERE email = ${email} AND coins >= ${cost}
+       RETURNING *`;
+    if (!updated) return { ok: false, code: 'LOW_COINS', message: 'Saldo insuficiente para abrir o pacote.' };
+    return { ok: true, club: rowToSnapshot(updated), cards, usedFreePack: freeOwned > 0 };
+  } catch (error) {
+    if (errorCode(error) === '42703') {
+      const [updated] = await sql`
+        UPDATE rtm_ult_clubs
+           SET coins = coins - ${cost},
+               owned_cards = ${JSON.stringify(nextOwned)}::jsonb,
+               version = version + 1,
+               updated_at = now()
+         WHERE email = ${email} AND coins >= ${cost}
+         RETURNING *`;
+      if (!updated) return { ok: false, code: 'LOW_COINS', message: 'Saldo insuficiente para abrir o pacote.' };
+      return { ok: true, club: rowToSnapshot(updated), cards, usedFreePack: freeOwned > 0 };
+    }
+    throw error;
+  }
+}
+
+/** Venda rápida autoritativa de cartas que pertencem à conta e não estão no quinteto titular. */
+export async function quickSellAuthoritativeCards(
+  sql: RateSql,
+  email: string,
+  cardIdsRaw: unknown,
 ): Promise<{ ok: true; club: AuthoritativeClubSnapshot; coinsAwarded: number } | { ok: false; code: string; message: string }> {
   const club = await loadAuthoritativeClub(sql, email);
   if (!club) return { ok: false, code: 'NO_CLUB', message: 'Clube ainda não inicializado nesta conta.' };
-  if (kind === 'weekend') {
-    const w = club.weekendState;
-    if (!w || w.played === 0 || w.claimed) return { ok: false, code: 'NOTHING_TO_CLAIM', message: 'Nenhum prêmio de Weekend Major disponível.' };
-    const tier = weekendMajorTier(w.wins);
-    const coinsAwarded = tier.reward.coins ?? 0;
-    const next: ServerWeekendState = { ...w, claimed: true };
-    const [updated] = await sql`
-      UPDATE rtm_ult_clubs
-         SET coins = coins + ${coinsAwarded},
-             weekend_state = ${JSON.stringify(next)}::jsonb,
-             version = version + 1,
-             updated_at = now()
-       WHERE email = ${email}
-       RETURNING *`;
-    return { ok: true, club: rowToSnapshot(updated), coinsAwarded };
+  if (!Array.isArray(cardIdsRaw) || !cardIdsRaw.length || cardIdsRaw.length > 20) {
+    return { ok: false, code: 'BAD_CARDS', message: 'Selecione ao menos uma carta válida para venda rápida.' };
   }
-  const d = club.draftState;
-  if (!d || d.active || d.claimed) return { ok: false, code: 'NOTHING_TO_CLAIM', message: 'Nenhum prêmio de UT Draft disponível.' };
-  const reward = DRAFT_REWARDS[Math.max(0, Math.min(DRAFT_REWARDS.length - 1, d.wins))];
-  const coinsAwarded = reward?.coins ?? 0;
-  const next: ServerDraftState = { ...d, claimed: true };
+  const activeSet = new Set(club.activeSquad);
+  const sellSet = new Set(cardIdsRaw.filter((id): id is string => typeof id === 'string'));
+  let coinsAwarded = 0;
+  const remaining: OwnedCardRecord[] = [];
+  let soldCount = 0;
+  for (const record of club.ownedCards) {
+    if (sellSet.has(record.id)) {
+      if (activeSet.has(record.id)) {
+        return { ok: false, code: 'IN_ACTIVE_SQUAD', message: 'Tire a carta do quinteto titular antes de vendê-la.' };
+      }
+      const card = reconstructOwnedCard(record);
+      if (card) coinsAwarded += card.quickSellCoins;
+      soldCount += 1;
+    } else {
+      remaining.push(record);
+    }
+  }
+  if (soldCount === 0) return { ok: false, code: 'NOT_FOUND', message: 'Nenhuma carta elegível encontrada no clube.' };
   const [updated] = await sql`
     UPDATE rtm_ult_clubs
        SET coins = coins + ${coinsAwarded},
-           draft_state = ${JSON.stringify(next)}::jsonb,
+           owned_cards = ${JSON.stringify(remaining)}::jsonb,
            version = version + 1,
            updated_at = now()
      WHERE email = ${email}
@@ -343,15 +576,179 @@ export async function claimAuthoritativeReward(
   return { ok: true, club: rowToSnapshot(updated), coinsAwarded };
 }
 
-export type ResolveOnlineClubResult =
+/** Resgata um objetivo da Central de Objetivos (#298) diretamente no servidor com idempotência por dia/semana/marco. */
+export async function claimAuthoritativeObjective(
+  sql: RateSql,
+  email: string,
+  objectiveIdRaw: unknown,
+  now = Date.now(),
+): Promise<{ ok: true; club: AuthoritativeClubSnapshot; coinsAwarded: number; xpAwarded: number } | { ok: false; code: string; message: string }> {
+  const club = await loadAuthoritativeClub(sql, email);
+  if (!club) return { ok: false, code: 'NO_CLUB', message: 'Clube ainda não inicializado nesta conta.' };
+  const id = String(objectiveIdRaw ?? '');
+  const spec = UT_OBJECTIVES.find((o) => o.id === id);
+  if (!spec) return { ok: false, code: 'NOT_FOUND', message: 'Objetivo não encontrado.' };
+
+  const prog = normalizeProgression(club.progressionState, now);
+  const bucket = spec.period === 'DIARIA' ? prog.dailyClaimed : spec.period === 'SEMANAL' ? prog.weeklyClaimed : prog.milestoneClaimed;
+  if (bucket.includes(spec.id)) {
+    return { ok: false, code: 'ALREADY_CLAIMED', message: 'Objetivo já resgatado neste ciclo.' };
+  }
+  bucket.push(spec.id);
+  prog.passXp += spec.xp;
+
+  const [updated] = await sql`
+    UPDATE rtm_ult_clubs
+       SET coins = coins + ${spec.coins},
+           progression_state = ${JSON.stringify(prog)}::jsonb,
+           version = version + 1,
+           updated_at = now()
+     WHERE email = ${email}
+     RETURNING *`;
+  return { ok: true, club: rowToSnapshot(updated), coinsAwarded: spec.coins, xpAwarded: spec.xp };
+}
+
+/** Resgata um passo da Trilha de Estreia (#298) no servidor (idempotente por passo), creditando moedas, XP e packs. */
+export async function claimAuthoritativeDebutStep(
+  sql: RateSql,
+  email: string,
+  stepIdRaw: unknown,
+  now = Date.now(),
+): Promise<{ ok: true; club: AuthoritativeClubSnapshot; coinsAwarded: number; xpAwarded: number } | { ok: false; code: string; message: string }> {
+  const club = await loadAuthoritativeClub(sql, email);
+  if (!club) return { ok: false, code: 'NO_CLUB', message: 'Clube ainda não inicializado nesta conta.' };
+  const stepId = String(stepIdRaw ?? '') as DebutStepId;
+  const spec = DEBUT_STEPS.find((s) => s.id === stepId);
+  if (!spec) return { ok: false, code: 'NOT_FOUND', message: 'Passo da Trilha de Estreia não encontrado.' };
+
+  const prog = normalizeProgression(club.progressionState, now);
+  if (prog.debutClaimed.includes(spec.id)) {
+    return { ok: false, code: 'ALREADY_CLAIMED', message: 'Passo da Trilha de Estreia já resgatado.' };
+  }
+  prog.debutClaimed.push(spec.id);
+  prog.passXp += spec.xp;
+  const coinsAwarded = spec.reward.coins ?? 0;
+  if (spec.reward.packs) {
+    for (const [packKey, qty] of Object.entries(spec.reward.packs)) {
+      const k = packKey as UtPackId;
+      prog.unopenedPacks[k] = (prog.unopenedPacks[k] ?? 0) + (qty ?? 0);
+    }
+  }
+
+  const [updated] = await sql`
+    UPDATE rtm_ult_clubs
+       SET coins = coins + ${coinsAwarded},
+           progression_state = ${JSON.stringify(prog)}::jsonb,
+           version = version + 1,
+           updated_at = now()
+     WHERE email = ${email}
+     RETURNING *`;
+  return { ok: true, club: rowToSnapshot(updated), coinsAwarded, xpAwarded: spec.xp };
+}
+
+/** Resgata a recompensa em moedas e pacotes da Weekend Major ou do UT Draft diretamente no servidor. */
+export async function claimAuthoritativeReward(
+  sql: RateSql,
+  email: string,
+  kind: 'weekend' | 'draft',
+  now = Date.now(),
+): Promise<{ ok: true; club: AuthoritativeClubSnapshot; coinsAwarded: number } | { ok: false; code: string; message: string }> {
+  const club = await loadAuthoritativeClub(sql, email);
+  if (!club) return { ok: false, code: 'NO_CLUB', message: 'Clube ainda não inicializado nesta conta.' };
+  const prog = normalizeProgression(club.progressionState, now);
+
+  if (kind === 'weekend') {
+    const w = club.weekendState;
+    if (!w || w.played === 0 || w.claimed) return { ok: false, code: 'NOTHING_TO_CLAIM', message: 'Nenhum prêmio de Weekend Major disponível.' };
+    const tier = weekendMajorTier(w.wins);
+    const coinsAwarded = tier.reward.coins ?? 0;
+    if (tier.reward.packs) {
+      for (const [packKey, qty] of Object.entries(tier.reward.packs)) {
+        const k = packKey as UtPackId;
+        prog.unopenedPacks[k] = (prog.unopenedPacks[k] ?? 0) + (qty ?? 0);
+      }
+    }
+    const next: ServerWeekendState = { ...w, claimed: true };
+    try {
+      const [updated] = await sql`
+        UPDATE rtm_ult_clubs
+           SET coins = coins + ${coinsAwarded},
+               weekend_state = ${JSON.stringify(next)}::jsonb,
+               progression_state = ${JSON.stringify(prog)}::jsonb,
+               version = version + 1,
+               updated_at = now()
+         WHERE email = ${email}
+         RETURNING *`;
+      return { ok: true, club: rowToSnapshot(updated), coinsAwarded };
+    } catch (error) {
+      if (errorCode(error) === '42703') {
+        const [updated] = await sql`
+          UPDATE rtm_ult_clubs
+             SET coins = coins + ${coinsAwarded},
+                 weekend_state = ${JSON.stringify(next)}::jsonb,
+                 version = version + 1,
+                 updated_at = now()
+           WHERE email = ${email}
+           RETURNING *`;
+        return { ok: true, club: rowToSnapshot(updated), coinsAwarded };
+      }
+      throw error;
+    }
+  }
+
+  const d = club.draftState;
+  if (!d || d.claimed || (d.active && d.losses === 0 && d.round < 4)) {
+    return { ok: false, code: 'NOTHING_TO_CLAIM', message: 'Nenhum prêmio de UT Draft disponível.' };
+  }
+  const reward = DRAFT_REWARDS[Math.max(0, Math.min(4, d.wins))] ?? DRAFT_REWARDS[0];
+  const coinsAwarded = reward.coins ?? 0;
+  if (reward.packs) {
+    for (const [packKey, qty] of Object.entries(reward.packs)) {
+      const k = packKey as UtPackId;
+      prog.unopenedPacks[k] = (prog.unopenedPacks[k] ?? 0) + (qty ?? 0);
+    }
+  }
+  const next: ServerDraftState = { ...d, active: false, claimed: true };
+  try {
+    const [updated] = await sql`
+      UPDATE rtm_ult_clubs
+         SET coins = coins + ${coinsAwarded},
+             draft_state = ${JSON.stringify(next)}::jsonb,
+             progression_state = ${JSON.stringify(prog)}::jsonb,
+             version = version + 1,
+             updated_at = now()
+       WHERE email = ${email}
+       RETURNING *`;
+    return { ok: true, club: rowToSnapshot(updated), coinsAwarded };
+  } catch (error) {
+    if (errorCode(error) === '42703') {
+      const [updated] = await sql`
+        UPDATE rtm_ult_clubs
+           SET coins = coins + ${coinsAwarded},
+               draft_state = ${JSON.stringify(next)}::jsonb,
+               version = version + 1,
+               updated_at = now()
+         WHERE email = ${email}
+         RETURNING *`;
+      return { ok: true, club: rowToSnapshot(updated), coinsAwarded };
+    }
+    throw error;
+  }
+}
+
+export type ResolveClubResult =
   | { ok: true; club: VerifiedClub; email: string | null; matchForm: number; authoritative: boolean }
-  | { ok: false; code: 'BAD_SQUAD' | 'BAD_ACCOUNT' | 'NOT_ALLOWED'; message: string };
+  | { ok: false; code: 'BAD_SQUAD' | 'NOT_ALLOWED'; message: string };
 
 /**
- * Valida o clube para entrada em fila ou sala online.
- * - Com conta autenticada e clube no Postgres: carrega cartas possuídas, aplica EVOs oficiais,
- *   impõe ELO/divisão do banco e valida limites de Weekend Major (janela + 15 jogos) e Draft (elenco sorteado).
- * - Sem conta autenticada (modo local/dev sem token): usa verifyOnlineClub como fallback seguro (sem EVO).
+ * Resolve o clube que entra numa partida online.
+ * Quando a conta está autenticada e possui clube em rtm_ult_clubs:
+ * - Recusa qualquer carta fora de owned_cards (ou fora do elenco sorteado no Draft);
+ * - Reconstrói os bônus de EVO a partir do registro autoritativo do Postgres;
+ * - Impõe o ELO e a divisão reais do Postgres (ignorando valores forjados pelo navegador);
+ * - Valida janela e limite de partidas na Weekend Major e campanha ativa no UT Draft.
+ * Quando requireAuthForRanked é true (produção em api/ut-online.ts), modos ranqueados (rivals/weekend/draft)
+ * exigem conta autenticada + clube inicializado, bloqueando fallback de convidado.
  */
 export async function resolveOnlineClub(
   sql: RateSql,
@@ -361,10 +758,16 @@ export async function resolveOnlineClub(
     mode: UtOnlineMatchMode;
     now?: number;
     enforceWeekendWindow?: boolean;
+    requireAuthForRanked?: boolean;
   },
-): Promise<ResolveOnlineClubResult> {
+): Promise<ResolveClubResult> {
   const email = await authenticateUtToken(sql, input.token);
   const now = input.now ?? Date.now();
+  const isRankedQueue = input.mode === 'rivals' || input.mode === 'weekend' || input.mode === 'draft';
+
+  if (input.requireAuthForRanked && isRankedQueue && !email) {
+    return { ok: false, code: 'NOT_ALLOWED', message: 'Entre na sua conta para disputar partidas ranqueadas no Ultimate.' };
+  }
 
   if (email) {
     const serverClub = await loadAuthoritativeClub(sql, email);
@@ -452,9 +855,13 @@ export async function resolveOnlineClub(
       const matchForm = input.mode === 'weekend' ? (sameWeek ? sameWeek.wins - sameWeek.losses : 0) : 0;
       return { ok: true, club: { squad: ownedCards, coachId: serverClub.coachId, profile }, email, matchForm, authoritative: true };
     }
+
+    if (input.requireAuthForRanked && isRankedQueue) {
+      return { ok: false, code: 'NOT_ALLOWED', message: 'Sincronize seu clube antes de entrar na fila ranqueada.' };
+    }
   }
 
-  // Fallback seguro para ambiente sem clube migrado / testes locais sem token.
+  // Fallback para amistoso/treino ou testes locais sem requireAuthForRanked.
   const verified = verifyOnlineClub(input.requestedClub);
   if (!verified) return { ok: false, code: 'BAD_SQUAD', message: 'Quinteto inválido: são cinco cartas de jogadores diferentes.' };
   return { ok: true, club: verified, email, matchForm: 0, authoritative: false };
@@ -474,31 +881,35 @@ export interface RecordOnlineMatchInput {
 
 /**
  * Grava o resultado oficial de uma partida online no Postgres (idempotente por matchId).
- * Atualiza ELO, divisão, pontos, sequência, moedas e progresso de Weekend Major / Draft diretamente no servidor.
+ * Atualiza ELO, divisão, pontos, sequência, moedas, progresso de Weekend Major / Draft e Objetivos diretamente no servidor.
  */
 export async function recordOnlineMatchResult(
   sql: RateSql,
   input: RecordOnlineMatchInput,
 ): Promise<[AuthoritativeMatchUpdate | null, AuthoritativeMatchUpdate | null]> {
-  if (input.mode === 'practice') return [null, null];
+  if (input.mode === 'friendly' || input.mode === 'practice') return [null, null];
   const [a, b] = input.seats;
   if (!a.email && !b.email) return [null, null];
-
-  const isFriendly = input.mode === 'friendly';
-  const eloA = isFriendly || input.mode !== 'rivals' ? 0 : a.eloDelta;
-  const eloB = isFriendly || input.mode !== 'rivals' ? 0 : b.eloDelta;
-  const coinsA = isFriendly ? 0 : Math.max(0, a.coins);
-  const coinsB = isFriendly ? 0 : Math.max(0, b.coins);
-  const ptsA = isFriendly || input.mode !== 'rivals' ? 0 : a.points;
-  const ptsB = isFriendly || input.mode !== 'rivals' ? 0 : b.points;
+  const now = input.now ?? Date.now();
+  const slot = swissWindow(now);
   const winnerEmail = a.won ? a.email : b.won ? b.email : null;
+
+  const eloDeltaA = input.mode === 'rivals' ? a.eloDelta : 0;
+  const eloDeltaB = input.mode === 'rivals' ? b.eloDelta : 0;
+  const pointsA = input.mode === 'rivals' ? a.points : 0;
+  const pointsB = input.mode === 'rivals' ? b.points : 0;
+  const coinsA = Math.max(0, Math.round(a.coins));
+  const coinsB = Math.max(0, Math.round(b.coins));
 
   try {
     const inserted = await sql`
-      INSERT INTO rtm_ult_matches
-        (match_id, mode, room_code, email_a, email_b, score_a, score_b, winner_email, map_id, elo_delta_a, elo_delta_b, coins_a, coins_b, points_a, points_b)
-      VALUES
-        (${input.matchId}, ${input.mode}, ${input.roomCode}, ${a.email}, ${b.email}, ${a.score}, ${b.score}, ${winnerEmail}, ${input.mapId}, ${eloA}, ${eloB}, ${coinsA}, ${coinsB}, ${ptsA}, ${ptsB})
+      INSERT INTO rtm_ult_matches (
+        match_id, mode, room_code, email_a, email_b, score_a, score_b, winner_email, map_id,
+        elo_delta_a, elo_delta_b, coins_a, coins_b, points_a, points_b
+      ) VALUES (
+        ${input.matchId}, ${input.mode}, ${input.roomCode}, ${a.email}, ${b.email}, ${a.score}, ${b.score}, ${winnerEmail}, ${input.mapId},
+        ${eloDeltaA}, ${eloDeltaB}, ${coinsA}, ${coinsB}, ${pointsA}, ${pointsB}
+      )
       ON CONFLICT (match_id) DO NOTHING
       RETURNING match_id`;
     if (!inserted.length) return [null, null];
@@ -507,13 +918,8 @@ export async function recordOnlineMatchResult(
     throw error;
   }
 
-  if (isFriendly) return [null, null];
-
-  const now = input.now ?? Date.now();
-  const slot = swissWindow(now);
-
-  async function applyForSeat(
-    seat: { email: string | null; won: boolean },
+  async function applyToSeat(
+    seat: RecordOnlineMatchInput['seats'][number],
     eloDelta: number,
     coinsDelta: number,
     basePoints: number,
@@ -531,6 +937,13 @@ export async function recordOnlineMatchResult(
     let draftState = club.draftState;
     const coins = club.coins + coinsDelta;
 
+    const prog = normalizeProgression(club.progressionState, now);
+    prog.dailyProgress.matches = (prog.dailyProgress.matches ?? 0) + 1;
+    if (seat.won) {
+      prog.dailyProgress.wins = (prog.dailyProgress.wins ?? 0) + 1;
+      prog.totalWins += 1;
+    }
+
     if (input.mode === 'rivals') {
       elo = Math.max(0, Math.min(4000, club.elo + eloDelta));
       rivalsStreak = seat.won ? club.rivalsStreak + 1 : 0;
@@ -539,6 +952,8 @@ export async function recordOnlineMatchResult(
       const gained = seat.won ? basePoints * streakMult : basePoints;
       rivalsPoints = Math.max(0, club.rivalsPoints + gained);
       division = divisionForPoints(rivalsPoints);
+      prog.rivalsPlayed += 1;
+      if (seat.won) prog.weeklyProgress.rivalsWins = (prog.weeklyProgress.rivalsWins ?? 0) + 1;
     } else if (input.mode === 'weekend') {
       const prev = club.weekendState?.week === slot.week
         ? club.weekendState
@@ -559,10 +974,10 @@ export async function recordOnlineMatchResult(
       const finished = !seat.won || nextWins >= 4;
       draftState = {
         ...club.draftState,
+        active: !finished,
+        round: nextRound,
         wins: nextWins,
         losses: nextLosses,
-        round: nextRound,
-        active: !finished,
       };
     }
 
@@ -576,27 +991,48 @@ export async function recordOnlineMatchResult(
       points: prevTargets.points + Math.max(0, basePoints),
     };
 
-    await sql`
-      UPDATE rtm_ult_clubs
-         SET coins = ${coins},
-             elo = ${elo},
-             division = ${division},
-             rivals_points = ${rivalsPoints},
-             rivals_streak = ${rivalsStreak},
-             rivals_best_streak = ${rivalsBestStreak},
-             weekend_state = ${weekendState ? JSON.stringify(weekendState) : null}::jsonb,
-             draft_state = ${draftState ? JSON.stringify(draftState) : null}::jsonb,
-             weekly_targets = ${JSON.stringify(weeklyTargets)}::jsonb,
-             version = version + 1,
-             updated_at = now()
-       WHERE email = ${seat.email}`;
+    try {
+      await sql`
+        UPDATE rtm_ult_clubs
+           SET coins = ${coins},
+               elo = ${elo},
+               division = ${division},
+               rivals_points = ${rivalsPoints},
+               rivals_streak = ${rivalsStreak},
+               rivals_best_streak = ${rivalsBestStreak},
+               weekend_state = ${weekendState ? JSON.stringify(weekendState) : null}::jsonb,
+               draft_state = ${draftState ? JSON.stringify(draftState) : null}::jsonb,
+               weekly_targets = ${JSON.stringify(weeklyTargets)}::jsonb,
+               progression_state = ${JSON.stringify(prog)}::jsonb,
+               version = version + 1,
+               updated_at = now()
+         WHERE email = ${seat.email}`;
+    } catch (error) {
+      if (errorCode(error) === '42703') {
+        await sql`
+          UPDATE rtm_ult_clubs
+             SET coins = ${coins},
+                 elo = ${elo},
+                 division = ${division},
+                 rivals_points = ${rivalsPoints},
+                 rivals_streak = ${rivalsStreak},
+                 rivals_best_streak = ${rivalsBestStreak},
+                 weekend_state = ${weekendState ? JSON.stringify(weekendState) : null}::jsonb,
+                 draft_state = ${draftState ? JSON.stringify(draftState) : null}::jsonb,
+                 weekly_targets = ${JSON.stringify(weeklyTargets)}::jsonb,
+                 version = version + 1,
+                 updated_at = now()
+           WHERE email = ${seat.email}`;
+      } else {
+        throw error;
+      }
+    }
 
     return { elo, division, rivalsPoints, rivalsStreak, coins, weekendState, draftState };
   }
 
-  const [updA, updB] = await Promise.all([
-    applyForSeat(a, eloA, coinsA, ptsA),
-    applyForSeat(b, eloB, coinsB, ptsB),
-  ]);
-  return [updA, updB];
+  return [
+    await applyToSeat(a, eloDeltaA, coinsA, pointsA),
+    await applyToSeat(b, eloDeltaB, coinsB, pointsB),
+  ];
 }

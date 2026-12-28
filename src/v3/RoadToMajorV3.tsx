@@ -1,5 +1,5 @@
 import { I18nProvider, useI18n, td } from "./i18n";
-import { useEffect, useMemo, useRef, useState, lazy } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState, lazy } from "react";
 import type { CSSProperties } from "react";
 import { BUILD } from "./build";
 import { Icon } from "./components/CsIcons";
@@ -17,7 +17,7 @@ import Hub from "./components/CentralHub";
 import Profile from "./components/ProfileScreen";
 import Manager from "./components/CareerFmShell";
 import Solo from "./components/SoloCareerShell";
-import UT from "./components/UltimateTeamShell";
+const UT = lazy(() => import("./components/UltimateTeamShell"));
 import Portal from "./components/HltvPortalPanel";
 import MatchLoading from "./components/MatchLoading";
 import { loadLive } from "./components/matchWarmup";
@@ -493,7 +493,8 @@ function Game() {
       ) : mode === "solo" ? (
         <Solo s={s} set={solo} nick={p.nick} tab={tab} sub={sub} item={item} birth={{ signing, hold }} controls={controls} profile={pill} account={door} />
       ) : mode === "ut" ? (
-        <UT
+        <Suspense fallback={null}>
+          <UT
           tools={
             <>
               {controls}
@@ -511,6 +512,7 @@ function Game() {
           muted={p.audioMuted}
           onToggleMute={toggleMute}
         />
+        </Suspense>
       ) : world ? (
         <main data-shell-in>
           <WayBack name={(href) => portalNameAt(world, href)} />

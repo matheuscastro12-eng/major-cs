@@ -20,7 +20,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
   if (req.method !== 'POST') return res.status(405).json({ error: 'method not allowed' });
   const url = process.env.DATABASE_URL?.replace(/^\uFEFF/, '').trim();
   if (!url) return res.status(503).json({ error: 'DATABASE_URL not configured' });
-  if (online?.url !== url) online = { url, ...createOnline({ sql: neon(url) as unknown as RateSql }) };
+  if (online?.url !== url) online = { url, ...createOnline({ sql: neon(url) as unknown as RateSql, requireAuthForRanked: true }) };
   try {
     const { status, reply } = await online.ask(parseJsonBody(req.body), clientIp(req.headers ?? {}));
     return res.status(status).json(reply);

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import * as U from "../../engine/ut/utEngine";
+import { syncUtClubClaimObjective, type ServerClubSnapshot } from "../../engine/ut/clubSync";
 import { tk, useI18n, type TranslationKey } from "../../i18n";
 import { num, type Run } from "./adapters";
 import DebutTrail from "./DebutTrail";
@@ -22,7 +23,7 @@ const OBJ_TITLE: Record<string, TranslationKey> = {
   "obj-m-sbc-3": "ut.objectives.obj-m-sbc-3",
 };
 
-export default function ObjectivesPanel({ s, run }: { s: U.UtState; run: Run }) {
+export default function ObjectivesPanel({ s, run, onSync }: { s: U.UtState; run: Run; onSync?: (snap: ServerClubSnapshot) => void }) {
   const { t } = useI18n();
   const now = useNow(60_000);
   const [period, setPeriod] = useState<U.ObjectivePeriod>("DIARIA");
@@ -43,7 +44,7 @@ export default function ObjectivesPanel({ s, run }: { s: U.UtState; run: Run }) 
 
   return (
     <div className="ut-obj-page">
-      <header className="ut-obj-header">
+      <div className="ut-obj-header">
         <div>
           <h1>{t("ut.objectives.title")}</h1>
           <p>{t("ut.objectives.sub")}</p>
@@ -52,12 +53,12 @@ export default function ObjectivesPanel({ s, run }: { s: U.UtState; run: Run }) 
           <button
             type="button"
             className="action"
-            onClick={() => run(U.claimAllObjectives(s, now))}
+            onClick={() => { const readyIds = all.filter((o) => o.claimable).map((o) => o.id); run(U.claimAllObjectives(s, now)); void Promise.all(readyIds.map((id) => syncUtClubClaimObjective(id))).then((results) => { const last = [...results].reverse().find((r) => r?.club); if (last?.club) onSync?.(last.club); }); }}
           >
             {t("ut.objectives.claimAll", { n: totalReady })}
           </button>
         )}
-      </header>
+      </div>
 
       <Stats
         items={[
@@ -67,7 +68,7 @@ export default function ObjectivesPanel({ s, run }: { s: U.UtState; run: Run }) 
         ]}
       />
 
-      <DebutTrail s={s} run={run} alwaysExpanded />
+      <DebutTrail s={s} run={run} onSync={onSync} alwaysExpanded />
 
       <section className="ut-obj-section" aria-label={t("ut.objectives.title")}>
         <div className="ut-obj-bar">
@@ -119,7 +120,7 @@ export default function ObjectivesPanel({ s, run }: { s: U.UtState; run: Run }) 
                     <button
                       type="button"
                       className="action"
-                      onClick={() => run(U.claimObjective(s, item.id, now))}
+                      onClick={() => { run(U.claimObjective(s, item.id, now)); void syncUtClubClaimObjective(item.id).then((res) => { if (res?.club) onSync?.(res.club); }); }}
                     >
                       {t("ut.objectives.claim")}
                     </button>

@@ -1,6 +1,8 @@
 import { formatNumber, td, tk, useI18n } from "../../i18n";
 import { useState } from "react";
 import * as U from "../../engine/ut/utEngine";
+import { getToken } from "../../../state/account";
+import { hydrateUtStateFromServer, syncUtClubOpenPack, type ServerClubSnapshot } from "../../engine/ut/clubSync";
 import { pct, photoFirst, type Run } from "./adapters";
 import Foil from "./Foil";
 import {
@@ -93,7 +95,7 @@ function PackCard({
   );
 }
 
-export default function PacksPanel({ s, run, start }: { s: U.UtState; run: Run; /** #ut/packs/promocao: a Seleção da Semana manda direto para o pack dela. */ start: string }) {
+export default function PacksPanel({ s, run, start, onSync }: { s: U.UtState; run: Run; /** #ut/packs/promocao: a Seleção da Semana manda direto para o pack dela. */ start: string; onSync?: (snap: ServerClubSnapshot) => void }) {
   const { t } = useI18n(),
     [view, see] = useState<Category>(start === "promocao" ? "promocao" : "destaque"),
     [now] = useState(() => Date.now()),
@@ -101,7 +103,18 @@ export default function PacksPanel({ s, run, start }: { s: U.UtState; run: Run; 
     total = stocked.reduce((n, p) => n + (s.unopenedPacks[p.id] ?? 0), 0),
     deal = U.dailyPackDeal(s),
     promo = U.totwPackOdds();
-  const openPack = (p: U.UtPack) => run(U.openStorePack(s, p.id), p.name);
+  const openPack = (p: U.UtPack) => {
+    if (!getToken()) return run(U.openStorePack(s, p.id), p.name);
+    void syncUtClubOpenPack(p.id).then((res) => {
+      if (res) {
+        const next = hydrateUtStateFromServer(s, res.club);
+        onSync?.(res.club);
+        run({ state: next, ok: true, cards: res.cards, message: `${p.name}: ${res.cards.length} cartas.` }, p.name);
+      } else {
+        run(U.openStorePack(s, p.id), p.name);
+      }
+    });
+  };
   return (
     <>
       <ViewTabs

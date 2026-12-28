@@ -156,9 +156,11 @@ export interface CreateOnlineOptions {
   clock?: () => number;
   /** Só para testes: permite pular a checagem de janela sexta–domingo na Weekend Major. */
   enforceWeekendWindow?: boolean;
+  /** Em produção (api/ut-online.ts), exige conta autenticada + clube autoritativo nas filas ranqueadas. */
+  requireAuthForRanked?: boolean;
 }
 
-export function createOnline({ sql, options: custom, clock, enforceWeekendWindow = true }: CreateOnlineOptions) {
+export function createOnline({ sql, options: custom, clock, enforceWeekendWindow = true, requireAuthForRanked = false }: CreateOnlineOptions) {
   const options: RoomOptions = { ...ROOM_DEFAULTS, ...custom };
   /** Uma instância quente não desempacota a mesma sala duas vezes quando a versão não mudou. */
   const cache = new Map<string, { version: number; table: Table }>();
@@ -371,6 +373,7 @@ export function createOnline({ sql, options: custom, clock, enforceWeekendWindow
       mode,
       now: clock?.() ?? Date.now(),
       enforceWeekendWindow,
+      requireAuthForRanked,
     });
     if (!resolved.ok) return refuse(resolved.code, resolved.message);
     const { club, email, matchForm } = resolved;

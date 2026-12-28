@@ -9,7 +9,7 @@ import SbcPanel from "./ut/SbcPanel";
 import { Draft, Major } from "./ut/CompetitivePanel";
 import { useEffect, useRef, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
-import { syncUtClubBootstrap } from "../engine/ut/clubSync";
+import { hydrateUtStateFromServer, syncUtClubBootstrap, syncUtClubLineup, type ServerClubSnapshot } from "../engine/ut/clubSync";
 import { hasUtWsServer } from "../engine/ut/onlineClient";
 import * as U from "../engine/ut/utEngine";
 import type { ProfileMatch } from "../engine/profile";
@@ -77,10 +77,22 @@ export default function UT({
   }, [tab, onDone]);
   const s = useAuctions(tab, saved, set);
   const syncedClub = useRef(false);
+  const lastLineupKey = useRef("");
+  const onServerSync = (snap: ServerClubSnapshot) => set((cur) => (cur ? hydrateUtStateFromServer(cur, snap) : cur));
   useEffect(() => {
     if (!s || syncedClub.current) return;
     syncedClub.current = true;
-    void syncUtClubBootstrap(s);
+    lastLineupKey.current = `${s.clubName}|${s.clubTag}|${s.coachId ?? ""}|${U.getActiveSquad(s).map((c) => c.id).join(",")}`;
+    void syncUtClubBootstrap(s).then((snap) => {
+      if (snap) set((cur) => (cur ? hydrateUtStateFromServer(cur, snap) : cur));
+    });
+  }, [s, set]);
+  useEffect(() => {
+    if (!s || !syncedClub.current) return;
+    const key = `${s.clubName}|${s.clubTag}|${s.coachId ?? ""}|${U.getActiveSquad(s).map((c) => c.id).join(",")}`;
+    if (key === lastLineupKey.current) return;
+    lastLineupKey.current = key;
+    void syncUtClubLineup(s);
   }, [s]);
   if (!s) return <Enroll create={set} />;
   const run: Run = (r, title) => {
@@ -104,7 +116,7 @@ export default function UT({
       {done?.result.record && <UtReceipt key={done.result.record.id} {...done} close={() => onDone(null)} />}
       {MATCH_PAGES.has(tab) && <WatchChoice />}
       {tab === "elenco" ? (
-        <SquadPanel s={s} run={run} />
+        <SquadPanel s={s} run={run} onSync={onServerSync} />
       ) : tab === "evolucoes" ? (
         <EvolutionPanel s={s} set={set} run={run} record={record} />
       ) : tab === "jogar" ? (
@@ -132,7 +144,7 @@ export default function UT({
       ) : tab === "historico" ? (
         <History s={s} />
       ) : tab === "objetivos" ? (
-        <ObjectivesPanel s={s} run={run} />
+        <ObjectivesPanel s={s} run={run} onSync={onServerSync} />
       ) : tab === "totw" ? (
         <TotwPanel s={s} set={set} run={run} />
       ) : tab === "passe" ? (
@@ -144,7 +156,7 @@ export default function UT({
       ) : tab === "dmes" ? (
         <SbcPanel s={s} run={run} />
       ) : tab === "packs" ? (
-        <PacksPanel key={view} s={s} run={run} start={view} />
+        <PacksPanel key={view} s={s} run={run} start={view} onSync={onServerSync} />
       ) : tab === "capsulas" ? (
         <CapsulePanel s={s} set={set} run={run} />
       ) : tab === "cosmeticos" ? (
@@ -152,7 +164,7 @@ export default function UT({
       ) : tab === "mercado" ? (
         <MarketPanel s={s} run={run} />
       ) : (
-        <Casa s={s} run={run} />
+        <Casa s={s} run={run} onSync={onServerSync} />
       )}
       <RevealStage title={fresh.title} cards={fresh.cards} s={s} run={run} onClose={() => reveal(NOTHING)} />
     </UtCabin>

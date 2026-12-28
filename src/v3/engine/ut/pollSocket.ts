@@ -42,6 +42,7 @@ export const LIVE_MS = 450;
 export const CALM_MS = 950;
 export const LOBBY_MS = 1100;
 const HIDDEN_MS = 900;
+const HIDDEN_QUEUE_MS = 2200;
 /** Pergunta sem resposta por este tempo volta a ser feita; com a rede fora por GIVE_UP_MS, a conexão caiu. */
 const ASK_TIMEOUT_MS = 6000;
 const FIRST_TIMEOUT_MS = 15_000;
@@ -165,7 +166,9 @@ export class PollSocket implements Wire {
     }
     if (this.readyState !== 1) return;
     if (reply.closed) return this.drop();
-    this.soon(hidden || this.waiting.length ? 0 : Math.max(0, this.pace - (performance.now() - startedAt)));
+    const hiddenQueue = globalThis.document?.visibilityState === 'hidden' && !this.room && !this.waiting.length;
+    const waitMs = hidden || this.waiting.length ? 0 : Math.max(0, (hiddenQueue ? HIDDEN_QUEUE_MS : this.pace) - (performance.now() - startedAt));
+    this.soon(waitMs);
   }
 
   /** A fase da partida dita o ritmo das perguntas. */

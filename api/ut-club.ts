@@ -1,4 +1,4 @@
-// Endpoint do clube autoritativo do Road to Ultimate (cartas, EVOs, elenco, ELO, Draft e Weekend Major no Postgres).
+// Endpoint do clube autoritativo do Road to Ultimate (cartas, EVOs, elenco, packs, objetivos, ELO, Draft e Weekend Major no Postgres).
 import { neon } from '@neondatabase/serverless';
 import { respondMissingSecret } from '../server/auth.js';
 import { parseJsonBody } from '../server/http.ts';
@@ -8,8 +8,13 @@ import type { RateSql } from '../server/rate-limit.ts';
 import {
   authenticateUtToken,
   bootstrapAuthoritativeClub,
+  claimAuthoritativeDebutStep,
+  claimAuthoritativeObjective,
   claimAuthoritativeReward,
   loadAuthoritativeClub,
+  openAuthoritativePack,
+  quickSellAuthoritativeCards,
+  rollAuthoritativeDraft,
   startAuthoritativeDraft,
   updateAuthoritativeLineup,
 } from '../server/ut-club.ts';
@@ -67,8 +72,28 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       });
       return res.status(result.ok ? 200 : 400).json(result);
     }
+    if (action === 'roll-draft') {
+      const result = await rollAuthoritativeDraft(sql, email);
+      return res.status(result.ok ? 200 : 400).json(result);
+    }
     if (action === 'start-draft') {
       const result = await startAuthoritativeDraft(sql, email, body.squad);
+      return res.status(result.ok ? 200 : 400).json(result);
+    }
+    if (action === 'open-pack') {
+      const result = await openAuthoritativePack(sql, email, body.packId);
+      return res.status(result.ok ? 200 : 400).json(result);
+    }
+    if (action === 'quick-sell') {
+      const result = await quickSellAuthoritativeCards(sql, email, body.cardIds);
+      return res.status(result.ok ? 200 : 400).json(result);
+    }
+    if (action === 'claim-objective') {
+      const result = await claimAuthoritativeObjective(sql, email, body.objectiveId);
+      return res.status(result.ok ? 200 : 400).json(result);
+    }
+    if (action === 'claim-debut') {
+      const result = await claimAuthoritativeDebutStep(sql, email, body.stepId);
       return res.status(result.ok ? 200 : 400).json(result);
     }
     if (action === 'claim-weekend' || action === 'claim-draft') {

@@ -1,4 +1,5 @@
 import * as U from "../../engine/ut/utEngine";
+import { syncUtClubClaimDebutStep, type ServerClubSnapshot } from "../../engine/ut/clubSync";
 import { td, useI18n, type TranslationKey } from "../../i18n";
 import { num, type Run } from "./adapters";
 import { Tag } from "./UtParts";
@@ -23,10 +24,12 @@ const STEP_DESC: Record<U.DebutStepId, TranslationKey> = {
 export default function DebutTrail({
   s,
   run,
+  onSync,
   alwaysExpanded = false,
 }: {
   s: U.UtState;
   run: Run;
+  onSync?: (snap: ServerClubSnapshot) => void;
   /** Na Central de Objetivos, a trilha permanece visível mesmo se ocultada no Hub. */
   alwaysExpanded?: boolean;
 }) {
@@ -69,7 +72,7 @@ export default function DebutTrail({
 
   return (
     <section className="ut-debut" aria-label={t("ut.debut.title")}>
-      <header className="ut-debut-head">
+      <div className="ut-debut-head">
         <div>
           <p className="ut-debut-kicker">
             {t("ut.debut.progress", { done: trail.completedCount, total: trail.total })}
@@ -86,7 +89,7 @@ export default function DebutTrail({
             {t("ut.debut.hide")}
           </button>
         )}
-      </header>
+      </div>
 
       <div className="ut-debut-segments" aria-hidden="true">
         {trail.steps.map((step) => (
@@ -116,7 +119,7 @@ export default function DebutTrail({
               <button
                 type="button"
                 className="action"
-                onClick={() => run(U.claimDebutStep(s, next.id))}
+                onClick={() => { run(U.claimDebutStep(s, next.id)); void syncUtClubClaimDebutStep(next.id).then((res) => { if (res?.club) onSync?.(res.club); }); }}
               >
                 {t("ut.debut.claim")}
               </button>
@@ -154,7 +157,7 @@ export default function DebutTrail({
                 <button
                   type="button"
                   className="action"
-                  onClick={() => run(U.claimDebutStep(s, step.id))}
+                  onClick={() => { run(U.claimDebutStep(s, step.id)); void syncUtClubClaimDebutStep(step.id).then((res) => { if (res?.club) onSync?.(res.club); }); }}
                 >
                   {t("ut.objectives.claim")}
                 </button>

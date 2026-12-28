@@ -13,7 +13,7 @@ import { Bar, Tabs } from "../ui";
 import Foil from "./Foil";
 import Fresh from "./Fresh";
 import { Reading, StyleEdge } from "./MatchRead";
-import { syncUtClubStartDraft } from "../../engine/ut/clubSync";
+import { hydrateUtStateFromServer, syncUtClubClaimReward, syncUtClubStartDraft } from "../../engine/ut/clubSync";
 import { hasUtWsServer } from "../../engine/ut/onlineClient";
 import { OnlineMatchRoom } from "./RivalsPanel";
 import SwissPanel from "./SwissPanel";
@@ -214,7 +214,7 @@ function WeekendMajor(props: MatchProps) {
         ) : owed ? (
           <button
             className="action"
-            onClick={() => run(U.claimWeekendMajorReward(s))}
+            onClick={() => { run(U.claimWeekendMajorReward(s)); void syncUtClubClaimReward("weekend").then((res) => { if (res?.club) props.set?.((cur) => (cur ? hydrateUtStateFromServer(cur, res.club) : cur)); }); }}
           >
             {t("ut.resgatarPremioDoMajor")}
           </button>
@@ -360,7 +360,7 @@ export function Draft(props: MatchProps) {
         ) : d.status === "ENCERRADO" ? (
           <button
             className="action"
-            onClick={() => run(U.claimDraftReward(s))}
+            onClick={() => { run(U.claimDraftReward(s)); void syncUtClubClaimReward("draft").then((res) => { if (res?.club) props.set?.((cur) => (cur ? hydrateUtStateFromServer(cur, res.club) : cur)); }); }}
           >
             {t("ut.claimReward", { reward: td(U.describeReward(U.DRAFT_REWARDS[d.wins])) })}
           </button>

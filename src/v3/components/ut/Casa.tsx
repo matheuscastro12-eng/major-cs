@@ -5,6 +5,7 @@ import type { CSSProperties, ReactNode, Ref } from "react";
 import * as H from "../../engine/ut/home";
 import { battlesMode } from "../../engine/ut/modes";
 import * as U from "../../engine/ut/utEngine";
+import type { ServerClubSnapshot } from "../../engine/ut/clubSync";
 import { td, tk, useI18n } from "../../i18n";
 import type { TranslationKey } from "../../i18n";
 import type { PlayerRole } from "../../types";
@@ -669,7 +670,7 @@ function News({ s, news }: { s: U.UtState; news: H.UtNews[] }) {
 /** A lenda abre o palco uma vez enquanto o jogo está aberto. Quem seguiu em frente a encontra como a próxima da fila. */
 let offered = "";
 
-export default function Casa({ s, run }: { s: U.UtState; run: Run }) {
+export default function Casa({ s, run, onSync }: { s: U.UtState; run: Run; onSync?: (snap: ServerClubSnapshot) => void }) {
   const { t } = useI18n(),
     now = useNow(60_000),
     seen = lastVisit(s.seed),
@@ -702,7 +703,7 @@ export default function Casa({ s, run }: { s: U.UtState; run: Run }) {
   }, [key]);
   return (
     <div className="uth">
-      <DebutTrail s={s} run={run} />
+      <DebutTrail s={s} run={run} onSync={onSync} />
       <Stage ref={stage} step={step} title={titleOf(step)} s={s} run={run} now={now} />
       {others.length > 0 && (
         <Fresh key={key} className="uth-next">
