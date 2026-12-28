@@ -1,5 +1,6 @@
 import { useI18n, t, td, tk, formatNumber, getLocale } from "../i18n";
 import { useClubs } from "./saveClubs";
+import type { CSSProperties } from "react";
 import { useState, useEffect, useEffectEvent, useLayoutEffect, useRef, useMemo } from "react";
 import type {
   CoachChoice,
@@ -122,6 +123,13 @@ const PRESSURE = { BAIXA: tk("live.baixa"), MÉDIA: tk("live.media"), ALTA: tk("
   string,
   string
 >;
+const EyeIcon = ({ off }: { off: boolean }) => (
+  <svg viewBox="0 0 18 18" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M1.5 9s2.8-4.8 7.5-4.8S16.5 9 16.5 9s-2.8 4.8-7.5 4.8S1.5 9 1.5 9Z" />
+    <circle cx="9" cy="9" r="2.3" />
+    {off && <path d="M2.5 15.5 15.5 2.5" />}
+  </svg>
+);
 const SkipIcon = () => (
   <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden>
     <path fill="currentColor" d="M3 2.500 10.500 8 3 13.500zM11 2.500h2.200v11H11z" />
@@ -239,6 +247,8 @@ export default function Live({
     [chatOn, showChat] = useState(false),
     [idle, rest] = useState(false),
     [teams, showTeams] = useState(false),
+    [callsOpen, showCalls] = useState(false),
+    [cleanHud, setCleanHud] = useState(false),
     [asking, ask] = useState(false),
     // Os melhores momentos são o padrão; a escolha de ver o mapa inteiro fica guardada.
     [reel, setReel] = useState(readReel),
@@ -911,7 +921,9 @@ export default function Live({
       if (menu) {
         menu.open = false;
         menu.querySelector("summary")?.focus();
-      } else if (teams) showTeams(false);
+      } else if (callsOpen) showCalls(false);
+      else if (teams) showTeams(false);
+      else if (cleanHud) setCleanHud(false);
       else if (!online)
         set((x) => (x.finished ? x : { ...x, paused: !x.paused }));
     };
@@ -925,7 +937,7 @@ export default function Live({
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("pointerdown", onDown);
     };
-  }, [online, teams, fast]);
+  }, [online, teams, callsOpen, cleanHud, fast]);
   const question = asks && !online && !replay && !fast && !entering && !timeout ? askOpen(live) : null,
     // Com a pergunta aberta a partida anda em câmera lenta: ninguém perde o lance, e dá tempo de ler.
     pace = question ? MOMENT_SPEED : m.speed;
@@ -979,6 +991,8 @@ export default function Live({
       ref={root}
       data-idle={(idle && !still) || undefined}
       data-teams={teams || undefined}
+      data-calls={callsOpen || undefined}
+      data-clean={cleanHud || undefined}
       data-screen={flat ? "radar" : undefined}
       data-cine={climax.cine || bracing || undefined}
       data-asking={question ? "" : undefined}
@@ -1128,9 +1142,27 @@ export default function Live({
         )}
       </div>
       <Frozen
-        deps={[t, !online, m.round]}
+        deps={[t, !online, m.round, cleanHud]}
         render={() => (
           <>
+      <button
+        type="button"
+        className="gotv-clean-toggle"
+        aria-pressed={cleanHud}
+        aria-label={t(cleanHud ? "live.cleanShow" : "live.cleanHide")}
+        title={t(cleanHud ? "live.cleanShow" : "live.cleanHide")}
+        onClick={() => {
+          setCleanHud((v) => {
+            if (!v) {
+              showTeams(false);
+              showCalls(false);
+            }
+            return !v;
+          });
+        }}
+      >
+        <EyeIcon off={cleanHud} />
+      </button>
       <button
         className="gotv-exit"
         aria-label={t("live.sairDaPartida")}
@@ -1174,14 +1206,32 @@ export default function Live({
         className="gotv-alive"
         aria-expanded={teams}
         aria-label={t("live.verOsDezJogadores")}
-        onClick={() => showTeams(!teams)}
+        onClick={() => {
+          showCalls(false);
+          showTeams(!teams);
+        }}
       >
-        {(["TR", "CT"] as const).map((side) => (
-          <span key={side} className={side}>
-            {side === "TR" ? "T" : "CT"}{" "}
-            <b>{m.units.filter((u) => u.side === side && u.alive).length}</b>
-          </span>
-        ))}
+        {(["TR", "CT"] as const).map((side) => {
+          const squad = m.units.filter((u) => u.side === side);
+          const aliveCount = squad.filter((u) => u.alive).length;
+          return (
+            <span key={side} className={side}>
+              <span className="gotv-alive-num">
+                {side === "TR" ? "T" : "CT"} <b>{aliveCount}</b>
+              </span>
+              <span className="gotv-alive-pips" aria-hidden="true">
+                {squad.map((u) => (
+                  <i
+                    key={u.id}
+                    data-dead={!u.alive || undefined}
+                    data-low={(u.alive && u.hp <= 25) || undefined}
+                    style={{ "--hp": u.alive ? Math.max(0.12, u.hp / 100) : 0 } as CSSProperties}
+                  />
+                ))}
+              </span>
+            </span>
+          );
+        })}
       </button>
       {(["TR", "CT"] as const).map((side) => (
         <div
@@ -1229,12 +1279,53 @@ export default function Live({
         />
       )}
       {!choosing && !m.finished && !replay && (
-        <Frozen
-          deps={[t, m.userSide, JSON.stringify(orders), JSON.stringify(guiding), keys, called, life?.pledge?.nick, life?.pledge?.limit]}
-          render={() => <CallsPanel view={orders} side={m.userSide} pledge={life?.pledge && { ...life.pledge, used: called }} keys={keys} onCall={(key) => act.current.call(key)} onBook={(on) => act.current.book(on)} onKeys={() => rekey(true)}>
-            {guiding && <GuidePanel view={guiding} keys={keys.MAIN} onPick={guideTo} onGuide={(id, duty) => act.current.guide(id, duty)} />}
-          </CallsPanel>}
-        />
+        <>
+          <button
+            type="button"
+            className={"gotv-calls-toggle " + m.userSide}
+            aria-expanded={callsOpen}
+            aria-label={t("live.calls")}
+            data-waiting={orders.wait > 0 || undefined}
+            onClick={() => {
+              showTeams(false);
+              showCalls((v) => !v);
+            }}
+          >
+            <I.Icon name="Tática" size={16} />
+            <span>{t("live.callsShort")}</span>
+            {orders.wait > 0 && <small>{orders.wait}s</small>}
+          </button>
+          <Frozen
+            deps={[t, m.userSide, JSON.stringify(orders), JSON.stringify(guiding), keys, called, life?.pledge?.nick, life?.pledge?.limit]}
+            render={() => (
+              <CallsPanel
+                view={orders}
+                side={m.userSide}
+                pledge={life?.pledge && { ...life.pledge, used: called }}
+                keys={keys}
+                onCall={(key) => {
+                  act.current.call(key);
+                  showCalls(false);
+                }}
+                onBook={(on) => act.current.book(on)}
+                onKeys={() => rekey(true)}
+                onClose={() => showCalls(false)}
+              >
+                {guiding && (
+                  <GuidePanel
+                    view={guiding}
+                    keys={keys.MAIN}
+                    onPick={guideTo}
+                    onGuide={(id, duty) => {
+                      act.current.guide(id, duty);
+                      showCalls(false);
+                    }}
+                  />
+                )}
+              </CallsPanel>
+            )}
+          />
+        </>
       )}
       {question && <MomentCard key={question.round} m={live} ask={question} onPick={(index) => act.current.answer(index)} />}
       {rekeying && <CallKeysDialog keys={keys} onChange={setKeys} onClose={() => rekey(false)} />}
