@@ -89,9 +89,9 @@ describe('boliche', () => {
     const s = setup(0.5), others = B.otherPairs(B.create(s), s, ['p0', 'p3']);
     expect(others.map((o) => o.pair)).toEqual([['p1', 'p2'], ['p4', null]]);
   });
-  it('os dez idiomas têm as mesmas chaves e marcadores', () => {
+  it('os doze idiomas têm as mesmas chaves e marcadores', () => {
     const marks = (t: string) => (t.match(/\{\w+\}/g) ?? []).sort(), base = texts['pt-BR'] as Record<string, string>;
-    expect(Object.keys(texts)).toHaveLength(10);
+    expect(Object.keys(texts)).toHaveLength(12);
     for (const list of Object.values(texts) as Record<string, string>[]) {
       expect(Object.keys(list)).toEqual(Object.keys(base));
       for (const [k, v] of Object.entries(list)) expect([k, ...marks(v)]).toEqual([k, ...marks(base[k])]);
