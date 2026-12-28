@@ -325,3 +325,73 @@ describe('o servidor calou no meio da partida', () => {
     expect(log).toHaveLength(2);
   });
 });
+
+describe('fila ranked e amistoso por código', () => {
+  const RESULT = { matchId: 'pvp-1', won: true, forfeit: false, mapId: 'de_mirage', scoreYou: 13, scoreOpponent: 9, opponent: {}, eloDelta: 18, coins: 3500, points: 30, summary: null, highlights: [] };
+  const ends: unknown[] = [];
+  const sessions: unknown[] = [];
+  const start = (go: (c: ReturnType<typeof createUtOnlineClient>) => void) => {
+    const client = createUtOnlineClient({
+      url: 'ws://teste', club: { elo: 1000 } as OnlineClub, fallbackBattles: () => [],
+      callbacks: { onMatchEnd: (r) => ends.push(r), onSession: (s) => sessions.push(s) },
+    });
+    go(client);
+    Socket.now.open();
+    return client;
+  };
+  beforeEach(() => {
+    ends.length = 0;
+    sessions.length = 0;
+    Socket.all = [];
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'performance', 'Date'] });
+    vi.stubGlobal('WebSocket', Socket);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('a fila ranked é ranked e o resultado chega com os pontos', () => {
+    const client = start((c) => c.joinQueue());
+    expect(Socket.now.sent[0].type).toBe('JOIN_QUEUE');
+    Socket.now.push({ ...JOINED, ranked: true, friendly: false });
+    expect(client.mode).toBe('RANKED');
+    Socket.now.push({ type: 'MATCH_END', result: { ...RESULT, ranked: true } });
+    vi.advanceTimersByTime(5000);
+    expect(ends).toEqual([{ ...RESULT, ranked: true }]);
+  });
+
+  it('sala por código é amistoso, e pontos que viessem no resultado são zerados', () => {
+    const client = start((c) => c.createRoom());
+    Socket.now.push({ type: 'ROOM_CREATED', roomCode: 'ABCDEF', token: 'chave', ranked: false, friendly: true });
+    expect(client.mode).toBe('FRIENDLY');
+    expect(sessions.at(-1)).toMatchObject({ roomCode: 'ABCDEF', mode: 'FRIENDLY' });
+    Socket.now.push({ ...JOINED, ranked: false, friendly: true });
+    // Servidor antigo mandaria pontos: o cliente não deixa o amistoso valer nada.
+    Socket.now.push({ type: 'MATCH_END', result: RESULT });
+    vi.advanceTimersByTime(5000);
+    expect(ends).toEqual([{ ...RESULT, eloDelta: 0, coins: 0, points: 0, ranked: false, friendly: true }]);
+  });
+
+  it('quem entra pelo código também joga amistoso, e a volta guardada lembra disso', () => {
+    const client = start((c) => c.joinRoom('abcdef'));
+    Socket.now.push(JOINED);
+    expect(client.mode).toBe('FRIENDLY');
+    Socket.now.push({ type: 'MATCH_END', result: { ...RESULT, friendly: true, ranked: false, eloDelta: 0, coins: 0, points: 0 } });
+    vi.advanceTimersByTime(5000);
+    expect(ends).toEqual([{ ...RESULT, friendly: true, ranked: false, eloDelta: 0, coins: 0, points: 0 }]);
+
+    const back = createUtOnlineClient({ url: 'ws://teste', club: { elo: 1000 } as OnlineClub, fallbackBattles: () => [], callbacks: {} });
+    back.resume({ roomCode: 'ABCDEF', token: 'chave', mode: 'RANKED' });
+    expect(back.mode).toBe('RANKED');
+  });
+
+  it('treino continua treino', () => {
+    const client = start((c) => c.playBot());
+    Socket.now.push({ ...JOINED, ranked: false, friendly: false });
+    expect(client.mode).toBe('PRACTICE');
+    Socket.now.push({ type: 'MATCH_END', result: { ...RESULT, practice: true, eloDelta: 0, coins: 0, points: 0 } });
+    vi.advanceTimersByTime(5000);
+    expect(ends).toEqual([{ ...RESULT, practice: true, ranked: false, eloDelta: 0, coins: 0, points: 0 }]);
+  });
+});

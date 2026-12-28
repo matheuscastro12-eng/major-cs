@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import type { Dispatch, SetStateAction } from "react";
 import type { ProfileMatch } from "../../engine/profile";
 import { createUtOnlineClient } from "../../engine/ut/onlineClient";
-import type { OnlineSession, OnlineStatus, UtOnlineClient } from "../../engine/ut/onlineClient";
+import type { OnlineMode, OnlineSession, OnlineStatus, UtOnlineClient } from "../../engine/ut/onlineClient";
 import type { OnlineClub, ServerMessage, UtQueueMode } from "../../engine/ut/protocol";
 import { getToken } from "../../../state/account";
 import * as U from "../../engine/ut/utEngine";
@@ -68,7 +68,9 @@ const SEAT = "rtm.ut.online";
 function savedSeat(): OnlineSession | null {
   try {
     const seat = JSON.parse(sessionStorage.getItem(SEAT) ?? "null") as Partial<OnlineSession> | null;
-    return typeof seat?.roomCode === "string" && typeof seat.token === "string" ? { roomCode: seat.roomCode, token: seat.token } : null;
+    if (typeof seat?.roomCode !== "string" || typeof seat.token !== "string") return null;
+    const mode = (["RANKED", "FRIENDLY", "PRACTICE"] as OnlineMode[]).find((m) => m === seat.mode);
+    return { roomCode: seat.roomCode, token: seat.token, ...(mode && { mode }) };
   } catch {
     return null;
   }
@@ -317,7 +319,8 @@ export function OnlineMatchRoom({
     call(null);
     name("");
     copy(false);
-    const ranked = action === "fila" && !!s.arena?.credentials;
+    // W.O. e penalidade ranked só existem na fila ranked. Amistoso por código e treino nunca contam como ranked.
+    const rankedNow = () => c.mode === "RANKED" && !!s.arena?.credentials;
     const c = createUtOnlineClient({
       club,
       account: s.arena?.credentials,
@@ -378,7 +381,9 @@ export function OnlineMatchRoom({
           // Abandono antes do primeiro round decidido: não há partida para rever, e o aviso está na sala.
           if (!r.scoreYou && !r.scoreOpponent) M(undefined);
           if (r.practice) return report(tk("online.practiceEnd"));
-          if (r.friendly) return report(t("ut.rv.friendlyEnd", { you: r.scoreYou, them: r.scoreOpponent }));
+          // Amistoso com amigo, por código: mostra o placar e não mexe no clube.
+          if (r.friendly || r.ranked === false || c.mode === "FRIENDLY")
+            return report(t("online.friendlyEnd", { a: r.scoreYou, b: r.scoreOpponent }));
           const n = U.applyOnlineResult(latest.current, r).state;
           set(n);
           record({
@@ -394,7 +399,7 @@ export function OnlineMatchRoom({
         onFallback: ({ reason }) => {
           if (reason === "MATCH_LOST" || reason === "MATCH_ANNULLED") {
             // Na fila com conta da Arena, quem cai sozinho perde por W.O. no servidor.
-            onDropped(reason === "MATCH_ANNULLED" ? tk("ut.rv.matchVoid") : ranked ? tk("ut.rv.matchLostRanked") : tk("ut.rv.matchLost"));
+            onDropped(reason === "MATCH_ANNULLED" ? tk("ut.rv.matchVoid") : rankedNow() ? tk("ut.rv.matchLostRanked") : tk("ut.rv.matchLost"));
             return go("#ut/hub");
           }
           // Fila vazia e servidor fora do ar são coisas diferentes para quem espera.
@@ -435,7 +440,7 @@ export function OnlineMatchRoom({
   return (
     <section className="utv2-room">
       <h2>
-        {title ?? t("ut.rv.room")}{" "}
+        {title ?? t("ut.rv.rankedTitle")}{" "}
         <Tag tone="hot">{t("ut.mode.onlinePvp")}</Tag>{" "}
         <span className="utv2-status" data-status={status} role="status">
           {status === "FALLBACK" && down ? t("ut.servidorForaCurto") : td(STATUS[status])}
@@ -462,21 +467,24 @@ export function OnlineMatchRoom({
             {td(w.message)}
           </p>
         ))}
-      <div className="flex">
-        <button
-          className="action"
-          disabled={!ready || busy}
-          onClick={() => connect("fila")}
-        >
-          {queueLabel ?? t("ut.buscarPorElo")}
-        </button>
-        <button disabled={!busy} onClick={() => client?.leave()}>
-          {t("live.sair")}
-        </button>
+      <div className="utv2-ranked">
+        {queueMode === "rivals" && <p className="utv2-ranked-note">{t("ut.rv.rankedNote")}</p>}
+        <div className="flex">
+          <button
+            className="action utv2-ranked-go"
+            disabled={!ready || busy}
+            onClick={() => connect("fila")}
+          >
+            {queueLabel ?? t("ut.rv.rankedQueue")}
+          </button>
+          <button disabled={!busy} onClick={() => client?.leave()}>
+            {t("live.sair")}
+          </button>
+        </div>
       </div>
       {showFriendlyRoom && (
-        <details className="utv2-friendly">
-          <summary>{t("ut.rv.friendlySummary")}</summary>
+        <details className="utv2-casual" open={!!room && status === "WAITING_FRIEND" ? true : undefined}>
+          <summary>{t("ut.rv.friendly")}</summary>
           <p>{t("ut.rv.friendlyNote")}</p>
           <div className="flex">
             <button disabled={!ready || busy} onClick={() => connect("criar")}>

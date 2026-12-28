@@ -156,7 +156,7 @@ export class Room {
   closed = false;
   /** Contra a máquina: não paga nada. */
   practice = false;
-  /** Amistoso em sala privada por código: não vale ELO, pontos nem moedas. */
+  /** Sala privada por código: amistoso com amigo. Não vale ELO, pontos, moedas nem metas. */
   friendly = false;
   /** Fila competitiva desta sala (rivals, weekend ou draft). */
   queueMode: UtQueueMode = 'rivals';
@@ -225,12 +225,20 @@ export class Room {
     return this.seats.find((s) => s !== seat)!;
   }
 
+  /** Ranked só na fila: nem treino, nem amistoso por código. */
+  get ranked(): boolean {
+    return !this.practice && !this.friendly;
+  }
+
   joinMessage(seat: Seat): ServerMessage {
-    return { type: 'ROOM_JOINED', protocol: PROTOCOL, roomCode: this.code, token: seat.token, reconnectToken: seat.token, opponent: this.rival(seat).profile };
+    return {
+      type: 'ROOM_JOINED', protocol: PROTOCOL, roomCode: this.code, token: seat.token, reconnectToken: seat.token, opponent: this.rival(seat).profile,
+      ranked: this.ranked, friendly: this.friendly,
+    };
   }
 
   createdMessage(seat: Seat): ServerMessage {
-    return { type: 'ROOM_CREATED', protocol: PROTOCOL, roomCode: this.code, token: seat.token, reconnectToken: seat.token };
+    return { type: 'ROOM_CREATED', protocol: PROTOCOL, roomCode: this.code, token: seat.token, reconnectToken: seat.token, ranked: false, friendly: true };
   }
 
   // Entrada
@@ -292,7 +300,7 @@ export class Room {
   createMatch(orders?: RoundOrders): LiveMatchState {
     const [home, away] = this.seats;
     return createLiveMatchFromLineups({
-      id: this.matchId, mapId: this.mapId!, opponent: this.clubInfo(away), stageLabel: this.practice ? 'TREINO CONTRA A MÁQUINA' : 'RIVALS • PVP AO VIVO',
+      id: this.matchId, mapId: this.mapId!, opponent: this.clubInfo(away), stageLabel: this.practice ? 'TREINO CONTRA A MÁQUINA' : this.friendly ? 'AMISTOSO • NÃO VALE PONTOS' : 'RIVALS • PVP AO VIVO',
       user: this.lineup(home, 'a'), rival: this.lineup(away, 'b'), userMorale: 70, startRound: 1, seed: this.seed, orders,
       ...utTeamwork(this.mapId!, home.squad, away.squad, home, away),
     });
@@ -540,7 +548,8 @@ export class Room {
         this.matchId, this.match && this.viewFor(seat), seat === winner, seat.profile, this.rival(seat).profile, forfeit, this.practice, this.friendly, this.queueMode,
       );
     }
-    if (this.arena) {
+    // Só a fila ranked liquida nas contas. Amistoso e treino nunca chegam aqui, mesmo que a sala tenha a Arena.
+    if (this.arena && this.ranked) {
       const ranked = this.arena.rankLivePair(this.seats[0].accountId, this.seats[1].accountId);
       for (const seat of this.seats) {
         const account = seat.accountId && this.arena.settleLive(seat.accountId, seat.squad, seat.result!, ranked);

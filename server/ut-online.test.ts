@@ -359,3 +359,48 @@ describe('a sala no banco', () => {
     expect(b!.bots.map((x) => [x.x, x.z, x.hp])).toEqual(a!.bots.map((x) => [x.x, x.z, x.hp]));
   }, LIMIT);
 });
+
+describe('fila ranked e amistoso por código', () => {
+  it('a fila ranked cria partida ranked, e a desistência vale pontos', async () => {
+    const [one, two] = [instance(), instance()], [a, b] = [new Tab(one), new Tab(two)];
+    await Promise.all([a.ask(enter('JOIN_QUEUE', 1)), b.ask(enter('JOIN_QUEUE', 2))]);
+    await run([a, b], () => !!a.last('ROOM_JOINED') && !!b.last('ROOM_JOINED'));
+    for (const tab of [a, b]) expect(tab.last('ROOM_JOINED')).toMatchObject({ ranked: true, friendly: false });
+    await run([a, b], () => phase(a) === 'FREEZE' && phase(b) === 'FREEZE');
+    await a.ask({ type: 'LEAVE' });
+    await run([b], () => !!b.last('MATCH_END'));
+    const [ra, rb] = [a.last('MATCH_END')!.result, b.last('MATCH_END')!.result];
+    expect(ra).toMatchObject({ ranked: true, won: false, forfeit: true });
+    expect(rb).toMatchObject({ ranked: true, won: true, forfeit: true });
+    expect(ra.friendly).toBeUndefined();
+    expect(rb.friendly).toBeUndefined();
+    expect(ra.eloDelta).toBeLessThan(0);
+    expect(rb.eloDelta).toBeGreaterThan(0);
+    expect(rb.points).toBe(30);
+  }, LIMIT);
+
+  it('criar sala e entrar por código é amistoso: não vale ELO, pontos nem moedas, nem na desistência', async () => {
+    const [one, two] = [instance(), instance()], [a, b] = [new Tab(one), new Tab(two)];
+    await a.ask(enter('CREATE_ROOM', 1));
+    expect(a.last('ROOM_CREATED')).toMatchObject({ ranked: false, friendly: true });
+    const { roomCode } = a.last('ROOM_CREATED')!;
+    await b.ask(enter('JOIN_ROOM', 2, { roomCode }));
+    await a.ask();
+    for (const tab of [a, b]) expect(tab.last('ROOM_JOINED')).toMatchObject({ ranked: false, friendly: true });
+    await run([a, b], () => phase(a) === 'FREEZE' && phase(b) === 'FREEZE');
+    await a.ask({ type: 'LEAVE' });
+    await run([b], () => !!b.last('MATCH_END'));
+    for (const tab of [a, b]) {
+      const { result } = tab.last('MATCH_END')!;
+      expect(result).toMatchObject({ friendly: true, ranked: false, eloDelta: 0, coins: 0, points: 0 });
+      expect(result.practice).toBeUndefined();
+    }
+  }, LIMIT);
+
+  it('o amistoso guardado no banco continua amistoso depois de reabrir a sala', async () => {
+    const room = new Room('ABCDEF', ROOM_DEFAULTS);
+    room.friendly = true;
+    const back = unpackTable(packTable({ room, clockAt: 0, mail: new Map() }), ROOM_DEFAULTS).room;
+    expect([back.friendly, back.ranked]).toEqual([true, false]);
+  });
+});

@@ -742,6 +742,14 @@ describe('Rivals', () => {
     expect(divisionForPoints(0)).toBe('DIV_10');
     expect(divisionForPoints(DIVISION_THRESHOLDS[10])).toBe('ELITE');
   });
+
+  it('amistoso por código e treino não mexem no clube, mesmo que o resultado traga pontos', () => {
+    const s = club();
+    for (const extra of [{ friendly: true, ranked: false }, { practice: true }, { ranked: false }]) {
+      expect(applyOnlineResult(s, { ...result(true, 'sem-pontos'), ...extra }).state).toBe(s);
+    }
+    expect(applyOnlineResult(s, { ...result(true, 'ranked'), ranked: true }).state).not.toBe(s);
+  });
 });
 
 // ─── Regras do servidor ──────────────────────────────────────────────────────
@@ -1023,8 +1031,8 @@ describe('servidor PvP', () => {
 
     back.socket.close();
     const { result } = await b.next('MATCH_END');
-    expect(result).toMatchObject({ won: true, forfeit: true });
-    expect(result.eloDelta).toBeGreaterThan(0);
+    // Sala por código é amistoso: a ausência longa encerra a partida, mas não tira nem dá ELO.
+    expect(result).toMatchObject({ won: true, forfeit: true, friendly: true, ranked: false, eloDelta: 0, points: 0 });
   }, LIMIT);
 
   it('quem volta no freeze encontra a decisão ainda trancada', async (t) => {

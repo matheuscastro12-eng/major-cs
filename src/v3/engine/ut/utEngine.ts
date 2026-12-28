@@ -510,15 +510,8 @@ const withArenaElo = (state: UtState, elo: number): UtState => (state.arena ? { 
 
 /** Aplica o resultado que o servidor mandou. A mesma partida só conta uma vez, mesmo que a mensagem se repita. */
 export function applyOnlineResult(state: UtState, result: OnlineMatchResult, now = Date.now()): UtResult {
-  if (result.practice || result.friendly) {
-    return {
-      state,
-      ok: true,
-      message: result.friendly
-        ? `Amistoso encerrado: ${result.scoreYou} × ${result.scoreOpponent} (sem pontos nem ELO).`
-        : `Treino encerrado: ${result.scoreYou} × ${result.scoreOpponent}.`,
-    };
-  }
+  // Treino e amistoso por código não entram no clube: nada de ELO, divisão, pontos, sequência, histórico ou metas da semana.
+  if (result.practice || result.friendly || result.ranked === false) return { state, ok: true, message: 'Partida sem pontos ranked.' };
   if (state.history.some((h) => h.id === result.matchId)) return fail(state, 'Resultado já aplicado.');
   const lines = result.summary ? playerLines(result.summary) : [];
   const queueMode = result.queueMode ?? 'rivals';

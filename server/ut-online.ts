@@ -386,7 +386,7 @@ export function createOnline({ sql, options: custom, clock, enforceWeekendWindow
         advance(table, now);
         if (table.room.closed) refuse('ROOM_NOT_FOUND', 'Sala não encontrada. Confira o código.');
         if (table.room.phase !== 'LOBBY' || table.room.seats.length !== 1) refuse('ROOM_FULL', 'Esta sala já está completa.');
-        // Sala por código é sempre amistoso sem valer pontos nem ELO.
+        // Quem espera alguém pelo código abriu um amistoso, mesmo que a sala tenha sido gravada antes desta regra.
         table.room.friendly = true;
         const box = sit(table, conn, now, n, club, delta, email);
         table.room.start();
@@ -394,6 +394,7 @@ export function createOnline({ sql, options: custom, clock, enforceWeekendWindow
       });
     }
     const code = await open((table, now) => {
+      // Sala por código é amistoso: não vale pontos ranked. O treino já não vale, por ser contra a máquina.
       if (message.type === 'CREATE_ROOM') table.room.friendly = true;
       const box = sit(table, conn, now, n, club, delta, email);
       if (message.type === 'CREATE_BOT') {
@@ -561,6 +562,7 @@ export function createOnline({ sql, options: custom, clock, enforceWeekendWindow
     if (!rival) return { heard, out: [], pollMs: 1100 };
     // A sala nasce antes de alguém ser levado a ela. Se um dos dois já foi pareado por outro pedido, ela não serve para nada.
     const code = await open((table, now) => {
+      // A fila é a única ranked.
       table.room.friendly = false;
       table.room.queueMode = mine.queueMode;
       // O correio da sala continua a contagem de quem já ouviu a fila.

@@ -24,10 +24,15 @@ export type FallbackReason = 'SERVER_UNREACHABLE' | 'QUEUE_TIMEOUT' | 'CONNECTIO
 
 type Message<T extends ServerMessage['type']> = Omit<Extract<ServerMessage, { type: T }>, 'type'>;
 
+/** De onde a partida veio. Só RANKED vale pontos de divisão e ELO. */
+export type OnlineMode = 'RANKED' | 'FRIENDLY' | 'PRACTICE';
+
 export interface OnlineSession {
   roomCode: string;
   /** O reconnectToken do servidor. Não mostre nem mande a ninguém. */
   token: string;
+  /** Guardado para a volta depois de recarregar saber se a partida era ranked. */
+  mode?: OnlineMode;
 }
 
 export interface OnlineCallbacks {
@@ -93,6 +98,8 @@ export interface OnlineClientOptions {
 export interface UtOnlineClient {
   readonly status: OnlineStatus;
   readonly session: OnlineSession | null;
+  /** De onde a partida veio. Antes de o servidor dizer, vale o que o jogador escolheu; voltando, o que ficou guardado. */
+  readonly mode: OnlineMode;
   joinQueue(queueMode?: UtQueueMode): void;
   createRoom(): void;
   /** Treino contra a máquina. Não vale nada além da prática. */
@@ -153,6 +160,7 @@ export function createUtOnlineClient(options: OnlineClientOptions): UtOnlineClie
   let activeQueueMode: UtQueueMode = 'rivals';
   let status: OnlineStatus = 'IDLE';
   let session: OnlineSession | null = null;
+  let mode: OnlineMode = 'RANKED';
   const url = options.url ?? utServerUrl();
   const polled = !/^wss?:/i.test(url);
   const freshPacer = () => new Pacer(...(polled ? POLLED : []));
@@ -190,6 +198,13 @@ export function createUtOnlineClient(options: OnlineClientOptions): UtOnlineClie
   const setSession = (next: OnlineSession | null) => {
     session = next;
     on.onSession?.(next);
+  };
+  /** O servidor diz de onde a partida veio. Servidor antigo não diz: fica o que o jogador escolheu. */
+  const learnMode = (message: { ranked?: boolean; friendly?: boolean }) => {
+    if (message.friendly === true) mode = 'FRIENDLY';
+    else if (message.ranked === true) mode = 'RANKED';
+    else if (message.ranked === false && mode !== 'PRACTICE') mode = 'FRIENDLY';
+    if (session && session.mode !== mode) setSession({ ...session, mode });
   };
   const clearTimers = () => {
     clearTimeout(connectTimer);
@@ -447,7 +462,8 @@ export function createUtOnlineClient(options: OnlineClientOptions): UtOnlineClie
       case 'ROOM_CREATED':
         // Sair do navegador para mandar o código ao amigo derruba a conexão no celular: a chave traz de volta.
         attempts = 0;
-        setSession({ roomCode: message.roomCode, token: message.reconnectToken ?? message.token });
+        setSession({ roomCode: message.roomCode, token: message.reconnectToken ?? message.token, mode });
+        learnMode(message);
         setStatus('WAITING_FRIEND');
         return on.onRoomCreated?.(message.roomCode);
       case 'ROOM_JOINED':
@@ -455,7 +471,8 @@ export function createUtOnlineClient(options: OnlineClientOptions): UtOnlineClie
         searching = false;
         taped = (message.protocol ?? 1) >= 2;
         attempts = 0;
-        setSession({ roomCode: message.roomCode, token: message.reconnectToken ?? message.token });
+        setSession({ roomCode: message.roomCode, token: message.reconnectToken ?? message.token, mode });
+        learnMode(message);
         setStatus('PLAYING');
         watch();
         return on.onOpponent?.(message.opponent);
@@ -469,10 +486,16 @@ export function createUtOnlineClient(options: OnlineClientOptions): UtOnlineClie
       case 'TIMEOUT_END': return on.onTimeoutEnd?.();
       case 'OPPONENT_DISCONNECTED': return on.onOpponentConnection?.(false, message.graceSeconds, message.excused === true);
       case 'OPPONENT_RECONNECTED': return on.onOpponentConnection?.(true, 0, false);
-      case 'MATCH_END':
+      case 'MATCH_END': {
         setSession(null);
         stop('FINISHED');
-        return on.onMatchEnd?.(message.result);
+        // Amistoso e treino nunca chegam à tela como ranked, mesmo se um servidor antigo mandar pontos neles.
+        const r = message.result;
+        const friendly = r.friendly === true || mode === 'FRIENDLY';
+        const practice = r.practice === true || mode === 'PRACTICE';
+        if (!friendly && !practice) return on.onMatchEnd?.(r);
+        return on.onMatchEnd?.({ ...r, eloDelta: 0, coins: 0, points: 0, ranked: false, ...(friendly && !practice ? { friendly: true } : { practice: true }) });
+      }
       case 'ROOM_CLOSED':
         if (watchTimer) return fallBack('MATCH_ANNULLED');
         setSession(null);
@@ -494,9 +517,10 @@ export function createUtOnlineClient(options: OnlineClientOptions): UtOnlineClie
     }
   }
 
-  function begin(first: ClientMessage) {
+  function begin(first: ClientMessage, chosen: OnlineMode) {
     // Uma partida por vez.
     if (['CONNECTING', 'QUEUED', 'WAITING_FRIEND', 'PLAYING', 'RECONNECTING'].includes(status)) return;
+    mode = chosen;
     attempts = 0;
     setStatus('CONNECTING');
     connect(first);
@@ -505,13 +529,16 @@ export function createUtOnlineClient(options: OnlineClientOptions): UtOnlineClie
   return {
     get status() { return status; },
     get session() { return session; },
-    joinQueue: (queueMode: UtQueueMode = 'rivals') => { activeQueueMode = queueMode; begin({ type: 'JOIN_QUEUE', queueMode, ...entry }); },
-    createRoom: () => begin({ type: 'CREATE_ROOM', ...entry }),
-    playBot: () => begin({ type: 'CREATE_BOT', ...entry }),
-    joinRoom: (roomCode) => begin({ type: 'JOIN_ROOM', roomCode: roomCode.trim().toUpperCase(), ...entry }),
+    get mode() { return mode; },
+    joinQueue: (queueMode: UtQueueMode = 'rivals') => { activeQueueMode = queueMode; begin({ type: 'JOIN_QUEUE', queueMode, ...entry }, 'RANKED'); },
+    createRoom: () => begin({ type: 'CREATE_ROOM', ...entry }, 'FRIENDLY'),
+    playBot: () => begin({ type: 'CREATE_BOT', ...entry }, 'PRACTICE'),
+    joinRoom: (roomCode) => begin({ type: 'JOIN_ROOM', roomCode: roomCode.trim().toUpperCase(), ...entry }, 'FRIENDLY'),
     resume: (saved) => {
       if (status !== 'IDLE' && status !== 'CLOSED') return;
       session = saved;
+      // Sem o modo guardado, a volta não supõe ranked: o servidor diz ao reenviar ROOM_JOINED.
+      mode = saved.mode ?? 'FRIENDLY';
       attempts = 0;
       setStatus('RECONNECTING');
       connect({ type: 'REJOIN', protocol: PROTOCOL, roomCode: saved.roomCode, reconnectToken: saved.token, delta: true });

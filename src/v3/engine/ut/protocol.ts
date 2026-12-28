@@ -43,9 +43,11 @@ export interface JoinOptions {
 export type ClientMessage =
   | { type: 'JOIN_QUEUE'; club: OnlineClub; queueMode?: UtQueueMode } & JoinOptions
   | { type: 'LEAVE_QUEUE' }
+  /** Sala privada por código: amistoso com amigo. Não vale ELO, pontos, moedas nem metas. */
   | { type: 'CREATE_ROOM'; club: OnlineClub } & JoinOptions
   /** Treino contra o time da máquina, no nível do seu. Não vale ELO, pontos nem moedas. */
   | { type: 'CREATE_BOT'; club: OnlineClub } & JoinOptions
+  /** Entra numa sala privada pelo código: amistoso, sem pontos ranked. */
   | { type: 'JOIN_ROOM'; roomCode: string; club: OnlineClub } & JoinOptions
   /** token é o nome antigo de reconnectToken. O servidor aceita os dois. */
   | { type: 'REJOIN'; roomCode: string; reconnectToken: string } & Omit<JoinOptions, 'account'>
@@ -95,7 +97,7 @@ export interface OnlineMatchResult {
   highlights: HighlightClip[];
   /** Contra a máquina: não entra no histórico nem paga nada. */
   practice?: boolean;
-  /** Amistoso em sala privada por código: não vale pontos nem ELO. */
+  /** Amistoso em sala privada por código: não entra no histórico nem mexe em ELO, divisão, pontos, sequência ou metas. */
   friendly?: boolean;
   /** Veio da fila competitiva online (Rivals, Weekend Major ou UT Draft). */
   ranked?: boolean;
@@ -134,8 +136,12 @@ export type ServerMessage =
   | { type: 'ARENA_OFFER'; opponents: ArenaOpponent[] }
   | { type: 'QUEUE_LEFT' }
   /** reconnectToken é a chave da reconexão: não mostre nem mande a ninguém. token é o nome antigo, com o mesmo valor. */
-  | { type: 'ROOM_CREATED'; roomCode: string; token: string; reconnectToken?: string; protocol?: number }
-  | { type: 'ROOM_JOINED'; roomCode: string; token: string; reconnectToken?: string; opponent: OnlineOpponent; protocol?: number }
+  /** ranked e friendly dizem de onde a partida veio: fila ranked, amistoso por código ou treino. Ausentes em servidor antigo. */
+  | { type: 'ROOM_CREATED'; roomCode: string; token: string; reconnectToken?: string; protocol?: number; ranked?: boolean; friendly?: boolean }
+  | {
+    type: 'ROOM_JOINED'; roomCode: string; token: string; reconnectToken?: string; opponent: OnlineOpponent; protocol?: number;
+    ranked?: boolean; friendly?: boolean;
+  }
   | { type: 'VETO_STATE'; veto: VetoState; yourTurn: boolean; secondsLeft: number; autoBan: boolean }
   | {
     type: 'FREEZE_START'; round: number; mapId: MapId; side: Side; secondsLeft: number; scoreYou: number; scoreOpponent: number;
