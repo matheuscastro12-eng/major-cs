@@ -518,8 +518,7 @@
     overflow: visible;
   }
   .pick:not([data-open]) > .pick-sheet,
-  .pick[data-open] > .pick-list,
-  .arrival:has(> .pick:not([data-open])) > .arr-foot > .fm-cta {
+  .pick[data-open] > .pick-list {
     display: none;
   }
   .pick-table {

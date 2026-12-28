@@ -73,3 +73,15 @@ it("o cartão leva o idioma escolhido no jogo e, depois dele, os do navegador", 
   await A.beginCheckout();
   expect(sent.filter((x) => x.action === "checkout").map((x) => x.locale)).toEqual([["cs-CZ", "en"], ["de", "cs-CZ", "en"]]);
 });
+
+it("o código do e-mail traz a compra para este navegador: guarda a sessão e esquece a chave que não vale mais", async () => {
+  await A.emailSignup("um@b.c");
+  let answer: object = { ok: true, pending: true, token: "novo", email: "um@b.c", nick: "", paid: false };
+  vi.stubGlobal("fetch", () => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(answer) }));
+  expect(await A.confirmPasswordReset("Um@b.c", "123456", "segredo")).toBe(true);
+  expect([A.getToken(), A.hasSetupKey("um@b.c"), A.useAccountStore.getState().account?.paid]).toEqual(["novo", false, false]);
+  // Conta que já existe: nada muda aqui, e quem entra é o login.
+  answer = { ok: true };
+  expect(await A.confirmPasswordReset("um@b.c", "123456", "segredo")).toBe(false);
+  expect(A.getToken()).toBe("novo");
+});

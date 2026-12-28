@@ -17,7 +17,7 @@ import CareerStage from "./CareerStage";
 import { useCard } from "./card";
 import { useCloud } from "./cloud";
 import Field from "./Field";
-import { useOffer } from "./offer";
+import { useOffer, useShortPrice } from "./offer";
 import { spent } from "./gate";
 import { PLANS } from "./plan";
 import Refusal from "./Refusal";
@@ -109,7 +109,10 @@ function Reset({ form, write, leave }: Step) {
   async function change() {
     if (!/^\d{6}$/.test(form.code.trim())) return tell({ text: "account.wrongCode", field: "code" });
     if (form.password.length < PASSWORD_MIN) return tell({ text: "account.shortPassword", field: "password" });
-    if (!(await ask("reset", "change", () => confirmPasswordReset(email, form.code.trim(), form.password)))) return;
+    let unpaid = false;
+    if (!(await ask("reset", "change", async () => { unpaid = await confirmPasswordReset(email, form.code.trim(), form.password); }))) return;
+    // Falta pagar: a compra que estava presa em outro navegador continua aqui.
+    if (unpaid) return go("#entrar/criar", undefined, { instead: true });
     if (await ask("back", "change", () => login(email, form.password))) leave();
   }
   function submit(e: FormEvent) {
@@ -276,6 +279,7 @@ export default function EnterPage({ tab, back, cards, nick, career, playing }: {
     { account } = useAccount(),
     up = useOffer((o) => o.up),
     card = useCard((c) => c.state),
+    price = useShortPrice(),
     page = useRef<HTMLElement>(null),
     came = useRef(true),
     // Quem já chegou pela tela de compra tem a origem de lá: ir e voltar pelas abas não a troca.
@@ -312,7 +316,7 @@ export default function EnterPage({ tab, back, cards, nick, career, playing }: {
         {(view === "enter" || view === "buy") && !card && (
           <div className="enter-ways">
             <a href="#entrar" aria-current={view === "enter" ? "page" : undefined}>{t("account.enter")}</a>
-            <a href="#entrar/criar" aria-current={view === "buy" ? "page" : undefined} onClick={() => { if (view !== "buy" && door !== "criar") setCheckoutSrc("v3-aba"); }}>{t("saves.buy")}</a>
+            <a href="#entrar/criar" aria-current={view === "buy" ? "page" : undefined} onClick={() => { if (view !== "buy" && door !== "criar") setCheckoutSrc("v3-aba"); }}>{price ? t("account.buyFor", { price }) : t("saves.buy")}</a>
           </div>
         )}
         {view === "enter" ? (

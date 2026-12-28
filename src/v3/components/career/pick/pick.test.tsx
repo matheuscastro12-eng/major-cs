@@ -72,6 +72,17 @@ describe("a lista", () => {
     expect([lost.includes("data-open"), lost.includes(`data-travel="escudo-${home[0].club.id}"`)]).toEqual([false, true]);
   });
 
+  it("a lista já abre com um clube marcado e o comando de começar com o nome dele, sem abrir a ficha no celular", () => {
+    for (const hash of [pickHref(false), pickHref(true)]) {
+      const markup = page(hash), first = rows(markup)[0], [{ club }] = hash === pickHref(false) ? home : home.filter((x) => F.canJourney(x.club));
+      expect(first).toContain(club.name);
+      expect(markup.split('class="pick-row"')[1]).toContain('checked=""');
+      expect(markup.match(/name="clube" checked=""/g)).toHaveLength(1);
+      expect(markup).not.toContain("data-open");
+      expect(plain(markup.split('class="arr-foot"')[1])).toContain(t("pick.take", { club: club.name }));
+    }
+  });
+
   it("quem não sabe escolher tem três começos: o mais forte da lista, o de meta mais folgada e o clube próprio", () => {
     const starts = (markup: string) => plain(markup.split('class="pick-starts"')[1].split("</div>")[0]);
     for (const list of [offers, home, home.filter((x) => F.canJourney(x.club))]) {

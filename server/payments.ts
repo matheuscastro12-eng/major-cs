@@ -116,6 +116,24 @@ export function checkoutIsPaid(session: Stripe.Checkout.Session): boolean {
     && (session.payment_status === 'paid' || session.payment_status === 'no_payment_required');
 }
 
+/**
+ * Quanto a sessão cobrou, em centavos de real, ou -1 se não dá para saber. É o único valor que decide se a conta libera.
+ *
+ * A moeda local (Adaptive Pricing) está DESLIGADA em stripeBrlPresentation. Se um dia ela for ligada, o Stripe conta a venda
+ * de um destes dois jeitos, e os dois já entram aqui:
+ * - API de 2025-03-31 em diante: currency e amount_total continuam em BRL; o que a pessoa viu vai em presentment_details;
+ * - API anterior: currency e amount_total vêm na moeda dela, e o valor em BRL, em currency_conversion.
+ * O valor na moeda estrangeira nunca decide sozinho: sem a conversão a partir do BRL, a sessão é recusada. Preço próprio por
+ * moeda (currency_options) não passa por aqui: precisa de uma tabela de moeda e valor antes de ser ligado.
+ */
+export function checkoutBrlCents(session: Pick<Stripe.Checkout.Session, 'currency' | 'amount_total' | 'currency_conversion'>): number {
+  const from = session.currency_conversion,
+    local = String(session.currency ?? '').toLowerCase();
+  if (local === 'brl') return session.amount_total ?? -1;
+  if (!/^[a-z]{3}$/.test(local) || !(Number(session.amount_total) > 0) || String(from?.source_currency ?? '').toLowerCase() !== 'brl') return -1;
+  return from?.amount_total ?? -1;
+}
+
 // Conta vitalícia: aceita (a) o Payment Link legado (price id fixo do dashboard)
 // ou (b) a Checkout Session dinâmica criada por accountCheckoutSession, marcada
 // com metadata.kind='account' e paga com pelo menos o preço configurado.
@@ -124,8 +142,7 @@ export function checkoutHasExpectedPrice(session: Stripe.Checkout.Session): bool
   if (session.line_items?.data.some((item) => item.price?.id === expectedPrice)) return true;
   // vale o preço de quando a sessão nasceu: quem abriu o cartão na promoção e pagou depois dela entra
   return session.metadata?.kind === ACCOUNT_CHECKOUT_KIND
-    && session.currency === 'brl'
-    && Number(session.amount_total ?? 0) >= accountAcceptedCents(session.created ? session.created * 1000 : Date.now());
+    && checkoutBrlCents(session) >= accountAcceptedCents(session.created ? session.created * 1000 : Date.now());
 }
 
 export async function retrieveCheckout(stripe: Stripe, sessionId: string): Promise<Stripe.Checkout.Session> {
@@ -291,7 +308,32 @@ export async function accountCheckoutUrl(email: string, origin?: unknown, locale
   return session.url || legacyCheckoutUrl(email);
 }
 
-/** O que o Stripe recebe para cobrar a conta. */
+/** O nome e a descrição da conta na página do Stripe e no recibo. Os dez idiomas do jogo. */
+const ACCOUNT_PRODUCT: Record<string, readonly [name: string, description: string]> = {
+  'pt-BR': ['Road to Major · Conta vitalícia', 'Campeonatos sem limite, 5 carreiras salvas e história completa, pagamento único'],
+  pt: ['Road to Major · Conta vitalícia', 'Campeonatos sem limite, 5 carreiras guardadas e história completa, pagamento único'],
+  en: ['Road to Major · Lifetime account', 'Unlimited tournaments, 5 saved careers and full history, one-time payment'],
+  es: ['Road to Major · Cuenta vitalicia', 'Torneos sin límite, 5 carreras guardadas e historia completa, pago único'],
+  fr: ['Road to Major · Compte à vie', 'Tournois illimités, 5 carrières sauvegardées et historique complet, paiement unique'],
+  de: ['Road to Major · Lebenslanges Konto', 'Unbegrenzte Turniere, 5 gespeicherte Karrieren und komplette Historie, einmalige Zahlung'],
+  ru: ['Road to Major · Аккаунт навсегда', 'Турниры без ограничений, 5 сохранённых карьер и полная история, разовый платёж'],
+  ja: ['Road to Major · 無期限アカウント', '大会は無制限、キャリア保存5件、全履歴の閲覧。買い切り'],
+  zh: ['Road to Major · 终身账号', '赛事不限次数，5 个生涯存档，完整历史记录，一次性付费'],
+  kk: ['Road to Major · Өмірлік аккаунт', 'Шектеусіз турнирлер, 5 сақталған мансап және толық тарих, бір реттік төлем'],
+};
+/** O texto no mesmo idioma em que o Stripe abre a página. Idioma que o Stripe não fala e o jogo sim (cazaque) vale pelo pedido;
+ *  os que só o Stripe fala leem em inglês. Sem pedido nenhum, é uma aba antiga: português, como sempre foi. */
+export function accountProduct(asked?: unknown): { name: string; description: string } {
+  const page = stripeLocale(asked),
+    first = (Array.isArray(asked) ? asked : [asked]).find((x): x is string => typeof x === 'string' && !!x.trim()),
+    tag = page !== 'auto' ? page : first ? first.trim().toLowerCase().split(/[-_]/)[0] : 'pt-BR',
+    known = (key: string) => (Object.hasOwn(ACCOUNT_PRODUCT, key) ? ACCOUNT_PRODUCT[key] : undefined),
+    [name, description] = known(tag) ?? known(tag.split('-')[0]) ?? ACCOUNT_PRODUCT.en;
+  return { name, description };
+}
+
+/** O que o Stripe recebe para cobrar a conta. Sem payment_method_types: os meios do cartão (Apple Pay e Google Pay também)
+ *  são os que estiverem ligados no painel do Stripe. */
 export function accountCheckoutParams(email: string, base: string, locale?: unknown) {
   const em = normalizeEmail(email);
   return {
@@ -304,7 +346,7 @@ export function accountCheckoutParams(email: string, base: string, locale?: unkn
       price_data: {
         currency: 'brl',
         unit_amount: accountChargeCents(),
-        product_data: { name: 'Road to Major · Conta vitalícia', description: 'Campeonatos sem limite, 5 carreiras salvas e história completa, pagamento único' },
+        product_data: accountProduct(locale),
       },
     }],
     metadata: { kind: ACCOUNT_CHECKOUT_KIND, email: em },
