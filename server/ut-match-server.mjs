@@ -222,6 +222,7 @@ export async function startUtMatchServer(port = Number(process.env.PORT ?? 8787)
     do code = roomCode(randomInt);
     while (rooms.has(code));
     const room = new Room(code, options, () => rooms.delete(code), fromQueue ? arena : null);
+    // Sala por código é amistoso, sem pontos ranked. Só a fila é ranked. O treino se marca sozinho como treino.
     rooms.set(code, room);
     wake();
     return room;
@@ -299,6 +300,7 @@ export async function startUtMatchServer(port = Number(process.env.PORT ?? 8787)
     },
     CREATE_ROOM: (client, message) => enter(client, message, (club, delta) => {
       const room = createRoom(false);
+      room.friendly = true;
       client.send(room.createdMessage(room.addSeat(client, club, delta)));
     }),
     CREATE_BOT: (client, message) => enter(client, message, (club, delta) => {
@@ -311,6 +313,8 @@ export async function startUtMatchServer(port = Number(process.env.PORT ?? 8787)
       const room = findRoom(message.roomCode);
       if (!room) return client.error('ROOM_NOT_FOUND', 'Sala não encontrada. Confira o código.');
       if (room.phase !== 'LOBBY' || room.seats.length !== 1) return client.error('ROOM_FULL', 'Esta sala já está completa.');
+      // Quem espera alguém pelo código abriu um amistoso.
+      room.friendly = true;
       room.addSeat(client, club, delta);
       return room.start();
     }),

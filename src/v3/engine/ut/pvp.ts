@@ -276,13 +276,16 @@ export function eloDelta(mine: number, theirs: number, won: boolean): number {
 /** Resultado para quem é o USER de view. forfeit: alguém abandonou, e o placar é o do momento. */
 export function buildOnlineResult(
   matchId: string, view: LiveMatchState | null, won: boolean, me: OnlineOpponent, opponent: OnlineOpponent, forfeit: boolean, practice = false,
+  friendly = false,
 ): OnlineMatchResult {
   const scoreYou = view ? getUserScore(view) : 0;
+  // Treino e amistoso por código não valem nada: só a fila ranked mexe em ELO, pontos e moedas.
+  const unscored = practice || friendly;
   return {
     matchId, won, forfeit, mapId: view?.mapId ?? null, scoreYou, scoreOpponent: view ? getOpponentScore(view) : 0, opponent,
-    eloDelta: practice ? 0 : eloDelta(me.elo, opponent.elo, won), ...(practice && { practice }),
+    eloDelta: unscored ? 0 : eloDelta(me.elo, opponent.elo, won), ...(practice && { practice }), ...(friendly && { friendly }), ranked: !unscored,
     // Desistir não paga nada; perder jogando paga por round vencido.
-    coins: practice ? 0 : won ? 3500 : forfeit ? 0 : 900 + scoreYou * 90, points: practice ? 0 : won ? 30 : -12,
+    coins: unscored ? 0 : won ? 3500 : forfeit ? 0 : 900 + scoreYou * 90, points: unscored ? 0 : won ? 30 : -12,
     summary: view && !forfeit ? computeHltvPostMatchSummary(view) : null,
     // O registro do round fica no servidor: a tela já o recebeu ao vivo.
     highlights: (view?.highlights ?? []).map((h) => ({ ...h, demo: undefined })),

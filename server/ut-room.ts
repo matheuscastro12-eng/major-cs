@@ -120,7 +120,7 @@ type State = Extract<ServerMessage, { type: 'MATCH_STATE' }>;
 /** O que a sala guarda entre um pedido e outro quando ela não mora na memória de ninguém. */
 const KEPT = [
   'matchId', 'phase', 'clockMs', 'veto', 'match', 'mapId', 'seed', 'afterSec', 'awayFacts', 'week', 'seq', 'sinceBroadcastMs', 'excuseMs', 'closed', 'practice',
-  'pauseQueue', 'pauseBy', 'pauseReady', 'freezeLeftMs', 'resumeMs',
+  'pauseQueue', 'pauseBy', 'pauseReady', 'freezeLeftMs', 'resumeMs', 'friendly',
 ] as const satisfies readonly (keyof Room)[];
 
 // ─── Sala ────────────────────────────────────────────────────────────────────
@@ -153,6 +153,8 @@ export class Room {
   closed = false;
   /** Contra a máquina: não paga nada. */
   practice = false;
+  /** Sala privada por código: amistoso com amigo. Como o treino, não vale ELO, pontos, moedas nem metas. Só a fila é ranked. */
+  friendly = false;
   /** Lugares que pediram pausa com o round rolando, na ordem. Cada um tem a sua no próximo freeze-time. */
   pauseQueue: number[] = [];
   /** Lugar que está gastando a pausa, e quem já disse que pode voltar. */
@@ -216,12 +218,20 @@ export class Room {
     return this.seats.find((s) => s !== seat)!;
   }
 
+  /** Ranked só na fila: nem treino, nem amistoso por código. */
+  get ranked(): boolean {
+    return !this.practice && !this.friendly;
+  }
+
   joinMessage(seat: Seat): ServerMessage {
-    return { type: 'ROOM_JOINED', protocol: PROTOCOL, roomCode: this.code, token: seat.token, reconnectToken: seat.token, opponent: this.rival(seat).profile };
+    return {
+      type: 'ROOM_JOINED', protocol: PROTOCOL, roomCode: this.code, token: seat.token, reconnectToken: seat.token, opponent: this.rival(seat).profile,
+      ranked: this.ranked, friendly: this.friendly,
+    };
   }
 
   createdMessage(seat: Seat): ServerMessage {
-    return { type: 'ROOM_CREATED', protocol: PROTOCOL, roomCode: this.code, token: seat.token, reconnectToken: seat.token };
+    return { type: 'ROOM_CREATED', protocol: PROTOCOL, roomCode: this.code, token: seat.token, reconnectToken: seat.token, ranked: false, friendly: true };
   }
 
   // Entrada
@@ -283,7 +293,7 @@ export class Room {
   createMatch(orders?: RoundOrders): LiveMatchState {
     const [home, away] = this.seats;
     return createLiveMatchFromLineups({
-      id: this.matchId, mapId: this.mapId!, opponent: this.clubInfo(away), stageLabel: this.practice ? 'TREINO CONTRA A MÁQUINA' : 'RIVALS • PVP AO VIVO',
+      id: this.matchId, mapId: this.mapId!, opponent: this.clubInfo(away), stageLabel: this.practice ? 'TREINO CONTRA A MÁQUINA' : this.friendly ? 'AMISTOSO • NÃO VALE PONTOS' : 'RIVALS • PVP AO VIVO',
       user: this.lineup(home, 'a'), rival: this.lineup(away, 'b'), userMorale: 70, startRound: 1, seed: this.seed, orders,
       ...utTeamwork(this.mapId!, home.squad, away.squad, home, away),
     });
@@ -528,10 +538,11 @@ export class Room {
       // Quem voltar agora vê o fim da partida, e não o round em que a conexão morreu.
       seat.ending = light && { type: 'MATCH_STATE', seq: this.seq, ...this.viewState(seat, light), tape: seat.tape!.still(this.meta.stage, light.sim?.t ?? 0) ?? undefined };
       seat.result = buildOnlineResult(
-        this.matchId, this.match && this.viewFor(seat), seat === winner, seat.profile, this.rival(seat).profile, forfeit, this.practice,
+        this.matchId, this.match && this.viewFor(seat), seat === winner, seat.profile, this.rival(seat).profile, forfeit, this.practice, this.friendly,
       );
     }
-    if (this.arena) {
+    // Só a fila ranked liquida nas contas. Amistoso e treino nunca chegam aqui, mesmo que a sala tenha a Arena.
+    if (this.arena && this.ranked) {
       const ranked = this.arena.rankLivePair(this.seats[0].accountId, this.seats[1].accountId);
       for (const seat of this.seats) {
         const account = seat.accountId && this.arena.settleLive(seat.accountId, seat.squad, seat.result!, ranked);

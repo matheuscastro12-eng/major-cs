@@ -504,3 +504,46 @@ describe('abuso', () => {
     expect((await turn.next('VETO_STATE', (m) => m.veto.steps.length === 1)).yourTurn).toBe(false);
   }, LIMIT);
 });
+
+describe('fila ranked e amistoso por código', () => {
+  it('a fila cria partida ranked; sala por código é amistoso sem pontos, nem quando alguém desiste', async (t) => {
+    const { wire } = await boot(t, { messageBurst: 200 });
+    const [qa, qb] = [await wire(), await wire()];
+    qa.send({ type: 'JOIN_QUEUE', club: clubOf(1) });
+    qb.send({ type: 'JOIN_QUEUE', club: clubOf(2) });
+    for (const w of [qa, qb]) expect(await w.next('ROOM_JOINED')).toMatchObject({ ranked: true, friendly: false });
+    await qa.next('FREEZE_START');
+    qa.send({ type: 'LEAVE' });
+    expect((await qb.next('MATCH_END')).result).toMatchObject({ ranked: true, won: true });
+    expect((await qa.next('MATCH_END')).result.eloDelta).toBeLessThan(0);
+
+    const [host, friend] = [await wire(), await wire()];
+    host.send({ type: 'CREATE_ROOM', club: clubOf(3) });
+    const created = await host.next('ROOM_CREATED');
+    expect(created).toMatchObject({ ranked: false, friendly: true });
+    friend.send({ type: 'JOIN_ROOM', roomCode: created.roomCode, club: clubOf(4) });
+    for (const w of [host, friend]) expect(await w.next('ROOM_JOINED')).toMatchObject({ ranked: false, friendly: true });
+    await host.next('FREEZE_START');
+    host.send({ type: 'LEAVE' });
+    for (const w of [host, friend]) {
+      expect((await w.next('MATCH_END')).result).toMatchObject({ friendly: true, ranked: false, eloDelta: 0, coins: 0, points: 0 });
+    }
+  }, LIMIT);
+
+  it('amistoso com conta da Arena não liquida nada na conta', async (t) => {
+    const { url, wire } = await boot(t, { messageBurst: 200 });
+    const [a, b] = [await join2(url, 1), await join2(url, 2)];
+    const [host, friend] = [await wire(), await wire()];
+    host.send({ type: 'CREATE_ROOM', club: a.club, account: a.credentials });
+    const { roomCode } = await host.next('ROOM_CREATED');
+    friend.send({ type: 'JOIN_ROOM', roomCode, club: b.club, account: b.credentials });
+    await host.next('FREEZE_START');
+    host.send({ type: 'LEAVE' });
+    for (const w of [host, friend]) {
+      const { result } = await w.next('MATCH_END');
+      expect(result).toMatchObject({ friendly: true, ranked: false, eloDelta: 0 });
+      expect(result.account).toBeUndefined();
+    }
+    for (const who of [a, b]) expect(data(await who.arena.profile()).profile).toMatchObject({ elo: 1000, rivals: { wins: 0, losses: 0 } });
+  }, LIMIT);
+});

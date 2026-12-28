@@ -279,12 +279,16 @@ export function createOnline({ sql, options: overrides, clock }: OnlineDeps) {
         advance(table, now);
         if (table.room.closed) refuse('ROOM_NOT_FOUND', 'Sala não encontrada. Confira o código.');
         if (table.room.phase !== 'LOBBY' || table.room.seats.length !== 1) refuse('ROOM_FULL', 'Esta sala já está completa.');
+        // Quem espera alguém pelo código abriu um amistoso, mesmo que a sala tenha sido gravada antes desta regra.
+        table.room.friendly = true;
         const box = sit(table, conn, now, n, club, delta);
         table.room.start();
         return { save: true, value: reply(box, code) };
       });
     }
     const code = await open((table, now) => {
+      // Sala por código é amistoso: não vale pontos ranked. O treino já não vale, por ser contra a máquina.
+      if (message.type === 'CREATE_ROOM') table.room.friendly = true;
       const box = sit(table, conn, now, n, club, delta);
       if (message.type === 'CREATE_BOT') {
         seatBot(table.room);
@@ -355,6 +359,8 @@ export function createOnline({ sql, options: overrides, clock }: OnlineDeps) {
     if (!rival) return { heard, out: [] };
     // A sala nasce antes de alguém ser levado a ela. Se um dos dois já foi pareado por outro pedido, ela não serve para nada.
     const code = await open((table, now) => {
+      // A fila é a única ranked.
+      table.room.friendly = false;
       // O correio da sala continua a contagem de quem já ouviu a fila.
       for (const q of [mine, rival]) sit(table, q.conn, now, q.heard, q.club, q.delta).next = 10;
       table.room.start();
