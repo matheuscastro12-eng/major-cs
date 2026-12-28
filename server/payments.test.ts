@@ -226,7 +226,7 @@ test('idioma do Stripe: os dez do jogo, os que só o navegador fala e o que ning
     ['pt-BR', 'pt-BR'], ['pt-PT', 'pt'], ['en', 'en'], ['es', 'es'], ['fr', 'fr'], ['de', 'de'], ['ru', 'ru'], ['zh-CN', 'zh'], ['ja', 'ja'],
     // O Stripe não fala cazaque: vale o próximo idioma da pessoa ou, sem outro, o do navegador.
     [['kk', 'ru-KZ'], 'ru'], ['kk', 'auto'],
-    [['cs-CZ', 'en'], 'cs'], ['pl', 'pl'], ['pt', 'pt-BR'], ['pt-AO', 'pt-BR'], ['es-UY', 'es-419'], ['es-ES', 'es'], ['en-US', 'en'], ['en_GB', 'en-GB'], ['nn-NO', 'nb'], ['zh-TW', 'zh-TW'],
+    [['cs-CZ', 'en'], 'cs'], ['pl', 'pl'], ['tr', 'tr'], ['pt', 'pt-BR'], ['pt-AO', 'pt-BR'], ['es-UY', 'es-419'], ['es-ES', 'es'], ['en-US', 'en'], ['en_GB', 'en-GB'], ['nn-NO', 'nb'], ['zh-TW', 'zh-TW'],
     [undefined, 'auto'], [null, 'auto'], ['', 'auto'], [[], 'auto'], [{}, 'auto'], [[1, 'xx', '<script>'], 'auto'], ['constructor', 'auto'],
   ];
   for (const [asked, locale] of cases) assert.equal(stripeLocale(asked), locale, JSON.stringify(asked));

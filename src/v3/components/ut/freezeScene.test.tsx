@@ -40,7 +40,7 @@ describe("começo do round no PvP", () => {
   it.each(LOCALES.map((l) => l.code))("em %s, um ponto só vai no singular onde o idioma tem singular", async (lang) => {
     await setLocale(lang);
     const [lost, even, one, two] = [await duelLine(-1), await duelLine(0), await duelLine(1), await duelLine(2)];
-    expect(one.replace("+1", "+2") === two).toBe(["ru", "zh-CN", "ja", "kk"].includes(lang));
+    expect(one.replace("+1", "+2") === two).toBe(["ru", "zh-CN", "ja", "kk", "pl", "tr"].includes(lang));
     expect(lost.replace("−1", "+1")).toBe(one);
     expect(even).not.toMatch(/[\d{}]/);
   });

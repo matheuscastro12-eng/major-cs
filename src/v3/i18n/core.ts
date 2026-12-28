@@ -226,7 +226,7 @@ function localizePart(part: string): string {
   // chinês e japonês letra latina maiúscula já é nome, e sigla ou "Major" não muda em idioma nenhum.
   const name = part[0].toUpperCase() + part.slice(1),
     known = td(name);
-  return known === name ? part : ["de", "ja", "zh-CN"].includes(current) || /^(?:\p{Lu}{2}|Major\b)/u.test(known) ? known : known[0].toLowerCase() + known.slice(1);
+  return known === name ? part : ["de", "ja", "zh-CN"].includes(current) || /^(?:\p{Lu}{2}|Major\b)/u.test(known) ? known : known[0].toLocaleLowerCase(tag()) + known.slice(1);
 }
 
 /** `whole`: só vale a tradução do texto inteiro. Sem isso, um trecho meio conhecido volta com a outra metade em português. */

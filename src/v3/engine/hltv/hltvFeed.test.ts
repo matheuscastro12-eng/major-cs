@@ -212,7 +212,7 @@ describe('a manchete repetida em cada idioma', () => {
   'FURIA chega a 3 derrotas seguidas', 'FURIA chega a 6 vitórias seguidas', '“Respeito”, diz o técnico de FURIA', '“paiN sabe que vai perder”: técnico de FURIA provoca paiN'];
 
   // "De novo" e a semana abrem a frase em qualquer idioma, mesmo quando o time não vem primeiro nela.
-  it.each(['pt-PT', 'en', 'es', 'fr', 'de', 'ru', 'zh-CN', 'ja', 'kk'] as Locale[])('%s: o aviso de repetição abre a frase', async (code) => {
+  it.each(['pt-PT', 'en', 'es', 'fr', 'de', 'ru', 'zh-CN', 'ja', 'kk', 'pl', 'tr'] as Locale[])('%s: o aviso de repetição abre a frase', async (code) => {
     await setLocale(code);
     const [again, week] = [td('De novo: @').split('@')[0], td('Semana 8: @').split('@')[0]];
     expect(plain.filter((h) => td(`De novo: ${h}`) !== again + td(h))).toEqual([]);

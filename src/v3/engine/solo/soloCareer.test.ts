@@ -440,7 +440,7 @@ describe('partida 3D solo', () => {
     expect(generateSoloKeyMoment(alone, s.player)?.kind).toBe('CLUTCH');
 
     const before = getLocale();
-    for (const code of ['en', 'fr', 'de', 'ru', 'zh-CN', 'ja', 'kk'] as const) {
+    for (const code of ['en', 'fr', 'de', 'ru', 'zh-CN', 'ja', 'kk', 'pl', 'tr'] as const) {
       await setLocale(code);
       for (const x of [first, second, third]) for (const text of [x.title, x.situation]) expect([code, td(text)]).not.toEqual([code, text]);
     }

@@ -1,9 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type Stripe from 'stripe';
+import Stripe from 'stripe';
 process.env.APP_SECRET ??= 'test-app-secret';
 import { accountCheckoutParams, createCheckoutSession, paypalRefused, resetPaypalRefusal } from './payments.js';
 
+// O erro sai das classes do SDK: nelas `type` é o nome da classe, e não o tipo da API.
+const refusal = () => new Stripe.errors.StripeInvalidRequestError({
+  type: 'invalid_request_error',
+  param: 'payment_method_types',
+  message: 'The payment method type "paypal" is invalid. Please ensure the provided type is activated in your dashboard',
+});
 // Stripe de mentira: guarda o que cada sessão pediu e recusa o PayPal quando mandado.
 function fakeStripe(refusePaypal: boolean | 'other') {
   const calls: Stripe.Checkout.SessionCreateParams[] = [];
@@ -13,11 +19,8 @@ function fakeStripe(refusePaypal: boolean | 'other') {
         create: async (params: Stripe.Checkout.SessionCreateParams) => {
           calls.push(params);
           if (refusePaypal && params.payment_method_types?.includes('paypal')) {
-            if (refusePaypal === 'other') throw Object.assign(new Error('Stripe fora do ar'), { type: 'api_error' });
-            throw Object.assign(new Error('The payment method type "paypal" is invalid. Please ensure the provided type is activated in your dashboard'), {
-              type: 'invalid_request_error',
-              param: 'payment_method_types',
-            });
+            if (refusePaypal === 'other') throw new Stripe.errors.StripeAPIError({ type: 'api_error', message: 'Stripe fora do ar' });
+            throw refusal();
           }
           return { id: `cs_${calls.length}`, url: 'https://checkout.stripe.test' } as Stripe.Checkout.Session;
         },
@@ -67,6 +70,17 @@ test('com STRIPE_PAYPAL=1 e PayPal recusado (conta BR cobrando em BRL), o cartã
   resetPaypalRefusal();
 });
 
+test('assinatura sem PayPal não tira o PayPal da compra', async () => {
+  process.env.STRIPE_PAYPAL = '1';
+  resetPaypalRefusal();
+  await createCheckoutSession(fakeStripe(true).stripe, { ...params(), mode: 'subscription', payment_method_types: ['card'] }, 1_000);
+  const { stripe, calls } = fakeStripe(false);
+  await createCheckoutSession(stripe, params(), 2_000);
+  assert.deepEqual(calls.map((c) => c.payment_method_types), [['card', 'paypal']]);
+  delete process.env.STRIPE_PAYPAL;
+  resetPaypalRefusal();
+});
+
 test('erro do Stripe que não é recusa do PayPal continua subindo', async () => {
   process.env.STRIPE_PAYPAL = '1';
   resetPaypalRefusal();
@@ -77,6 +91,8 @@ test('erro do Stripe que não é recusa do PayPal continua subindo', async () =>
 });
 
 test('paypalRefused reconhece a recusa do Stripe e ignora outras falhas', () => {
+  assert.equal(paypalRefused(refusal()), true);
+  assert.equal(paypalRefused(new Stripe.errors.StripeInvalidRequestError({ type: 'invalid_request_error', param: 'success_url', message: 'Not a valid URL' })), false);
   assert.equal(paypalRefused({ type: 'invalid_request_error', param: 'payment_method_types', message: 'The payment method type "paypal" is invalid.' }), true);
   assert.equal(paypalRefused({ type: 'invalid_request_error', message: 'Invalid currency: brl is not supported for paypal' }), true);
   assert.equal(paypalRefused({ type: 'card_error', message: 'card declined' }), false);

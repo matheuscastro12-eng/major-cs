@@ -120,7 +120,7 @@ export default function LandingPage() {
     <>
       <div className="hero">
         <div className="heroCopy">
-          <small>{t("landing.counterStrike2")}{" "}<span>/</span>{" "}{t("landing.temporada2026")}</small>
+          <small><bdi lang="en">{t("landing.counterStrike2")}</bdi>{" "}<span>/</span>{" "}{t("landing.temporada2026")}</small>
           <h1>
             Road to
             <br />
