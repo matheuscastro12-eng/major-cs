@@ -17,7 +17,7 @@
   margin-bottom: 14px;
   border-bottom: 1px solid var(--line);
 }
-/* A marca da DRAFT5: amarelo sobre escuro nos dois temas. */
+/* A marca da DRAFT5: versão monocromática branca sobre o selo escuro nos dois temas. */
 .hl-brand { display: block; padding: 9px 12px; border-radius: 4px; background: #11151b; color: #fff; }
 .d5-logo { display: block; width: auto; height: 20px; }
 .hl .hl-head h1 { align-self: center; margin: 0; font: 800 26px/1 var(--display); }
@@ -317,7 +317,7 @@
 }
 @container portal (max-width: 620px) {
   .hl .hl-head { flex-wrap: wrap; }
-  /* A marca da DRAFT5: amarelo sobre escuro nos dois temas. */
+  /* A marca da DRAFT5: versão monocromática branca sobre o selo escuro nos dois temas. */
 .hl .hl-head h1 { min-height: 44px; display: grid; align-items: center; }
   .hl .hl-extras { margin-left: auto; }
   .hl .hl-head .tabs { flex: 0 0 100%; order: 1; }
