@@ -1,3 +1,4 @@
+import { recordObjectiveMarket } from './objectives.ts';
 // Leilão do Ultimate Team. O relógio é do save (market.clockSec): resolveExpiredAuctions leva o mercado até a hora real.
 import { makeRng, pick, weightedIndex } from '../../../engine/rng.ts';
 import type { Rng } from '../../../engine/rng.ts';
@@ -112,7 +113,7 @@ export function buyNowAuction(state: UtState, listingId: string): UtResult {
   const held = listing.userIsHighBidder ? listing.currentBid : 0;
   if (state.utCoins + held < listing.buyNowPrice) return fail(state, 'Moedas insuficientes.');
   return {
-    state: takeCard({ ...state, utCoins: state.utCoins + held - listing.buyNowPrice }, listing, listing.buyNowPrice), ok: true,
+    state: recordObjectiveMarket(takeCard({ ...state, utCoins: state.utCoins + held - listing.buyNowPrice }, listing, listing.buyNowPrice)), ok: true,
     message: `${listing.card.nick} é do seu clube.`,
   };
 }
@@ -129,8 +130,8 @@ export function placeAuctionBid(state: UtState, listingId: string, bidCoins: num
   const held = listing.userIsHighBidder ? listing.currentBid : 0;
   if (state.utCoins + held < bidCoins) return fail(state, 'Moedas insuficientes.');
   return {
-    state: withListings({ ...state, utCoins: state.utCoins + held - bidCoins }, state.market.listings.map((l) => (
-      l.id === listingId ? { ...l, currentBid: bidCoins, userIsHighBidder: true, bidCount: (l.bidCount ?? 0) + 1 } : l))),
+    state: recordObjectiveMarket(withListings({ ...state, utCoins: state.utCoins + held - bidCoins }, state.market.listings.map((l) => (
+      l.id === listingId ? { ...l, currentBid: bidCoins, userIsHighBidder: true, bidCount: (l.bidCount ?? 0) + 1 } : l)))),
     ok: true, message: `Lance de ${bidCoins.toLocaleString('pt-BR')} em ${listing.card.nick}.`,
   };
 }
@@ -151,10 +152,10 @@ export function listCardOnAuction(state: UtState, cardId: string, startBid: numb
     expiresAtSec: state.market.clockSec + LISTING_SECONDS, isUserListing: true, userIsHighBidder: false,
   };
   return {
-    state: {
+    state: recordObjectiveMarket({
       ...withListings(state, [listing, ...state.market.listings]), nextSerial: state.nextSerial + 1,
       clubCards: state.clubCards.filter((c) => c.id !== cardId),
-    },
+    }),
     ok: true, message: `${card.nick} está no leilão.`,
   };
 }

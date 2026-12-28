@@ -9,6 +9,7 @@ import { lineupRegionOf } from './chemistry.ts';
 import type { LineupRegion } from './chemistry.ts';
 import { describeReward, grantReward } from './rewards.ts';
 import type { UtReward } from './rewards.ts';
+import { recordObjectiveSbc } from './objectives.ts';
 import { advanceMissions } from './seasonPass.ts';
 import { completeSbc as completeClassicSbc, isEvolving, matchesSbc, UT_SBC_CATALOG } from './store.ts';
 import { nextWeekReset, weekOf } from './totw.ts';
@@ -271,7 +272,7 @@ export type CompleteSbcResult = UtResult<{ rewardCards: UtCard[]; evaluation: Ut
 export function completeSbc(state: UtState, challengeId: string, cardIds: string[], { confirmActiveSquad = false, now = Date.now() }: CompleteSbcOptions = {}): CompleteSbcResult {
   if (UT_SBC_CATALOG.some((s) => s.id === challengeId)) {
     const done = completeClassicSbc(state, challengeId, cardIds);
-    return done.ok ? { ...done, state: advanceMissions(done.state, { sbcs: 1 }, now) } : done;
+    return done.ok ? { ...done, state: recordObjectiveSbc(advanceMissions(done.state, { sbcs: 1 }, now), now) } : done;
   }
   const challenge = getSbcChallenge(challengeId, now);
   const evaluation = evaluateSbcSubmission(state, challengeId, cardIds, now);
@@ -291,7 +292,7 @@ export function completeSbc(state: UtState, challengeId: string, cardIds: string
   };
   const granted = grantReward(spent, challenge.reward, `dme-${challengeId}-${done}`, now);
   return {
-    state: advanceMissions(granted.state, { sbcs: 1 }, now), ok: true, rewardCards: granted.cards, evaluation,
+    state: recordObjectiveSbc(advanceMissions(granted.state, { sbcs: 1 }, now), now), ok: true, rewardCards: granted.cards, evaluation,
     message: `${challenge.name} concluído: ${describeReward(challenge.reward)}.`,
   };
 }

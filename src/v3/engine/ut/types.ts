@@ -11,6 +11,7 @@ import type { UtDraft } from './draft.ts';
 import type { UtEvolutions } from './evolution.ts';
 import type { SquadBattlesWeek } from './featuredBattles.ts';
 import type { RivalsWeek } from './rivals.ts';
+import type { DebutTrailState, UtObjectivesState } from './objectives.ts';
 import type { SeasonPassState } from './seasonPass.ts';
 import type { WeekendMajorRun, WeekendMajorTrophy } from './weekendMajor.ts';
 import type { SwissRun } from './swiss.ts';
@@ -303,6 +304,10 @@ export interface UtState {
   majorPlayoffs?: Partial<Record<MajorKind, MajorPlayoff>>;
   /** Campanhas encerradas, da mais nova para a mais antiga. */
   majorHistory?: MajorHistoryEntry[];
+  /** Trilha de Estreia do Clube (primeiros 5 marcos guiados). */
+  debutTrail?: DebutTrailState;
+  /** Central Unificada de Objetivos (diários, semanais e marcos). */
+  objectives?: UtObjectivesState;
 }
 
 /** Toda ação do UT responde assim. Com ok = false, state é a mesma referência recebida. */

@@ -8,6 +8,7 @@ import { createUtCard, drawWeights, getUtTemplate, PRINT_RUN, rarityRank, UT_RAR
 import { getActiveSquad } from './club.ts';
 import { auctionNet } from './market.ts';
 import { cardPoints, TEAM_WORTH } from './power.ts';
+import { recordObjectivePack } from './objectives.ts';
 import { advanceMissions } from './seasonPass.ts';
 import { getUtPack, openUtPack, packPool, rollPack, UT_PACK_CATALOG } from './store.ts';
 import { nextDayReset, nextWeekReset, teamOfTheWeek, weekOf } from './totw.ts';
@@ -145,7 +146,7 @@ export const totwTemplates = (now: number): UtCardTemplate[] => teamOfTheWeek(we
 
 type Opened = UtResult<{ cards: UtCard[] }>;
 /** Todo pack aberto conta nos marcos da temporada. */
-const counted = (result: Opened, now: number): Opened => (result.ok ? { ...result, state: advanceMissions(result.state, { packs: 1 }, now) } : result);
+const counted = (result: Opened, now: number): Opened => (result.ok ? { ...result, state: recordObjectivePack(advanceMissions(result.state, { packs: 1 }, now), now) } : result);
 
 export function openTotwPack(state: UtState, now = Date.now(), seed?: number): Opened {
   const { price, cards: size, totwChance, base, name } = TOTW_PACK;

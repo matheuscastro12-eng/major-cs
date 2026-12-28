@@ -15,7 +15,7 @@ export const doors: readonly Door[] = [
     label: tk("ut.door.home"),
     icon: "Início",
     front: true,
-    pages: [["hub", tk("ut.door.home")], ["totw", tk("ut.selecaoDaSemana")], ["passe", tk("ut.door.pass")]],
+    pages: [["hub", tk("ut.door.home")], ["objetivos", tk("ut.objectives.tab")], ["totw", tk("ut.selecaoDaSemana")], ["passe", tk("ut.door.pass")]],
   },
   { label: tk("career.elenco"), icon: "Equipe", pages: [["elenco", tk("ut.elencoEQuimica")], ["evolucoes", tk("ut.evolucoes")]] },
   {
