@@ -401,9 +401,9 @@ export async function syncUtClubClaimDebutStep(stepId: DebutStepId): Promise<Clu
 
 // ─── Mercado, DME, Cápsulas, Cosméticos, Passe, Squad Battles, Rivals e EVO ───
 
-async function postEco(action: string, payload: Record<string, unknown> = {}): Promise<ClubActionResponse<{ changed?: boolean }>> {
-  const res = await postClubRaw<{ club: ServerClubSnapshot; message?: string; cards?: UtCard[]; changed?: boolean }>({ action, ...payload });
-  return res.ok ? { ok: true, club: res.data.club, message: res.data.message, cards: res.data.cards, changed: res.data.changed } : res;
+async function postEco(action: string, payload: Record<string, unknown> = {}): Promise<ClubActionResponse<{ changed?: boolean; sessionToken?: string }>> {
+  const res = await postClubRaw<{ club: ServerClubSnapshot; message?: string; cards?: UtCard[]; changed?: boolean; sessionToken?: string }>({ action, ...payload });
+  return res.ok ? { ok: true, club: res.data.club, message: res.data.message, cards: res.data.cards, changed: res.data.changed, sessionToken: res.data.sessionToken } : res;
 }
 
 export const syncUtClubMarketSync = () => postEco('market-sync');
@@ -426,16 +426,85 @@ export const syncUtClubPassClaimPremiumTier = (level: number) => postEco('pass-c
 export const syncUtClubPassUnlockPremium = () => postEco('pass-unlock-premium');
 export const syncUtClubPassClaimAll = () => postEco('pass-claim-all');
 
-export const syncUtClubRecordSquadBattle = (input: {
+// Squad Battles: o servidor só credita partida com sessão aberta nele, uma por vez, e com intervalo entre registros.
+
+export interface SquadBattleRef {
   battleId: string;
   difficulty?: FeaturedDifficulty | UtDifficulty;
-  scoreUser: number;
-  scoreOpponent: number;
-  mapId: MapId;
   isFeatured?: boolean;
   isTotw?: boolean;
-  lines?: UtMatchLine[];
-}) => postEco('sb-record-match', input);
+}
+
+/** Qual batalha é esta partida, pelo id dela. null se não é de Squad Battles nem o desafio da Seleção da Semana. */
+export function squadBattleOf(matchId: string): SquadBattleRef | null {
+  // fsb-<seed>-<ano>-W<semana>-<rotação>-<elenco>.<dificuldade>; o elenco pode ter hífen (selecao-br).
+  const featured = /^fsb-.+-\d{4}-W\d{2}-\d+-(.+)\.([^.]+)$/.exec(matchId);
+  if (featured) return { battleId: featured[1], difficulty: featured[2] as FeaturedDifficulty, isFeatured: true };
+  // ut-<seed>-sb-<rotação>-<vaga> ou ut-<seed>-totw-<semana>.
+  const listed = /^ut-.+?-((sb|totw)-.+)$/.exec(matchId);
+  return listed ? { battleId: listed[1], ...(listed[2] === 'totw' ? { isTotw: true } : {}) } : null;
+}
+
+const SB_SESSION_KEY = 'rtm-ut-sb-session';
+/** Quanto esperar quando o servidor pede calma: tempo mínimo de partida e intervalo entre registros. */
+const SB_WAIT_MS: Record<string, number> = { SB_TOO_FAST: 10_500, SB_COOLDOWN: 20_500 };
+
+/** Fica no navegador: recarregar a página no meio da partida não pode custar o prêmio. */
+const sbSession = {
+  read(battleId: string): string | null {
+    try {
+      const saved = JSON.parse(localStorage.getItem(SB_SESSION_KEY) ?? 'null') as { battleId?: string; token?: string } | null;
+      return saved?.battleId === battleId ? saved.token ?? null : null;
+    } catch {
+      return null;
+    }
+  },
+  write(battleId: string, token: string) {
+    try { localStorage.setItem(SB_SESSION_KEY, JSON.stringify({ battleId, token })); } catch { /* sem armazenamento, a sessão é aberta de novo no registro */ }
+  },
+  clear() {
+    try { localStorage.removeItem(SB_SESSION_KEY); } catch { /* idem */ }
+  },
+};
+
+let sbLine: Promise<unknown> = Promise.resolve();
+/** Uma de cada vez: a sessão no servidor é única, e simular dois elencos seguidos não pode derrubar a do primeiro. */
+function inSbLine<T>(job: () => Promise<T>): Promise<T> {
+  const next = sbLine.then(job, job);
+  sbLine = next.catch(() => {});
+  return next;
+}
+
+type SbStart = SquadBattleRef & { mapId: MapId };
+
+async function openSbSession({ battleId, difficulty, mapId, isFeatured, isTotw }: SbStart) {
+  const res = await postEco('sb-start-match', { battleId, difficulty, mapId, isFeatured, isTotw });
+  if (res.ok && res.sessionToken) sbSession.write(battleId, res.sessionToken);
+  return res;
+}
+
+/** Abre a sessão quando a partida entra na tela. Voltar para uma partida já aberta não abre outra. */
+export const syncUtClubStartSquadBattle = (input: SbStart) =>
+  inSbLine(async () => (sbSession.read(input.battleId) ? null : openSbSession(input)));
+
+/** Registra o placar. Sem sessão (simulação rápida, outro aparelho), abre uma; se o servidor pede para esperar, espera e tenta de novo. */
+export const syncUtClubRecordSquadBattle = (input: SbStart & { scoreUser: number; scoreOpponent: number; lines?: UtMatchLine[] }) =>
+  inSbLine(async () => {
+    for (let tries = 1; ; tries++) {
+      let sessionToken = sbSession.read(input.battleId);
+      if (!sessionToken) {
+        const opened = await openSbSession(input);
+        if (!opened.ok) return opened;
+        sessionToken = opened.sessionToken ?? null;
+      }
+      const res = await postEco('sb-record-match', { ...input, sessionToken });
+      const code = res.ok ? '' : res.code ?? '';
+      const lost = code === 'SB_NO_SESSION' || code === 'SB_SESSION_MISMATCH';
+      if (res.ok || lost || !(code in SB_WAIT_MS)) sbSession.clear();
+      if (tries === 4 || !(lost || code in SB_WAIT_MS)) return res;
+      if (!lost) await new Promise((done) => setTimeout(done, SB_WAIT_MS[code]));
+    }
+  });
 
 export const syncUtClubClaimSquadBattlesReward = () => postEco('sb-claim-reward');
 export const syncUtClubRefreshFeaturedSquads = () => postEco('sb-refresh-featured');

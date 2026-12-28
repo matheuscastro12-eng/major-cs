@@ -443,14 +443,18 @@ describe('abuso', () => {
     const [mine, wrong] = first.side === 'TR' ? ['RUSH_A', 'STACK_A'] : ['STACK_A', 'RUSH_A'];
     for (const opening of ['INVENTADA', wrong, 7]) {
       const from = a.log.length;
-      a.send({ type: 'FREEZE_DECISION', round: 1, buyType: 'FULL', opening });
+      a.send({ type: 'FREEZE_DECISION', round: 1, buyType: 'FORCE', opening });
       expect((await a.next('ERROR', () => true, from)).code).toBe('BAD_MESSAGE');
     }
+    // Round 1 é pistol: rifle (FULL) é recusado.
+    const fromPistol = a.log.length;
+    a.send({ type: 'FREEZE_DECISION', round: 1, buyType: 'FULL', opening: mine });
+    expect((await a.next('ERROR', () => true, fromPistol)).code).toBe('NOT_ALLOWED');
     a.send({ type: 'FREEZE_DECISION', round: 1, buyType: 'HALF', opening: mine });
     expect(await a.next('FREEZE_ACK')).toMatchObject({ buyType: 'HALF', opening: mine });
     expect(await b.next('OPPONENT_READY')).toEqual({ type: 'OPPONENT_READY', round: 1 });
     // Sem chamada: abre no padrão.
-    b.send({ type: 'FREEZE_DECISION', round: 1, buyType: 'FULL' });
+    b.send({ type: 'FREEZE_DECISION', round: 1, buyType: 'FORCE' });
     const second = (m: { round: number }) => m.round === 2;
     expect((await b.next('FREEZE_START', second)).duel!.opening).toEqual({ you: 'DEFAULT', opponent: mine });
     expect((await a.next('FREEZE_START', second)).duel!.opening).toEqual({ you: mine, opponent: 'DEFAULT' });
@@ -464,14 +468,14 @@ describe('abuso', () => {
     b.send({ type: 'JOIN_ROOM', roomCode, club: clubOf(2) });
     const [first] = await Promise.all([a.next('FREEZE_START'), b.next('FREEZE_START')]);
     const [one, two] = first.side === 'TR' ? ['VAI_A', 'SPLIT_B'] : ['STACK_B', 'RECUADO'];
-    a.send({ type: 'FREEZE_DECISION', round: 1, buyType: 'FULL', opening: one, draft: true });
+    a.send({ type: 'FREEZE_DECISION', round: 1, buyType: 'FORCE', opening: one, draft: true });
     a.send({ type: 'FREEZE_DECISION', round: 1, buyType: 'ECO', opening: two, draft: true });
     const second = (m: { round: number }) => m.round === 2;
     const [mine, theirs] = [await a.next('FREEZE_START', second), await b.next('FREEZE_START', second)];
     expect(mine.duel).toMatchObject({ round: 1, opening: { you: two, opponent: 'DEFAULT' } });
     expect(theirs.duel).toMatchObject({ opening: { you: 'DEFAULT', opponent: two } });
     // Rascunho atrasado não vira erro na tela, e nada disso avisou o rival antes da hora.
-    a.send({ type: 'FREEZE_DECISION', round: 1, buyType: 'FULL', opening: one, draft: true });
+    a.send({ type: 'FREEZE_DECISION', round: 1, buyType: 'FORCE', opening: one, draft: true });
     await settle();
     expect(a.log.some((m) => m.type === 'ERROR')).toBe(false);
     expect(b.log.some((m) => m.type === 'OPPONENT_READY')).toBe(false);

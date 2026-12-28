@@ -2,6 +2,7 @@
 // então o que o jogador chamou em segredo continua segredo aqui também.
 import { callWait } from '../src/v3/engine/calls.ts';
 import { pathMetres, siteLandmark } from '../src/v3/engine/liveMatch.ts';
+import { freshMoney, isPistolRound } from '../src/v3/engine/overtime.ts';
 import { openingsFor } from '../src/v3/engine/openings.ts';
 import { BOT_CLUBS, buildBotSquad } from '../src/v3/engine/ut/bots.ts';
 import { verifyOnlineClub } from '../src/v3/engine/ut/pvp.ts';
@@ -63,8 +64,11 @@ export class UtBot {
       if (this.habits.length > MEMORY) this.habits.shift();
     }
     const mine = room.viewFor(seat).units.slice(0, 5);
-    const purse = mine.reduce((sum, u) => sum + u.money, 0) / 5;
-    const buyType: BuyType = purse >= 4200 ? 'FULL' : purse >= 2900 ? pickOne(['FORCE', 'HALF']) : purse >= 2000 ? pickOne(['HALF', 'ECO']) : 'ECO';
+    // Metade nova: o dinheiro do round que acabou não vale mais.
+    const purse = freshMoney(round) ?? mine.reduce((sum, u) => sum + u.money, 0) / 5;
+    const buyType: BuyType = isPistolRound(round)
+      ? pickOne(['FORCE', 'FORCE', 'HALF', 'ECO'] as const)
+      : purse >= 4200 ? 'FULL' : purse >= 2900 ? pickOne(['FORCE', 'HALF']) : purse >= 2000 ? pickOne(['HALF', 'ECO']) : 'ECO';
     const book = openingsFor(room.mapId!, side);
     // O hábito do rival: contra defesa que empilha um bomb, ataca o outro; contra ataque que repete um bomb, reforça.
     const last = this.habits.filter((h) => h.side !== side);

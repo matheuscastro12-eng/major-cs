@@ -1,4 +1,4 @@
-import { HALFTIME_AFTER_ROUND, isLastChance, isMapOver, isMapPoint, opensHalf, OVERTIME_HALF, OVERTIME_MONEY, REGULATION_ROUNDS, roundsToWin, swapsBy } from './overtime.ts';
+import { isLastChance, isMapOver, isMapPoint, isPistolRound, opensHalf, OVERTIME_HALF, OVERTIME_MONEY, PISTOL_MONEY, REGULATION_ROUNDS, roundsToWin, swapsBy } from './overtime.ts';
 import { makeRng, pick, weightedIndex } from '../../engine/rng.ts';
 import type { Rng } from '../../engine/rng.ts';
 import { findPlan, MAP_LANES, MAP_TACTICAL_PLANS, MAP_UNIT_POSITIONS, STAGE_LANES } from '../data/maps.ts';
@@ -1733,13 +1733,32 @@ const justWon = (m: LiveMatchState, side: Side) => m.round > 1 && lossStreak(m, 
 
 function buyByOrder(m: LiveMatchState, u: LiveUnit, order: BuyType, rng: Rng): void {
   if (order === 'ECO') return;
-  if (order === 'HALF' && !isPistolRound(m.round) && !isArmed(u)) {
+  if (isPistolRound(m.round)) {
+    if (order === 'HALF') {
+      // Round pistol com foco em utilitários (e kit de defuse no CT) usando os $800 iniciais.
+      if (u.side === 'CT' && !u.hasKit && u.money >= 400) {
+        u.money -= 400;
+        u.hasKit = true;
+      }
+      for (const item of ['smoke', 'flash', 'he', 'molotov'] as const) {
+        if (!u.utilities.includes(item) && u.money >= UTILITY_PRICE[item]) {
+          u.money -= UTILITY_PRICE[item];
+          u.utilities.push(item);
+        }
+      }
+      return;
+    }
+    // Compra padrão de pistol (FORCE = Colete $650); nunca compra rifle em pistol.
+    buyLoadout(u, rng);
+    return;
+  }
+  if (order === 'HALF' && !isArmed(u)) {
     // Metade do bolso, ou o que sobra depois de guardar a compra cheia do próximo: o que for maior.
     const spare = u.money + nextLossBonus(lossStreak(m, u.side)) - FULL_BUY_MONEY - 300;
     return buySpare(u, Math.max(spare, Math.floor(u.money / 2)), true);
   }
   // Quem guardou o rifle completa o resto; quem não alcança a compra cheia economiza.
-  const canFull = isPistolRound(m.round) || justWon(m, u.side) || isArmed(u) || u.money >= FULL_BUY_MONEY;
+  const canFull = justWon(m, u.side) || isArmed(u) || u.money >= FULL_BUY_MONEY;
   if (order === 'FULL' && !canFull) return;
   buyLoadout(u, rng);
 }
@@ -2140,7 +2159,7 @@ function tellNerves(m: LiveMatchState): void {
 }
 
 /** Round 1 e o primeiro depois da troca de lado. */
-export const isPistolRound = (round: number) => round === 1 || round === HALFTIME_AFTER_ROUND + 1;
+export { isPistolRound, PISTOL_MONEY };
 
 function announcePistol(m: LiveMatchState): void {
   if (isPistolRound(m.round)) crowd(m, [`${m.venueContext?.crowdSize.toLocaleString('pt-BR')} pessoas fazem a contagem do pistol.`]);

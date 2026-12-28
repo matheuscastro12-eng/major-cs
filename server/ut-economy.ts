@@ -1,10 +1,11 @@
 // Economia e progressão autoritativas do Road to Ultimate no servidor.
 // Reutiliza as regras puras de src/v3/engine/ut/* diretamente sobre o snapshot do Postgres,
 // sem duplicar fórmulas de Mercado, DME, Cápsulas, Cosméticos, Passe, Squad Battles, EVO ou Objetivos.
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { PLAYER_ROLES } from '../src/v3/data/realTeams.ts';
 import type { MapId } from '../src/v3/types.ts';
 import { hashSeed } from '../src/v3/engine/career.ts';
+import { roundsToWin } from '../src/v3/engine/overtime.ts';
 import { openCapsule, tradeUp } from '../src/v3/engine/ut/capsules.ts';
 import type { UtCapsuleId } from '../src/v3/engine/ut/capsules.ts';
 import { recordEvoMatchProgress, startCardEvolution } from '../src/v3/engine/ut/cardEvo.ts';
@@ -80,6 +81,8 @@ import type {
 /** Limites anti-farming para Squad Battles offline registrados no servidor. */
 export const SB_DAILY_CAP = 16;
 export const SB_COOLDOWN_MS = 20_000;
+/** Tempo mínimo entre início (sb-start-match) e conclusão (sb-record-match) no servidor. */
+export const SB_MIN_MATCH_MS = 10_000;
 
 const dayOf = (now: number) => new Date(now).toISOString().slice(0, 10);
 
@@ -227,6 +230,7 @@ export function utStateToClubPatch(
   extra?: {
     battlesPlayedDelta?: number;
     sbDailyCount?: { day: string; count: number; lastAt: number };
+    activeSbSession?: ServerEconomyState['activeSbSession'];
     weekendState?: ServerWeekendState | null;
   },
 ): {
@@ -282,6 +286,7 @@ export function utStateToClubPatch(
     firstPack: next.firstPack,
     record: next.record,
     sbDailyCount: extra?.sbDailyCount ?? prevEco.sbDailyCount,
+    activeSbSession: extra?.activeSbSession !== undefined ? extra.activeSbSession : prevEco.activeSbSession,
   };
 
   return {
@@ -296,7 +301,7 @@ export function utStateToClubPatch(
 }
 
 export type EconomyActionResult =
-  | { ok: true; club: AuthoritativeClubSnapshot; message: string; cards?: UtCard[]; changed?: boolean; coinsAwarded?: number; xpAwarded?: number }
+  | { ok: true; club: AuthoritativeClubSnapshot; message: string; cards?: UtCard[]; changed?: boolean; coinsAwarded?: number; xpAwarded?: number; sessionToken?: string }
   | { ok: false; code: string; message: string };
 
 /** Registra o resultado de uma partida offline de Squad Battles / Elenco em Destaque / TOTW no servidor com teto diário e cooldown. */
@@ -317,21 +322,34 @@ function applySquadBattleServer(
     return { ok: false, code: 'SB_COOLDOWN', message: 'Aguarde alguns segundos antes de registrar outra partida de Squad Battles.' };
   }
 
+  const sessionToken = typeof payload.sessionToken === 'string' ? payload.sessionToken.trim() : '';
+  const activeSession = prevClub.economyState?.activeSbSession;
+  if (!sessionToken || !activeSession || activeSession.token !== sessionToken) {
+    return { ok: false, code: 'SB_NO_SESSION', message: 'Sessão de Squad Battles inválida ou expirada. Inicie a partida novamente.' };
+  }
+  const battleIdCheck = String(payload.battleId ?? '');
+  if (activeSession.battleId !== battleIdCheck) {
+    return { ok: false, code: 'SB_SESSION_MISMATCH', message: 'A sessão de Squad Battles não corresponde a esta partida.' };
+  }
+  if (now - activeSession.startedAt < SB_MIN_MATCH_MS && now >= activeSession.startedAt) {
+    return { ok: false, code: 'SB_TOO_FAST', message: 'Tempo mínimo de partida não atingido para validar Squad Battles.' };
+  }
+
   const scoreUser = Math.trunc(Number(payload.scoreUser));
   const scoreOpponent = Math.trunc(Number(payload.scoreOpponent));
   if (!Number.isFinite(scoreUser) || !Number.isFinite(scoreOpponent) || scoreUser < 0 || scoreOpponent < 0 || scoreUser > 30 || scoreOpponent > 30 || scoreUser === scoreOpponent) {
     return { ok: false, code: 'BAD_SCORE', message: 'Placar de Squad Battles inválido.' };
   }
   const topScore = Math.max(scoreUser, scoreOpponent);
-  if (topScore < 13) {
-    return { ok: false, code: 'BAD_SCORE', message: 'A partida precisa chegar a pelo menos 13 rounds para contar.' };
+  const expectedWin = roundsToWin(scoreUser, scoreOpponent);
+  if (topScore !== expectedWin) {
+    return { ok: false, code: 'BAD_SCORE', message: 'Placar incompatível com as regras MR12/prorrogação do CS2.' };
   }
 
   const won = scoreUser > scoreOpponent;
-  const mapId = (VALID_MAPS.has(String(payload.mapId ?? '')) ? String(payload.mapId) : 'de_mirage') as MapId;
-  const battleId = String(payload.battleId ?? '');
-  const isFeatured = Boolean(payload.isFeatured);
-  const isTotw = Boolean(payload.isTotw) || battleId.startsWith('totw-');
+  // Mapa, tipo e dificuldade são os travados na abertura da sessão, nunca os que chegam junto do placar.
+  const { battleId, isFeatured, isTotw, difficulty } = activeSession;
+  const mapId = activeSession.mapId as MapId;
 
   let coinsAwarded: number;
   let nextState = state;
@@ -340,7 +358,7 @@ function applySquadBattleServer(
   if (isFeatured) {
     const w = getSquadBattlesWeek(state, now);
     const featured = getFeaturedSquads(state, now).find((f) => f.id === battleId);
-    const diff = FEATURED_DIFFICULTIES.find((d) => d.id === String(payload.difficulty ?? ''));
+    const diff = FEATURED_DIFFICULTIES.find((d) => d.id === difficulty);
     if (!featured || !diff) return { ok: false, code: 'BAD_BATTLE', message: 'Elenco em destaque ou dificuldade inválida.' };
     if (w.played[battleId]) return { ok: false, code: 'ALREADY_PLAYED', message: 'Este elenco em destaque já foi jogado nesta rotação.' };
 
@@ -448,7 +466,8 @@ export async function executeAuthoritativeEconomyAction(
   let cards: UtCard[] | undefined;
   let coinsAwarded: number | undefined;
   let xpAwarded: number | undefined;
-  let extra: { battlesPlayedDelta?: number; sbDailyCount?: { day: string; count: number; lastAt: number }; weekendState?: ServerWeekendState | null } | undefined;
+  let extra: { battlesPlayedDelta?: number; sbDailyCount?: { day: string; count: number; lastAt: number }; activeSbSession?: ServerEconomyState['activeSbSession']; weekendState?: ServerWeekendState | null } | undefined;
+  let sessionToken: string | undefined;
 
   switch (action) {
     case 'open-totw-pack': {
@@ -597,13 +616,55 @@ export async function executeAuthoritativeEconomyAction(
       message = res.message;
       break;
     }
+    case 'sb-start-match': {
+      const day = dayOf(now);
+      const prevSb = club.economyState?.sbDailyCount;
+      const countToday = prevSb?.day === day ? prevSb.count : 0;
+      if (countToday >= SB_DAILY_CAP) {
+        return { ok: false, code: 'SB_DAILY_CAP', message: `Limite diário de ${SB_DAILY_CAP} partidas de Squad Battles atingido.` };
+      }
+      const battleId = String(payload.battleId ?? '');
+      const isFeatured = Boolean(payload.isFeatured);
+      const isTotw = Boolean(payload.isTotw) || battleId.startsWith('totw-');
+      const mapId = VALID_MAPS.has(String(payload.mapId ?? '')) ? String(payload.mapId) : 'de_mirage';
+      if (isFeatured) {
+        const w = getSquadBattlesWeek(state, now);
+        const featured = getFeaturedSquads(state, now).find((f) => f.id === battleId);
+        const diff = FEATURED_DIFFICULTIES.find((d) => d.id === String(payload.difficulty ?? ''));
+        if (!featured || !diff) return { ok: false, code: 'BAD_BATTLE', message: 'Elenco em destaque ou dificuldade inválida.' };
+        if (w.played[battleId]) return { ok: false, code: 'ALREADY_PLAYED', message: 'Este elenco em destaque já foi jogado nesta rotação.' };
+      } else if (isTotw) {
+        if ((state.totwPaid ?? []).includes(weekOf(now))) {
+          return { ok: false, code: 'ALREADY_PLAYED', message: 'O desafio da Seleção da Semana já foi registrado nesta semana.' };
+        }
+      } else {
+        const battle = state.squadBattles.find((b) => b.id === battleId);
+        if (!battle) return { ok: false, code: 'BAD_BATTLE', message: 'Partida de Squad Battles não encontrada.' };
+        if (battle.result) return { ok: false, code: 'ALREADY_PLAYED', message: 'Esta partida de Squad Battles já foi jogada.' };
+      }
+      sessionToken = randomUUID();
+      next = state;
+      extra = {
+        activeSbSession: {
+          token: sessionToken,
+          battleId,
+          isFeatured,
+          isTotw,
+          ...(payload.difficulty ? { difficulty: String(payload.difficulty) } : {}),
+          mapId,
+          startedAt: now,
+        },
+      };
+      message = 'Sessão de Squad Battles iniciada no servidor.';
+      break;
+    }
     case 'sb-record-match': {
       const res = applySquadBattleServer(state, club, payload, now);
       if (!res.ok) return res;
       next = res.state;
       message = res.message;
       coinsAwarded = res.coinsAwarded;
-      extra = { battlesPlayedDelta: 1, sbDailyCount: res.sbDailyCount };
+      extra = { battlesPlayedDelta: 1, sbDailyCount: res.sbDailyCount, activeSbSession: null };
       break;
     }
     case 'sb-claim-reward': {
@@ -745,5 +806,6 @@ export async function executeAuthoritativeEconomyAction(
     ...(cards ? { cards } : {}),
     ...(coinsAwarded !== undefined ? { coinsAwarded } : {}),
     ...(xpAwarded !== undefined ? { xpAwarded } : {}),
+    ...(sessionToken ? { sessionToken } : {}),
   };
 }

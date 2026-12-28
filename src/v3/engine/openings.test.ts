@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import type { CtOpening, LiveMatchState, LiveQuickCall, MapId, MapMeta, RoundOrders, TrOpening } from '../types.ts';
+import type { BuyType, CtOpening, LiveMatchState, LiveQuickCall, MapId, MapMeta, RoundOrders, TrOpening } from '../types.ts';
 import { Ground } from './cs/ground.ts';
 import { EngineWorld } from './cs/world.ts';
 import { trianglesOf, unpackWorld } from './cs/worldFormat.ts';
@@ -120,6 +120,33 @@ describe('meia compra', () => {
     expect(half.left).toBeLessThan(eco.left);
     // Sobra metade para o próximo round.
     expect(half.left).toBeGreaterThanOrEqual(1400);
+  });
+});
+
+describe('compra no pistol', () => {
+  const ofRound = (round: 1 | 13, buy: BuyType) => {
+    if (round === 1) return open(3, { buy: { TR: buy, CT: buy } }).units;
+    const first = play(open(3, {}));
+    // Todo mundo rico e armado no fim do primeiro tempo: nada disso pode atravessar a troca de lado.
+    const rich = { ...first, round: 12, units: first.units.map((u) => ({ ...u, alive: true, weapon: 'AK-47' as const, money: 16_000 })) };
+    return startNextRound(rich, { buy: { TR: buy, CT: buy } }).units;
+  };
+  it.each([1, 13] as const)('round %i: nenhuma ordem de compra põe arma maior que pistola na mão, e ninguém gasta mais que $800', (round) => {
+    for (const buy of ['FULL', 'FORCE', 'HALF', 'ECO'] as const) {
+      const units = ofRound(round, buy);
+      expect(units.filter((u) => !['Glock-18', 'USP-S'].includes(u.weapon))).toEqual([]);
+      expect(units.every((u) => u.money >= 0 && u.money <= 800)).toBe(true);
+    }
+  });
+  it.each([1, 13] as const)('round %i: cada opção entrega o que a tela promete', (round) => {
+    const gear = (buy: BuyType, side: 'TR' | 'CT') => ofRound(round, buy).filter((u) => u.side === side).map((u) => ({ left: u.money, armor: u.armor, kit: u.hasKit, utilities: [...u.utilities].sort() }));
+    const five = <T,>(v: T) => Array.from({ length: 5 }, () => v);
+    for (const side of ['TR', 'CT'] as const) {
+      expect(gear('FORCE', side)).toEqual(five({ left: 150, armor: 'kevlar', kit: false, utilities: [] }));
+      expect(gear('ECO', side)).toEqual(five({ left: 800, armor: 'none', kit: false, utilities: [] }));
+    }
+    expect(gear('HALF', 'TR')).toEqual(five({ left: 0, armor: 'none', kit: false, utilities: ['flash', 'he', 'smoke'] }));
+    expect(gear('HALF', 'CT')).toEqual(five({ left: 100, armor: 'none', kit: true, utilities: ['smoke'] }));
   });
 });
 

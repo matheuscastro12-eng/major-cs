@@ -16,8 +16,11 @@ import { createUtState } from '../src/v3/engine/ut/utEngine.ts';
 import { openDb } from './pglite.testkit.ts';
 import type { RateSql } from './rate-limit.ts';
 import { issueAccountToken } from './session.js';
+import { Room, ROOM_DEFAULTS, handleSeat } from './ut-room.ts';
+import { verifyOnlineClub } from '../src/v3/engine/ut/pvp.ts';
 import {
   bootstrapAuthoritativeClub,
+  recordOnlineMatchResult,
   claimAuthoritativeDebutStep,
   claimAuthoritativeObjective,
   loadAuthoritativeClub,
@@ -264,9 +267,14 @@ describe('E2E Road to Ultimate — anti-cheat, economia autoritativa e partida o
       await b.send([]);
     }
 
-    // 3. No FREEZE, ambos mandam compra e call inicial, e avançamos até o round entrar em LIVE.
-    await a.send([{ type: 'FREEZE_DECISION', round: 1, buyType: 'FULL', opening: 'VAI_A' }]);
-    await b.send([{ type: 'FREEZE_DECISION', round: 1, buyType: 'FULL', opening: 'DEFAULT' }]);
+    // 3. No FREEZE do Round 1 (pistol), compra FULL (rifle) é rejeitada no servidor; compra pistol (FORCE/HALF) é aceita.
+    const beforeErr = a.inbox.length;
+    await a.send([{ type: 'FREEZE_DECISION', round: 1, buyType: 'FULL', opening: 'DEFAULT' }]);
+    const pistolErr = a.inbox.slice(beforeErr).find((m) => m.type === 'ERROR');
+    expect(pistolErr).toMatchObject({ type: 'ERROR', code: 'NOT_ALLOWED' });
+
+    await a.send([{ type: 'FREEZE_DECISION', round: 1, buyType: 'FORCE', opening: 'DEFAULT' }]);
+    await b.send([{ type: 'FREEZE_DECISION', round: 1, buyType: 'HALF', opening: 'DEFAULT' }]);
     for (let i = 0; i < 12; i++) {
       now += 500;
       await a.send([]);
@@ -310,11 +318,78 @@ describe('E2E Road to Ultimate — anti-cheat, economia autoritativa e partida o
     expect(afterA!.rivalsPoints).toBeGreaterThan(0);
     expect(afterA!.progressionState.rivalsPlayed).toBe(1);
     expect(afterA!.progressionState.totalWins).toBe(1);
+    // XP do Passe de Temporada creditado autoritativamente no servidor para ambos os lados.
+    expect(afterA!.progressionState.passXp).toBeGreaterThanOrEqual(120);
+    expect(afterA!.economyState.seasonPass?.xp).toBeGreaterThanOrEqual(120);
+    expect(afterB!.progressionState.passXp).toBeGreaterThanOrEqual(60);
     expect(afterB!.elo).toBeLessThan(1000);
 
     const matchRows = await sql`SELECT * FROM rtm_ult_matches WHERE room_code = ${roomCode}`;
     expect(matchRows).toHaveLength(1);
     expect(matchRows[0].mode).toBe('rivals');
     expect(matchRows[0].winner_email).toBe(emailA);
+  }, LIMIT);
+
+  it('rejeita compra FULL no Round 13 (pistol do 2º tempo) e usa concorrência otimista em recordOnlineMatchResult', async () => {
+    const emailA = 'p13a@e2e.test';
+    const emailB = 'p13b@e2e.test';
+    const clubA = await bootstrapAuthoritativeClub(sql, emailA, { clubName: 'Pistol A', clubTag: 'PSA', coins: 20_000 });
+    const clubB = await bootstrapAuthoritativeClub(sql, emailB, { clubName: 'Pistol B', clubTag: 'PSB', coins: 20_000 });
+
+    // Verifica Round 13 (segundo pistol) na Room diretamente: FULL é recusado, FORCE é aceito.
+    const verifiedA = verifyOnlineClub({ clubName: clubA.clubName, clubTag: clubA.clubTag, elo: 1000, division: 'DIV_10', squad: clubA.activeSquad })!;
+    const verifiedB = verifyOnlineClub({ clubName: clubB.clubName, clubTag: clubB.clubTag, elo: 1000, division: 'DIV_10', squad: clubB.activeSquad })!;
+    const room = new Room('PIST13', ROOM_DEFAULTS);
+    const seatA = room.addSeat(null, verifiedA, false);
+    room.addSeat(null, verifiedB, false);
+    room.start();
+    while (room.phase === 'VETO') {
+      const turnSeat = room.veto.nextTurn === 'USER' ? room.seats[0] : room.seats[1];
+      handleSeat(room, turnSeat, { type: 'VETO_BAN', mapId: room.veto.available[0] });
+    }
+    expect(room.phase).toBe('FREEZE');
+    // Simula chegada no Round 13 (fim do 1º tempo: round 12 ended -> nextRound === 13)
+    room.match!.round = 12;
+    room.match!.roundPhase = 'ended';
+    room.match!.roundLog.push({ round: 12, winner: 'USER', winnerSide: 'TR', reason: 'ELIMINACAO' });
+    room.beginFreeze();
+    expect(room.nextRound).toBe(13);
+    const refusal = handleSeat(room, seatA, { type: 'FREEZE_DECISION', round: 13, buyType: 'FULL', opening: 'DEFAULT' });
+    expect(refusal?.[0]).toBe('NOT_ALLOWED');
+    const accepted = handleSeat(room, seatA, { type: 'FREEZE_DECISION', round: 13, buyType: 'FORCE', opening: 'DEFAULT' });
+    expect(accepted).toBeUndefined();
+
+    // Verifica recordOnlineMatchResult com versão + idempotência de XP do Passe.
+    const matchId = 'r13-test-' + randomUUID();
+    const [resA] = await recordOnlineMatchResult(sql, {
+      matchId,
+      mode: 'rivals',
+      roomCode: 'PIST13',
+      mapId: 'de_mirage',
+      now,
+      seats: [
+        { email: emailA, won: true, score: 13, eloDelta: 22, coins: 3500, points: 30 },
+        { email: emailB, won: false, score: 8, eloDelta: -22, coins: 1200, points: 5 },
+      ],
+    });
+    expect(resA).toBeTruthy();
+    expect(resA!.passXpAwarded).toBeGreaterThanOrEqual(120);
+    const loadedA = await loadAuthoritativeClub(sql, emailA);
+    expect(loadedA!.version).toBeGreaterThan(clubA.version);
+    expect(loadedA!.progressionState.passXp).toBeGreaterThanOrEqual(120);
+
+    // Repetir o mesmo matchId não duplica moedas nem XP do Passe.
+    const [dupA] = await recordOnlineMatchResult(sql, {
+      matchId,
+      mode: 'rivals',
+      roomCode: 'PIST13',
+      mapId: 'de_mirage',
+      now,
+      seats: [
+        { email: emailA, won: true, score: 13, eloDelta: 22, coins: 3500, points: 30 },
+        { email: emailB, won: false, score: 8, eloDelta: -22, coins: 1200, points: 5 },
+      ],
+    });
+    expect(dupA).toBeNull();
   }, LIMIT);
 });

@@ -181,8 +181,8 @@ describe('a partida ao vivo', () => {
 
   it('o round decidido ainda roda um pouco, e no freeze cada um lê o que o outro chamou', async (t) => {
     const { tr, ct } = await duel(t, { simSpeed: 40, freezeMs: 250 });
-    tr.send({ type: 'FREEZE_DECISION', round: 1, buyType: 'FULL', opening: 'VAI_A' });
-    ct.send({ type: 'FREEZE_DECISION', round: 1, buyType: 'FULL', opening: 'STACK_A' });
+    tr.send({ type: 'FREEZE_DECISION', round: 1, buyType: 'FORCE', opening: 'VAI_A' });
+    ct.send({ type: 'FREEZE_DECISION', round: 1, buyType: 'FORCE', opening: 'STACK_A' });
     const [mine, theirs] = await Promise.all([tr, ct].map((w) => w.next('FREEZE_START', (m) => m.round === 2)));
     expect(mine.duel).toMatchObject({ round: 1, opening: { you: 'VAI_A', opponent: 'STACK_A' } });
     expect(theirs.duel).toMatchObject({ round: 1, opening: { you: 'STACK_A', opponent: 'VAI_A' } });
@@ -201,8 +201,8 @@ describe('a partida ao vivo', () => {
 
   it('nada do que chega conta o que é do rival', async (t) => {
     const { tr, ct } = await duel(t, { simSpeed: 60, freezeMs: 60 });
-    tr.send({ type: 'FREEZE_DECISION', round: 1, buyType: 'FULL', opening: 'RUSH_B' });
-    ct.send({ type: 'FREEZE_DECISION', round: 1, buyType: 'FULL', opening: 'RECUADO' });
+    tr.send({ type: 'FREEZE_DECISION', round: 1, buyType: 'FORCE', opening: 'RUSH_B' });
+    ct.send({ type: 'FREEZE_DECISION', round: 1, buyType: 'FORCE', opening: 'RECUADO' });
     await tr.next('FREEZE_START', (m) => m.round === 2);
     const upTo = ct.log.findIndex((m) => m.type === 'FREEZE_START' && m.round === 2);
     expect(JSON.stringify(ct.log.slice(0, upTo))).not.toContain('RUSH_B');

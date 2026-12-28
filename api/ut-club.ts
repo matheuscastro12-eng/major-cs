@@ -47,6 +47,7 @@ const ECONOMY_ACTIONS = new Set([
   'pass-claim-premium-tier',
   'pass-unlock-premium',
   'pass-claim-all',
+  'sb-start-match',
   'sb-record-match',
   'sb-claim-reward',
   'sb-refresh-featured',

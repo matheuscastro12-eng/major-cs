@@ -10,7 +10,7 @@ import { applyLiveQuickCall, createLiveMatchFromLineups, startNextRound, tickLiv
 import { readRoundFacts } from '../src/v3/engine/matchCauses.ts';
 import { DemoLog } from '../src/v3/engine/cs/demo.ts';
 import { isOpening } from '../src/v3/engine/openings.ts';
-import { swapsBy } from '../src/v3/engine/overtime.ts';
+import { isPistolRound, swapsBy } from '../src/v3/engine/overtime.ts';
 import type { ChemistryContext } from '../src/v3/engine/ut/chemistry.ts';
 import { compact, diff } from '../src/v3/engine/ut/delta.ts';
 import {
@@ -364,10 +364,11 @@ export class Room {
     const calls: Partial<Record<Side, OpeningCall>> = {};
     for (const seat of this.seats) {
       const side = this.sideOf(seat, round);
-      // Quem não confirmou a tempo joga com o que tinha marcado. Sem nada marcado, compra o completo e abre no padrão.
+      // Quem não confirmou a tempo joga com o que tinha marcado. Em pistol o padrão é colete (FORCE), nunca rifle (FULL).
       const choice = seat.decision ?? seat.draft;
+      const pistol = isPistolRound(round);
       calls[side] = seat.opening = choice?.opening ?? 'DEFAULT';
-      buy[side] = choice?.buyType ?? 'FULL';
+      buy[side] = choice?.buyType && !(pistol && choice.buyType === 'FULL') ? choice.buyType : (pistol ? 'FORCE' : 'FULL');
     }
     const orders: RoundOrders = { buy, openings: { TR: calls.TR as TrOpening, CT: calls.CT as CtOpening } };
     this.match = this.match!.roundPhase === 'ended' ? startNextRound(this.match!, orders) : this.createMatch(orders);
@@ -723,6 +724,7 @@ const HANDLERS: Handlers = {
     if (late) return ['NOT_ALLOWED', 'O freeze-time deste round já acabou.'];
     if (seat.decision) return ['NOT_ALLOWED', 'Sua decisão já está trancada.'];
     if (!isBuyType(buyType) || !isOpening(room.mapId!, room.sideOf(seat, round), opening)) return ['BAD_MESSAGE', 'Compra ou chamada desconhecida.'];
+    if (isPistolRound(round) && buyType === 'FULL') return ['NOT_ALLOWED', 'Round pistol não permite compra de rifle.'];
     if (draft) return void (seat.draft = { buyType, opening });
     seat.decision = { buyType, opening };
     room.send(seat, { type: 'FREEZE_ACK', round, buyType, opening });

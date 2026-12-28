@@ -122,8 +122,9 @@ async function duel(options = {}) {
 }
 const ready = async (tr: Tab, ct: Tab, trCall = 'DEFAULT', ctCall = 'DEFAULT') => {
   const { round } = tr.last('FREEZE_START')!;
-  await tr.ask({ type: 'FREEZE_DECISION', round, buyType: 'FULL', opening: trCall });
-  await ct.ask({ type: 'FREEZE_DECISION', round, buyType: 'FULL', opening: ctCall });
+  const buyType = round === 1 || round === 13 ? 'FORCE' : 'FULL';
+  await tr.ask({ type: 'FREEZE_DECISION', round, buyType, opening: trCall });
+  await ct.ask({ type: 'FREEZE_DECISION', round, buyType, opening: ctCall });
   await run([tr, ct], () => phase(tr) === 'LIVE' && phase(ct) === 'LIVE');
 };
 

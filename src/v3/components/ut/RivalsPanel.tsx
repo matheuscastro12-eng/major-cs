@@ -1,3 +1,4 @@
+import { isPistolRound } from "../../engine/overtime";
 import { runAuthoritativeAction } from "./serverAction";
 import { syncUtClubClaimRivalsCheckpoint, syncUtClubClaimRivalsWeekly, type ServerClubSnapshot } from "../../engine/ut/clubSync";
 import { td, tk, useI18n } from "../../i18n";
@@ -355,7 +356,7 @@ export function OnlineMatchRoom({
           T(v.secondsLeft);
         },
         onFreezeStart: (v) => {
-          choose(OPEN);
+          choose({ opening: "DEFAULT", buy: isPistolRound(v.round) ? "FORCE" : "FULL" });
           lock(false);
           theyAre(false);
           P({ ...v, type: "FREEZE_START" });

@@ -128,19 +128,24 @@ function MajorTiers({ wins }: { wins: number }) {
   const { t } = useI18n(),
     now = U.weekendMajorTier(wins);
   return (
-    <section>
+    <section className="ut-major-panel">
       <h2>{t("ut.comp.tiers")}</h2>
-      <ol className="utv2-prizes">
+      <ol className="utv2-prizes ut-major-ladder">
         {[...U.WEEKEND_MAJOR_TIERS].reverse().map((tier) => {
           const left = tier.minWins - wins;
           return (
             <li
               key={tier.tier}
+              data-tier={tier.tier}
+              data-passed={left <= 0 && tier.tier !== now.tier ? "true" : undefined}
               aria-current={tier.tier === now.tier ? "step" : undefined}
             >
               <div className="row">
-                <b>{td(tier.label)}</b>
-                <small>
+                <span className="ut-tier-head">
+                  <span className="ut-tier-wins">{tier.minWins}+</span>
+                  <b>{td(tier.label)}</b>
+                </span>
+                <small className="ut-tier-status">
                   {left > 0
                     ? t(left === 1 ? "ut.winsShort.one" : "ut.winsShort.other", { n: left })
                     : tier.tier === now.tier
@@ -168,19 +173,32 @@ function WeekendMajor(props: MatchProps) {
     qualifyLeft = Math.max(0, U.WEEKEND_QUALIFY_POINTS - s.rivalsPoints),
     left = U.WEEKEND_MAJOR_MATCHES - (m?.results.length ?? 0),
     owed = !!m && !m.claimed && m.results.length > 0;
+  const qualifyPct = Math.min(100, Math.round((s.rivalsPoints / U.WEEKEND_QUALIFY_POINTS) * 100));
   return (
     <>
-      <section>
-        <h2>
-          {t("ut.weekendMajor", { label: td(U.weekendMajorTier(m?.wins ?? 0).label) })}{" "}
-          <Tag tone="hot">{t("ut.mode.onlinePvp")}</Tag>{" "}
-          <small>
-            <Phrase
-              text={t(slot.open ? "ut.clock.closes" : "ut.clock.opens")}
-              parts={{ time: <Countdown to={slot.open ? slot.closesAt : slot.opensAt} /> }}
-            />
-          </small>
-        </h2>
+      <section className="ut-major-hero">
+        <div className="ut-major-hero-top">
+          <div className="ut-major-crest" aria-hidden="true">
+            <svg viewBox="0 0 48 48" width="40" height="40" fill="none">
+              <path d="M24 4L39 10V23C39 33 32.5 40.5 24 44C15.5 40.5 9 33 9 23V10L24 4Z" fill="url(#wmGold)" fillOpacity="0.22" stroke="url(#wmGold)" strokeWidth="2.2" />
+              <path d="M18 16H30V22C30 25.3 27.3 28 24 28C20.7 28 18 25.3 18 22V16Z" stroke="#ffd873" strokeWidth="2" />
+              <path d="M24 28V33M19 35H29" stroke="#ffd873" strokeWidth="2" strokeLinecap="round" />
+              <defs><linearGradient id="wmGold" x1="9" y1="4" x2="39" y2="44"><stop stopColor="#ffe596"/><stop offset="1" stopColor="#d4891c"/></linearGradient></defs>
+            </svg>
+          </div>
+          <div className="ut-major-hero-copy">
+            <div className="ut-major-badges">
+              <Tag tone="hot">{t("ut.mode.onlinePvp")}</Tag>
+              <span className="ut-major-clock">
+                <Phrase
+                  text={t(slot.open ? "ut.clock.closes" : "ut.clock.opens")}
+                  parts={{ time: <Countdown to={slot.open ? slot.closesAt : slot.opensAt} /> }}
+                />
+              </span>
+            </div>
+            <h2>{t("ut.weekendMajor", { label: td(U.weekendMajorTier(m?.wins ?? 0).label) })}</h2>
+          </div>
+        </div>
         <Stats
           items={[
             [tk("ut.run"), `${m?.wins ?? 0}-${m?.losses ?? 0}`],
@@ -235,14 +253,20 @@ function WeekendMajor(props: MatchProps) {
           </div>
         ) : !qualified ? (
           <div className="ut-qualify-box">
-            <Bar
-              label={t("ut.comp.qualifyLabel")}
-              max={U.WEEKEND_QUALIFY_POINTS}
-              value={Math.min(U.WEEKEND_QUALIFY_POINTS, s.rivalsPoints)}
-              text={s.rivalsPoints + "/" + U.WEEKEND_QUALIFY_POINTS}
-            />
-            <p>{t("ut.comp.qualifyNeed", { n: qualifyLeft, total: U.WEEKEND_QUALIFY_POINTS })}</p>
-            <a className="action" href="#ut/online">{t("ut.comp.qualifyGoRivals")}</a>
+            <div className="ut-qualify-head">
+              <strong>{t("ut.comp.qualifyLabel")}</strong>
+              <span>{s.rivalsPoints}/{U.WEEKEND_QUALIFY_POINTS} ({qualifyPct}%)</span>
+            </div>
+            <div className="ut-qualify-track" role="progressbar" aria-valuenow={s.rivalsPoints} aria-valuemin={0} aria-valuemax={U.WEEKEND_QUALIFY_POINTS}>
+              <span style={{ width: qualifyPct + "%" }} />
+            </div>
+            <div className="ut-qualify-ticks" aria-hidden="true">
+              <span>0</span><span>50</span><span>100</span><span>{U.WEEKEND_QUALIFY_POINTS} PTS</span>
+            </div>
+            <div className="ut-qualify-foot">
+              <p>{t("ut.comp.qualifyNeed", { n: qualifyLeft, total: U.WEEKEND_QUALIFY_POINTS })}</p>
+              <a className="action ut-major-cta" href="#ut/online">{t("ut.comp.qualifyGoRivals")}</a>
+            </div>
           </div>
         ) : (
           <button
@@ -267,7 +291,7 @@ function WeekendMajor(props: MatchProps) {
       </section>
       <div className="split">
         <MajorTiers wins={m?.wins ?? 0} />
-        <section>
+        <section className="ut-major-panel">
           <h2>{t("ut.comp.games")}</h2>
           {!m?.results.length && <p>{t("ut.comp.gamesEmpty")}</p>}
           {m?.results.map((r, i) => (

@@ -20,6 +20,7 @@ import { verifyOnlineClub } from '../src/v3/engine/ut/pvp.ts';
 import type { VerifiedClub } from '../src/v3/engine/ut/pvp.ts';
 import { RIVALS_STREAK_FROM, RIVALS_STREAK_MULTIPLIER } from '../src/v3/engine/ut/rivals.ts';
 import type { RivalsWeek } from '../src/v3/engine/ut/rivals.ts';
+import { recordPassMatch } from '../src/v3/engine/ut/seasonPass.ts';
 import type { SeasonPassState } from '../src/v3/engine/ut/seasonPass.ts';
 import { starterCards, starterCores } from '../src/v3/engine/ut/starters.ts';
 import { getUtPack, rollPack } from '../src/v3/engine/ut/store.ts';
@@ -117,6 +118,15 @@ export interface ServerEconomyState {
   firstPack?: boolean;
   record?: { wins: number; losses: number };
   sbDailyCount?: { day: string; count: number; lastAt: number };
+  activeSbSession?: {
+    token: string;
+    battleId: string;
+    isFeatured: boolean;
+    isTotw: boolean;
+    difficulty?: string;
+    mapId: string;
+    startedAt: number;
+  } | null;
 }
 
 export interface AuthoritativeClubSnapshot {
@@ -149,6 +159,7 @@ export interface AuthoritativeMatchUpdate {
   coins: number;
   weekendState: ServerWeekendState | null;
   draftState: ServerDraftState | null;
+  passXpAwarded?: number;
 }
 
 /** Teto de moedas no primeiro bootstrap (alinha com STARTING_COINS de utEngine.ts). */
@@ -1029,77 +1040,79 @@ export async function recordOnlineMatchResult(
     basePoints: number,
   ): Promise<AuthoritativeMatchUpdate | null> {
     if (!seat.email) return null;
-    const club = await loadAuthoritativeClub(sql, seat.email);
-    if (!club) return null;
 
-    let elo = club.elo;
-    let division = club.division;
-    let rivalsPoints = club.rivalsPoints;
-    let rivalsStreak = club.rivalsStreak;
-    let rivalsBestStreak = club.rivalsBestStreak;
-    let weekendState = club.weekendState;
-    let draftState = club.draftState;
-    const coins = club.coins + coinsDelta;
+    const passMode = input.mode === 'weekend' ? 'WEEKEND_MAJOR' : input.mode === 'draft' ? 'DRAFT' : 'RIVALS';
 
-    const prog = normalizeProgression(club.progressionState, now);
-    prog.dailyProgress.matches = (prog.dailyProgress.matches ?? 0) + 1;
-    if (seat.won) {
-      prog.dailyProgress.wins = (prog.dailyProgress.wins ?? 0) + 1;
-      prog.totalWins += 1;
-    }
+    // Concorrência otimista com retry (até 5 tentativas) para não sobrescrever ações simultâneas de economia/loja.
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const club = await loadAuthoritativeClub(sql, seat.email);
+      if (!club) return null;
 
-    if (input.mode === 'rivals') {
-      elo = Math.max(0, Math.min(4000, club.elo + eloDelta));
-      rivalsStreak = seat.won ? club.rivalsStreak + 1 : 0;
-      rivalsBestStreak = Math.max(club.rivalsBestStreak, rivalsStreak);
-      const streakMult = seat.won && rivalsStreak >= RIVALS_STREAK_FROM ? RIVALS_STREAK_MULTIPLIER : 1;
-      const gained = seat.won ? basePoints * streakMult : basePoints;
-      rivalsPoints = Math.max(0, club.rivalsPoints + gained);
-      division = divisionForPoints(rivalsPoints);
-      prog.rivalsPlayed += 1;
-      if (seat.won) prog.weeklyProgress.rivalsWins = (prog.weeklyProgress.rivalsWins ?? 0) + 1;
-    } else if (input.mode === 'weekend') {
-      const prev = club.weekendState?.week === slot.week
-        ? club.weekendState
-        : { week: slot.week, wins: 0, losses: 0, played: 0, claimed: false, results: [] as ('VITORIA' | 'DERROTA')[] };
-      if (prev.played < WEEKEND_MAJOR_MATCHES) {
-        weekendState = {
-          ...prev,
-          wins: prev.wins + (seat.won ? 1 : 0),
-          losses: prev.losses + (seat.won ? 0 : 1),
-          played: prev.played + 1,
-          results: [...prev.results, seat.won ? 'VITORIA' : 'DERROTA'],
+      let elo = club.elo;
+      let division = club.division;
+      let rivalsPoints = club.rivalsPoints;
+      let rivalsStreak = club.rivalsStreak;
+      let rivalsBestStreak = club.rivalsBestStreak;
+      let weekendState = club.weekendState;
+      let draftState = club.draftState;
+      const coins = club.coins + coinsDelta;
+
+      const prog = normalizeProgression(club.progressionState, now);
+      prog.dailyProgress.matches = (prog.dailyProgress.matches ?? 0) + 1;
+      if (seat.won) {
+        prog.dailyProgress.wins = (prog.dailyProgress.wins ?? 0) + 1;
+        prog.totalWins += 1;
+      }
+
+      if (input.mode === 'rivals') {
+        elo = Math.max(0, Math.min(4000, club.elo + eloDelta));
+        rivalsStreak = seat.won ? club.rivalsStreak + 1 : 0;
+        rivalsBestStreak = Math.max(club.rivalsBestStreak, rivalsStreak);
+        const streakMult = seat.won && rivalsStreak >= RIVALS_STREAK_FROM ? RIVALS_STREAK_MULTIPLIER : 1;
+        const gained = seat.won ? basePoints * streakMult : basePoints;
+        rivalsPoints = Math.max(0, club.rivalsPoints + gained);
+        division = divisionForPoints(rivalsPoints);
+        prog.rivalsPlayed += 1;
+        if (seat.won) prog.weeklyProgress.rivalsWins = (prog.weeklyProgress.rivalsWins ?? 0) + 1;
+      } else if (input.mode === 'weekend') {
+        const prev = club.weekendState?.week === slot.week
+          ? club.weekendState
+          : { week: slot.week, wins: 0, losses: 0, played: 0, claimed: false, results: [] as ('VITORIA' | 'DERROTA')[] };
+        if (prev.played < WEEKEND_MAJOR_MATCHES) {
+          weekendState = {
+            ...prev,
+            wins: prev.wins + (seat.won ? 1 : 0),
+            losses: prev.losses + (seat.won ? 0 : 1),
+            played: prev.played + 1,
+            results: [...prev.results, seat.won ? 'VITORIA' : 'DERROTA'],
+          };
+        }
+      } else if (input.mode === 'draft' && club.draftState?.active) {
+        const nextWins = club.draftState.wins + (seat.won ? 1 : 0);
+        const nextLosses = club.draftState.losses + (seat.won ? 0 : 1);
+        const nextRound = seat.won ? club.draftState.round + 1 : club.draftState.round;
+        const finished = !seat.won || nextWins >= 4;
+        draftState = {
+          ...club.draftState,
+          active: !finished,
+          round: nextRound,
+          wins: nextWins,
+          losses: nextLosses,
         };
       }
-    } else if (input.mode === 'draft' && club.draftState?.active) {
-      const nextWins = club.draftState.wins + (seat.won ? 1 : 0);
-      const nextLosses = club.draftState.losses + (seat.won ? 0 : 1);
-      const nextRound = seat.won ? club.draftState.round + 1 : club.draftState.round;
-      const finished = !seat.won || nextWins >= 4;
-      draftState = {
-        ...club.draftState,
-        active: !finished,
-        round: nextRound,
-        wins: nextWins,
-        losses: nextLosses,
+
+      const prevTargets = club.weeklyTargets?.week === slot.week
+        ? club.weeklyTargets
+        : { week: slot.week, wins: 0, matches: 0, points: 0 };
+      const weeklyTargets: ServerWeeklyTargets = {
+        week: slot.week,
+        wins: prevTargets.wins + (seat.won ? 1 : 0),
+        matches: prevTargets.matches + 1,
+        points: prevTargets.points + Math.max(0, basePoints),
       };
-    }
 
-    const prevTargets = club.weeklyTargets?.week === slot.week
-      ? club.weeklyTargets
-      : { week: slot.week, wins: 0, matches: 0, points: 0 };
-    const weeklyTargets: ServerWeeklyTargets = {
-      week: slot.week,
-      wins: prevTargets.wins + (seat.won ? 1 : 0),
-      matches: prevTargets.matches + 1,
-      points: prevTargets.points + Math.max(0, basePoints),
-    };
-
-    // Avança EVOs ativas das cartas titulares em partidas online do clube (Rivals / Weekend Major).
-    let nextOwnedCards = club.ownedCards;
-    if (input.mode !== 'draft' && club.ownedCards.some((oc) => oc.evo && !oc.evo.completed)) {
-      const utForEvo = clubToUtState(club, now);
-      const evoLines = club.activeSquad.map((cardId) => ({
+      const utForMatch = clubToUtState(club, now);
+      const matchLines = club.activeSquad.map((cardId) => ({
         cardId,
         kills: seat.won ? 18 : 12,
         entryKills: seat.won ? 3 : 1,
@@ -1108,51 +1121,56 @@ export async function recordOnlineMatchResult(
         headshots: seat.won ? 8 : 5,
         awpKills: 2,
       }));
-      const evoAfter = recordEvoMatchProgress(utForEvo, {
+
+      // Credita XP do Passe de Temporada e missões de partida autoritativamente no servidor.
+      const prevPassXp = utForMatch.seasonPass?.xp ?? prog.passXp ?? 0;
+      const passAfter = recordPassMatch(utForMatch, passMode, {
         matchId: input.matchId,
         mapId: (input.mapId ?? 'de_mirage') as import('../src/v3/types.ts').MapId,
         won: seat.won,
-        lines: evoLines,
-      }).state;
-      const byId = new Map(evoAfter.clubCards.map((card) => [card.id, card]));
-      nextOwnedCards = club.ownedCards.map((oc) => {
-        const updatedCard = byId.get(oc.id);
-        if (!updatedCard?.evo) return oc;
-        return {
-          ...oc,
-          evo: {
-            trackId: updatedCard.evo.trackId,
-            stage: updatedCard.evo.stage,
-            progress: updatedCard.evo.progress,
-            completed: updatedCard.evo.completed,
-            baseOverall: updatedCard.evo.baseOverall,
-          },
-        };
-      });
-    }
+        lines: matchLines,
+      }, now);
+      const nextPass = passAfter.seasonPass;
+      const nextPassXp = Math.max(prevPassXp, nextPass?.xp ?? prevPassXp);
+      const passXpAwarded = Math.max(0, nextPassXp - prevPassXp);
+      prog.passXp = Math.max(prog.passXp ?? 0, nextPassXp);
+      const nextEconomyState: ServerEconomyState = {
+        ...club.economyState,
+        ...(nextPass ? { seasonPass: nextPass } : {}),
+      };
 
-    try {
-      await sql`
-        UPDATE rtm_ult_clubs
-           SET coins = ${coins},
-               owned_cards = ${JSON.stringify(nextOwnedCards)}::jsonb,
-               elo = ${elo},
-               division = ${division},
-               rivals_points = ${rivalsPoints},
-               rivals_streak = ${rivalsStreak},
-               rivals_best_streak = ${rivalsBestStreak},
-               weekend_state = ${weekendState ? JSON.stringify(weekendState) : null}::jsonb,
-               draft_state = ${draftState ? JSON.stringify(draftState) : null}::jsonb,
-               weekly_targets = ${JSON.stringify(weeklyTargets)}::jsonb,
-               progression_state = ${JSON.stringify(prog)}::jsonb,
-               version = version + 1,
-               updated_at = now()
-         WHERE email = ${seat.email}`;
-    } catch (error) {
-      if (errorCode(error) === '42703') {
-        await sql`
+      // Avança EVOs ativas das cartas titulares em partidas online do clube (Rivals / Weekend Major).
+      let nextOwnedCards = club.ownedCards;
+      if (input.mode !== 'draft' && club.ownedCards.some((oc) => oc.evo && !oc.evo.completed)) {
+        const evoAfter = recordEvoMatchProgress(utForMatch, {
+          matchId: input.matchId,
+          mapId: (input.mapId ?? 'de_mirage') as import('../src/v3/types.ts').MapId,
+          won: seat.won,
+          lines: matchLines,
+        }).state;
+        const byId = new Map(evoAfter.clubCards.map((card) => [card.id, card]));
+        nextOwnedCards = club.ownedCards.map((oc) => {
+          const updatedCard = byId.get(oc.id);
+          if (!updatedCard?.evo) return oc;
+          return {
+            ...oc,
+            evo: {
+              trackId: updatedCard.evo.trackId,
+              stage: updatedCard.evo.stage,
+              progress: updatedCard.evo.progress,
+              completed: updatedCard.evo.completed,
+              baseOverall: updatedCard.evo.baseOverall,
+            },
+          };
+        });
+      }
+
+      let updatedRows: Record<string, unknown>[];
+      try {
+        updatedRows = await sql`
           UPDATE rtm_ult_clubs
              SET coins = ${coins},
+                 owned_cards = ${JSON.stringify(nextOwnedCards)}::jsonb,
                  elo = ${elo},
                  division = ${division},
                  rivals_points = ${rivalsPoints},
@@ -1161,15 +1179,39 @@ export async function recordOnlineMatchResult(
                  weekend_state = ${weekendState ? JSON.stringify(weekendState) : null}::jsonb,
                  draft_state = ${draftState ? JSON.stringify(draftState) : null}::jsonb,
                  weekly_targets = ${JSON.stringify(weeklyTargets)}::jsonb,
+                 progression_state = ${JSON.stringify(prog)}::jsonb,
+                 economy_state = ${JSON.stringify(nextEconomyState)}::jsonb,
                  version = version + 1,
                  updated_at = now()
-           WHERE email = ${seat.email}`;
-      } else {
-        throw error;
+           WHERE email = ${seat.email} AND version = ${club.version}
+           RETURNING version`;
+      } catch (error) {
+        if (errorCode(error) === '42703') {
+          updatedRows = await sql`
+            UPDATE rtm_ult_clubs
+               SET coins = ${coins},
+                   elo = ${elo},
+                   division = ${division},
+                   rivals_points = ${rivalsPoints},
+                   rivals_streak = ${rivalsStreak},
+                   rivals_best_streak = ${rivalsBestStreak},
+                   weekend_state = ${weekendState ? JSON.stringify(weekendState) : null}::jsonb,
+                   draft_state = ${draftState ? JSON.stringify(draftState) : null}::jsonb,
+                   weekly_targets = ${JSON.stringify(weeklyTargets)}::jsonb,
+                   version = version + 1,
+                   updated_at = now()
+             WHERE email = ${seat.email} AND version = ${club.version}
+             RETURNING version`;
+        } else {
+          throw error;
+        }
+      }
+
+      if (updatedRows.length > 0) {
+        return { elo, division, rivalsPoints, rivalsStreak, coins, weekendState, draftState, passXpAwarded };
       }
     }
-
-    return { elo, division, rivalsPoints, rivalsStreak, coins, weekendState, draftState };
+    return null;
   }
 
   return [

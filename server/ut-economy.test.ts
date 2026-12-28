@@ -89,6 +89,14 @@ describe('economia e progressão autoritativas do Road to Ultimate', () => {
     expect(packRes.ok).toBe(true);
     const loaded = (await loadAuthoritativeClub(sql, email))!;
     const featured = getFeaturedSquads(clubToUtState(loaded, FRIDAY), FRIDAY)[0];
+    const sbStart1 = await executeAuthoritativeEconomyAction(sql, email, 'sb-start-match', {
+      battleId: featured.id,
+      difficulty: 'PROFISSIONAL',
+      mapId: 'de_mirage',
+      isFeatured: true,
+    }, FRIDAY + 10_000);
+    expect(sbStart1.ok).toBe(true);
+    const sbToken1 = sbStart1.ok ? sbStart1.sessionToken : undefined;
     const sbRes = await executeAuthoritativeEconomyAction(sql, email, 'sb-record-match', {
       battleId: featured.id,
       difficulty: 'PROFISSIONAL',
@@ -96,6 +104,7 @@ describe('economia e progressão autoritativas do Road to Ultimate', () => {
       scoreOpponent: 7,
       mapId: 'de_mirage',
       isFeatured: true,
+      sessionToken: sbToken1,
     }, FRIDAY + 30_000);
     expect(sbRes.ok).toBe(true);
 
@@ -217,20 +226,12 @@ describe('economia e progressão autoritativas do Road to Ultimate', () => {
       expect(startEvo.club.ownedCards.find((c) => c.id === evoCardId)?.evo?.trackId).toBe(evoTrack.id);
     }
 
-    // 8. Squad Battles anti-farming: placar inválido, cooldown e teto diário
+    // 8. Squad Battles anti-farming: sessão obrigatória, tempo mínimo, placar MR12, replay e cooldown
     const clubForSb = (await loadAuthoritativeClub(sql, email))!;
     const sbSquads = getFeaturedSquads(clubToUtState(clubForSb, FRIDAY + 12_000), FRIDAY + 12_000);
-    const badScore = await executeAuthoritativeEconomyAction(sql, email, 'sb-record-match', {
-      battleId: sbSquads[0].id,
-      difficulty: 'AMADOR',
-      scoreUser: 5,
-      scoreOpponent: 2,
-      mapId: 'de_mirage',
-      isFeatured: true,
-    }, FRIDAY + 12_000);
-    expect(badScore.ok).toBe(false);
 
-    const okSb = await executeAuthoritativeEconomyAction(sql, email, 'sb-record-match', {
+    // Sem sessão iniciada no servidor -> rejeita
+    const noSession = await executeAuthoritativeEconomyAction(sql, email, 'sb-record-match', {
       battleId: sbSquads[0].id,
       difficulty: 'PROFISSIONAL',
       scoreUser: 13,
@@ -238,7 +239,59 @@ describe('economia e progressão autoritativas do Road to Ultimate', () => {
       mapId: 'de_mirage',
       isFeatured: true,
     }, FRIDAY + 12_000);
+    expect(noSession.ok).toBe(false);
+    if (!noSession.ok) expect(noSession.code).toBe('SB_NO_SESSION');
+
+    // Inicia sessão no servidor
+    const sbStart = await executeAuthoritativeEconomyAction(sql, email, 'sb-start-match', {
+      battleId: sbSquads[0].id,
+      difficulty: 'PROFISSIONAL',
+      mapId: 'de_mirage',
+      isFeatured: true,
+    }, FRIDAY + 12_000);
+    expect(sbStart.ok).toBe(true);
+    const sbTok = sbStart.ok ? sbStart.sessionToken : undefined;
+    expect(sbTok).toBeTruthy();
+
+    // Tempo mínimo (< 10s) -> rejeita fabricação instantânea
+    const instantWin = await executeAuthoritativeEconomyAction(sql, email, 'sb-record-match', {
+      battleId: sbSquads[0].id,
+      difficulty: 'PROFISSIONAL',
+      scoreUser: 13,
+      scoreOpponent: 6,
+      mapId: 'de_mirage',
+      isFeatured: true,
+      sessionToken: sbTok,
+    }, FRIDAY + 14_000);
+    expect(instantWin.ok).toBe(false);
+    if (!instantWin.ok) expect(instantWin.code).toBe('SB_TOO_FAST');
+
+    // Placar impossível em MR12 (25x0 ou 5x2) -> rejeita
+    const badScore = await executeAuthoritativeEconomyAction(sql, email, 'sb-record-match', {
+      battleId: sbSquads[0].id,
+      difficulty: 'PROFISSIONAL',
+      scoreUser: 25,
+      scoreOpponent: 0,
+      mapId: 'de_mirage',
+      isFeatured: true,
+      sessionToken: sbTok,
+    }, FRIDAY + 25_000);
+    expect(badScore.ok).toBe(false);
+    if (!badScore.ok) expect(badScore.code).toBe('BAD_SCORE');
+
+    // Registro legítimo após tempo mínimo e placar MR12 válido -> aceita
+    // A dificuldade que paga é a da sessão: trocar no registro não aumenta o prêmio.
+    const okSb = await executeAuthoritativeEconomyAction(sql, email, 'sb-record-match', {
+      battleId: sbSquads[0].id,
+      difficulty: 'MAJOR',
+      scoreUser: 13,
+      scoreOpponent: 6,
+      mapId: 'de_mirage',
+      isFeatured: true,
+      sessionToken: sbTok,
+    }, FRIDAY + 25_000);
     expect(okSb.ok).toBe(true);
+    if (okSb.ok) expect(okSb.club.economyState.featuredBattles?.played[sbSquads[0].id]).toMatchObject({ difficulty: 'PROFISSIONAL', won: true });
 
     // Cooldown bloqueia registro imediato (< SB_COOLDOWN_MS)
     const tooFast = await executeAuthoritativeEconomyAction(sql, email, 'sb-record-match', {
@@ -248,7 +301,7 @@ describe('economia e progressão autoritativas do Road to Ultimate', () => {
       scoreOpponent: 8,
       mapId: 'de_nuke',
       isFeatured: true,
-    }, FRIDAY + 12_000 + SB_COOLDOWN_MS - 1_000);
+    }, FRIDAY + 25_000 + SB_COOLDOWN_MS - 1_000);
     expect(tooFast.ok).toBe(false);
     if (!tooFast.ok) expect(tooFast.code).toBe('SB_COOLDOWN');
 

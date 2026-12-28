@@ -99,6 +99,31 @@ describe("começo do round no PvP", () => {
     await waiting.close();
   });
 
+  it.each([1, 13])("round %i é pistol: nunca oferece rifle e mostra 3 opções de pistol com $800/jogador", async (round) => {
+    const onChoice = vi.fn();
+    const pistolFreeze = { ...freeze, round, duel: null };
+    const page = await scene({ freeze: pistolFreeze, choice: { opening: "DEFAULT", buy: "FORCE" }, onChoice });
+    const opts = [...document.body.querySelectorAll(".call-options button")];
+    expect(opts).toHaveLength(3);
+    const allText = document.body.textContent ?? "";
+    expect(allText).toContain("PISTOL ROUND");
+    expect(allText).not.toContain("Compra completa");
+    expect(allText).toContain("$4.000");
+    expect(allText).toContain("$800");
+    click(opts[1]);
+    expect(onChoice).toHaveBeenLastCalledWith({ opening: "DEFAULT", buy: "HALF" });
+    click(opts[2]);
+    expect(onChoice).toHaveBeenLastCalledWith({ opening: "DEFAULT", buy: "ECO" });
+    await page.close();
+  });
+
+  it.each([[1, "$4.000"], [13, "$4.000"], [25, "$50.000"], [28, "$50.000"]])("round %i abre a metade com %s no time, não com a sobra do round anterior", async (round, bank) => {
+    const units = Array.from({ length: 10 }, (_, i) => ({ id: "u" + i, nick: "p" + i, role: "IGL", money: 1_250 }));
+    const page = await scene({ freeze: { ...freeze, round, duel: null }, match: { units } as unknown as Props["match"] });
+    expect(document.body.querySelector(".call-bank strong")!.textContent).toContain(bank);
+    await page.close();
+  });
+
   it("todo plano tem nome nos dez idiomas", () => {
     const texts = new Set<string>(Object.values(ptBR));
     expect(MAP_IDS.flatMap((map) => MAP_TACTICAL_PLANS[map]).map((p) => p.name).filter((name) => !texts.has(name))).toEqual([]);
