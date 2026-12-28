@@ -1,3 +1,5 @@
+import { runAuthoritativeAction } from "./serverAction";
+import { syncUtClubSignTotw, type ServerClubSnapshot } from "../../engine/ut/clubSync";
 import { td, tk, useI18n, formatDecimal } from "../../i18n";
 import { useState } from "react";
 import type { MapId } from "../../types";
@@ -29,10 +31,12 @@ export default function TotwPanel({
   s,
   set,
   run,
+  onSync,
 }: {
   s: U.UtState;
   set: (s: U.UtState) => void;
   run: Run;
+  onSync?: (club: ServerClubSnapshot) => void;
 }) {
   const { t } = useI18n(),
     [now] = useState(() => Date.now()),
@@ -101,7 +105,7 @@ export default function TotwPanel({
                 {!has && <CardPoints s={s} c={createUtCard(U.getUtTemplate(`base-${p.playerId}`)!, 1, "totw")} />}
                 <button
                   disabled={has || s.utCoins < price}
-                  onClick={() => run(U.signTotwPlayer(s, p.playerId, week))}
+                  onClick={() => void runAuthoritativeAction(s, run, onSync, { local: () => U.signTotwPlayer(s, p.playerId, week), server: () => syncUtClubSignTotw(p.playerId, week) })}
                 >
                   {has
                     ? t("ut.noSeuClube")

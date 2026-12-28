@@ -118,9 +118,9 @@ export default function UT({
       {tab === "elenco" ? (
         <SquadPanel s={s} run={run} onSync={onServerSync} />
       ) : tab === "evolucoes" ? (
-        <EvolutionPanel s={s} set={set} run={run} record={record} />
+        <EvolutionPanel s={s} set={set} run={run} record={record} onSync={onServerSync} />
       ) : tab === "jogar" ? (
-        <Modes s={s} run={run} />
+        <Modes s={s} run={run} onSync={onServerSync} />
       ) : tab === "online" ? (
         <RivalsPanel
           s={s}
@@ -132,13 +132,14 @@ export default function UT({
           }}
           muted={muted}
           onToggleMute={onToggleMute}
+          onSync={onServerSync}
         />
       ) : tab === "battles" ? (
-        <BattlesPanel key={view} s={s} set={set} run={run} record={record} start={view} />
+        <BattlesPanel key={view} s={s} set={set} run={run} record={record} onSync={onServerSync} start={view} />
       ) : tab === "major" ? (
-        <Major s={s} set={set} run={run} record={record} view={view} onDropped={(why) => { parting.current = why; }} muted={muted} onToggleMute={onToggleMute} />
+        <Major s={s} set={set} run={run} record={record} view={view} onDropped={(why) => { parting.current = why; }} muted={muted} onToggleMute={onToggleMute} onSync={onServerSync} />
       ) : tab === "draft" ? (
-        <Draft s={s} set={set} run={run} record={record} onDropped={(why) => { parting.current = why; }} muted={muted} onToggleMute={onToggleMute} />
+        <Draft s={s} set={set} run={run} record={record} onDropped={(why) => { parting.current = why; }} muted={muted} onToggleMute={onToggleMute} onSync={onServerSync} />
       ) : tab === "arena" && hasUtWsServer() ? (
         <ArenaPanel key={view} s={s} set={set} run={run} record={record} start={view} />
       ) : tab === "historico" ? (
@@ -146,23 +147,23 @@ export default function UT({
       ) : tab === "objetivos" ? (
         <ObjectivesPanel s={s} run={run} onSync={onServerSync} />
       ) : tab === "totw" ? (
-        <TotwPanel s={s} set={set} run={run} />
+        <TotwPanel s={s} set={set} run={run} onSync={onServerSync} />
       ) : tab === "passe" ? (
-        <SeasonPassPanel s={s} run={run} />
+        <SeasonPassPanel s={s} run={run} onSync={onServerSync} />
       ) : tab === "album" ? (
-        <Album key={view} s={s} run={run} start={view} />
+        <Album key={view} s={s} run={run} start={view} onSync={onServerSync} />
       ) : tab === "lendas" ? (
         <Legends s={s} />
       ) : tab === "dmes" ? (
-        <SbcPanel s={s} run={run} />
+        <SbcPanel s={s} run={run} onSync={onServerSync} />
       ) : tab === "packs" ? (
         <PacksPanel key={view} s={s} run={run} start={view} onSync={onServerSync} />
       ) : tab === "capsulas" ? (
-        <CapsulePanel s={s} set={set} run={run} />
+        <CapsulePanel s={s} set={set} run={run} onSync={onServerSync} />
       ) : tab === "cosmeticos" ? (
-        <Cosmetics s={s} run={run} />
+        <Cosmetics s={s} run={run} onSync={onServerSync} />
       ) : tab === "mercado" ? (
-        <MarketPanel s={s} run={run} />
+        <MarketPanel s={s} run={run} onSync={onServerSync} />
       ) : (
         <Casa s={s} run={run} onSync={onServerSync} />
       )}

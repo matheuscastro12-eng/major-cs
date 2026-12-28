@@ -119,12 +119,12 @@ export { createRivalsMatch, playRivalsMatch, RIVALS_HOUSE_COINS, RIVALS_HOUSE_PO
 export type * from './rivalsMatch.ts';
 export {
   claimWeekendMajorReward, createWeekendMajorMatch, enterWeekend, playWeekendMajorMatch, startWeekendMajor, WEEKEND_MAJOR_MATCHES, WEEKEND_MAJOR_TIERS,
-  WEEKEND_MAJOR_WIN, weekendMajorFixture, weekendMajorTier,
+  WEEKEND_MAJOR_WIN, WEEKEND_QUALIFY_POINTS, isWeekendQualified, weekendMajorFixture, weekendMajorTier,
 } from './weekendMajor.ts';
 export type * from './weekendMajor.ts';
 export {
   claimDraftReward, createDraftMatch, DRAFT_CHOICES, DRAFT_ENTRY_COINS, DRAFT_PICKS, DRAFT_REWARDS, DRAFT_ROUNDS, draftFixture, draftForecast, draftPicksMade,
-  draftRivals, getDraftSquad, pickDraftSlot, playDraftMatch, startUtDraft,
+  draftRivals, getDraftSquad, pickDraftSlot, playDraftMatch, startUtDraft, startUtDraftFromServerOffers,
 } from './draft.ts';
 export type * from './draft.ts';
 export {

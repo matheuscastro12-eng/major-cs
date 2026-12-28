@@ -1,3 +1,5 @@
+import { runAuthoritativeAction } from "./serverAction";
+import { syncUtClubClaimRivalsCheckpoint, syncUtClubClaimRivalsWeekly, type ServerClubSnapshot } from "../../engine/ut/clubSync";
 import { td, tk, useI18n } from "../../i18n";
 import { DivisionBadge } from "./DivisionBadge";
 import { lazy, useEffect, useEffectEvent, useRef, useState } from "react";
@@ -51,6 +53,7 @@ type Props = {
   onDropped: (why: string) => void;
   muted: boolean;
   onToggleMute: () => void;
+  onSync?: (club: ServerClubSnapshot) => void;
 };
 const STATUS: Record<OnlineStatus, string> = {
   IDLE: tk("ut.rv.idle"),
@@ -92,7 +95,7 @@ const BUSY: OnlineStatus[] = [
   "RECONNECTING",
 ];
 
-function Ladder({ s, run }: Pick<Props, "s" | "run">) {
+function Ladder({ s, run, onSync }: Pick<Props, "s" | "run" | "onSync">) {
   const { t } = useI18n(),
     l = U.rivalsLadder(s),
     { streak } = l;
@@ -116,7 +119,7 @@ function Ladder({ s, run }: Pick<Props, "s" | "run">) {
             text={l.next ? t("ut.faltamParaNivel", { elo: num(l.toNext) }) : td("Elite")}
           />
           <p>
-            {t("ut.rv.rules", { n: U.RIVALS_HOUSE_POINTS })}
+            {t("ut.rv.rules")}
           </p>
         </div>
         <div className="utv2-streak" data-active={streak.bonusActive}>
@@ -161,7 +164,7 @@ function Ladder({ s, run }: Pick<Props, "s" | "run">) {
                 <p>{td(U.describeReward(checkpoint.reward))}</p>
                 <button
                   disabled={checkpoint.status !== "LIBERADO"}
-                  onClick={() => run(U.claimRivalsCheckpoint(s, division))}
+                  onClick={() => void runAuthoritativeAction(s, run, onSync, { local: () => U.claimRivalsCheckpoint(s, division), server: () => syncUtClubClaimRivalsCheckpoint(division) })}
                 >
                   {checkpoint.status === "RESGATADO"
                     ? t("ut.resgatado2")
@@ -177,7 +180,7 @@ function Ladder({ s, run }: Pick<Props, "s" | "run">) {
   );
 }
 
-function Weekly({ s, run }: Pick<Props, "s" | "run">) {
+function Weekly({ s, run, onSync }: Pick<Props, "s" | "run" | "onSync">) {
   const { t } = useI18n(),
     l = U.rivalsLadder(s),
     w = U.getRivalsWeek(s),
@@ -244,7 +247,7 @@ function Weekly({ s, run }: Pick<Props, "s" | "run">) {
       <button
         className="action"
         disabled={!l.weekly.some((m) => m.status === "LIBERADO")}
-        onClick={() => run(U.claimRivalsWeeklyReward(s))}
+        onClick={() => void runAuthoritativeAction(s, run, onSync, { local: () => U.claimRivalsWeeklyReward(s), server: () => syncUtClubClaimRivalsWeekly() })}
       >
         {t("ut.rv.claim")}
       </button>
@@ -667,10 +670,10 @@ export default function RivalsPanel(props: Props) {
     { s, run } = props;
   return (
     <div className="rivals">
-      <Ladder s={s} run={run} />
+      <Ladder s={s} run={run} onSync={props.onSync} />
       <div className="split">
         <OnlineMatchRoom {...props} queueMode="rivals" />
-        <Weekly s={s} run={run} />
+        <Weekly s={s} run={run} onSync={props.onSync} />
       </div>
       <section>
         <h2>{t("solo.ultimasPartidas")}</h2>

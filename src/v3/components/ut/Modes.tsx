@@ -2,6 +2,8 @@
 // para o prêmio. Os números e o modo da vez são regra de `engine/ut/modes.ts`.
 import type { CSSProperties, ReactNode } from "react";
 import * as H from "../../engine/ut/home";
+import { claimDueAuthoritative } from "./serverAction";
+import { hydrateUtStateFromServer, isUtAuthenticated, syncUtClubRollDraft, type ServerClubSnapshot } from "../../engine/ut/clubSync";
 import { hasUtWsServer } from "../../engine/ut/onlineClient";
 import * as M from "../../engine/ut/modes";
 import * as U from "../../engine/ut/utEngine";
@@ -68,8 +70,8 @@ type View = {
   act: ReactNode;
 };
 
-function Mode({ id, mode, view: { where, about, more, act }, due, best, run, s }: {
-  id: M.UtModeId; mode: M.UtModes[M.UtModeId]; view: View; due?: H.UtDue; best: boolean; run: Run; s: U.UtState;
+function Mode({ id, mode, view: { where, about, more, act }, due, best, run, s, onSync }: {
+  id: M.UtModeId; mode: M.UtModes[M.UtModeId]; view: View; due?: H.UtDue; best: boolean; run: Run; s: U.UtState; onSync?: (club: ServerClubSnapshot) => void;
 }) {
   const { t } = useI18n(),
     { name, href } = PAGE[id],
@@ -115,13 +117,13 @@ function Mode({ id, mode, view: { where, about, more, act }, due, best, run, s }
       <div className="utm-goal">{due ? <Loot rewards={due.rewards} /> : goal && <Goal goal={goal} />}</div>
       {/* Prêmio esperando vem antes do próximo jogo: o botão entrega e vira o de jogar. */}
       <Fresh key={due && H.dueKey(due)} className="utm-act">
-        {due ? <button className="action" onClick={() => run(H.claimDue(s, due))}>{t("ut.casa.due.take")}</button> : act}
+        {due ? <button className="action" onClick={() => void claimDueAuthoritative(s, run, onSync, due)}>{t("ut.casa.due.take")}</button> : act}
       </Fresh>
     </li>
   );
 }
 
-export default function Modes({ s, run }: { s: U.UtState; run: Run }) {
+export default function Modes({ s, run, onSync }: { s: U.UtState; run: Run; onSync?: (club: ServerClubSnapshot) => void }) {
   const { t } = useI18n(),
     now = useNow(60_000),
     modes = M.utModes(s, now),
@@ -168,7 +170,15 @@ export default function Modes({ s, run }: { s: U.UtState; run: Run }) {
       ),
       act: DRAFT.status === "JOGANDO" ? <a className="action" href="#ut/draft">{t("ut.mode.enterOnline")}</a>
         : DRAFT.status === "FORA" ? (
-          <button className="action" disabled={short > 0 || !!s.liveMatch} aria-label={short > 0 ? undefined : t("ut.comp.enter", { n: num(U.DRAFT_ENTRY_COINS) })} onClick={() => go("#ut/draft", () => run(U.startUtDraft(s)))}>
+          <button className="action" disabled={short > 0 || !!s.liveMatch} aria-label={short > 0 ? undefined : t("ut.comp.enter", { n: num(U.DRAFT_ENTRY_COINS) })} onClick={() => {
+            if (!isUtAuthenticated()) return go("#ut/draft", () => run(U.startUtDraft(s)));
+            void syncUtClubRollDraft().then((res) => {
+              if (!res.ok) return run({ state: s, ok: false, message: res.error });
+              const hydrated = hydrateUtStateFromServer(s, res.club);
+              onSync?.(res.club);
+              go("#ut/draft", () => run(U.startUtDraftFromServerOffers(hydrated, res.offers)));
+            });
+          }}>
             {short > 0 ? t("ut.faltam", { price: num(short) }) : <>{t("ut.entrar")} <Coins n={num(U.DRAFT_ENTRY_COINS)} /></>}
           </button>
         ) : <a className="action" href="#ut/draft">{t("ut.comp.draftGo")}</a>,
@@ -186,7 +196,7 @@ export default function Modes({ s, run }: { s: U.UtState; run: Run }) {
       {!ready && <a className="action" href="#ut/elenco">{t("ut.completeOQuinteto")}</a>}
       <ul className="utm" style={{ "--cols": (hasUtWsServer() ? ALL_IDS : ALL_IDS.filter((id) => id !== "ARENA")).map((id) => (id === best ? "minmax(0,1.5fr)" : "minmax(0,1fr)")).join(" ") } as CSSProperties}>
         {(hasUtWsServer() ? ALL_IDS : ALL_IDS.filter((id) => id !== "ARENA")).map((id) => (
-          <Mode key={id} id={id} mode={modes[id]} view={views[id]} due={dues.find((d) => PAGE[id].pays.includes(d.id))} best={id === best} run={run} s={s} />
+          <Mode key={id} id={id} mode={modes[id]} view={views[id]} due={dues.find((d) => PAGE[id].pays.includes(d.id))} best={id === best} run={run} s={s} onSync={onSync} />
         ))}
       </ul>
       <footer>

@@ -1,8 +1,8 @@
 import { formatNumber, td, tk, useI18n } from "../../i18n";
 import { useState } from "react";
 import * as U from "../../engine/ut/utEngine";
-import { getToken } from "../../../state/account";
-import { hydrateUtStateFromServer, syncUtClubOpenPack, type ServerClubSnapshot } from "../../engine/ut/clubSync";
+import { syncUtClubOpenDailyDeal, syncUtClubOpenPack, syncUtClubOpenTotwPack, type ServerClubSnapshot } from "../../engine/ut/clubSync";
+import { runAuthoritativeAction } from "./serverAction";
 import { pct, photoFirst, type Run } from "./adapters";
 import Foil from "./Foil";
 import {
@@ -103,17 +103,33 @@ export default function PacksPanel({ s, run, start, onSync }: { s: U.UtState; ru
     total = stocked.reduce((n, p) => n + (s.unopenedPacks[p.id] ?? 0), 0),
     deal = U.dailyPackDeal(s),
     promo = U.totwPackOdds();
+  const [opening, setOpening] = useState(false);
   const openPack = (p: U.UtPack) => {
-    if (!getToken()) return run(U.openStorePack(s, p.id), p.name);
-    void syncUtClubOpenPack(p.id).then((res) => {
-      if (res) {
-        const next = hydrateUtStateFromServer(s, res.club);
-        onSync?.(res.club);
-        run({ state: next, ok: true, cards: res.cards, message: `${p.name}: ${res.cards.length} cartas.` }, p.name);
-      } else {
-        run(U.openStorePack(s, p.id), p.name);
-      }
-    });
+    if (opening) return;
+    setOpening(true);
+    void runAuthoritativeAction(s, run, onSync, {
+      local: () => U.openStorePack(s, p.id),
+      server: () => syncUtClubOpenPack(p.id),
+      revealTitle: p.name,
+    }).finally(() => setOpening(false));
+  };
+  const openTotw = () => {
+    if (opening) return;
+    setOpening(true);
+    void runAuthoritativeAction(s, run, onSync, {
+      local: () => U.openTotwPack(s),
+      server: () => syncUtClubOpenTotwPack(),
+      revealTitle: U.TOTW_PACK.name,
+    }).finally(() => setOpening(false));
+  };
+  const openDeal = () => {
+    if (opening) return;
+    setOpening(true);
+    void runAuthoritativeAction(s, run, onSync, {
+      local: () => U.openDailyDeal(s),
+      server: () => syncUtClubOpenDailyDeal(),
+      revealTitle: deal.pack.name,
+    }).finally(() => setOpening(false));
   };
   return (
     <>
@@ -180,8 +196,8 @@ export default function PacksPanel({ s, run, start, onSync }: { s: U.UtState; ru
             </details>
             <button
               className="action"
-              disabled={s.utCoins < U.TOTW_PACK.price}
-              onClick={() => run(U.openTotwPack(s), U.TOTW_PACK.name)}
+              disabled={opening || s.utCoins < U.TOTW_PACK.price}
+              onClick={openTotw}
             >
               {s.utCoins < U.TOTW_PACK.price
                 ? t("ut.faltam", { price: formatNumber(U.TOTW_PACK.price - s.utCoins) })
@@ -208,8 +224,8 @@ export default function PacksPanel({ s, run, start, onSync }: { s: U.UtState; ru
             <PackOdds pack={deal.pack} />
             <button
               className="action"
-              disabled={deal.used || s.utCoins < deal.price}
-              onClick={() => run(U.openDailyDeal(s), deal.pack.name)}
+              disabled={opening || deal.used || s.utCoins < deal.price}
+              onClick={openDeal}
             >
               {deal.used ? (
                 t("ut.store.dealUsed")

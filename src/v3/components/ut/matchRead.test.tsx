@@ -70,7 +70,7 @@ describe("leitura antes da partida", () => {
     expect(major).toContain(t("ut.comp.weekendQueueBtn"));
     expect(major).not.toMatch(/<button aria-pressed=/);
     expect(online).toContain(t("ut.rv.rankedQueue"));
-    expect(online).not.toContain(t("ut.rv.house"));
+    expect(online).not.toMatch(/contra a casa/i);
   });
 
   it("onde a tela é de lista, oferece só a troca de técnico que ajuda", async () => {

@@ -5,10 +5,16 @@ import { Icon } from "../CsIcons";
 import { useUp } from "./over";
 import "./wayBack.css";
 
-export default function WayBack({ name }: { /** Nome de um endereço, o mesmo do menu. */ name: (href: string) => string }) {
+export default function WayBack({
+  name,
+  allow,
+}: {
+  /** Nome de um endereço, o mesmo do menu. */ name: (href: string) => string;
+  /** Filtro opcional para ocultar voltas de outra seção sem relação com a tela atual. */ allow?: (href: string) => boolean;
+}) {
   const { t } = useI18n(),
     up = useUp();
-  if (!up) return null;
+  if (!up || (allow && !allow(up))) return null;
   const to = name(up);
   return (
     <a className="way-back" href={up} aria-label={t("app.voltarPara", { name: to })}>

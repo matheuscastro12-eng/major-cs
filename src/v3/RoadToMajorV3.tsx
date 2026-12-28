@@ -8,6 +8,7 @@ import * as P from "./engine/profile";
 import * as F from "./engine/career/fmCareer";
 import * as S from "./engine/solo/soloCareer";
 import * as U from "./engine/ut/utEngine";
+import { hydrateUtStateFromServer, isUtAuthenticated, syncUtClubRecordSquadBattle } from "./engine/ut/clubSync";
 import { computeHltvPostMatchSummary } from "./engine/liveMatch";
 import { VENUE_THEMES } from "./data/tournaments";
 import { setMuted } from "./audio/soundEngine";
@@ -312,6 +313,32 @@ function Game() {
         utDone({ before: u, result: done });
         if (done.record && !done.practice)
           record({ ...result, mode: "UT_SQUAD_BATTLE", utDivision: done.state.division });
+        if (done.ok && done.record && done.record.mode === "SQUAD_BATTLE" && isUtAuthenticated()) {
+          const isFeatured = m.id.startsWith("fsb-");
+          const isTotw = m.id.startsWith("totw-");
+          let battleId = m.id;
+          let difficulty: U.FeaturedDifficulty | U.UtDifficulty | undefined;
+          if (isFeatured) {
+            // id = fsb-<seed>-<ano>-W<semana>-<rotação>-<elenco>.<dificuldade>; o elenco tem hífen (ex.: selecao-br).
+            const featured = /^fsb-.+-\d{4}-W\d{2}-\d+-(.+)\.([^.]+)$/.exec(m.id);
+            const [sqId, diff] = featured ? [featured[1], featured[2]] : [m.id, undefined];
+            battleId = sqId || m.id;
+            difficulty = diff as U.FeaturedDifficulty;
+          } else if (m.id.startsWith("sb-")) {
+            battleId = m.id.slice(3);
+          }
+          void syncUtClubRecordSquadBattle({
+            battleId,
+            difficulty,
+            scoreUser: done.record.scoreUser,
+            scoreOpponent: done.record.scoreOpponent,
+            mapId: done.record.mapId,
+            isFeatured,
+            isTotw,
+          }).then((srv) => {
+            if (srv.ok) ut((cur) => (cur ? hydrateUtStateFromServer(cur, srv.club) : cur));
+          });
+        }
       });
     }
   }
@@ -493,7 +520,15 @@ function Game() {
       ) : mode === "solo" ? (
         <Solo s={s} set={solo} nick={p.nick} tab={tab} sub={sub} item={item} birth={{ signing, hold }} controls={controls} profile={pill} account={door} />
       ) : mode === "ut" ? (
-        <Suspense fallback={null}>
+        <Suspense fallback={
+          <div className="ut-loading-shell" role="status" aria-live="polite" style={{ minHeight: "60vh", display: "grid", placeItems: "center", padding: "3rem 1.5rem", textAlign: "center", color: "var(--ink-soft, #9aa4b2)" }}>
+            <div style={{ display: "grid", gap: "0.75rem", justifyItems: "center" }}>
+              <span aria-hidden="true" style={{ width: 28, height: 28, borderRadius: "50%", border: "2px solid currentColor", borderTopColor: "transparent", animation: "spin 0.8s linear infinite" }} />
+              <strong style={{ color: "var(--ink, #f4f6fa)", fontSize: "0.95rem", letterSpacing: "0.02em" }}>{t("app.ultimateTeam")}</strong>
+              <span style={{ fontSize: "0.85rem" }}>{t("ut.loading")}</span>
+            </div>
+          </div>
+        }>
           <UT
           tools={
             <>

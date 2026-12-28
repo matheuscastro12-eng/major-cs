@@ -19,6 +19,7 @@ import {
   loadAuthoritativeClub,
   recordOnlineMatchResult,
   resolveOnlineClub,
+  rollAuthoritativeDraft,
   startAuthoritativeDraft,
   updateAuthoritativeLineup,
 } from './ut-club.ts';
@@ -28,6 +29,7 @@ import { clubOf } from './wire.testkit.ts';
 const LIMIT = 120_000;
 const MIG_ONLINE = readFileSync(new URL('../scripts/migrations/2026-12-27-ut-online.sql', import.meta.url), 'utf8');
 const MIG_AUTH = readFileSync(new URL('../scripts/migrations/2026-12-28-ut-authoritative.sql', import.meta.url), 'utf8');
+const MIG_PROG = readFileSync(new URL('../scripts/migrations/2026-12-28-ut-progression.sql', import.meta.url), 'utf8');
 
 let db: PGlite, close: () => Promise<void>, sql: RateSql, now = 0;
 const prevSecret = process.env.APP_SECRET;
@@ -48,8 +50,10 @@ beforeEach(async () => {
   now = 1_767_000_000_000;
   await db.exec(MIG_ONLINE);
   await db.exec(MIG_AUTH);
+  await db.exec(MIG_PROG);
   // Idempotência da migration: rodar duas vezes não pode falhar.
   await db.exec(MIG_AUTH);
+  await db.exec(MIG_PROG);
   await db.exec('TRUNCATE rtm_ult_rooms, rtm_ult_queue, rtm_ult_clubs, rtm_ult_matches; DROP TABLE IF EXISTS rtm_rate_limits');
 });
 
@@ -153,7 +157,18 @@ describe('clube autoritativo e anti-cheat do Road to Ultimate', () => {
     const drafted = fiveTemplates(2);
     await bootstrapAuthoritativeClub(sql, draftEmail, { clubName: 'Draft FC', clubTag: 'DRF', ownedCards: owned.map((t, i) => ({ id: `${t}~${i}`, templateId: t })) });
     await sql`UPDATE rtm_ult_clubs SET coins = ${DRAFT_ENTRY_COINS + 1000} WHERE email = ${draftEmail}`;
-    const started = await startAuthoritativeDraft(sql, draftEmail, drafted);
+    // Sem sortear ofertas no servidor, iniciar Draft deve ser recusado.
+    const noRoll = await startAuthoritativeDraft(sql, draftEmail, drafted);
+    expect(noRoll.ok).toBe(false);
+    // Sorteia ofertas no servidor e confirma que repetir roll retorna as mesmas ofertas (sem farm de reroll).
+    const rolled1 = await rollAuthoritativeDraft(sql, draftEmail);
+    expect(rolled1.ok).toBe(true);
+    if (!rolled1.ok) return;
+    const rolled2 = await rollAuthoritativeDraft(sql, draftEmail);
+    expect(rolled2.ok).toBe(true);
+    if (rolled2.ok) expect(rolled2.offers).toEqual(rolled1.offers);
+    const serverDraftSquad = (['IGL', 'AWP', 'ENTRY', 'LURKER', 'ANCHOR'] as const).map((r) => rolled1.offers[r][0]);
+    const started = await startAuthoritativeDraft(sql, draftEmail, serverDraftSquad);
     expect(started.ok).toBe(true);
     if (started.ok) expect(started.club.coins).toBe(1000);
 
@@ -165,7 +180,7 @@ describe('clube autoritativo e anti-cheat do Road to Ultimate', () => {
     expect(cheatDraft.ok).toBe(false);
     const validDraft = await resolveOnlineClub(sql, {
       token: draftToken,
-      requestedClub: { clubName: 'Draft FC', clubTag: 'DRF', elo: 1000, division: 'DIV_10', squad: drafted },
+      requestedClub: { clubName: 'Draft FC', clubTag: 'DRF', elo: 1000, division: 'DIV_10', squad: serverDraftSquad },
       mode: 'draft',
     });
     expect(validDraft.ok).toBe(true);

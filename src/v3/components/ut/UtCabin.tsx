@@ -7,7 +7,7 @@ import { Icon } from "../CsIcons";
 import WayBack from "../motion/WayBack";
 import { Tabs } from "../ui";
 import { useI18n, td, formatNumber } from "../../i18n";
-import { doorOf, doors, utPageName, type Door } from "./pages";
+import { doorOf, doors, utPageName, utRoute, type Door } from "./pages";
 import "../../styles/utCabin.css";
 
 const PAYS_AT: Record<UtDue["id"], string> = { RIVALS: "online", CHECKPOINT: "online", WEEKEND: "major", DRAFT: "draft", TABLE: "arena", PASS: "passe" };
@@ -98,7 +98,15 @@ export default function UtCabin({
           >
             <Icon name="Menu" />
           </button>
-          <WayBack name={utPageName} />
+          <WayBack
+            name={utPageName}
+            allow={(href) => {
+              const [, upTab, upSub] = href.split("/");
+              const [upPage] = utRoute(upTab, upSub);
+              if (tab === "objetivos") return doorOf(upPage) === door;
+              return true;
+            }}
+          />
           <h1>{t(door.label)}</h1>
           <div className="utcab-stats">
             <div>

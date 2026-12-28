@@ -1,4 +1,4 @@
-// Endpoint do clube autoritativo do Road to Ultimate (cartas, EVOs, elenco, packs, objetivos, ELO, Draft e Weekend Major no Postgres).
+// Endpoint do clube autoritativo do Road to Ultimate (cartas, EVOs, elenco, packs, mercado, DME, cápsulas, passe, objetivos, Squad Battles, ELO, Draft e Weekend Major no Postgres).
 import { neon } from '@neondatabase/serverless';
 import { respondMissingSecret } from '../server/auth.js';
 import { parseJsonBody } from '../server/http.ts';
@@ -8,6 +8,7 @@ import type { RateSql } from '../server/rate-limit.ts';
 import {
   authenticateUtToken,
   bootstrapAuthoritativeClub,
+  claimAllAuthoritativeObjectives,
   claimAuthoritativeDebutStep,
   claimAuthoritativeObjective,
   claimAuthoritativeReward,
@@ -18,6 +19,7 @@ import {
   startAuthoritativeDraft,
   updateAuthoritativeLineup,
 } from '../server/ut-club.ts';
+import { executeAuthoritativeEconomyAction } from '../server/ut-economy.ts';
 
 interface Res {
   status: (code: number) => { json: (body: unknown) => void };
@@ -26,6 +28,35 @@ interface Res {
 interface Req { method?: string; body?: unknown; headers?: Record<string, string | string[] | undefined> }
 
 const CLUB_RATE = { limit: 120, windowSec: 60 };
+
+const ECONOMY_ACTIONS = new Set([
+  'open-totw-pack',
+  'open-daily-deal',
+  'totw-sign',
+  'market-sync',
+  'market-buy-now',
+  'market-bid',
+  'market-list',
+  'market-watchlist',
+  'sbc-complete',
+  'capsule-open',
+  'capsule-trade-up',
+  'cosmetic-unlock',
+  'cosmetic-equip',
+  'pass-claim-tier',
+  'pass-claim-premium-tier',
+  'pass-unlock-premium',
+  'pass-claim-all',
+  'sb-record-match',
+  'sb-claim-reward',
+  'sb-refresh-featured',
+  'sb-set-difficulty',
+  'rivals-claim-checkpoint',
+  'rivals-claim-weekly',
+  'evo-start-card',
+  'evo-start-club',
+  'start-weekend',
+]);
 
 export default async function handler(req: Req, res: Res): Promise<void> {
   res.setHeader('Cache-Control', 'no-store');
@@ -92,6 +123,10 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       const result = await claimAuthoritativeObjective(sql, email, body.objectiveId);
       return res.status(result.ok ? 200 : 400).json(result);
     }
+    if (action === 'claim-all-objectives') {
+      const result = await claimAllAuthoritativeObjectives(sql, email);
+      return res.status(result.ok ? 200 : 400).json(result);
+    }
     if (action === 'claim-debut') {
       const result = await claimAuthoritativeDebutStep(sql, email, body.stepId);
       return res.status(result.ok ? 200 : 400).json(result);
@@ -100,8 +135,12 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       const result = await claimAuthoritativeReward(sql, email, action === 'claim-weekend' ? 'weekend' : 'draft');
       return res.status(result.ok ? 200 : 400).json(result);
     }
-    return res.status(400).json({ error: 'Ação desconhecida.' });
-  } catch (error) {
-    internalError(res, 'ut-club', error);
+    if (ECONOMY_ACTIONS.has(action)) {
+      const result = await executeAuthoritativeEconomyAction(sql, email, action, body);
+      return res.status(result.ok ? 200 : 400).json(result);
+    }
+    return res.status(400).json({ error: 'Ação desconhecida' });
+  } catch (err) {
+    internalError(res, 'ut-club', err);
   }
 }

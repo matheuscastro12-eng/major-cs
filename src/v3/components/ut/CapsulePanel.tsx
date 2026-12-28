@@ -1,3 +1,5 @@
+import { runAuthoritativeAction } from "./serverAction";
+import { syncUtClubOpenCapsule, syncUtClubTradeUp, type ServerClubSnapshot } from "../../engine/ut/clubSync";
 import { formatNumber, td, tk, useI18n } from "../../i18n";
 import { useState } from "react";
 import { playPackReveal, playUiTick } from "../../audio/soundEngine";
@@ -101,10 +103,12 @@ export default function CapsulePanel({
   s,
   set,
   run,
+  onSync,
 }: {
   s: U.UtState;
   set: (s: U.UtState) => void;
   run: Run;
+  onSync?: (club: ServerClubSnapshot) => void;
 }) {
   const { t } = useI18n(),
     stockOf = (ids: U.UtCapsuleId[]) =>
@@ -125,19 +129,18 @@ export default function CapsulePanel({
     chosen = s.clubCards.filter((c) => picked.includes(c.id)),
     target = chosen.length ? U.tradeUpTarget(chosen[0].rarity) : null;
   function open(id: U.UtCapsuleId) {
-    const r = U.openCapsule(s, id);
-    run({
-      ...r,
-      message: r.ok ? t("ut.capsulaAberta") : r.message,
-    });
-    if (!r.ok || !r.card) return;
-    playUiTick();
-    stop(false);
-    roll({
-      key: (spin?.key ?? 0) + 1,
-      reel: r.reel,
-      winnerIndex: r.winnerIndex,
-      card: r.card,
+    void runAuthoritativeAction(s, run, onSync, {
+      local: () => {
+        const r = U.openCapsule(s, id);
+        if (r.ok && r.card) {
+          playUiTick();
+          stop(false);
+          roll({ key: (spin?.key ?? 0) + 1, reel: r.reel, winnerIndex: r.winnerIndex, card: r.card });
+        }
+        return { ...r, message: r.ok ? t("ut.capsulaAberta") : r.message };
+      },
+      server: () => syncUtClubOpenCapsule(id),
+      revealTitle: t("ut.capsulaAberta"),
     });
   }
   function land() {
@@ -213,9 +216,15 @@ export default function CapsulePanel({
             className="action"
             disabled={!U.TRADE_UP_SIZES.includes(picked.length)}
             onClick={() => {
-              const r = U.tradeUp(s, picked);
-              run(r.card ? { ...r, cards: [r.card] } : r, t("ut.contratoDeTroca"));
-              if (r.ok) pick([]);
+              void runAuthoritativeAction(s, run, onSync, {
+                local: () => {
+                  const r = U.tradeUp(s, picked);
+                  return r.card ? { ...r, cards: [r.card] } : r;
+                },
+                server: () => syncUtClubTradeUp(picked),
+                revealTitle: t("ut.contratoDeTroca"),
+                onSuccess: () => pick([]),
+              }).then((ok) => { if (ok) pick([]); });
             }}
           >{t("ut.fecharContrato")}</button>
           <button disabled={!picked.length} onClick={() => pick([])}>{t("ut.limparSelecao")}</button>

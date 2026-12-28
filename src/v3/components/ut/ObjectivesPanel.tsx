@@ -1,6 +1,7 @@
 import { useState } from "react";
 import * as U from "../../engine/ut/utEngine";
-import { syncUtClubClaimObjective, type ServerClubSnapshot } from "../../engine/ut/clubSync";
+import { syncUtClubClaimAllObjectives, syncUtClubClaimObjective, type ServerClubSnapshot } from "../../engine/ut/clubSync";
+import { runAuthoritativeAction } from "./serverAction";
 import { tk, useI18n, type TranslationKey } from "../../i18n";
 import { num, type Run } from "./adapters";
 import DebutTrail from "./DebutTrail";
@@ -53,7 +54,7 @@ export default function ObjectivesPanel({ s, run, onSync }: { s: U.UtState; run:
           <button
             type="button"
             className="action"
-            onClick={() => { const readyIds = all.filter((o) => o.claimable).map((o) => o.id); run(U.claimAllObjectives(s, now)); void Promise.all(readyIds.map((id) => syncUtClubClaimObjective(id))).then((results) => { const last = [...results].reverse().find((r) => r?.club); if (last?.club) onSync?.(last.club); }); }}
+            onClick={() => void runAuthoritativeAction(s, run, onSync, { local: () => U.claimAllObjectives(s, now), server: () => syncUtClubClaimAllObjectives() })}
           >
             {t("ut.objectives.claimAll", { n: totalReady })}
           </button>
@@ -120,7 +121,7 @@ export default function ObjectivesPanel({ s, run, onSync }: { s: U.UtState; run:
                     <button
                       type="button"
                       className="action"
-                      onClick={() => { run(U.claimObjective(s, item.id, now)); void syncUtClubClaimObjective(item.id).then((res) => { if (res?.club) onSync?.(res.club); }); }}
+                      onClick={() => void runAuthoritativeAction(s, run, onSync, { local: () => U.claimObjective(s, item.id, now), server: () => syncUtClubClaimObjective(item.id) })}
                     >
                       {t("ut.objectives.claim")}
                     </button>

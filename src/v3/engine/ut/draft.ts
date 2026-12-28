@@ -89,6 +89,49 @@ export function startUtDraft(state: UtState, now = Date.now()): UtResult {
   return { state: { ...state, utCoins: state.utCoins - DRAFT_ENTRY_COINS, draft }, ok: true, message: 'Draft aberto: escolha cinco cartas, um coach e um mapa.' };
 }
 
+/** Abre a tela de montagem do Draft a partir das ofertas sorteadas pelo servidor (a taxa só é cobrada ao confirmar o elenco no servidor). */
+export function startUtDraftFromServerOffers(
+  state: UtState,
+  serverOffers: Record<string, string[]>,
+  now = Date.now(),
+): UtResult {
+  const refuse = (message: string): UtResult => ({ state, ok: false, message });
+  const old = state.draft;
+  if (state.liveMatch) return refuse('Termine a partida em andamento antes.');
+  if (old && !old.claimed && old.status !== 'MONTANDO') {
+    return refuse(old.status === 'ENCERRADO' ? 'Resgate o prêmio do último Draft primeiro.' : 'Você já tem um Draft aberto.');
+  }
+  const number = old?.status === 'MONTANDO' ? old.number : (old?.number ?? 0) + 1;
+  const rng = makeRng(hashSeed(`${state.seed}-draft-${number}-${weekOf(now)}`));
+  const offers = {} as UtDraft['offers'];
+  for (const role of PLAYER_ROLES) {
+    const ids = serverOffers[role];
+    if (!Array.isArray(ids) || !ids.length) return refuse('Ofertas do servidor incompletas para o UT Draft.');
+    const cards = ids
+      .map((tplId, i) => {
+        const tpl = getUtTemplate(tplId);
+        return tpl ? createUtCard(tpl, 1 + i, `ds${number}${role}${i}`, true) : null;
+      })
+      .filter((c): c is UtCard => !!c);
+    if (!cards.length) return refuse('Cartas do servidor inválidas para o UT Draft.');
+    offers[role] = cards;
+  }
+  const draft: UtDraft = {
+    number,
+    status: 'MONTANDO',
+    offers,
+    coachOffers: shuffle(rng, UT_COACHES).slice(0, DRAFT_CHOICES).map((c) => c.id),
+    mapOffers: shuffle(rng, MAP_IDS).slice(0, DRAFT_CHOICES),
+    picks: { IGL: null, AWP: null, ENTRY: null, LURKER: null, ANCHOR: null },
+    coachId: null,
+    mapId: null,
+    wins: 0,
+    results: [],
+    claimed: false,
+  };
+  return { state: { ...state, draft }, ok: true, message: 'Ofertas do servidor carregadas. Monte seu quinteto.' };
+}
+
 /** Escolhe uma das quatro opções da vaga. choiceId é o id da carta, do coach ou do mapa. Dá para trocar até a sétima escolha. */
 export function pickDraftSlot(state: UtState, slot: DraftSlot, choiceId: string): UtResult {
   const refuse = (message: string): UtResult => ({ state, ok: false, message });

@@ -14,6 +14,10 @@ import { swissWindow } from './swiss.ts';
 import type { UtCard, UtResult, UtState } from './types.ts';
 
 export const WEEKEND_MAJOR_MATCHES = 15;
+/** Pontos mínimos no Division Rivals para classificar ao Weekend Major da semana (estilo EA FC Champs). */
+export const WEEKEND_QUALIFY_POINTS = 150;
+export const isWeekendQualified = (state: Pick<UtState, 'rivalsPoints' | 'weekendMajor'>, now = Date.now()): boolean =>
+  state.weekendMajor?.week === swissWindow(now).week || (state.rivalsPoints ?? 0) >= WEEKEND_QUALIFY_POINTS;
 /** Por vitória. */
 export const WEEKEND_MAJOR_WIN = { coins: 2_000, points: 10 };
 

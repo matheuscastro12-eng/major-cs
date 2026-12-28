@@ -139,7 +139,7 @@ describe('E2E Road to Ultimate — anti-cheat, economia autoritativa e partida o
       const tpl = UT_CARD_CATALOG.find((t) => t.templateId === rec.templateId)!;
       return tpl.role === pulled.role ? pulled.id : id;
     });
-    const lineupRes = await updateAuthoritativeLineup(sql, email, { activeSquad: replaced });
+    const lineupRes = await updateAuthoritativeLineup(sql, email, { activeSquad: replaced }, now);
     expect(lineupRes.ok).toBe(true);
 
     const onlineCheck = await resolveOnlineClub(sql, {

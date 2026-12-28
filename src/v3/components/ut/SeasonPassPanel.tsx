@@ -1,3 +1,5 @@
+import { runAuthoritativeAction } from "./serverAction";
+import { syncUtClubPassClaimAll, syncUtClubPassClaimPremiumTier, syncUtClubPassClaimTier, syncUtClubPassUnlockPremium, type ServerClubSnapshot } from "../../engine/ut/clubSync";
 import { td, tk, useI18n } from "../../i18n";
 import { useState } from "react";
 import * as U from "../../engine/ut/utEngine";
@@ -7,7 +9,7 @@ import { Countdown, Phrase, RewardDetail, Stats, Tag, ViewTabs } from "./UtParts
 
 type Missions = "DIARIA" | "SEMANAL" | "TEMPORADA";
 
-function PassTrack({ s, run }: { s: U.UtState; run: Run }) {
+function PassTrack({ s, run, onSync }: { s: U.UtState; run: Run; onSync?: (club: ServerClubSnapshot) => void }) {
   const { t } = useI18n(),
     p = U.getSeasonPass(s),
     level = U.seasonPassLevel(p),
@@ -88,7 +90,7 @@ function PassTrack({ s, run }: { s: U.UtState; run: Run }) {
               x.reward,
               p.claimed.includes(x.level),
               false,
-              () => run(U.claimSeasonPassTier(s, x.level)),
+              () => void runAuthoritativeAction(s, run, onSync, { local: () => U.claimSeasonPassTier(s, x.level), server: () => syncUtClubPassClaimTier(x.level) }),
               t("ut.pass.free"),
             )}
             {cell(
@@ -96,7 +98,7 @@ function PassTrack({ s, run }: { s: U.UtState; run: Run }) {
               x.premiumReward,
               !!p.premiumClaimed?.includes(x.level),
               !p.premiumUnlocked,
-              () => run(U.claimSeasonPassPremiumTier(s, x.level)),
+              () => void runAuthoritativeAction(s, run, onSync, { local: () => U.claimSeasonPassPremiumTier(s, x.level), server: () => syncUtClubPassClaimPremiumTier(x.level) }),
               t("ut.pass.premium"),
             )}
           </div>
@@ -116,7 +118,7 @@ function PassTrack({ s, run }: { s: U.UtState; run: Run }) {
   );
 }
 
-function Premium({ s, run }: { s: U.UtState; run: Run }) {
+function Premium({ s, run, onSync }: { s: U.UtState; run: Run; onSync?: (club: ServerClubSnapshot) => void }) {
   const { t } = useI18n(),
     open = U.getSeasonPass(s).premiumUnlocked,
     short = U.PREMIUM_PASS_PRICE - s.utCoins,
@@ -162,7 +164,7 @@ function Premium({ s, run }: { s: U.UtState; run: Run }) {
         <button
           className="action"
           disabled={short > 0}
-          onClick={() => run(U.unlockPremiumPass(s))}
+          onClick={() => void runAuthoritativeAction(s, run, onSync, { local: () => U.unlockPremiumPass(s), server: () => syncUtClubPassUnlockPremium() })}
         >
           {short > 0
             ? t("ut.coinsShort", { n: num(short) })
@@ -238,7 +240,7 @@ function MissionList({ s }: { s: U.UtState }) {
   );
 }
 
-export default function SeasonPassPanel({ s, run }: { s: U.UtState; run: Run }) {
+export default function SeasonPassPanel({ s, run, onSync }: { s: U.UtState; run: Run; onSync?: (club: ServerClubSnapshot) => void }) {
   const { t } = useI18n(),
     [now] = useState(() => Date.now()),
     p = U.getSeasonPass(s),
@@ -267,13 +269,13 @@ export default function SeasonPassPanel({ s, run }: { s: U.UtState; run: Run }) 
           max={full ? 1 : U.XP_PER_LEVEL}
           text={full ? t("ut.nivel", { level: 20 }) : `${p.xp - level * U.XP_PER_LEVEL}/${U.XP_PER_LEVEL}`}
         />
-        <button className="action" disabled={!waiting} onClick={() => run(U.claimAllSeasonPass(s))}>
+        <button className="action" disabled={!waiting} onClick={() => void runAuthoritativeAction(s, run, onSync, { local: () => U.claimAllSeasonPass(s), server: () => syncUtClubPassClaimAll() })}>
           {waiting ? t("ut.pass.claimAll", { n: waiting }) : t("ut.pass.nothing")}
         </button>
       </section>
       <MissionList s={s} />
-      <PassTrack s={s} run={run} />
-      <Premium s={s} run={run} />
+      <PassTrack s={s} run={run} onSync={onSync} />
+      <Premium s={s} run={run} onSync={onSync} />
     </>
   );
 }

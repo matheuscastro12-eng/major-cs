@@ -1,5 +1,6 @@
 import * as U from "../../engine/ut/utEngine";
 import { syncUtClubClaimDebutStep, type ServerClubSnapshot } from "../../engine/ut/clubSync";
+import { runAuthoritativeAction } from "./serverAction";
 import { td, useI18n, type TranslationKey } from "../../i18n";
 import { num, type Run } from "./adapters";
 import { Tag } from "./UtParts";
@@ -119,7 +120,7 @@ export default function DebutTrail({
               <button
                 type="button"
                 className="action"
-                onClick={() => { run(U.claimDebutStep(s, next.id)); void syncUtClubClaimDebutStep(next.id).then((res) => { if (res?.club) onSync?.(res.club); }); }}
+                onClick={() => void runAuthoritativeAction(s, run, onSync, { local: () => U.claimDebutStep(s, next.id), server: () => syncUtClubClaimDebutStep(next.id) })}
               >
                 {t("ut.debut.claim")}
               </button>
@@ -157,7 +158,7 @@ export default function DebutTrail({
                 <button
                   type="button"
                   className="action"
-                  onClick={() => { run(U.claimDebutStep(s, step.id)); void syncUtClubClaimDebutStep(step.id).then((res) => { if (res?.club) onSync?.(res.club); }); }}
+                  onClick={() => void runAuthoritativeAction(s, run, onSync, { local: () => U.claimDebutStep(s, step.id), server: () => syncUtClubClaimDebutStep(step.id) })}
                 >
                   {t("ut.objectives.claim")}
                 </button>

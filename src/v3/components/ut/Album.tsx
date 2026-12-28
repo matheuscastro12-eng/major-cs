@@ -1,3 +1,5 @@
+import { runAuthoritativeAction } from "./serverAction";
+import { syncUtClubMarketBuyNow, type ServerClubSnapshot } from "../../engine/ut/clubSync";
 // O álbum: quem falta para fechar cada clube, onde achar, e o que os cinco juntos fazem em campo.
 import { useEffect, useRef, useState } from "react";
 import type { RegionId } from "../../data/realTeams";
@@ -16,7 +18,7 @@ const PAGE = 24;
 const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
 
 /** Quem falta: a compra na hora, se alguém está vendendo agora; se não, o jeito de ficar sabendo. */
-function Missing({ s, run, slot }: { s: U.UtState; run: Run; slot: U.AlbumSlot }) {
+function Missing({ s, run, slot, onSync }: { s: U.UtState; run: Run; slot: U.AlbumSlot; onSync?: (club: ServerClubSnapshot) => void }) {
   const { t } = useI18n(),
     { base } = slot,
     [offer] = U.getMarketListings(s)
@@ -26,7 +28,7 @@ function Missing({ s, run, slot }: { s: U.UtState; run: Run; slot: U.AlbumSlot }
   return (
     <>
       {offer && (
-        <button className="action" disabled={short > 0} onClick={() => run(U.buyNowListing(s, offer.id))}>
+        <button className="action" disabled={short > 0} onClick={() => void runAuthoritativeAction(s, run, onSync, { local: () => U.buyNowListing(s, offer.id), server: () => syncUtClubMarketBuyNow(offer.id) })}>
           {short > 0 ? t("ut.coinsShort", { n: num(short) }) : t("ut.market.buyFor", { price: num(offer.buyNowPrice) })}
         </button>
       )}
@@ -35,7 +37,7 @@ function Missing({ s, run, slot }: { s: U.UtState; run: Run; slot: U.AlbumSlot }
   );
 }
 
-function Page({ s, run, page }: { s: U.UtState; run: Run; page: U.AlbumPage }) {
+function Page({ s, run, page, onSync }: { s: U.UtState; run: Run; page: U.AlbumPage; onSync?: (club: ServerClubSnapshot) => void }) {
   const { t } = useI18n(),
     [now] = useState(() => Date.now()),
     { club, slots, have } = page,
@@ -57,7 +59,7 @@ function Page({ s, run, page }: { s: U.UtState; run: Run; page: U.AlbumPage }) {
         {slots.map((slot) => (
           <div key={slot.role} data-missing={!slot.mine || undefined}>
             {slot.mine ? <OwnCard c={slot.mine} /> : <Foil c={slot.base} />}
-            {!slot.mine && <Missing s={s} run={run} slot={slot} />}
+            {!slot.mine && <Missing s={s} run={run} slot={slot} onSync={onSync} />}
           </div>
         ))}
       </div>
@@ -81,7 +83,7 @@ function bestPage(s: U.UtState, pages: U.AlbumPage[]): U.AlbumPage {
 }
 
 /** `start`: o clube que o endereço abre, `#ut/album/<clube>`. */
-export default function Album({ s, run, start }: { s: U.UtState; run: Run; start: string }) {
+export default function Album({ s, run, start, onSync }: { s: U.UtState; run: Run; start: string; onSync?: (club: ServerClubSnapshot) => void }) {
   const { t } = useI18n(),
     pages = U.albumPages(s),
     [query, search] = useState(""),
@@ -108,7 +110,7 @@ export default function Album({ s, run, start }: { s: U.UtState; run: Run; start
         ]}
       />
       <div ref={top} tabIndex={-1} className="ut-page-top">
-        <Page key={open} s={s} run={run} page={page} />
+        <Page key={open} s={s} run={run} page={page} onSync={onSync} />
       </div>
       <h2 className="division">{t("ut.album.all")}</h2>
       <form className="utv2-filters" role="search" onSubmit={(e) => e.preventDefault()}>
