@@ -6,7 +6,6 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { TestContext } from 'vitest';
 import NodeSocket from 'ws';
-import { MAP_TACTICAL_PLANS } from '../src/v3/data/maps.ts';
 import { arenaElo, defenseCoins, faceitLevel, matchLines, runArenaMatch } from '../src/v3/engine/ut/arena.ts';
 import type { ArenaOpponent } from '../src/v3/engine/ut/arena.ts';
 import { createUtArenaClient } from '../src/v3/engine/ut/arenaClient.ts';
@@ -432,24 +431,29 @@ describe('abuso', () => {
     await arrives(() => a.socket.readyState === 3);
   }, LIMIT);
 
-  it('a forma de jogar vale no PvP e só aparece para o rival no round seguinte', async (t) => {
+  it('a chamada de abertura vale no PvP e só aparece para o rival no round seguinte', async (t) => {
     const { wire } = await boot(t, { freezeMs: 400 });
     const [a, b] = [await wire(), await wire()];
     a.send({ type: 'CREATE_ROOM', club: clubOf(1) });
     const { roomCode } = await a.next('ROOM_CREATED');
     b.send({ type: 'JOIN_ROOM', roomCode, club: clubOf(2) });
     const [first] = await Promise.all([a.next('FREEZE_START'), b.next('FREEZE_START')]);
-    expect(first.rivalStyle).toBeNull();
-    a.send({ type: 'FREEZE_DECISION', round: 1, buyType: 'FULL', planId: null, style: 'INVENTADO' });
-    expect((await a.next('ERROR')).code).toBe('BAD_MESSAGE');
-    a.send({ type: 'FREEZE_DECISION', round: 1, buyType: 'FULL', planId: null, style: 'AGRESSIVO' });
-    expect(await a.next('FREEZE_ACK')).toMatchObject({ style: 'AGRESSIVO' });
+    expect(first.duel).toBeNull();
+    // Inventada, e a do lado de lá: nenhuma passa.
+    const [mine, wrong] = first.side === 'TR' ? ['RUSH_A', 'STACK_A'] : ['STACK_A', 'RUSH_A'];
+    for (const opening of ['INVENTADA', wrong, 7]) {
+      const from = a.log.length;
+      a.send({ type: 'FREEZE_DECISION', round: 1, buyType: 'FULL', opening });
+      expect((await a.next('ERROR', () => true, from)).code).toBe('BAD_MESSAGE');
+    }
+    a.send({ type: 'FREEZE_DECISION', round: 1, buyType: 'HALF', opening: mine });
+    expect(await a.next('FREEZE_ACK')).toMatchObject({ buyType: 'HALF', opening: mine });
     expect(await b.next('OPPONENT_READY')).toEqual({ type: 'OPPONENT_READY', round: 1 });
-    // Cliente antigo, sem estilo: joga o padrão.
-    b.send({ type: 'FREEZE_DECISION', round: 1, buyType: 'FULL', planId: null });
+    // Sem chamada: abre no padrão.
+    b.send({ type: 'FREEZE_DECISION', round: 1, buyType: 'FULL' });
     const second = (m: { round: number }) => m.round === 2;
-    expect((await b.next('FREEZE_START', second)).rivalStyle).toBe('AGRESSIVO');
-    expect((await a.next('FREEZE_START', second)).rivalStyle).toBe('PADRAO');
+    expect((await b.next('FREEZE_START', second)).duel!.opening).toEqual({ you: 'DEFAULT', opponent: mine });
+    expect((await a.next('FREEZE_START', second)).duel!.opening).toEqual({ you: mine, opponent: 'DEFAULT' });
   }, LIMIT);
 
   it('o que estava marcado vale quando o tempo acaba, e o rival só sabe depois do round', async (t) => {
@@ -459,15 +463,15 @@ describe('abuso', () => {
     const { roomCode } = await a.next('ROOM_CREATED');
     b.send({ type: 'JOIN_ROOM', roomCode, club: clubOf(2) });
     const [first] = await Promise.all([a.next('FREEZE_START'), b.next('FREEZE_START')]);
-    const [plan] = MAP_TACTICAL_PLANS[first.mapId];
-    a.send({ type: 'FREEZE_DECISION', round: 1, buyType: 'FULL', planId: null, style: 'AGRESSIVO', draft: true });
-    a.send({ type: 'FREEZE_DECISION', round: 1, buyType: 'FULL', planId: plan.id, style: 'LENTO', draft: true });
+    const [one, two] = first.side === 'TR' ? ['VAI_A', 'SPLIT_B'] : ['STACK_B', 'RECUADO'];
+    a.send({ type: 'FREEZE_DECISION', round: 1, buyType: 'FULL', opening: one, draft: true });
+    a.send({ type: 'FREEZE_DECISION', round: 1, buyType: 'ECO', opening: two, draft: true });
     const second = (m: { round: number }) => m.round === 2;
     const [mine, theirs] = [await a.next('FREEZE_START', second), await b.next('FREEZE_START', second)];
-    expect(mine.duel).toMatchObject({ round: 1, plan: { you: plan.id, opponent: null, pp: plan.winProbBonus }, style: { you: 'LENTO', opponent: 'PADRAO', pp: 0 } });
-    expect(theirs.duel).toMatchObject({ plan: { you: null, opponent: plan.id, pp: -plan.winProbBonus } });
+    expect(mine.duel).toMatchObject({ round: 1, opening: { you: two, opponent: 'DEFAULT' } });
+    expect(theirs.duel).toMatchObject({ opening: { you: 'DEFAULT', opponent: two } });
     // Rascunho atrasado não vira erro na tela, e nada disso avisou o rival antes da hora.
-    a.send({ type: 'FREEZE_DECISION', round: 1, buyType: 'FULL', planId: plan.id, draft: true });
+    a.send({ type: 'FREEZE_DECISION', round: 1, buyType: 'FULL', opening: one, draft: true });
     await settle();
     expect(a.log.some((m) => m.type === 'ERROR')).toBe(false);
     expect(b.log.some((m) => m.type === 'OPPONENT_READY')).toBe(false);

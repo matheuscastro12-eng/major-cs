@@ -17,14 +17,11 @@ export default function Board({
   m,
   apply,
   close,
-  online = false,
   children,
 }: {
   m: LiveMatchState;
   apply: (m: LiveMatchState) => void;
   close: () => void;
-  /** Contra gente quem conta as pausas é o servidor. */
-  online?: boolean;
   children?: React.ReactNode;
 }) {
   const { t } = useI18n();
@@ -175,13 +172,11 @@ export default function Board({
         <div className="huddle-side">
           <p className="call-where"><b>{mapDisplayName(m.mapId)}</b><span>{t("live.round", { round: m.round })}</span></p>
           <h2 id="huddle-title">Timeout</h2>
-          {!online && (
-            <p className="huddle-pauses">
-              <span>{t("live.pausesLeft", { left: pausesLeft(m), total: timeoutsOf(m) })}</span>
-              {knowsHabit(m, "PAUSA_PREVISIVEL") && <b data-bad>{t("live.hintPause")}</b>}
-              {rehearsed.map((c) => <b key={c.id}>{td(c.label)} +{formatNumber(c.pp, { maximumFractionDigits: 1 })}</b>)}
-            </p>
-          )}
+          <p className="huddle-pauses">
+            <span>{t("live.pausesLeft", { left: pausesLeft(m), total: timeoutsOf(m) })}</span>
+            {knowsHabit(m, "PAUSA_PREVISIVEL") && <b data-bad>{t("live.hintPause")}</b>}
+            {rehearsed.map((c) => <b key={c.id}>{td(c.label)} +{formatNumber(c.pp, { maximumFractionDigits: 1 })}</b>)}
+          </p>
           {children}
           <div role="group" aria-label={t("tactics.execucao")}>
             <h3>{t("tactics.execucao")}</h3>

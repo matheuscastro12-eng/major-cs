@@ -122,7 +122,7 @@ export function comparePlans(mapId: MapId, trPlanId: string | null, ctPlanId: st
   return (tr?.winProbBonus ?? 0) - (ct?.winProbBonus ?? 0) + read;
 }
 
-export const isBuyType = (v: unknown): v is BuyType => v === 'FULL' || v === 'FORCE' || v === 'ECO';
+export const isBuyType = (v: unknown): v is BuyType => v === 'FULL' || v === 'FORCE' || v === 'HALF' || v === 'ECO';
 
 // ─── Perspectiva ─────────────────────────────────────────────────────────────
 
@@ -170,8 +170,6 @@ export interface Sight {
 const BLINDFOLD: Sight = { sees: (i) => i < 5, place: () => '', smokes: [], fire: null, defuse: false };
 
 export interface SeatSecrets {
-  /** Plano do próprio jogador neste round. */
-  planId: string | null;
   /** Falas do IGL que só ele ouve. */
   comms: LiveComm[];
   /** Sem ela, não vê ninguém. */
@@ -234,15 +232,14 @@ const rivalUnit = (u: LiveUnit, place: string | null): LiveUnit => {
 /** O lugar exato dos dele vem no registro do round (ut/tape.ts); aqui basta saber se já chegou. */
 const ownUnit = (u: LiveUnit): LiveUnit => ({ ...u, pos: undefined, siteM: undefined, progress: u.progress < 0.9 ? 0 : 1 });
 
-/** As chamadas dele neste round. Quantos esperavam e quem caiu na isca só o rival sabe, até o round acabar. */
+/** As chamadas dele neste round. Quantos esperavam, quem caiu na isca e se a hora era boa só o rival sabe, até o round acabar. */
 const ownCalls = (view: LiveMatchState) => view.calls?.filter((c) => c.round === view.round && c.side === view.userSide)
-  .map((c) => (view.roundPhase === 'ended' ? c : { ...c, foesThen: 0, foesThere: null, testedAt: null, fooled: [], noticedAt: null }));
+  .map((c) => (view.roundPhase === 'ended' ? c : { ...c, foesThen: 0, foesThere: null, testedAt: null, fooled: [], noticedAt: null, fit: undefined }));
 
 /** O que um jogador pode saber. Recebe a partida já na perspectiva dele. */
-export function redactMatch(view: LiveMatchState, { planId, comms, sight = BLINDFOLD, prep }: SeatSecrets): LiveMatchState {
+export function redactMatch(view: LiveMatchState, { comms, sight = BLINDFOLD, prep }: SeatSecrets): LiveMatchState {
   const attacking = view.userSide === 'TR';
   const over = view.roundPhase === 'ended';
-  const plan = findPlan(view.mapId, planId);
   const known = over || !attacking || sight.defuse;
   const order = callInForce(view, view.userSide);
   const cut: { [K in Cut]: LiveMatchState[K] } = {
@@ -253,7 +250,7 @@ export function redactMatch(view: LiveMatchState, { planId, comms, sight = BLIND
     activeSmokes: sight.smokes, activeMolotov: sight.fire,
     activeTracers: view.activeTracers.filter((pair) => pair.every(sight.sees)),
     contacts: view.contacts?.filter((c) => sight.sees(c.tr) && sight.sees(c.ct)),
-    activePlanId: plan?.id ?? null, activeCalloutLabel: plan?.name ?? null, tacticalBonus: plan?.winProbBonus ?? 0,
+    activePlanId: null, activeCalloutLabel: null, tacticalBonus: 0,
     quickCall: order && { side: view.userSide, call: order }, calls: ownCalls(view),
     // A defesa só sabe que a execução saiu quando ela mesma já rodou.
     roundPhase: !attacking && view.roundPhase === 'execute' && !view.ctRotated ? 'setup' : view.roundPhase,
@@ -278,14 +275,14 @@ export function eloDelta(mine: number, theirs: number, won: boolean): number {
 
 /** Resultado para quem é o USER de view. forfeit: alguém abandonou, e o placar é o do momento. */
 export function buildOnlineResult(
-  matchId: string, view: LiveMatchState | null, won: boolean, me: OnlineOpponent, opponent: OnlineOpponent, forfeit: boolean,
+  matchId: string, view: LiveMatchState | null, won: boolean, me: OnlineOpponent, opponent: OnlineOpponent, forfeit: boolean, practice = false,
 ): OnlineMatchResult {
   const scoreYou = view ? getUserScore(view) : 0;
   return {
     matchId, won, forfeit, mapId: view?.mapId ?? null, scoreYou, scoreOpponent: view ? getOpponentScore(view) : 0, opponent,
-    eloDelta: eloDelta(me.elo, opponent.elo, won),
+    eloDelta: practice ? 0 : eloDelta(me.elo, opponent.elo, won), ...(practice && { practice }),
     // Desistir não paga nada; perder jogando paga por round vencido.
-    coins: won ? 3500 : forfeit ? 0 : 900 + scoreYou * 90, points: won ? 30 : -12,
+    coins: practice ? 0 : won ? 3500 : forfeit ? 0 : 900 + scoreYou * 90, points: practice ? 0 : won ? 30 : -12,
     summary: view && !forfeit ? computeHltvPostMatchSummary(view) : null,
     // O registro do round fica no servidor: a tela já o recebeu ao vivo.
     highlights: (view?.highlights ?? []).map((h) => ({ ...h, demo: undefined })),

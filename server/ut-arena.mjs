@@ -1,7 +1,6 @@
 // Arena Assíncrona e Major de Fim de Semana. O cliente escolhe um adversário e manda ids de cartas; a partida, o ELO, a
 // evolução e a defesa de quem estava fora nascem aqui.
 import { createHash, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import { MAP_IDS } from '../src/v3/data/maps.ts';
 import {
   ARENA_MIN_ELO, ARENA_START_ELO, arenaElo, buildAttackResult, createArenaMatch, defenseCoins, faceitLevel, nearestCommunity, performancesOf, playerLines,
@@ -16,11 +15,8 @@ import {
 } from '../src/v3/engine/ut/swiss.ts';
 import { weekOf } from '../src/v3/engine/ut/totw.ts';
 import { TokenBuckets } from './ut-limits.mjs';
+import { MAP_METAS } from './ut-maps.ts';
 import { AccountStore } from './ut-store.mjs';
-
-export const MAP_METAS = new Map(MAP_IDS.map((id) => [
-  id, JSON.parse(readFileSync(new URL(`../public/maps3d/${id}_meta.json`, import.meta.url), 'utf8')),
-]));
 
 export const ARENA_DEFAULTS = {
   /** Pasta das contas. null: só memória. */

@@ -1,22 +1,18 @@
 // A partida ao vivo contra gente: o que cada lado recebe, o que a chamada faz e o que sobra quando alguém cai.
 import { describe, expect, it, vi } from 'vitest';
 import type { TestContext } from 'vitest';
-import { MAP_TACTICAL_PLANS } from '../src/v3/data/maps.ts';
-import { getPlanSite } from '../src/v3/engine/liveMatch.ts';
 import { applyPatch } from '../src/v3/engine/ut/delta.ts';
 import { TapeReader } from '../src/v3/engine/ut/tape.ts';
 import { createUtOnlineClient } from '../src/v3/engine/ut/onlineClient.ts';
 import type { FallbackReason, OnlineCallbacks, OnlineStatus } from '../src/v3/engine/ut/onlineClient.ts';
 import { PROTOCOL } from '../src/v3/engine/ut/protocol.ts';
 import type { OnlineMatchResult, ServerMessage } from '../src/v3/engine/ut/protocol.ts';
-import { READ_BONUS } from '../src/v3/engine/ut/pvp.ts';
 import type { MapId } from '../src/v3/types.ts';
 import type { UtServerOptions } from './ut-match-server.mjs';
 import { arrives, boot, clubOf, freeze, LIMIT, pass, settle, until, Wire } from './wire.testkit.ts';
 
 /** Todos os testes daqui jogam neste mapa: o servidor o abre uma vez só. */
 const MAP: MapId = 'de_mirage';
-const planOn = (site: 'A' | 'B') => MAP_TACTICAL_PLANS[MAP].find((p) => getPlanSite(p) === site)!;
 type State = Extract<ServerMessage, { type: 'MATCH_STATE' }>;
 
 /** Dois clientes crus no mesmo mapa, com o veto feito. tr é quem ataca primeiro. */
@@ -155,11 +151,13 @@ describe('a partida ao vivo', () => {
     expect((await ct.next('ERROR')).code).toBe('BAD_MESSAGE');
     ct.send({ type: 'QUICK_CALL', call: 'ROTACIONAR', wanted: 'B' });
     expect(await ct.next('QUICK_CALL_ACK')).toEqual({ type: 'QUICK_CALL_ACK', call: 'ROTACIONAR', round: 1, site: 'B' });
-    // O livro da carreira não vale contra gente.
-    for (const call of ['CRUZADO', 'ROTACAO_CEDO', 'EXECUTAR']) {
+    // O livro da carreira vale contra gente: a que pede bomb não sai sem ele, a do outro lado e a de depois da C4 também não.
+    for (const [message, code] of [
+      [{ call: 'CRUZADO' }, 'BAD_MESSAGE'], [{ call: 'toString' }, 'BAD_MESSAGE'], [{ call: 'EXECUTAR', wanted: 'A' }, 'NOT_ALLOWED'], [{ call: 'POS_CRUZADO' }, 'NOT_ALLOWED'],
+    ] as const) {
       const from = ct.log.length;
-      ct.send({ type: 'QUICK_CALL', call, wanted: 'A' });
-      expect((await ct.next('ERROR', () => true, from)).code).toBe('BAD_MESSAGE');
+      ct.send({ type: 'QUICK_CALL', ...message });
+      expect((await ct.next('ERROR', () => true, from)).code).toBe(code);
     }
     const called = await live(ct, (m) => !!m.match.calls?.length);
     expect(called.match.calls![0]).toMatchObject({ side: 'CT', call: 'ROTACIONAR', site: 'B', won: null });
@@ -181,15 +179,13 @@ describe('a partida ao vivo', () => {
     expect(tr.log.some((m) => m.type === 'MATCH_STATE' && m.match.liveComms.some((c) => c.speaker === 'IGL'))).toBe(false);
   }, LIMIT);
 
-  it('o round decidido ainda roda um pouco, e no freeze cada um lê quanto valeu o que escolheu', async (t) => {
+  it('o round decidido ainda roda um pouco, e no freeze cada um lê o que o outro chamou', async (t) => {
     const { tr, ct } = await duel(t, { simSpeed: 40, freezeMs: 250 });
-    const plan = planOn('A');
-    tr.send({ type: 'FREEZE_DECISION', round: 1, buyType: 'FULL', planId: plan.id, style: 'AGRESSIVO' });
-    ct.send({ type: 'FREEZE_DECISION', round: 1, buyType: 'FULL', planId: plan.id, style: 'PADRAO' });
+    tr.send({ type: 'FREEZE_DECISION', round: 1, buyType: 'FULL', opening: 'VAI_A' });
+    ct.send({ type: 'FREEZE_DECISION', round: 1, buyType: 'FULL', opening: 'STACK_A' });
     const [mine, theirs] = await Promise.all([tr, ct].map((w) => w.next('FREEZE_START', (m) => m.round === 2)));
-    // O CT preparou o mesmo bomb: leu a jogada.
-    expect(mine.duel).toMatchObject({ round: 1, plan: { you: plan.id, opponent: plan.id, pp: -READ_BONUS }, style: { you: 'AGRESSIVO', opponent: 'PADRAO' } });
-    expect(theirs.duel).toMatchObject({ plan: { pp: READ_BONUS }, style: { you: 'PADRAO', opponent: 'AGRESSIVO', pp: 0 - mine.duel!.style.pp } });
+    expect(mine.duel).toMatchObject({ round: 1, opening: { you: 'VAI_A', opponent: 'STACK_A' } });
+    expect(theirs.duel).toMatchObject({ round: 1, opening: { you: 'STACK_A', opponent: 'VAI_A' } });
     expect(mine.duel!.won).toBe(!theirs.duel!.won);
     expect((await tr.next('FREEZE_START')).duel).toBeNull();
 
@@ -205,12 +201,12 @@ describe('a partida ao vivo', () => {
 
   it('nada do que chega conta o que é do rival', async (t) => {
     const { tr, ct } = await duel(t, { simSpeed: 60, freezeMs: 60 });
-    const plan = planOn('B');
-    tr.send({ type: 'FREEZE_DECISION', round: 1, buyType: 'FULL', planId: plan.id });
-    ct.send({ type: 'FREEZE_DECISION', round: 1, buyType: 'FULL', planId: null });
+    tr.send({ type: 'FREEZE_DECISION', round: 1, buyType: 'FULL', opening: 'RUSH_B' });
+    ct.send({ type: 'FREEZE_DECISION', round: 1, buyType: 'FULL', opening: 'RECUADO' });
     await tr.next('FREEZE_START', (m) => m.round === 2);
     const upTo = ct.log.findIndex((m) => m.type === 'FREEZE_START' && m.round === 2);
-    expect(JSON.stringify(ct.log.slice(0, upTo))).not.toContain(plan.id);
+    expect(JSON.stringify(ct.log.slice(0, upTo))).not.toContain('RUSH_B');
+    expect(JSON.stringify(tr.log.slice(0, tr.log.findIndex((m) => m.type === 'FREEZE_START' && m.round === 2)))).not.toContain('RECUADO');
     for (const w of [tr, ct]) {
       const states = w.log.filter((m): m is State => m.type === 'MATCH_STATE');
       expect(states.length).toBeGreaterThan(20);

@@ -1,19 +1,22 @@
 import { td, tk, useI18n } from "../../i18n";
 import { DivisionBadge } from "./DivisionBadge";
-import { lazy, useEffect, useRef, useState } from "react";
+import { lazy, useEffect, useEffectEvent, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Dispatch, SetStateAction } from "react";
 import type { ProfileMatch } from "../../engine/profile";
 import { createUtOnlineClient } from "../../engine/ut/onlineClient";
-import type { OnlineStatus, UtOnlineClient } from "../../engine/ut/onlineClient";
+import type { OnlineSession, OnlineStatus, UtOnlineClient } from "../../engine/ut/onlineClient";
 import type { ServerMessage } from "../../engine/ut/protocol";
 import * as U from "../../engine/ut/utEngine";
-import type { BuyType, LiveMatchState, TeamStyle } from "../../types";
+import type { LiveMatchState } from "../../types";
+import { callName } from "../../engine/callStory";
 import MatchLoading from "../MatchLoading";
 import { loadLive } from "../matchWarmup";
 import { go } from "../motion/screen";
 import VetoStage from "../VetoStage";
 import FreezeScene from "./FreezeScene";
+import type { FreezeChoice } from "./FreezeScene";
+import type { OnlineRoom } from "./onlineText";
 import LinkNotice from "./LinkNotice";
 import { Bar } from "../ui";
 import {
@@ -60,6 +63,25 @@ const STATUS: Record<OnlineStatus, string> = {
   FALLBACK: tk("ut.rv.fallback"),
   CLOSED: "Você saiu.",
 };
+/** A chave da partida em andamento fica só nesta aba: recarregar volta para o mesmo round. */
+const SEAT = "rtm.ut.online";
+function savedSeat(): OnlineSession | null {
+  try {
+    const seat = JSON.parse(sessionStorage.getItem(SEAT) ?? "null") as Partial<OnlineSession> | null;
+    return typeof seat?.roomCode === "string" && typeof seat.token === "string" ? { roomCode: seat.roomCode, token: seat.token } : null;
+  } catch {
+    return null;
+  }
+}
+function saveSeat(seat: OnlineSession | null): void {
+  try {
+    if (seat) sessionStorage.setItem(SEAT, JSON.stringify(seat));
+    else sessionStorage.removeItem(SEAT);
+  } catch {
+    // Navegador sem armazenamento: a partida segue, só não sobrevive a recarregar a página.
+  }
+}
+const OPEN: FreezeChoice = { opening: "DEFAULT", buy: "FULL" };
 const BUSY: OnlineStatus[] = [
   "CONNECTING",
   "QUEUED",
@@ -250,15 +272,16 @@ function Room({
         Extract<ServerMessage, { type: "VETO_STATE" | "FREEZE_START" }>
       >(),
     [sec, T] = useState(0),
-    [sent, bought] = useState<BuyType | null>(null),
+    [choice, choose] = useState(OPEN),
+    [locked, lock] = useState(false),
+    [rivalReady, theyAre] = useState(false),
+    [info, tell] = useState<Omit<OnlineRoom, "sent"> | null>(null),
+    [sent, call] = useState<OnlineRoom["sent"]>(null),
+    [copied, copy] = useState(false),
     [rival, meet] = useState(""),
-    [timeout, board] = useState(false),
     [silence, hush] = useState<number | null>(null),
     [away, miss] = useState<{ sec: number; excused: boolean } | null>(null),
-    [plan, A] = useState(""),
-    [style, playAs] = useState<TeamStyle>("PADRAO"),
-    // A forma de jogar passa de um round para o outro, e o servidor precisa saber dela antes da confirmação.
-    kept = useRef(style);
+    shown = useRef<LiveMatchState>(undefined);
   useEffect(() => {
     const id = setInterval(() => T((left) => Math.max(0, left - 1)), 1000);
     return () => clearInterval(id);
@@ -268,12 +291,17 @@ function Room({
   }, [s]);
   // Trocar de cliente ou sair da aba encerra a conexão anterior.
   useEffect(() => () => client?.disconnect(), [client]);
-  function connect(action: "fila" | "criar" | "entrar") {
+  function connect(action: "fila" | "criar" | "entrar" | "treino" | "voltar") {
+    const seat = action === "voltar" ? savedSeat() : null;
+    if (action === "voltar" && !seat) return;
     const club = U.toOnlineClub(s);
     if (!club) return report(tk("ut.completeOQuinteto"));
     M(undefined);
     P(undefined);
+    tell(null);
+    call(null);
     name("");
+    copy(false);
     const ranked = action === "fila" && !!s.arena?.credentials;
     const c = createUtOnlineClient({
       club,
@@ -285,6 +313,7 @@ function Room({
           report("");
         },
         onRoomCreated: name,
+        onSession: saveSeat,
         onOpponent: (o) => {
           meet(o.clubTag);
           // Quem volta não sabe se o rival voltou antes: se ainda estiver fora, o servidor repete em um segundo.
@@ -292,33 +321,47 @@ function Room({
         },
         onSilence: hush,
         onOpponentConnection: (here, left, excused) => miss(here ? null : { sec: left, excused }),
-        onError: (_, m) => report(m),
+        onError: (why, m) => {
+          if (why === "REPLACED") {
+            P(undefined);
+            M(undefined);
+          }
+          report(m);
+        },
         onVeto: (v) => {
           P({ ...v, type: "VETO_STATE" });
           T(v.secondsLeft);
         },
         onFreezeStart: (v) => {
-          bought(null);
+          choose(OPEN);
+          lock(false);
+          theyAre(false);
           P({ ...v, type: "FREEZE_START" });
           T(v.secondsLeft);
-          A("");
-          if (kept.current !== "PADRAO") c.draftFreeze(v.round, null, kept.current);
         },
-        onTimeoutStart: (v) => {
-          board(v.by === "YOU");
-          T(v.secondsLeft);
+        onFreezeAck: (v) => {
+          choose({ opening: v.opening, buy: v.buyType });
+          lock(true);
         },
-        onTimeoutEnd: () => board(false),
-        onFreezeAck: (v) => bought(v.buyType),
-        onMatchState: (v) => {
-          M(v.match);
-          if (v.phase === "LIVE") P(undefined);
+        onOpponentReady: () => theyAre(true),
+        onQuickCallAck: (what, round, site) => {
+          const m = shown.current;
+          if (!m) return;
+          call({ round, at: performance.now(), name: callName({ side: m.userSide, call: what, site, decoy: site === "A" ? "B" : "A", planted: m.c4State === "planted" }) });
+        },
+        onMatchState: ({ match: next, ...rest }) => {
+          shown.current = next;
+          M(next);
+          tell(rest);
+          if (rest.phase === "FREEZE" || rest.phase === "TIMEOUT") T(rest.secondsLeft);
+          else P(undefined);
         },
         onMatchEnd: (r) => {
           P(undefined);
           miss(null);
           // Abandono antes do primeiro round decidido: não há partida para rever, e o aviso está na sala.
           if (!r.scoreYou && !r.scoreOpponent) M(undefined);
+          if (r.practice) return report(tk("online.practiceEnd"));
           const n = U.applyOnlineResult(latest.current, r).state;
           set(n);
           record({
@@ -344,16 +387,23 @@ function Room({
       },
     });
     hold(c);
-    if (action === "fila") c.joinQueue();
+    if (seat) c.resume(seat);
+    else if (action === "treino") c.playBot();
+    else if (action === "fila") c.joinQueue();
     else if (action === "criar") c.createRoom();
     else c.joinRoom(code);
   }
-  /** O que está marcado já vai para o servidor: vale se o tempo acabar antes da compra. */
-  function mark(nextPlan: string, nextStyle: TeamStyle) {
-    A(nextPlan);
-    playAs(nextStyle);
-    kept.current = nextStyle;
-    if (phase?.type === "FREEZE_START") client?.draftFreeze(phase.round, nextPlan || null, nextStyle);
+  // Recarregou a página no meio da partida: volta sozinho para ela.
+  const comeBack = useEffectEvent(() => connect("voltar"));
+  // Fora do efeito em si: voltar para a partida mexe no estado da tela.
+  useEffect(() => {
+    const id = setTimeout(comeBack, 0);
+    return () => clearTimeout(id);
+  }, []);
+  /** O que está marcado já vai para o servidor: vale se o tempo acabar antes do pronto. */
+  function mark(next: FreezeChoice) {
+    choose(next);
+    if (phase?.type === "FREEZE_START") client?.draftFreeze(phase.round, next.buy, next.opening);
   }
   /** Sair pelo botão é desistir: o rival não fica esperando a volta de quem não vem. */
   function quit() {
@@ -417,13 +467,17 @@ function Room({
         >
           {t("ut.entrar")}
         </button>
+        <button disabled={!ready || busy} onClick={() => connect("treino")}>
+          {t("online.bot")}
+        </button>
         <button disabled={!busy} onClick={() => client?.leave()}>
           {t("live.sair")}
         </button>
       </div>
       {room && status === "WAITING_FRIEND" && (
         <p>
-          <Phrase text={t("ut.rv.code")} parts={{ code: <b className="utv2-code">{room}</b> }} />
+          <Phrase text={t("ut.rv.code")} parts={{ code: <b className="utv2-code">{room}</b> }} />{" "}
+          <button onClick={() => void navigator.clipboard?.writeText(room).then(() => copy(true), () => {})}>{t(copied ? "online.copied" : "online.copy")}</button>
         </p>
       )}
       {note && <p role="status"><Message text={note} /></p>}
@@ -449,24 +503,26 @@ function Room({
           freeze={phase}
           sec={sec}
           match={match}
-          style={style}
-          plan={plan}
-          sent={sent}
-          onStyle={(next) => mark(plan, next)}
-          onPlan={(next) => mark(next, style)}
-          onBuy={(buy) => {
-            bought(buy);
-            client?.decideFreeze(phase.round, buy, plan || null, style);
+          room={info && { ...info, sent }}
+          choice={choice}
+          sent={locked}
+          rivalReady={rivalReady}
+          onChoice={mark}
+          onReady={() => {
+            lock(true);
+            client?.decideFreeze(phase.round, choice.buy, choice.opening);
           }}
+          onPause={() => client?.requestTimeout()}
+          onResume={() => client?.resumeTimeout()}
         />
       )}
-      <LinkNotice silence={silence} away={away} />
-      {match && client && (
+      <LinkNotice silence={silence} away={away} back={info?.resumeIn} />
+      {match && client && info && (
         <MatchLoading key={match.id} m={match} home="" tag={s.clubTag} online exit={quit}>
           <Live
             key={match.id}
             initial={match}
-            online={{ client, timeout }}
+            online={{ client, room: { ...info, sent } }}
             life={null}
             weaponSticker={cardSticker(s)}
             cosmetics={U.viewmodelCosmetics(s)}

@@ -45,7 +45,7 @@ function useEffects() {
 }
 
 /** Compra típica de cada ordem, para a coluna da economia. */
-const GUNS: Record<BuyType, WeaponId[]> = { FULL: ["AK-47", "AWP"], FORCE: ["Galil", "MP9"], ECO: ["Glock-18"] };
+const GUNS: Record<BuyType, WeaponId[]> = { FULL: ["AK-47", "AWP"], FORCE: ["Galil", "MP9"], HALF: ["MP9", "Desert Eagle"], ECO: ["Glock-18"] };
 /** Altura de um ponto percentual e do humor cheio, em fração da área do gráfico. */
 const PP_SPAN = 18;
 const vars = (o: Record<string, number>) => o as CSSProperties;

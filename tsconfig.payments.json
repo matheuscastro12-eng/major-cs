@@ -4,7 +4,7 @@
     "target": "es2023",
     "lib": ["ES2023", "DOM"],
     "module": "esnext",
-    "types": ["node"],
+    "types": ["node", "vite/client"],
     "skipLibCheck": true,
     "resolveJsonModule": true,
     "jsx": "react-jsx",
@@ -87,6 +87,14 @@
     "server/setup-password.test.ts",
     "server/webhook-legit-payments.test.ts",
     "server/weekend-event.test.ts",
+    "api/ut-online.ts",
+    "server/ut-online.ts",
+    "server/ut-online.test.ts",
+    "server/ut-room.ts",
+    "server/ut-bot.ts",
+    "server/ut-queue.ts",
+    "server/ut-maps.ts",
+    "server/ut-stage.ts",
     "server/supporter.ts",
     "server/supporter.test.ts"
   ]

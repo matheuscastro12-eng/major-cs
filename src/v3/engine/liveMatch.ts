@@ -34,12 +34,13 @@ import { guideBlocker, guideNow, guideOf, readGuide } from './guide.ts';
 import { HABIT_ROUNDS, habitRoll, habitSite, habitWindow, hasHabit, hitSite, stackSite } from './habits.ts';
 import { cutRhythm, fightTilt, freshNerves, nervesAfterRound } from './nerves.ts';
 import { awaitedAt, awaitingAt } from './playMemory.ts';
+import { CT_OPENINGS, postLean, TR_OPENINGS } from './openings.ts';
 import { beat, carriesDoor, craftOf, drawPlay, fieldPp, keepNades, lateBy, livePlay, OPENING_SEC, slotOf, starOf, throwNades, watchPlay, wayOf } from './plays.ts';
 import { benchLogit, cardLogit, closePrep, notePrep } from './prep.ts';
 import { isOffBook, MOVE_SHAPE, MOVE_TEMPO, planMove } from './underdog.ts';
 import { readRoundFacts } from './matchCauses.ts';
 import { sightLevel } from './sight.ts';
-import { classifyDemoBuy, EXECUTE_CLOCK_RANGE, ctHolds, ctRotationDelay, demoHeadshotRate, demoZoneOf, engineHeadStart, executeUtility, GUARDED_COST, guardedByCt, oneMoreAt, pickCtSetup, pickTrStrat, postplantHolds, rivalDefence, sampleFirstContact, sampleFirstZone, trHolds } from './tactics/demoPlaybooks.ts';
+import { classifyDemoBuy, EXECUTE_CLOCK_RANGE, ctHolds, ctRotationDelay, demoHeadshotRate, demoZoneOf, engineHeadStart, executeUtility, fillSetup, GUARDED_COST, guardedByCt, oneMoreAt, pickCtSetup, pickTrStrat, postplantHolds, rivalDefence, sampleFirstContact, sampleFirstZone, trHolds } from './tactics/demoPlaybooks.ts';
 import type { DemoBuy, TrShape, TrStrat, Zone } from './tactics/demoPlaybooks.ts';
 
 // ─── Regras ──────────────────────────────────────────────────────────────────
@@ -920,8 +921,9 @@ export function trSpots(mapId: MapId, zone: Zone): { k: string; share: number }[
  * Formação de saída do TR, na ordem IGL, AWP, ENTRY, LURKER, ANCHOR: agrupado põe quatro ou cinco do mesmo lado, o split
  * divide três e dois, o default abre o mapa. Às vezes o grupo aparece longe do bomb que vai atacar.
  */
-function trFormation(m: LiveMatchState, strat: TrStrat, rng: Rng): string[] {
-  const roll = rng();
+/** `ordered`: o técnico disse o bomb, e o time se junta do lado dele. */
+function trFormation(m: LiveMatchState, strat: TrStrat, rng: Rng, ordered = false): string[] {
+  const roll = ordered ? 0 : rng();
   const other = otherSite(strat.site);
   const main: Zone = strat.shape === 'default' || roll < 0.72 ? strat.site : roll < 0.92 ? 'M' : other;
   const side: Zone = main === 'M' ? strat.site : 'M';
@@ -1731,6 +1733,11 @@ const justWon = (m: LiveMatchState, side: Side) => m.round > 1 && lossStreak(m, 
 
 function buyByOrder(m: LiveMatchState, u: LiveUnit, order: BuyType, rng: Rng): void {
   if (order === 'ECO') return;
+  if (order === 'HALF' && !isPistolRound(m.round) && !isArmed(u)) {
+    // Metade do bolso, ou o que sobra depois de guardar a compra cheia do próximo: o que for maior.
+    const spare = u.money + nextLossBonus(lossStreak(m, u.side)) - FULL_BUY_MONEY - 300;
+    return buySpare(u, Math.max(spare, Math.floor(u.money / 2)), true);
+  }
   // Quem guardou o rifle completa o resto; quem não alcança a compra cheia economiza.
   const canFull = isPistolRound(m.round) || justWon(m, u.side) || isArmed(u) || u.money >= FULL_BUY_MONEY;
   if (order === 'FULL' && !canFull) return;
@@ -1738,6 +1745,22 @@ function buyByOrder(m: LiveMatchState, u: LiveUnit, order: BuyType, rng: Rng): v
 }
 
 const isArmed = (u: LiveUnit) => WEAPONS[u.weapon].price >= 1700;
+
+/** Compra curta, sem passar de `spare`: pistola boa, colete e uma flash. `gun`: o CT troca a pistola pela MP9 quando dá. */
+function buySpare(u: LiveUnit, spare: number, gun = false): void {
+  const side: [number, () => void][] = [[WEAPONS['Desert Eagle'].price, () => { u.weapon = 'Desert Eagle'; }]];
+  if (gun && u.side === 'CT' && spare >= WEAPONS.MP9.price + 650) side[0] = [WEAPONS.MP9.price, () => { u.weapon = 'MP9'; }];
+  for (const [cost, take] of [
+    ...side,
+    [650, () => { if (u.armor === 'none') u.armor = 'kevlar'; }],
+    [UTILITY_PRICE.flash, () => { if (!u.utilities.includes('flash')) u.utilities.push('flash'); }],
+  ] as [number, () => void][]) {
+    if (spare < cost || u.money < cost) continue;
+    u.money -= cost;
+    spare -= cost;
+    take();
+  }
+}
 
 /** O que cada um recebe se perder este round também. */
 const nextLossBonus = (streak: number) => 1400 + 500 * Math.min(4, streak);
@@ -1791,17 +1814,7 @@ function buyAsTeam(m: LiveMatchState, side: Side, rng: Rng): boolean {
       continue;
     }
     // Eco: só sai o que não atrapalha a compra cheia do próximo round.
-    let spare = u.money + bonus - FULL_BUY_MONEY - 300;
-    for (const [cost, take] of [
-      [WEAPONS['Desert Eagle'].price, () => { u.weapon = 'Desert Eagle'; }],
-      [650, () => { if (u.armor === 'none') u.armor = 'kevlar'; }],
-      [UTILITY_PRICE.flash, () => { if (!u.utilities.includes('flash')) u.utilities.push('flash'); }],
-    ] as [number, () => void][]) {
-      if (spare < cost || u.money < cost) continue;
-      u.money -= cost;
-      spare -= cost;
-      take();
-    }
+    buySpare(u, u.money + bonus - FULL_BUY_MONEY - 300);
   }
   return false;
 }
@@ -1924,9 +1937,10 @@ function startRound(m: LiveMatchState, rng: Rng, orders: RoundOrders = {}): void
   // Depois da compra: jogada, setup, ritmo e forma dependem dela. Plano escolhido na pausa passa na frente da jogada do IGL e do
   // que se combinou contra o favorito. A que o banco escolheu depois dele passa na frente do plano, só neste round.
   const asked = drawPlay(m);
-  const userPlan = asked?.picked ? undefined
+  const opening = orders.openings?.TR && TR_OPENINGS[orders.openings.TR], guard = orders.openings?.CT && CT_OPENINGS[orders.openings.CT];
+  const userPlan = asked?.picked || opening ? undefined
     : findPlan(m.mapId, orders.trPlanId ?? null) ?? (m.userSide === 'TR' ? findPlan(m.mapId, m.activePlanId) : undefined);
-  const drawn = userPlan ? null : asked;
+  const drawn = userPlan || opening ? null : asked;
   const move = userPlan ? null : planMove(m, drawn);
   if (m.plan) m.plan = { ...m.plan, move };
   m.play = isOffBook(m) ? null : drawn;
@@ -1938,7 +1952,9 @@ function startRound(m: LiveMatchState, rng: Rng, orders: RoundOrders = {}): void
   const [attack, defence] = m.userSide === 'TR' ? [own, null] : [null, own];
   const stack = defence?.site ?? (m.userSide === 'CT' ? stackSite(m) : null);
   const light = m.userSide === 'TR' ? rivalDefence(m) : () => 1;
-  const usualSetup = pickCtSetup(m.mapId, m.roundBuy.CT, tacticsRng, (counts) => (stack ? stackWeight(counts[stack]) : 1) * light(counts));
+  const lean = guard?.lean && postLean(m.mapId, guard.lean);
+  const usualSetup = guard?.counts ? fillSetup(m.mapId, guard.counts, tacticsRng, lean)
+    : pickCtSetup(m.mapId, m.roundBuy.CT, tacticsRng, (counts) => (stack ? stackWeight(counts[stack]) : 1) * light(counts), lean);
   // Quem entra sempre no mesmo bomb é esperado: a defesa põe um a mais lá. De CT, com jogada no round, cada um fica no lugar da prancheta.
   const awaited = !m.board?.plays ? null : m.userSide === 'TR' ? awaitedAt(m, 'TR') : awaitingAt(m);
   const loaded = awaited && !stack && !ctPlay ? oneMoreAt(m.mapId, m.roundBuy.CT, usualSetup, awaited) : null;
@@ -1948,7 +1964,7 @@ function startRound(m: LiveMatchState, rng: Rng, orders: RoundOrders = {}): void
   const pace = (side: Side) => (own && side === m.userSide ? MOVE_TEMPO[own.kind] : STYLE_TEMPO[rush(side) ? 'AGRESSIVO' : orders.styles?.[side] ?? styleOf(m, side)]);
   const tempo = { TR: pace('TR'), CT: pace('CT') };
   m.braveAtSec.TR *= tempo.TR.brave;
-  m.braveAtSec.CT *= tempo.CT.brave * (ctPlay?.kind === 'RETAKE' ? 1.25 : 1);
+  m.braveAtSec.CT *= tempo.CT.brave * (ctPlay?.kind === 'RETAKE' ? 1.25 : 1) * (guard?.brave ?? 1);
   const fixedSite = userPlan && (getPlanSite(userPlan) ?? (rng() < 0.5 ? 'A' : 'B'));
   // O bomb que se ensaiou atacar, o que o rival repete sem perceber ou o lado para onde ele pende no mapa de calor.
   const roll = habitRoll(m, 'bomb');
@@ -1959,20 +1975,26 @@ function startRound(m: LiveMatchState, rng: Rng, orders: RoundOrders = {}): void
   const usual = favorite ? (roll < HABIT_ROUNDS ? favorite : null) : m.userSide === 'CT' && m.rivalLean ? (roll < m.rivalLean.attackA + away ? 'A' : 'B') : null;
   // O fake começa apontado para a isca, e troca na hora. O default vai para o lado em que a C4 espera.
   const called = trPlay?.kind === 'FAKE' ? otherSite(trPlay.site!) : trPlay && (trPlay.site ?? bombSide(m, trPlay));
-  const wanted = trPlay ? { shape: PLAY_SHAPE[trPlay.kind] ?? 'grouped', tempo: trPlay.tempo } : attack ? { shape: MOVE_SHAPE[attack.kind] } : undefined;
-  const strat = pickTrStrat(m.mapId, m.roundBuy.TR, tacticsRng, fixedSite || called || attack?.site || usual || undefined, wanted, m.userSide === 'CT' ? m.rivalLean?.rush : undefined);
+  const wanted = opening ? { shape: opening.shape, tempo: opening.tempo } : trPlay ? { shape: PLAY_SHAPE[trPlay.kind] ?? 'grouped', tempo: trPlay.tempo } : attack ? { shape: MOVE_SHAPE[attack.kind] } : undefined;
+  const strat = pickTrStrat(m.mapId, m.roundBuy.TR, tacticsRng, opening?.site ?? (fixedSite || called || attack?.site || usual || undefined), wanted, m.userSide === 'CT' ? m.rivalLean?.rush : undefined);
   m.trShape = userPlan ? null : strat.shape;
   const plan = userPlan ?? planForStrat(m, strat, tacticsRng);
   m.roundPlanId = plan.id;
   m.targetSite = strat.site;
   const hurry = tempo.TR.execute;
-  m.executeAtClockSec = trPlay?.kind === 'RUSH' ? RUSH_CLOCK
+  m.executeAtClockSec = trPlay?.kind === 'RUSH' || opening?.rush ? RUSH_CLOCK
     : hurry ? clamp(strat.executeAtClockSec + hurry, EXECUTE_CLOCK_RANGE.min, EXECUTE_CLOCK_RANGE.max) : strat.executeAtClockSec;
   if (trPlay && trPlay.kind !== 'DEFAULT' && m.play!.mastery !== 'RAW') m.executeAtClockSec = Math.max(m.executeAtClockSec, DOOR_CLOCK);
   m.utilityPending = false;
   // Com plano escolhido, quem dá nome à execução é ele.
   m.trStratLabel = userPlan ? null : strat.label;
-  const formation = trFormation(m, strat, tacticsRng);
+  // Meio pedido: a primeira briga é lá, e três começam nos pontos dele. A C4 fica com quem não vai.
+  if (opening?.mid) m.firstZone = 'M';
+  const formation = trFormation(m, strat, tacticsRng, opening?.site !== undefined);
+  if (opening?.mid) {
+    const mid = trSpots(m.mapId, 'M');
+    for (let i = 0; mid.length && i < opening.mid; i++) formation[i] = mid[i % mid.length].k;
+  }
   // Lurk tardio: ele começa do lado oposto ao bomb atacado.
   if (hasHabit(m, 'LURK_TARDIO', 'TR')) formation[3] = trSpots(m.mapId, otherSite(strat.site))[0]?.k ?? formation[3];
   const toBomb = (h: { zone: Zone; landmark: string }) =>
@@ -2002,6 +2024,7 @@ function startRound(m: LiveMatchState, rng: Rng, orders: RoundOrders = {}): void
     placeAt(u, u.side === 'TR' ? 'TSpawn' : 'CTSpawn');
     setRoute(u, m.mapId, u.side === 'TR' ? quietPath(m.mapId, 'TSpawn', spotOf(u)) : [spotOf(u)]);
   }
+  if (guard?.lean === 'AHEAD') pushOut(m, spotOf);
   m.ctSetupLabel = ctPlay ? zoneLabel(m, 'CT', spotOf) : setup.label;
   // A primeira briga sai onde a jogada pôs gente. No default, onde está quem vai abrir.
   if (trPlay && (trPlay.kind === 'DEFAULT' || !m.units.some((u) => u.side === 'TR' && zoneOf(m.mapId, spotOf(u)) === m.firstZone))) {
@@ -2016,6 +2039,25 @@ function startRound(m: LiveMatchState, rng: Rng, orders: RoundOrders = {}): void
   announcePistol(m);
   announceMapPoint(m);
   announceMove(m);
+}
+
+/** Metros que a defesa agressiva sai do posto antes de voltar para ele, e quantos vão. */
+const PUSH_OUT_M = 40;
+const PUSH_OUT_MEN = 2;
+/** Dois saem do posto na direção deles, brigam ou olham, e voltam. A AWP fica. */
+function pushOut(m: LiveMatchState, spotOf: (u: LiveUnit) => string): void {
+  const team = alive(m, 'CT').filter((u) => u.role !== 'AWP').sort((a, b) => pathMetres(m.mapId, spotOf(a), 'TSpawn') - pathMetres(m.mapId, spotOf(b), 'TSpawn'));
+  for (const u of team.slice(0, PUSH_OUT_MEN)) {
+    const spot = spotOf(u), out: string[] = [];
+    let [far, from] = [0, spot];
+    for (const hop of findPath(m.mapId, spot, 'TSpawn').slice(0, -1)) {
+      far += laneMetres(m.mapId, from, hop);
+      if (far > PUSH_OUT_M && out.length) break;
+      out.push(hop);
+      from = hop;
+    }
+    if (out.length) setRoute(u, m.mapId, [spot, ...out, spot]);
+  }
 }
 
 /** A marcação: quem marca o craque deles começa na zona em que ele está, quando o time também vai para lá. */

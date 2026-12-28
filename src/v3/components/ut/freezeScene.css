@@ -1,42 +1,65 @@
-/* Quanto o plano soma no round, ao lado do nome dele. */
-.gotv .call-orders button small { margin-inline-start: 10px; color: inherit; font: 800 17px/20px var(--font-display); font-variant-numeric: lining-nums tabular-nums; }
-/* As duas armas de uma compra cabem na coluna dela. */
-.gotv .call[data-kind="freeze"] .call-guns svg { flex: 0 1 auto; min-width: 0; }
+/* A letra ou o número de cada escolha, e as duas armas de uma compra na coluna dela. */
+/* `data-side` está sempre lá: com ele estas regras valem mais que as do começo de round em cabine.css, em qualquer ordem de carga. */
+.gotv .call[data-kind="freeze"][data-side] kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; margin-inline-end: 8px; padding: 0 4px; border-radius: 3px; background: #ffffff24; color: inherit; font: 700 12px/1 var(--font-ui); vertical-align: 2px; }
+.gotv .call[data-kind="freeze"][data-side] button[aria-pressed="true"] kbd { background: #0a0f1629; }
+.gotv .call[data-kind="freeze"][data-side] .call-guns svg { flex: 0 1 auto; min-width: 0; }
+.gotv .call[data-kind="freeze"][data-side] .call-options { grid-template-columns: repeat(4, minmax(0, 1fr)); padding-top: 14px; }
+.gotv .call[data-kind="freeze"][data-side] .call-options > button { opacity: 0.55; }
+.gotv .call[data-kind="freeze"][data-side] .call-options > button:is(:hover:enabled, [aria-pressed="true"]) { opacity: 1; }
+.gotv .call[data-kind="freeze"][data-side] .call-options > button[aria-pressed="true"] .call-bar { border-color: var(--white); }
+.gotv .call[data-kind="freeze"][data-side] .call-options > button[aria-pressed="true"] kbd { background: var(--white); color: #0a0f16; }
+.gotv .call[data-kind="freeze"][data-side][data-paused] .call-clock { color: var(--accent); }
 
-/* Celular: o plano em duas colunas, com o nome à esquerda e o que ele soma à direita. Os sete da Nuke cabem junto com a compra. */
+.freeze-foot { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; padding: 4px var(--pad) max(16px, env(safe-area-inset-bottom)); }
+.gotv .call[data-kind="freeze"][data-side] .call-bank { flex: 1; padding: 0 !important; }
+.call-bank span { display: block; color: var(--gray); font-weight: 500; }
+.gotv .freeze-foot button { display: inline-flex; align-items: center; min-height: 48px; padding: 0 18px; border-radius: 4px; font: 700 16px/20px var(--font-ui); }
+.gotv .freeze-pause { border: 1px solid #ffffff52; background: #0a0f1699; color: var(--white); }
+.gotv .freeze-pause b { margin-inline-start: 10px; color: #d3deeb; font-variant-numeric: tabular-nums; }
+.gotv .freeze-pause:hover:enabled { border-color: var(--white); }
+.gotv .freeze-go { justify-content: space-between; min-width: 220px; border: 0; background: var(--accent); color: #08182a; font: 800 22px/26px var(--font-display) !important; }
+.gotv .freeze-go:hover:enabled { background: #a5cdff; color: #08182a; }
+.gotv .freeze-go:disabled { background: #46566b; color: #d3deeb; opacity: 1; }
+.gotv .call[data-kind="freeze"][data-side] .freeze-go kbd { margin: 0 0 0 16px; background: #08182a24; }
+
+/* Celular: a chamada em duas colunas, a compra em quatro, e o pronto na mão. */
 @media (max-width: 700px), (orientation: landscape) and (max-height: 480px) {
-  .gotv .call[data-kind="freeze"] { grid-template-rows: auto minmax(min-content, 1fr) auto auto; }
-  .gotv .call[data-kind="freeze"] .call-orders h3 { margin-bottom: 4px; font-size: 13px; line-height: 16px; }
-  .gotv .call[data-kind="freeze"] .call-orders > div > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
-  .gotv .call[data-kind="freeze"] .call-orders > div:not(:last-child) > div { grid-template-columns: repeat(4, auto); }
-  .gotv .call[data-kind="freeze"] .call-orders button { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 8px; font-size: 13px; line-height: 15px; text-align: start; }
-  .gotv .call[data-kind="freeze"] .call-orders > div:not(:last-child) button { justify-content: center; }
-  .gotv .call[data-kind="freeze"] .call-orders button small { flex: none; margin: 0; font-size: 16px; }
-  .gotv .call[data-kind="freeze"] .call-orders p { margin-top: 4px !important; font-size: 13px; line-height: 16px; }
+  .gotv .call[data-kind="freeze"][data-side] { grid-template-rows: auto minmax(min-content, 1fr) auto auto; }
+  .gotv .call[data-kind="freeze"][data-side] kbd { display: none; }
+  .gotv .call[data-kind="freeze"][data-side] .call-orders h3 { margin-bottom: 4px; font-size: 13px; line-height: 16px; }
+  .gotv .call[data-kind="freeze"][data-side] .call-orders > div > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .gotv .call[data-kind="freeze"][data-side] .call-orders button { padding: 0 10px; }
+  .gotv .call[data-kind="freeze"][data-side] .call-orders p { min-height: 36px; margin-top: 6px !important; font-size: 13px; line-height: 18px; }
+  .gotv .call[data-kind="freeze"][data-side] .call-options { gap: 10px; padding: 8px 16px 10px; }
+  .gotv .call[data-kind="freeze"][data-side] .call-options > button { gap: 0; border-top: 0; grid-template: 44px auto / minmax(0, 1fr); padding: 0; }
+  .gotv .call[data-kind="freeze"][data-side] .call-bar { min-height: 0; }
+  .gotv .call[data-kind="freeze"][data-side] .call-guns { gap: 6px; padding-bottom: 6px; }
+  .gotv .call[data-kind="freeze"][data-side] .call-guns svg { height: 26px; }
+  .gotv .call[data-kind="freeze"][data-side] .call-guns svg + svg { display: none; }
+  .gotv .call[data-kind="freeze"][data-side] .call-text { padding-top: 6px; }
+  .gotv .call[data-kind="freeze"][data-side] .call-text > b { font-size: 16px; line-height: 18px; }
+  .gotv .call[data-kind="freeze"][data-side] .call-note { display: none; }
+  .freeze-foot { flex-wrap: wrap; gap: 8px; padding: 0 16px max(12px, env(safe-area-inset-bottom)); }
+  .gotv .call[data-kind="freeze"][data-side] .call-bank { flex-basis: 100%; }
+  .gotv .freeze-go { flex: 1; min-width: 0; justify-content: center; }
 }
-/* Celular deitado: o round e o relógio à esquerda, o combinado no meio e a compra, que confirma tudo, na mão direita. */
+/* Celular deitado: o round e o relógio à esquerda, a chamada no meio, a compra e o pronto na mão direita. */
 @media (orientation: landscape) and (max-height: 480px) {
-  .gotv .call[data-kind="freeze"] {
-    grid-template: auto minmax(0, 1fr) auto / minmax(0, 24fr) minmax(0, 50fr) minmax(0, 26fr);
+  .gotv .call[data-kind="freeze"][data-side] {
+    grid-template: auto minmax(0, 1fr) auto / minmax(0, 26fr) minmax(0, 42fr) minmax(0, 32fr);
     column-gap: 16px;
     padding: 10px max(16px, env(safe-area-inset-right)) 8px max(16px, env(safe-area-inset-left));
   }
-  .gotv .call[data-kind="freeze"] > :is(div, p) { padding: 0 !important; }
-  .gotv .call[data-kind="freeze"] .call-table { display: none; }
-  .gotv .call[data-kind="freeze"] .call-head { grid-area: 1 / 1; max-width: none; }
-  .gotv .call[data-kind="freeze"] .call-where { gap: 0 10px; font-size: 13px; line-height: 18px; }
-  .gotv .call[data-kind="freeze"] h2 { margin: 2px 0 4px; font-size: 32px; }
-  .gotv .call[data-kind="freeze"] h2 + p { font-size: 13px; line-height: 17px; }
-  .gotv .call[data-kind="freeze"] .call-clock { grid-area: 2 / 1; align-self: end; font-size: 84px; }
-  .gotv .call[data-kind="freeze"] .call-bank { grid-area: 3 / 1; margin-top: 6px; font-size: 13px; line-height: 16px; }
-  .gotv .call[data-kind="freeze"] .call-orders { grid-area: 1 / 2 / 4 / 3; align-self: center; grid-template-columns: minmax(0, 1fr); gap: 8px; }
-  .gotv .call[data-kind="freeze"] .call-options { grid-area: 1 / 3 / 4 / 4; grid-template: repeat(3, minmax(0, 1fr)) / minmax(0, 1fr); gap: 0; }
-  .gotv .call[data-kind="freeze"] .call-options > button { grid-template: auto auto / minmax(0, 1fr); align-content: center; gap: 6px; padding: 0; border-top: 1px solid #ffffff2e; }
-  .gotv .call[data-kind="freeze"] .call-options > button:first-child { border-top: 0; }
-  .gotv .call[data-kind="freeze"] .call-bar { min-height: 36px; border-bottom-width: 2px; }
-  .gotv .call[data-kind="freeze"] .call-guns { justify-content: flex-start; gap: 10px; padding-bottom: 6px; }
-  .gotv .call[data-kind="freeze"] .call-guns svg { width: auto; height: 26px; }
-  .gotv .call[data-kind="freeze"] .call-text { gap: 0; padding: 0; }
-  .gotv .call[data-kind="freeze"] .call-text > b { font-size: 20px; line-height: 22px; }
-  .gotv .call[data-kind="freeze"] .call-note { font-size: 13px; line-height: 16px; }
+  .gotv .call[data-kind="freeze"][data-side] > :is(div, p) { padding: 0 !important; }
+  .gotv .call[data-kind="freeze"][data-side] .call-table { display: none; }
+  .gotv .call[data-kind="freeze"][data-side] .call-head { grid-area: 1 / 1; max-width: none; }
+  .gotv .call[data-kind="freeze"][data-side] .call-where { gap: 0 10px; font-size: 13px; line-height: 18px; }
+  .gotv .call[data-kind="freeze"][data-side] h2 { margin: 2px 0 4px; font-size: 32px; }
+  .gotv .call[data-kind="freeze"][data-side] h2 + p { font-size: 13px; line-height: 17px; }
+  .gotv .call[data-kind="freeze"][data-side] .call-clock { grid-area: 2 / 1; align-self: end; font-size: 84px; }
+  .gotv .call[data-kind="freeze"][data-side] .call-orders { grid-area: 1 / 2 / 4 / 3; align-self: center; grid-template-columns: minmax(0, 1fr); }
+  .gotv .call[data-kind="freeze"][data-side] .call-options { grid-area: 1 / 3 / 3 / 4; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: center; }
+  .freeze-foot { grid-area: 3 / 3; }
+  .gotv .call[data-kind="freeze"][data-side] .call-bank { font-size: 12px; line-height: 15px; }
+  .gotv .freeze-foot button { min-height: 44px; }
 }

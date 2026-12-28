@@ -26,6 +26,9 @@ import { MatchRadarStage } from "./MatchRadarStage";
 import { CoachPanel, CoachRecord } from "./CoachPanel";
 import { MomentCard, MomentRecord } from "./MomentCard";
 import { answerMoment, askOpen, MOMENT_SPEED, momentOf, openMoment } from "../engine/roundDecision";
+import { CallStatus, PauseButton } from "./ut/OnlineHud";
+import { canPause } from "./ut/onlineText";
+import type { OnlineRoom } from "./ut/onlineText";
 import { CallShout, CallsPanel, GuidePanel, NextRound, SimulateRest } from "./CallsPanel";
 import { NextPlay, OwnPlay } from "./NextPlay";
 import { pickOf } from "./nextPlayView";
@@ -191,7 +194,7 @@ export default function Live({
   initial: LiveMatchState;
   online?: {
     client: import("../engine/ut/onlineClient").UtOnlineClient;
-    timeout: boolean;
+    room: OnlineRoom;
   };
   checkpoint: (m: LiveMatchState) => void;
   home: string;
@@ -472,7 +475,7 @@ export default function Live({
     audio.setArenaStakes(stakes === "FINAL" ? 1 : stakes ? 0.5 : 0);
     return audio.stopBroadcastAudio;
   }, [venueId, arenaLabel, city, crowd, stakes]);
-  const still = entering || m.paused || asking || timeout || !!online?.timeout || !!moment || !!offer || !!decision || !!fast,
+  const still = entering || m.paused || asking || timeout || !!moment || !!offer || !!decision || !!fast,
     pulse = still ? 0 : Math.round(heartbeat * 10) / 10;
   // O abate cujo estalo já tocou na hora exata, pela cena.
   const rungRef = useRef<{ round: number; t: number } | null>(null);
@@ -771,7 +774,7 @@ export default function Live({
   const waits = online ? null : heldPlay(live),
     own = waits ?? (live.play?.picked ? live.play.id : null),
     called = benchCalls(live),
-    orders = callsView(live, !!replay || entering || (still && !live.paused), booked === live.round, !online && !live.solo),
+    orders = callsView(live, !!replay || entering || (still && !live.paused), booked === live.round, !live.solo, online ? ["Z", "C", "V", "B", "G", "BOOK"].map((id) => keys.MAIN[id]).concat("P") : undefined),
     tags = m.units.map((u) => {
       const tag = replay ? null : callTag(live, u);
       return tag && { tone: tag.tone, text: t(tag.key, tag.params) };
@@ -805,7 +808,7 @@ export default function Live({
     order: (o: CoachOrder) => set((x) => E.applyCoachOrder(x, o)),
     screenTo: pickScreen,
     graphicsTo: pickGraphics,
-    tactic: () => (online ? online.client.requestTimeout() : timeouts > 0 && board(true)),
+    tactic: () => (online ? canPause(online.room) && online.client.requestTimeout() : timeouts > 0 && board(true)),
     pick: (id: string | null) => {
       audio.playRadio();
       set((x) => E.applyCoachOrder(x, { play: id }));
@@ -819,12 +822,13 @@ export default function Live({
         if (live.paused || E.INTERMISSION_SECONDS - live.intermissionSec >= PICK_AFTER) act.current.pick(id);
         return true;
       }
-      const page = orders.book?.find((x) => x.id === key);
+      const page = [...(orders.book ?? []), ...orders.direct].find((x) => x.id === key);
       if (page) {
         if (!page.ready) return true;
         audio.playRadio();
         openBook(false);
-        set((x) => E.applyLiveQuickCall(x, x.userSide, page.call, page.site));
+        if (online) online.client.quickCall(page.call, page.site);
+        else set((x) => E.applyLiveQuickCall(x, x.userSide, page.call, page.site));
         return true;
       }
       const o = orders.options.find((x) => x.key === key);
@@ -842,6 +846,12 @@ export default function Live({
         else act.current.call(actionOf(keys, live.userSide, letter) ?? "");
         return true;
       }
+      if (online && letter === "P") {
+        act.current.tactic();
+        return true;
+      }
+      const near = orders.direct.find((x) => x.key === letter);
+      if (near) return act.current.call(near.id);
       const id = actionOf(keys, "MAIN", letter);
       if (!id) return false;
       if (id === "BOOK") {
@@ -1230,8 +1240,9 @@ export default function Live({
       )}
       {!choosing && !m.finished && !replay && (
         <Frozen
-          deps={[t, m.userSide, JSON.stringify(orders), JSON.stringify(guiding), keys, called, life?.pledge?.nick, life?.pledge?.limit]}
+          deps={[t, m.userSide, JSON.stringify(orders), JSON.stringify(guiding), online && JSON.stringify([online.room.opening, online.room.sent]), keys, called, life?.pledge?.nick, life?.pledge?.limit]}
           render={() => <CallsPanel view={orders} side={m.userSide} pledge={life?.pledge && { ...life.pledge, used: called }} keys={keys} onCall={(key) => act.current.call(key)} onBook={(on) => act.current.book(on)} onKeys={() => rekey(true)}>
+            {online && <CallStatus room={online.room} m={live} />}
             {guiding && <GuidePanel view={guiding} keys={keys.MAIN} onPick={guideTo} onGuide={(id, duty) => act.current.guide(id, duty)} />}
           </CallsPanel>}
         />
@@ -1240,6 +1251,7 @@ export default function Live({
       {rekeying && <CallKeysDialog keys={keys} onChange={setKeys} onClose={() => rekey(false)} />}
       {!replay && !fast && !entering && <CallShout m={live} call={openCall(live, live.userSide)} />}
       {!replay && !fast && own && live.roundPhase !== "ended" && live.roundElapsedSec < OWN_PLAY_SEC && !openCall(live, live.userSide) && <OwnPlay key={live.round} id={own} own={live.board?.own} mastery={live.play?.mastery ?? live.board?.plays?.find((p) => p.id === own)?.mastery} side={live.userSide} held={own === waits} />}
+      {online && !m.finished && !replay && <PauseButton room={online.room} onPause={() => act.current.tactic()} />}
       {!online && !m.finished && !replay && <NextRound m={live} busy={!!fast || entering} onNext={() => startSkip("ROUND")} />}
       {!online && !m.finished && !replay && <SimulateRest busy={!!fast || entering} onGo={() => startSkip("END")} />}
       {climax.encore && (
@@ -1389,12 +1401,12 @@ export default function Live({
             </summary>
             <div data-coach={m.coach ? "" : undefined}>
               <CoachPanel m={m} order={(o) => act.current.order(o)} />
-              <button className="gotv-timeout" disabled={!online && !timeouts}
-                onClick={() => act.current.tactic()}
-              >
-                {t("live.timeoutPranchetaDoIgl")}
-                {!online && <small>{t("live.pausesLeft", { left: timeouts, total: E.timeoutsOf(m) })}</small>}
-              </button>
+              {!online && (
+                <button className="gotv-timeout" disabled={!timeouts} onClick={() => act.current.tactic()}>
+                  {t("live.timeoutPranchetaDoIgl")}
+                  <small>{t("live.pausesLeft", { left: timeouts, total: E.timeoutsOf(m) })}</small>
+                </button>
+              )}
             </div>
           </details>
           <details className="gotv-menu" name="gotv-menu">
@@ -1513,17 +1525,13 @@ export default function Live({
           )}
         />
       </div>
-      {(timeout || online?.timeout) && (
+      {timeout && (
         <Board
           m={live}
-          online={!!online}
-          close={() => (online ? online.client.resumeTimeout() : board(false))}
+          close={() => board(false)}
           apply={(next) => {
-            if (online) online.client.resumeTimeout(next.activePlanId);
-            else {
-              set(manager ? E.applyCoachSpeech(next, speech) : next);
-              board(false);
-            }
+            set(manager ? E.applyCoachSpeech(next, speech) : next);
+            board(false);
           }}
         >
           {manager && (

@@ -10,6 +10,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "r2:sync": "node scripts/sync-r2-assets.ts",
+    "ut-online": "node scripts/ut-online-local.ts",
     "ut-server": "node --max-old-space-size=256 --max-semi-space-size=2 server/ut-match-server.mjs",
     "build:desktop": "VITE_DESKTOP_LAUNCHER=1 tsc -b && VITE_DESKTOP_LAUNCHER=1 vite build",
     "desktop:dev": "npx --yes @tauri-apps/cli@2 dev",

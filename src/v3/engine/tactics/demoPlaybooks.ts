@@ -278,21 +278,26 @@ export const heavyAt = (mapId: MapId, site: Bomb): number =>
   [2, 3, 4].reduce((a, n) => (Math.abs(crowdOdds(mapId, site, n) - FULL_SHARE) < Math.abs(crowdOdds(mapId, site, a) - FULL_SHARE) ? n : a));
 
 /** Sorteia o setup pela frequência real e um callout por CT, sem repetir enquanto a zona tiver opção. */
-export function pickCtSetup(mapId: MapId, buy: DemoBuy, rng: Rng, weigh: SetupWeight = () => 1): CtSetup {
+export function pickCtSetup(mapId: MapId, buy: DemoBuy, rng: Rng, weigh: SetupWeight = () => 1, lean?: PostLean): CtSetup {
   const list = setupsFor(mapId, buy);
-  const label = list[weightedIndex(rng, list.map((s) => s.share * weigh(parseSetup(s.k))))].k;
-  const counts = parseSetup(label);
+  return fillSetup(mapId, parseSetup(list[weightedIndex(rng, list.map((s) => s.share * weigh(parseSetup(s.k))))].k), rng, lean);
+}
+
+/** Quanto um posto pesa a mais, ou a menos, do que nas demos. */
+export type PostLean = (zone: Zone, landmark: string) => number;
+/** Põe cada um num posto das demos, com esta conta de gente por zona. */
+export function fillSetup(mapId: MapId, counts: Readonly<Record<Zone, number>>, rng: Rng, lean: PostLean = () => 1): CtSetup {
   const holds: CtSetup['holds'] = [];
   for (const zone of ZONES) {
     const all = ctHolds(mapId, zone);
     let free = [...all];
     for (let i = 0; i < counts[zone]; i++) {
       if (!free.length) free = [...all];
-      const [hold] = free.splice(weightedIndex(rng, free.map((h) => h.share)), 1);
+      const [hold] = free.splice(weightedIndex(rng, free.map((h) => h.share * lean(zone, h.k))), 1);
       holds.push({ zone, landmark: hold.k });
     }
   }
-  return { label, counts, holds };
+  return { label: `${counts.A}A-${counts.M}M-${counts.B}B`, counts: { ...counts }, holds };
 }
 
 /**

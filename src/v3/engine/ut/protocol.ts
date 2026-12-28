@@ -1,5 +1,5 @@
 // Mensagens do PvP. O cliente só manda intenções e ids de cartas; overall, química e resultado são do servidor.
-import type { BuyType, HighlightClip, LiveMatchState, LiveQuickCall, MapId, Side, TeamStyle, VetoState } from '../../types.ts';
+import type { BuyType, HighlightClip, LiveMatchState, LiveQuickCall, MapId, OpeningCall, Side, VetoState } from '../../types.ts';
 import type { HltvMatchSummary } from '../liveMatch.ts';
 import type { ArenaCredentials, ArenaOpponent } from './arena.ts';
 import type { Patch } from './delta.ts';
@@ -11,8 +11,9 @@ export const DEFAULT_UT_SERVER_PORT = 8787;
 /**
  * Versão da conversa. O servidor recusa quem entra com outra, com um aviso que o cliente antigo já sabe mostrar.
  * 2: o round vem num registro à parte (TapePacket), e a partida não traz mais o lugar de ninguém.
+ * 3: chamada de abertura no freeze-time, o livro de chamadas no meio do round, e a pausa que espera o próximo freeze-time.
  */
-export const PROTOCOL = 2;
+export const PROTOCOL = 3;
 export const ROOM_CODE_PATTERN = /^[A-HJ-NP-Z2-9]{6}$/;
 
 /** Cartão de visita do clube. squad são os ids das cartas, na ordem IGL, AWP, ENTRY, LURKER, ANCHOR. */
@@ -38,6 +39,8 @@ export type ClientMessage =
   | { type: 'JOIN_QUEUE'; club: OnlineClub } & JoinOptions
   | { type: 'LEAVE_QUEUE' }
   | { type: 'CREATE_ROOM'; club: OnlineClub } & JoinOptions
+  /** Treino contra o time da máquina, no nível do seu. Não vale ELO, pontos nem moedas. */
+  | { type: 'CREATE_BOT'; club: OnlineClub } & JoinOptions
   | { type: 'JOIN_ROOM'; roomCode: string; club: OnlineClub } & JoinOptions
   /** token é o nome antigo de reconnectToken. O servidor aceita os dois. */
   | { type: 'REJOIN'; roomCode: string; reconnectToken: string } & Omit<JoinOptions, 'account'>
@@ -46,11 +49,13 @@ export type ClientMessage =
   | { type: 'RESYNC' }
   | { type: 'VETO_BAN'; mapId: MapId }
   /** draft: só o que está marcado na tela. Vale se o tempo acabar antes de o jogador confirmar, e não avisa o rival. */
-  | { type: 'FREEZE_DECISION'; round: number; buyType: BuyType; planId: string | null; style?: TeamStyle; draft?: boolean }
-  /** wanted: o bomb que o CT quer reforçar ou deixar de isca. Sem ele, o time escolhe. */
+  | { type: 'FREEZE_DECISION'; round: number; buyType: BuyType; opening?: OpeningCall; draft?: boolean }
+  /** wanted: o bomb da chamada. As que pedem um bomb são recusadas sem ele; nas outras, o time escolhe. */
   | { type: 'QUICK_CALL'; call: LiveQuickCall; wanted?: 'A' | 'B' }
+  /** Com o round rolando, a pausa fica para o próximo freeze-time. Dentro dele, começa na hora. */
   | { type: 'REQUEST_TIMEOUT' }
-  | { type: 'RESUME_TIMEOUT'; planId?: string | null }
+  /** Pronto para voltar. A pausa acaba antes da hora quando os dois disserem. */
+  | { type: 'RESUME_TIMEOUT' }
   /** Desiste: conta como derrota se a partida já começou. Com ela acabada, confirma que o resultado chegou. */
   | { type: 'LEAVE' }
   | { type: 'PING' };
@@ -83,21 +88,21 @@ export interface OnlineMatchResult {
   points: number;
   summary: HltvMatchSummary | null;
   highlights: HighlightClip[];
+  /** Contra a máquina: não entra no histórico nem paga nada. */
+  practice?: boolean;
   /** Só para quem entrou com a conta da Arena numa partida da fila. */
   account?: { elo: number; level: number; ranked: boolean; evolutions: UtEvolutions };
 }
 
 export type OnlineErrorCode =
   | 'BAD_MESSAGE' | 'BAD_SQUAD' | 'ROOM_NOT_FOUND' | 'ROOM_FULL' | 'ALREADY_IN_ROOM' | 'NOT_YOUR_TURN' | 'NOT_ALLOWED' | 'NO_TIMEOUTS'
-  | 'SERVER_FULL' | 'RATE_LIMIT' | 'BAD_ACCOUNT' | 'OUTDATED';
+  | 'SERVER_FULL' | 'RATE_LIMIT' | 'BAD_ACCOUNT' | 'OUTDATED' | 'ONLINE_OFF' | 'REPLACED';
 
-/** Quanto valeu, no round que acabou, o que cada um escolheu no freeze-time. Só sai do servidor com o round decidido. */
+/** O que cada um chamou no round que acabou. Só sai do servidor com o round decidido. */
 export interface OnlineDuel {
   round: number;
   won: boolean;
-  /** Pontos percentuais a favor de quem recebe. */
-  plan: { you: string | null; opponent: string | null; pp: number };
-  style: { you: TeamStyle; opponent: TeamStyle; pp: number };
+  opening: { you: OpeningCall; opponent: OpeningCall };
 }
 
 export type ServerMessage =
@@ -113,17 +118,23 @@ export type ServerMessage =
   | { type: 'VETO_STATE'; veto: VetoState; yourTurn: boolean; secondsLeft: number; autoBan: boolean }
   | {
     type: 'FREEZE_START'; round: number; mapId: MapId; side: Side; secondsLeft: number; scoreYou: number; scoreOpponent: number;
-    /** Como o rival jogou o round anterior. null no primeiro; ausente em servidor que ainda não conhece estilos. */
-    rivalStyle?: TeamStyle | null;
     /** O duelo do round anterior. null no primeiro. */
     duel?: OnlineDuel | null;
   }
-  | { type: 'FREEZE_ACK'; round: number; buyType: BuyType; planId: string | null; style?: TeamStyle }
+  | { type: 'FREEZE_ACK'; round: number; buyType: BuyType; opening: OpeningCall }
   /** Só avisa que o rival decidiu. O que ele decidiu nunca sai do servidor. */
   | { type: 'OPPONENT_READY'; round: number }
   | {
     type: 'MATCH_STATE'; seq: number; phase: OnlinePhase; secondsLeft: number; opponentConnected: boolean;
     timeoutsLeft: { you: number; opponent: number };
+    /** Pausa pedida com o round rolando, à espera do freeze-time. */
+    pauseNext: { you: boolean; opponent: boolean };
+    /** A pausa em andamento e quem já está pronto para voltar. */
+    pause: { by: OnlineSeat; ready: { you: boolean; opponent: boolean } } | null;
+    /** Alguém voltou de uma queda: segundos até o round andar de novo. */
+    resumeIn: number;
+    /** A sua chamada de abertura neste round. A do rival só vem no duelo, com o round decidido. */
+    opening: OpeningCall;
     /** Já na sua perspectiva: units 0..4 são as suas e userSide é o seu lado. */
     match: LiveMatchState;
     /** O round desde o último envio (ut/tape.ts). O lugar de cada um só vem aqui, e só de quem o time vê. */
@@ -132,6 +143,7 @@ export type ServerMessage =
   /** Só o que mudou desde a mensagem de número base. Junta com applyPatch sobre o último MATCH_STATE. */
   | { type: 'DELTA'; seq: number; base: number; patch?: Patch; tape?: TapePacket }
   | { type: 'QUICK_CALL_ACK'; call: LiveQuickCall; round: number; site?: 'A' | 'B' | null }
+  | { type: 'TIMEOUT_SCHEDULED'; by: OnlineSeat; timeoutsLeft: { you: number; opponent: number } }
   | { type: 'TIMEOUT_START'; by: OnlineSeat; secondsLeft: number; timeoutsLeft: { you: number; opponent: number } }
   | { type: 'TIMEOUT_END' }
   /** Repete a cada segundo. excused: foi o servidor que o derrubou, e se ele não voltar a partida não conta para ninguém. */

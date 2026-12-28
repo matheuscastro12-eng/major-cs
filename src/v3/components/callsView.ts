@@ -28,20 +28,33 @@ export interface CallsView {
   /** O livro: quantas chamadas a mais dá para pedir agora, e elas, com o painel dele aberto. */
   more: number;
   book: (BookChoice & { fact: CallFact | null; ready: boolean })[] | null;
+  /** Contra gente, as do livro que mais decidem o round ficam à vista, cada uma com a letra dela. */
+  direct: (BookChoice & { key: string; name: CallText; ready: boolean; on: boolean })[];
 }
+/** O que sobe do livro para a tela no online, na ordem. Só aparece a que cabe no momento do round. */
+const DIRECT = ["EXECUTAR_A", "EXECUTAR_B", "CONTATO_A", "CONTATO_B", "AVANCO", "INFO", "POS_CRUZADO", "JOGAR_BOMBA"];
+/** Letras delas. A que a pessoa já deu a outra chamada fica de fora. */
+const DIRECT_KEYS = ["R", "T", "H", "Y", "U", "O", "M"];
 
-/** O que o painel mostra agora. `open`: o livro está aberto. `live`: contra a máquina; no online só valem as chamadas de sempre. Plano, para a tela comparar com o quadro anterior. */
-export function callsView(m: LiveMatchState, closed: boolean, open = false, live = true): CallsView {
+/** O que o painel mostra agora. `open`: o livro está aberto. `booked`: o livro vale nesta partida. `letters`: as que já têm dono; com elas, as do online saem do livro. Plano, para a tela comparar com o quadro anterior. */
+export function callsView(m: LiveMatchState, closed: boolean, open = false, booked = true, letters?: readonly string[]): CallsView {
   const side = m.userSide,
     call = openCall(m, side),
     wait = Math.ceil(callWait(m, side)),
     planted = m.c4State === "planted",
     shut = closed || m.finished || m.roundPhase === "ended" || !m.units.some((u) => u.side === side && u.alive);
-  const choices = shut || !live ? [] : bookChoices(m, side);
+  const all = shut || !booked ? [] : bookChoices(m, side),
+    direct = letters ? DIRECT.flatMap((id) => all.find((c) => c.id === id) ?? []) : [],
+    free = DIRECT_KEYS.filter((k) => !letters?.includes(k)),
+    choices = all.filter((c) => !direct.includes(c));
   return {
     shut,
     more: choices.length,
     book: open && choices.length ? choices.map((c) => ({ ...c, fact: bookFact(m, side, c.call, c.site), ready: !wait && !bookBlocker(m, side, c.call, c.site) })) : null,
+    direct: direct.map((c, i) => ({
+      ...c, key: free[i], on: wait > 0 && call!.call === c.call && (!c.site || call!.site === c.site), ready: !wait && !bookBlocker(m, side, c.call, c.site),
+      name: callName({ side, call: c.call, site: c.site ?? null, decoy: null, planted }),
+    })),
     wait: shut ? 0 : wait,
     options: callOptions(m, side).map((o) => {
       // Enquanto o time cumpre, o botão guarda o nome da chamada que saiu; depois volta a oferecer a próxima.

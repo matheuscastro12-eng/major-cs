@@ -46,7 +46,7 @@ function packet(round: number, at: number, count: number, from?: number): TapePa
 }
 const units = Array.from({ length: 10 }, (_, i) => ({ id: `u${i}`, side: i < 5 ? 'TR' : 'CT', weapon: 'AK-47', hp: 100, alive: true }) as LiveUnit);
 const state = (seq: number, extra: object = {}, match: object = {}) => ({
-  type: 'MATCH_STATE', seq, phase: 'LIVE', secondsLeft: 0, opponentConnected: true, timeoutsLeft: { you: 2, opponent: 2 },
+  type: 'MATCH_STATE', seq, phase: 'LIVE', secondsLeft: 0, opponentConnected: true, timeoutsLeft: { you: 4, opponent: 4 },
   match: { round: 1, speed: 2, units, killFeed: [], ...match } as unknown as LiveMatchState, ...extra,
 });
 const JOINED = { type: 'ROOM_JOINED', protocol: PROTOCOL, roomCode: 'ABCDEF', token: 'chave', reconnectToken: 'chave', opponent: { clubTag: 'RIV' } };

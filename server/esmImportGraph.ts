@@ -13,6 +13,10 @@
 //   verbatimModuleSyntax ele vira `import {} from`, que carrega o módulo.
 // - `import('./x.js')` dinâmico (o loader lazy do catálogo usa).
 // - `typeof import('./x.js')` é só tipo e não conta.
+//
+// O sufixo `.ts` também vale, mas só enquanto api/tsconfig.json tiver
+// `rewriteRelativeImportExtensions`: é ele que faz a Vercel trocar `./x.ts` por
+// `./x.js` no que publica. Sem a opção, `.ts` volta a ser violação.
 import ts from 'typescript';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -61,11 +65,18 @@ function resolveJs(abs: string): string | null {
   return existsSync(abs) ? abs : null;
 }
 
+// a Vercel usa o tsconfig.json mais perto do handler, ou seja, o de api/.
+export function rewritesTs(root: string): boolean {
+  const file = join(root, 'api', 'tsconfig.json');
+  return existsSync(file) && ts.readConfigFile(file, (p) => readFileSync(p, 'utf8')).config?.compilerOptions?.rewriteRelativeImportExtensions === true;
+}
+
 // caminha o grafo a partir de api/*.ts (e de extras, se passados).
 export function scanApiImportGraph(root: string, entries?: string[]): ImportGraph {
   const apiDir = join(root, 'api');
   const start = entries ?? readdirSync(apiDir).filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts')).map((f) => join(apiDir, f));
   const seen = new Set<string>();
+  const tsToo = rewritesTs(root);
   const violations: ImportViolation[] = [];
   const queue = [...start];
   while (queue.length) {
@@ -79,6 +90,13 @@ export function scanApiImportGraph(root: string, entries?: string[]): ImportGrap
       const abs = resolve(dirname(file), imp.spec);
       if (imp.json) {
         if (!imp.hasAttributes) violations.push({ file: rel, spec: imp.spec, reason: 'json-sem-atributo' });
+        else if (existsSync(abs)) queue.push(abs);
+        else violations.push({ file: rel, spec: imp.spec, reason: 'nao-encontrado' });
+        continue;
+      }
+      if (tsToo && /\.tsx?$/.test(imp.spec)) {
+        if (existsSync(abs)) queue.push(abs);
+        else violations.push({ file: rel, spec: imp.spec, reason: 'nao-encontrado' });
         continue;
       }
       if (!imp.spec.endsWith('.js')) {

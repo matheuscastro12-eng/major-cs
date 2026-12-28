@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { arrives, boot, LIMIT, until, Wire } from '../../../../server/wire.testkit.ts';
 import { makeRng } from '../../../engine/rng.ts';
-import { findPlan, MAP_IDS, MAP_TACTICAL_PLANS } from '../../data/maps.ts';
+import { MAP_IDS, MAP_TACTICAL_PLANS } from '../../data/maps.ts';
 import type { LiveMatchState, MapMeta } from '../../types.ts';
 import {
   applyLiveQuickCall, createLiveMatchFromLineups, getOpponentScore, getPlanSite, getUserScore, startNextRound, tickLiveMatch, WEAPONS,
@@ -17,7 +17,6 @@ import { applyPatch, compact, diff } from './delta.ts';
 import { activateEvolution, advanceEvolutions, createEvolutions } from './evolution.ts';
 import { createUtOnlineClient } from './onlineClient.ts';
 import type { FallbackReason, OnlineCallbacks, OnlineSession } from './onlineClient.ts';
-import { PROTOCOL } from './protocol.ts';
 import type { OnlineClub, OnlineMatchResult, ServerMessage } from './protocol.ts';
 import { comparePlans, eloDelta, mirrorMatch, READ_BONUS, redactMatch, utClubInfo, utLineup, verifyOnlineClub } from './pvp.ts';
 import { rollPack } from './store.ts';
@@ -775,12 +774,13 @@ describe('regras do PvP', () => {
   it('o cliente não recebe plano, rota, C4 nem o sorteio do rival', () => {
     const plan = MAP_TACTICAL_PLANS.de_mirage[1];
     const m = { ...start({ trPlanId: plan.id }), quickCall: { side: 'TR' as const, call: 'FAKE' as const } };
-    const defender = redactMatch(mirrorMatch(m, homeClub), { planId: null, comms: [] });
+    const defender = redactMatch(mirrorMatch(m, homeClub), { comms: [] });
     expect(defender).toMatchObject({ rngState: 0, roundPlanId: '', executeAtClockSec: 0, activePlanId: null, tacticalBonus: 0, quickCall: null, targetSite: 'A' });
     expect(defender.units.slice(5).every((u) => !u.route.length && !u.hasC4 && !u.utilities.length)).toBe(true);
     expect(JSON.stringify(defender)).not.toContain(plan.id);
-    const attacker = redactMatch(m, { planId: plan.id, comms: [] });
-    expect(attacker).toMatchObject({ roundPlanId: plan.id, activePlanId: plan.id, tacticalBonus: plan.winProbBonus, rngState: 0 });
+    const attacker = redactMatch(m, { comms: [] });
+    // No PvP nenhuma chamada vira bônus: quem ganha o round é quem joga melhor em campo.
+    expect(attacker).toMatchObject({ roundPlanId: plan.id, activePlanId: null, tacticalBonus: 0, rngState: 0 });
     expect(attacker.units.some((u) => u.hasC4)).toBe(true);
   });
 
@@ -789,13 +789,15 @@ describe('regras do PvP', () => {
     while (m.roundElapsedSec < 12) m = tickLiveMatch(m, 0.4, metaOf('de_mirage'));
     m = applyLiveQuickCall(m, 'TR', 'FAKE');
     const call = m.calls![0];
-    m = { ...m, calls: [{ ...call, foesThen: 2, foesThere: 1, testedAt: 14, fooled: ['x'], noticedAt: 15 }] };
+    m = { ...m, calls: [{ ...call, foesThen: 2, foesThere: 1, testedAt: 14, fooled: ['x'], noticedAt: 15, fit: -1 }] };
     const [caller, rival] = m.userSide === 'TR' ? [m, mirrorMatch(m, homeClub)] : [mirrorMatch(m, homeClub), m];
-    const secrets = { planId: null, comms: [] };
+    const secrets = { comms: [] };
     const blind = redactMatch(rival, secrets);
     expect(blind).toMatchObject({ calls: [], quickCall: null });
     for (const hidden of ['hushed', 'noticedClockSec']) expect(blind).not.toHaveProperty(hidden);
     expect(redactMatch(caller, secrets).calls).toEqual([{ ...call, foesThen: 0, foesThere: null, testedAt: null, fooled: [], noticedAt: null }]);
+    // `fit` diria se há gente no bomb: também espera o fim do round.
+    expect(redactMatch(caller, secrets).calls![0].fit).toBeUndefined();
     expect(redactMatch({ ...caller, roundPhase: 'ended' }, secrets).calls![0]).toMatchObject({ foesThen: 2, fooled: ['x'] });
   });
 
@@ -889,7 +891,7 @@ describe('servidor PvP', () => {
     return da.veto.pickedMaps[0];
   }
 
-  it('sala → veto BO1 → freeze secreto → round no servidor → chamada rápida → timeout', async (t) => {
+  it('sala → veto BO1 → freeze secreto → round no servidor → chamada rápida → pausa agendada', async (t) => {
     const { url } = await boot(t, { simSpeed: 3, freezeMs: 10_000, vetoTurnMs: 15_000 });
     const { a, b } = await pair(url);
     const mapId = await veto(a, b);
@@ -899,23 +901,23 @@ describe('servidor PvP', () => {
     expect(new Set([fa.side, fb.side])).toEqual(new Set(['TR', 'CT']));
     expect(fa.secondsLeft).toBe(10);
     const [tr, ct] = fa.side === 'TR' ? [a, b] : [b, a];
-    const plan = MAP_TACTICAL_PLANS[mapId][0];
-    tr.send({ type: 'FREEZE_DECISION', round: 1, buyType: 'FORCE', planId: 'plano-falso' });
-    expect((await tr.next('ERROR', (m) => m.code === 'BAD_MESSAGE')).message).toMatch(/plano/);
-    tr.send({ type: 'FREEZE_DECISION', round: 1, buyType: 'FORCE', planId: plan.id });
-    await tr.next('FREEZE_ACK', (m) => m.planId === plan.id);
+    tr.send({ type: 'FREEZE_DECISION', round: 1, buyType: 'FORCE', opening: 'CHAMADA_FALSA' });
+    expect((await tr.next('ERROR', (m) => m.code === 'BAD_MESSAGE')).message).toMatch(/chamada/);
+    tr.send({ type: 'FREEZE_DECISION', round: 1, buyType: 'FORCE', opening: 'VAI_B' });
+    await tr.next('FREEZE_ACK', (m) => m.opening === 'VAI_B');
     await ct.next('OPPONENT_READY');
-    ct.send({ type: 'FREEZE_DECISION', round: 1, buyType: 'ECO', planId: null });
+    ct.send({ type: 'FREEZE_DECISION', round: 1, buyType: 'ECO', opening: 'DEFAULT' });
 
     // Os dois lados recebem o mesmo instantâneo, cada um na sua perspectiva.
     const live = await tr.next('MATCH_STATE', (m) => m.phase === 'LIVE');
     const other = await ct.next('MATCH_STATE', (m) => m.seq === live.seq);
-    expect(live.match).toMatchObject({ mapId, round: 1, userSide: 'TR', activePlanId: plan.id, rngState: 0 });
-    expect(other.match).toMatchObject({ mapId, round: 1, userSide: 'CT', activePlanId: null, roundClockSec: live.match.roundClockSec });
+    expect(live.match).toMatchObject({ mapId, round: 1, userSide: 'TR', rngState: 0 });
+    expect([live.opening, other.opening]).toEqual(['VAI_B', 'DEFAULT']);
+    expect(other.match).toMatchObject({ mapId, round: 1, userSide: 'CT', roundClockSec: live.match.roundClockSec });
     expect(other.match.units.slice(5).map((u) => u.id)).toEqual(live.match.units.slice(0, 5).map((u) => u.id));
-    // A ECO do CT foi respeitada e o plano do TR não vazou em mensagem nenhuma.
+    // A ECO do CT foi respeitada e a chamada do TR não vazou em mensagem nenhuma.
     expect(other.match.units.slice(0, 5).every((u) => u.weapon === 'USP-S' && u.money === 800)).toBe(true);
-    expect(JSON.stringify(ct.log)).not.toContain(plan.id);
+    expect(JSON.stringify(ct.log)).not.toContain('VAI_B');
     await tr.next('MATCH_STATE', (m) => m.phase === 'LIVE' && m.match.roundClockSec < live.match.roundClockSec);
 
     tr.send({ type: 'QUICK_CALL', call: 'SAVE' });
@@ -926,43 +928,61 @@ describe('servidor PvP', () => {
     expect(enemyView.match.quickCall).toBeNull();
     expect(enemyView.match.liveComms.some((c) => c.speaker === 'IGL')).toBe(false);
 
-    // Quem pede o timeout é o segundo lado, que a engine só entende espelhado.
+    // Com o round rolando a pausa fica marcada para o freeze-time, os dois sabem, e o round segue.
     ct.send({ type: 'REQUEST_TIMEOUT' });
-    const [mine, theirs] = await Promise.all([ct.next('TIMEOUT_START'), tr.next('TIMEOUT_START')]);
-    expect(mine).toMatchObject({ by: 'YOU', secondsLeft: 30, timeoutsLeft: { you: 1, opponent: 2 } });
-    expect(theirs).toMatchObject({ by: 'OPPONENT', timeoutsLeft: { you: 2, opponent: 1 } });
+    const [mine, theirs] = await Promise.all([ct.next('TIMEOUT_SCHEDULED'), tr.next('TIMEOUT_SCHEDULED')]);
+    expect(mine).toMatchObject({ by: 'YOU', timeoutsLeft: { you: 3, opponent: 4 } });
+    expect(theirs).toMatchObject({ by: 'OPPONENT', timeoutsLeft: { you: 4, opponent: 3 } });
+    expect(await tr.next('MATCH_STATE', (m) => m.pauseNext.opponent)).toMatchObject({ phase: 'LIVE', pause: null, match: { paused: false } });
+    ct.send({ type: 'REQUEST_TIMEOUT' });
+    await ct.next('ERROR', (m) => /já pediu/.test(m.message));
+    ct.send({ type: 'RESUME_TIMEOUT' });
+    await ct.next('ERROR', (m) => /Não há pausa/.test(m.message));
+
+    // Acabou o round: a pausa começa com o freeze-time, e só acaba antes da hora quando os dois disserem.
+    const [start, seen] = await Promise.all([ct.next('TIMEOUT_START'), tr.next('TIMEOUT_START')]);
+    expect(start).toMatchObject({ by: 'YOU', secondsLeft: 30 });
+    expect(seen).toMatchObject({ by: 'OPPONENT', secondsLeft: 30 });
+    expect(tr.log.findIndex((m) => m.type === 'FREEZE_START' && m.round === 2)).toBeLessThan(tr.log.indexOf(seen));
     const frozen = await tr.next('MATCH_STATE', (m) => m.phase === 'TIMEOUT');
-    expect(frozen.match.paused).toBe(true);
+    expect(frozen).toMatchObject({ pause: { by: 'OPPONENT', ready: { you: false, opponent: false } }, match: { paused: true } });
+    ct.send({ type: 'RESUME_TIMEOUT' });
+    await tr.next('MATCH_STATE', (m) => m.pause?.ready.opponent === true && !m.pause.ready.you);
+    // Dá para combinar a jogada com o relógio parado.
+    tr.send({ type: 'FREEZE_DECISION', round: 2, buyType: 'ECO', opening: 'SPLIT_A' });
+    await tr.next('FREEZE_ACK', (m) => m.round === 2);
+    expect(tr.log.some((m) => m.type === 'TIMEOUT_END')).toBe(false);
+    const mark = tr.log.length;
     tr.send({ type: 'RESUME_TIMEOUT' });
-    await tr.next('ERROR', (m) => m.code === 'NOT_ALLOWED');
-    const mark = ct.log.length;
-    const answer = MAP_TACTICAL_PLANS[mapId][1];
-    ct.send({ type: 'RESUME_TIMEOUT', planId: answer.id });
     await Promise.all([ct.next('TIMEOUT_END'), tr.next('TIMEOUT_END')]);
-    const resumed = await ct.next('MATCH_STATE', (m) => m.phase === 'LIVE', mark);
-    expect(resumed.match).toMatchObject({ activePlanId: answer.id, activeCalloutLabel: findPlan(mapId, answer.id)!.name, paused: false });
-    // O relógio não andou durante a pausa.
-    expect(frozen.match.roundClockSec - resumed.match.roundClockSec).toBeLessThan(1);
-    expect(JSON.stringify(tr.log)).not.toContain(`"activePlanId":"${answer.id}"`);
+    const back = await tr.next('MATCH_STATE', (m) => m.phase === 'FREEZE', mark);
+    // O freeze-time volta de onde parou.
+    expect(back.secondsLeft).toBeGreaterThanOrEqual(9);
+    // Dentro dele, a pausa é na hora.
+    const from = tr.log.length;
+    tr.send({ type: 'REQUEST_TIMEOUT' });
+    expect(await tr.next('TIMEOUT_START', () => true, from)).toMatchObject({ by: 'YOU', timeoutsLeft: { you: 3, opponent: 3 } });
     a.socket.close();
     b.socket.close();
   }, LIMIT);
 
-  it('limita os timeouts, joga até o fim e entrega o mesmo placar aos dois', async (t) => {
+  it('limita as pausas em quatro por time, joga até o fim e entrega o mesmo placar aos dois', async (t) => {
     const { url } = await boot(t, { simSpeed: 400, timeoutMs: 30 });
     const { a, b } = await pair(url);
-    const asked = { count: 0 };
+    // Uma por round, seis vezes: as duas últimas são recusadas.
+    const asked = new Set<number>();
     a.socket.addEventListener('message', (e) => {
       const m = JSON.parse(String(e.data)) as ServerMessage;
-      if (m.type === 'MATCH_STATE' && m.phase === 'LIVE' && asked.count < 6) {
-        asked.count++;
+      if (m.type === 'MATCH_STATE' && m.phase === 'LIVE' && asked.size < 6 && !asked.has(m.match.round)) {
+        asked.add(m.match.round);
         a.send({ type: 'REQUEST_TIMEOUT' });
       }
     });
-    // Ninguém age: veto, freeze e timeout andam pelo relógio.
+    // Ninguém age: veto, freeze e pausa andam pelo relógio.
     const [ra, rb] = await Promise.all([a.next('MATCH_END'), b.next('MATCH_END')]).then((ends) => ends.map((e) => e.result));
     expect(a.log.filter((m) => m.type === 'VETO_STATE' && m.autoBan)).toHaveLength(6);
-    expect(a.log.filter((m) => m.type === 'TIMEOUT_START').length).toBe(2);
+    expect(a.log.filter((m) => m.type === 'TIMEOUT_START').length).toBe(4);
+    expect(a.log.filter((m) => m.type === 'ERROR' && m.code === 'NO_TIMEOUTS')).toHaveLength(2);
     expect(ra.won).toBe(!rb.won);
     expect([ra.scoreYou, ra.scoreOpponent]).toEqual([rb.scoreOpponent, rb.scoreYou]);
     // O servidor sorteia a partida, e ela pode ir para a prorrogação.
@@ -1011,14 +1031,14 @@ describe('servidor PvP', () => {
     const { url } = await boot(t, { freezeMs: 10_000 });
     const { a, b, roomCode, tokens } = await pair(url);
     await Promise.all([a.next('FREEZE_START'), b.next('FREEZE_START')]);
-    a.send({ type: 'FREEZE_DECISION', round: 1, buyType: 'ECO', planId: null });
+    a.send({ type: 'FREEZE_DECISION', round: 1, buyType: 'ECO', opening: 'DEFAULT' });
     await b.next('OPPONENT_READY');
     a.socket.close();
     await b.next('OPPONENT_DISCONNECTED');
     const back = new Wire(url);
     await back.open();
     back.send({ type: 'REJOIN', roomCode, token: tokens.a });
-    expect(await back.next('FREEZE_ACK')).toMatchObject({ round: 1, buyType: 'ECO', planId: null });
+    expect(await back.next('FREEZE_ACK')).toMatchObject({ round: 1, buyType: 'ECO', opening: 'DEFAULT' });
     expect(back.log.some((m) => m.type === 'FREEZE_START')).toBe(true);
     expect(back.log.some((m) => m.type === 'OPPONENT_READY')).toBe(false);
   }, LIMIT);
@@ -1053,7 +1073,9 @@ describe('servidor PvP', () => {
     const { url } = await boot(t, { simSpeed: 400, vetoTurnMs: 200 });
     const rounds = new Set<number>();
     const statuses: string[] = [];
-    let session: OnlineSession | null = null;
+    const sessions: (OnlineSession | null)[] = [];
+    const sockets: WebSocket[] = [];
+    vi.stubGlobal('WebSocket', class extends WebSocket { constructor(at: string) { super(at); sockets.push(this); } });
     let dropped = false;
     const results: OnlineMatchResult[] = [];
     const onMatchEnd = (r: OnlineMatchResult) => void results.push(r);
@@ -1061,18 +1083,16 @@ describe('servidor PvP', () => {
     const host = browser(url, 1, {
       onStatus: (s) => statuses.push(s), onMatchEnd,
       onRoomCreated: (code) => guest.joinRoom(` ${code.toLowerCase()} `),
-      onOpponent: (_, s) => { session = s; },
+      onSession: (s) => sessions.push(s),
       onVeto: (v) => { if (v.yourTurn) host.banMap(v.veto.available[0]); },
       onFreezeStart: (f) => {
         rounds.add(f.round);
-        host.decideFreeze(f.round, 'FULL', MAP_TACTICAL_PLANS[f.mapId][0].id);
-        // Uma queda de rede no meio: outro socket assume a chave e o servidor fecha o deste cliente.
+        host.decideFreeze(f.round, 'FULL', 'DEFAULT');
+        // Uma queda de rede no meio: a conexão de quem criou a sala, que foi a primeira, fecha.
         // Uma vez só: quem volta durante o freeze recebe o FREEZE_START de novo.
-        if (f.round === 3 && !dropped && session) {
+        if (f.round === 3 && !dropped) {
           dropped = true;
-          const thief = new WebSocket(url);
-          const { roomCode, token } = session;
-          thief.onopen = () => thief.send(JSON.stringify({ type: 'REJOIN', protocol: PROTOCOL, roomCode, token }));
+          sockets[0].close();
         }
       },
     });
@@ -1081,6 +1101,9 @@ describe('servidor PvP', () => {
     expect(results[0].won).toBe(!results[1].won);
     expect(rounds.size).toBeGreaterThanOrEqual(13);
     expect(statuses).toEqual(['CONNECTING', 'WAITING_FRIEND', 'PLAYING', 'RECONNECTING', 'PLAYING', 'FINISHED']);
+    // A chave para recarregar a página: chega com a sala, é a mesma na volta, e some com o resultado.
+    expect(sessions.at(-1)).toBeNull();
+    expect(new Set(sessions.slice(0, -1).map((s) => s!.token)).size).toBe(1);
   }, LIMIT);
 
   it('sem servidor ou sem adversário, cai para os Squad Battles', async (t) => {

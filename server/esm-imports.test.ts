@@ -8,11 +8,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import ts from 'typescript';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { runtimeImports, scanApiImportGraph } from './esmImportGraph.js';
+import { rewritesTs, runtimeImports, scanApiImportGraph } from './esmImportGraph.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -36,17 +36,37 @@ test('nenhum import relativo sem .js na cadeia de runtime de api/', () => {
   assert.deepEqual(violations, [], 'import sem extensão derruba a função na Vercel (ERR_MODULE_NOT_FOUND). Use o sufixo .js.');
 });
 
+test('.ts no import só passa porque o tsconfig de api/ manda trocar por .js', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'rtm-graph-'));
+  try {
+    mkdirSync(join(dir, 'api'));
+    writeFileSync(join(dir, 'api', 'a.ts'), "import '../b.ts';");
+    writeFileSync(join(dir, 'b.ts'), 'export {};');
+    assert.deepEqual(scanApiImportGraph(dir).violations.map((v) => v.reason), ['sem-extensao']);
+    writeFileSync(join(dir, 'api', 'tsconfig.json'), JSON.stringify({ compilerOptions: { rewriteRelativeImportExtensions: true } }));
+    assert.deepEqual(scanApiImportGraph(dir), { files: ['api/a.ts', 'b.ts'], violations: [] });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('cada handler de api/ carrega em Node ESM puro (sem tsx)', () => {
   const { files } = scanApiImportGraph(ROOT);
   const out = mkdtempSync(join(tmpdir(), 'rtm-esm-'));
   try {
     for (const rel of files) {
+      if (rel.endsWith('.json')) { // vai como está, ao lado de quem o importa
+        mkdirSync(dirname(join(out, rel)), { recursive: true });
+        copyFileSync(join(ROOT, rel), join(out, rel));
+        continue;
+      }
       const js = ts.transpileModule(readFileSync(join(ROOT, rel), 'utf8'), {
         fileName: rel,
         compilerOptions: {
           module: ts.ModuleKind.ESNext,
           target: ts.ScriptTarget.ES2023,
           jsx: ts.JsxEmit.ReactJSX,
+          rewriteRelativeImportExtensions: rewritesTs(ROOT),
           verbatimModuleSyntax: true, // o mais estrito: `import { type X }` vira `import {}` e carrega o módulo
         },
       }).outputText;
@@ -56,6 +76,8 @@ test('cada handler de api/ carrega em Node ESM puro (sem tsx)', () => {
     }
     writeFileSync(join(out, 'package.json'), JSON.stringify({ type: 'module' }));
     symlinkSync(join(ROOT, 'node_modules'), join(out, 'node_modules'), 'dir');
+    // As fichas dos mapas que o online lê do disco ao carregar (includeFiles no vercel.json).
+    symlinkSync(join(ROOT, 'public'), join(out, 'public'), 'dir');
     const handlers = files.filter((f) => /^api\/[^/]+\.ts$/.test(f));
     // um processo pra todos: importa cada handler e junta as falhas (código + mensagem)
     const probe = `
