@@ -792,6 +792,8 @@ export default function Live({
     soloNick = m.solo && m.units.find((u) => u.id === m.solo!.playerId)?.nick;
   const guiding = guideView(live, guided, !!online || !!replay || entering || (still && !live.paused));
   const openBook = (on: boolean) => bookRound(on ? live.round : 0);
+  // A gaveta só vale com as chamadas na tela: na próxima jogada, no replay e no fim ela não esconde a legenda nem segura o Esc.
+  const callsUp = callsOpen && !choosing && !m.finished && !replay;
   // Os blocos congelados (Frozen) chamam por aqui: o clique sempre vê a partida de agora.
   const handlers = {
     step,
@@ -921,7 +923,7 @@ export default function Live({
       if (menu) {
         menu.open = false;
         menu.querySelector("summary")?.focus();
-      } else if (callsOpen) showCalls(false);
+      } else if (callsUp) showCalls(false);
       else if (teams) showTeams(false);
       else if (cleanHud) setCleanHud(false);
       else if (!online)
@@ -937,7 +939,7 @@ export default function Live({
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("pointerdown", onDown);
     };
-  }, [online, teams, callsOpen, cleanHud, fast]);
+  }, [online, teams, callsUp, cleanHud, fast]);
   const question = asks && !online && !replay && !fast && !entering && !timeout ? askOpen(live) : null,
     // Com a pergunta aberta a partida anda em câmera lenta: ninguém perde o lance, e dá tempo de ler.
     pace = question ? MOMENT_SPEED : m.speed;
@@ -991,7 +993,7 @@ export default function Live({
       ref={root}
       data-idle={(idle && !still) || undefined}
       data-teams={teams || undefined}
-      data-calls={callsOpen || undefined}
+      data-calls={callsUp || undefined}
       data-clean={cleanHud || undefined}
       data-screen={flat ? "radar" : undefined}
       data-cine={climax.cine || bracing || undefined}
@@ -1148,17 +1150,12 @@ export default function Live({
       <button
         type="button"
         className="gotv-clean-toggle"
-        aria-pressed={cleanHud}
         aria-label={t(cleanHud ? "live.cleanShow" : "live.cleanHide")}
         title={t(cleanHud ? "live.cleanShow" : "live.cleanHide")}
         onClick={() => {
-          setCleanHud((v) => {
-            if (!v) {
-              showTeams(false);
-              showCalls(false);
-            }
-            return !v;
-          });
+          showTeams(false);
+          showCalls(false);
+          setCleanHud(!cleanHud);
         }}
       >
         <EyeIcon off={cleanHud} />
@@ -1283,7 +1280,7 @@ export default function Live({
           <button
             type="button"
             className={"gotv-calls-toggle " + m.userSide}
-            aria-expanded={callsOpen}
+            aria-expanded={callsUp}
             aria-label={t("live.calls")}
             data-waiting={orders.wait > 0 || undefined}
             onClick={() => {

@@ -187,8 +187,9 @@ const CLOUD_LEAD = 2.5;
 /** Contra gente, nuvem que o time achou depois de aberta: passou disto, ela só aparece no lugar. */
 const LATE_POP_SEC = 0.5;
 /** Tamanho do cartão do jogador em px, igual ao do CSS (`.v3-label-unit`). */
-const CARD_WIDTH = 120;
-const CARD_HEIGHT = 36;
+const CARD = { width: 120, height: 36 };
+/** No celular o cartão perde a foto, na mesma condição de tela do gotv.css. */
+const SMALL_CARD = { width: 78, height: 22 };
 /** Salto de relógio que nenhum passo normal dá, nem em 4x nem com a internet ruim. */
 const SKIP_SECONDS = 2.5;
 /** Quanto o campo de visão fecha no auge da câmera lenta. */
@@ -329,6 +330,7 @@ export async function createMatchScene(
   // Em produção, ler o log do programa no primeiro uso força o quadro a esperar a compilação. O erro de shader aparece no dev.
   renderer.debug.checkShaderErrors = import.meta.env.DEV;
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const phone = window.matchMedia('(max-width: 700px), (max-height: 480px)');
   const governor = new ResolutionGovernor();
   let drowned = false;
   renderer.autoClear = false;
@@ -1730,6 +1732,7 @@ export async function createMatchScene(
     overlay.style.display = on ? '' : 'none';
     if (!on) return;
     const taken: [number, number][] = [];
+    const card = phone.matches && overlay.closest('.gotv') ? SMALL_CARD : CARD;
     const p = new THREE.Vector3();
     for (const { el, anchor, lift, player, shown: visible } of labels) {
       const beside = player && !above;
@@ -1751,9 +1754,9 @@ export async function createMatchScene(
       // Ao lado do ombro, do lado que cabe na tela. De longe o cartão encolhe com o boneco.
       const k = THREE.MathUtils.clamp(15 / Math.max(1, away), 0.66, 1);
       const shoulder = (0.42 * metre * height) / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * Math.max(0.5, away) * metre) + 6;
-      const left = x + shoulder + CARD_WIDTH * k > width;
-      x += left ? -shoulder - (CARD_WIDTH * k) / 2 : shoulder + (CARD_WIDTH * k) / 2;
-      while (taken.some(([u, v]) => Math.abs(x - u) < CARD_WIDTH * 0.8 * k && Math.abs(y - v) < CARD_HEIGHT * k)) y -= CARD_HEIGHT * k + 2;
+      const left = x + shoulder + card.width * k > width;
+      x += left ? -shoulder - (card.width * k) / 2 : shoulder + (card.width * k) / 2;
+      while (taken.some(([u, v]) => Math.abs(x - u) < card.width * 0.8 * k && Math.abs(y - v) < card.height * k)) y -= card.height * k + 2;
       taken.push([x, y]);
       el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-50%) scale(${k.toFixed(2)})`;
     }

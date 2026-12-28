@@ -558,9 +558,9 @@
 .gotv-bars::after { bottom: 0; transform: translateY(101%); }
 .gotv[data-cine] .gotv-bars { opacity: 1; }
 .gotv[data-cine] .gotv-bars::before, .gotv[data-cine] .gotv-bars::after { transform: none; }
-.gotv :is(.gotv-team, .gotv-mapbox, .gotv-prep, .gotv-orders, .gotv-exit, .gotv-next, .gotv-alive, .gotv-chat, .gotv-notice) { transition: opacity 260ms ease-out; }
+.gotv :is(.gotv-team, .gotv-mapbox, .gotv-prep, .gotv-orders, .gotv-exit, .gotv-clean-toggle, .gotv-calls-toggle, .gotv-next, .gotv-alive, .gotv-chat, .gotv-notice) { transition: opacity 260ms ease-out; }
 /* Quem está com o mouse ou o teclado em cima de um deles não perde o controle no meio do clique. */
-.gotv[data-cine] :is(.gotv-team, .gotv-mapbox, .gotv-prep, .gotv-orders, .gotv-exit, .gotv-next[data-ended], .gotv-alive, .gotv-chat, .gotv-notice):not(:hover, :focus-within) { opacity: 0; }
+.gotv[data-cine] :is(.gotv-team, .gotv-mapbox, .gotv-prep, .gotv-orders, .gotv-exit, .gotv-clean-toggle, .gotv-calls-toggle, .gotv-next[data-ended], .gotv-alive, .gotv-chat, .gotv-notice):not(:hover, :focus-within) { opacity: 0; }
 .gotv[data-cine] .gotv-bar:not(:hover, :has([open]), :has(:focus-visible)) { opacity: 0; }
 .gotv[data-cine] .gotv-bottom:not(:has(.gotv-bar [open], .gotv-bar :focus-visible)) { translate: -50% calc(56px - var(--bar) - 14px); }
 
@@ -1034,38 +1034,9 @@
 /* ── Mobile 3D HUD: compact controls, collapsible rosters & calls drawer, clean-view toggle ── */
 .gotv-clean-toggle,
 .gotv-calls-toggle,
+.gotv-alive-pips,
 .gotv-orders-head {
   display: none;
-}
-
-.gotv-alive > span {
-  display: inline-flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-}
-.gotv-alive-num {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 3px;
-  font: 700 12px/14px var(--font-ui);
-}
-.gotv-alive-pips {
-  display: flex;
-  gap: 2px;
-}
-.gotv-alive-pips i {
-  display: block;
-  width: 8px;
-  height: 3px;
-  border-radius: 1.5px;
-  background: linear-gradient(var(--side), var(--side)) 0 / calc(var(--hp, 1) * 100%) 100% no-repeat, rgb(248 250 255 / 0.18);
-}
-.gotv-alive-pips i[data-low] {
-  background: linear-gradient(#ff5a4e, #ff5a4e) 0 / calc(var(--hp, 1) * 100%) 100% no-repeat, rgb(248 250 255 / 0.18);
-}
-.gotv-alive-pips i[data-dead] {
-  background: rgb(248 250 255 / 0.1);
 }
 
 /* Shared mobile 3D cleanup: both portrait phones (<=700px) and landscape phones (<=480px height) */
@@ -1089,16 +1060,15 @@
     box-shadow: var(--edge);
     color: var(--text);
   }
-  .gotv:not([data-screen="radar"]) .gotv-clean-toggle[aria-pressed="true"] {
+  .gotv:not([data-screen="radar"])[data-clean] .gotv-clean-toggle {
     background: rgb(9 12 17 / 0.62);
-    color: var(--side);
   }
 
   /* Compact round read strip on 3D */
   .gotv:not([data-screen="radar"]) .gotv-read {
     grid-template-columns: minmax(0, 1fr);
     min-height: 22px;
-    margin-top: 0;
+    margin-top: -6px;
     border-radius: 0 0 6px 6px;
   }
   .gotv:not([data-screen="radar"]) .gotv-read-side {
@@ -1117,6 +1087,9 @@
   }
   .gotv:not([data-screen="radar"]) .gotv-read:not([data-end]) small {
     display: none;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-read[data-end] > p {
+    padding-block: 0;
   }
   .gotv:not([data-screen="radar"]) .gotv-read[data-end] small {
     font-size: 10px;
@@ -1176,7 +1149,33 @@
     font: 700 15px/15px var(--font-display);
   }
   .gotv:not([data-screen="radar"]) .gotv-alive > span {
-    color: var(--side);
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-alive-num {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 3px;
+    font: 700 12px/14px var(--font-ui);
+  }
+  .gotv:not([data-screen="radar"]) .gotv-alive-pips {
+    display: flex;
+    gap: 2px;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-alive-pips i {
+    display: block;
+    width: 8px;
+    height: 3px;
+    border-radius: 1.5px;
+    background: linear-gradient(var(--side), var(--side)) 0 / calc(var(--hp, 1) * 100%) 100% no-repeat, rgb(248 250 255 / 0.18);
+  }
+  .gotv:not([data-screen="radar"]) .gotv-alive-pips i[data-low] {
+    background: linear-gradient(#ff5a4e, #ff5a4e) 0 / calc(var(--hp, 1) * 100%) 100% no-repeat, rgb(248 250 255 / 0.18);
+  }
+  .gotv:not([data-screen="radar"]) .gotv-alive-pips i[data-dead] {
+    background: rgb(248 250 255 / 0.1);
   }
   .gotv:not([data-screen="radar"]) .gotv-team {
     display: none;
@@ -1185,7 +1184,7 @@
   .gotv:not([data-screen="radar"])[data-teams] .gotv-team {
     display: grid;
   }
-  .gotv:not([data-screen="radar"])[data-teams] :is(.gotv-card, .gotv-calls-toggle) {
+  .gotv:not([data-screen="radar"])[data-teams] :is(.gotv-card, .gotv-caption, .gotv-chat, .gotv-calls-toggle) {
     visibility: hidden;
     pointer-events: none;
   }
@@ -1222,7 +1221,8 @@
     pointer-events: none;
   }
 
-  .gotv:not([data-screen="radar"]) .gotv-orders {
+  /* A próxima jogada também é .gotv-orders, mas tem hora para escolher: fica à vista, fora da gaveta. */
+  .gotv:not([data-screen="radar"]) .gotv-orders:not(.gotv-nextplay) {
     display: none;
     z-index: 7;
     padding: 8px;
@@ -1230,9 +1230,12 @@
     background: rgb(9 13 19 / 0.94);
     box-shadow: var(--edge), var(--drop);
   }
-  .gotv:not([data-screen="radar"])[data-calls] .gotv-orders {
+  .gotv:not([data-screen="radar"])[data-calls] .gotv-orders:not(.gotv-nextplay) {
     display: grid;
     gap: 6px;
+  }
+  .gotv:not([data-screen="radar"])[data-teams] .gotv-nextplay {
+    visibility: hidden;
   }
   .gotv:not([data-screen="radar"])[data-calls] :is(.gotv-card, .gotv-caption, .gotv-chat, .gotv-calls-toggle) {
     visibility: hidden;
@@ -1251,10 +1254,8 @@
   .gotv:not([data-screen="radar"]) .gotv-orders .gotv-orders-close {
     display: grid;
     place-items: center;
-    width: 36px;
-    min-width: 36px;
-    height: 32px;
-    min-height: 32px;
+    width: 44px;
+    height: 40px;
     padding: 0;
     border-radius: 5px;
     background: rgb(248 250 255 / 0.08);
@@ -1263,9 +1264,8 @@
     font: 700 18px/1 var(--font-ui);
   }
 
-  /* Compact icon-only SimulateRest & NextRound so they never collide with scoreboard */
-  .gotv:not([data-screen="radar"]) .gotv-rest span,
-  .gotv:not([data-screen="radar"]) .gotv-next:not([data-ended]) span,
+  /* Compact corner buttons so they never collide with scoreboard */
+  .gotv:not([data-screen="radar"]) .gotv-next:not(.gotv-rest, [data-ended]) span,
   .gotv:not([data-screen="radar"]) .gotv-next kbd,
   .gotv:not([data-screen="radar"]) .gotv-exit span {
     display: none;
@@ -1396,12 +1396,12 @@
     .gotv-alive,
     .gotv-team,
     .gotv-orders,
+    .gotv-nextplay-last,
     .gotv-calls-toggle,
     .gotv-next,
     .gotv-rest,
     .gotv-kills,
     .gotv-shout,
-    .gotv-own,
     .gotv-card,
     .gotv-caption,
     .gotv-chat,
@@ -1416,6 +1416,31 @@
   .gotv:not([data-screen="radar"])[data-clean] .gotv-score {
     opacity: 0.88;
   }
+
+  /* Nome e vida ao lado do boneco. Mesmo tamanho de SMALL_CARD em matchScene.ts. */
+  .gotv:not([data-screen="radar"]) .v3-label-unit {
+    grid-template-columns: 1fr;
+    width: 78px;
+    height: 22px;
+    border-radius: 4px;
+    background: rgb(8 14 23 / 0.78);
+  }
+  .gotv:not([data-screen="radar"]) .v3-face {
+    display: none;
+  }
+  .gotv:not([data-screen="radar"]) .v3-who {
+    grid-template-columns: 1fr 18px;
+    gap: 1px 4px;
+    padding: 0 5px;
+    font: 600 10px/11px "Inter", Arial, sans-serif;
+  }
+  .gotv:not([data-screen="radar"]) .v3-who em {
+    font-size: 9px;
+    line-height: 10px;
+  }
+  .gotv:not([data-screen="radar"]) .v3-who u {
+    height: 2.5px;
+  }
 }
 
 /* Portrait phone (<= 700px wide) 3D layout */
@@ -1427,15 +1452,16 @@
   }
   .gotv:not([data-screen="radar"]) .gotv-top {
     top: var(--safe-top);
+    right: var(--safe-right);
     left: var(--safe-left);
     translate: none;
-    align-items: flex-start;
+    justify-items: start;
   }
   .gotv:not([data-screen="radar"]) .gotv-score {
     width: min(264px, calc(100vw - 112px));
     height: 44px;
     margin-right: 0;
-    grid-template-columns: 1fr 62px 1fr;
+    grid-template-columns: 1fr 70px 1fr;
   }
   .gotv:not([data-screen="radar"]) .gotv-score > div {
     gap: 5px;
@@ -1497,8 +1523,18 @@
   .gotv:not([data-screen="radar"]) .gotv-rest {
     top: calc(var(--safe-top) + 120px);
     right: calc(var(--safe-right) + 46px);
-    width: 40px;
+    right: calc(anchor(--next left) + 6px);
+    width: auto;
     height: 40px;
+    padding-inline: 12px;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-next[data-ended] {
+    width: auto;
+    padding-inline: 14px;
+  }
+  /* No intervalo o próximo round ganha o nome, e os dois por extenso chegariam no minimapa. */
+  .gotv:not([data-screen="radar"]) .gotv-next[data-ended] + .gotv-rest span {
+    display: none;
   }
   .gotv:not([data-screen="radar"]) .gotv-kills {
     top: calc(var(--safe-top) + 166px);
@@ -1511,28 +1547,42 @@
     bottom: var(--safe-bottom);
     padding-inline: var(--safe-left) var(--safe-right);
   }
+  /* A faixa em cima da barra é do botão de chamadas: a legenda para antes dela, e a cartela divide a linha com ele. */
+  .gotv:not([data-screen="radar"])[data-idle] .gotv-bottom:not(:has(.gotv-bar [open], .gotv-bar :focus-visible)) {
+    translate: none;
+  }
+  .gotv:not([data-screen="radar"]):not(:has(.gotv-nextplay)) .gotv-bottom .gotv-bar {
+    margin-top: 46px;
+  }
+  .gotv:not([data-screen="radar"]):has(.gotv-nextplay) .gotv-bottom > .gotv-bar.gotv-bar {
+    margin-top: 204px;
+  }
   .gotv:not([data-screen="radar"]) .gotv-card {
     justify-self: start;
     width: min(236px, calc(100vw - 140px));
-    margin-bottom: 2px;
+    align-self: start;
+    margin-bottom: -48px;
   }
   .gotv:not([data-screen="radar"]) .gotv-calls-toggle {
     right: var(--safe-right);
     bottom: calc(var(--safe-bottom) + 56px);
     height: 44px;
   }
-  .gotv:not([data-screen="radar"]) .gotv-orders {
+  .gotv:not([data-screen="radar"]) .gotv-orders:not(.gotv-nextplay) {
     inset: auto var(--safe-right) calc(var(--safe-bottom) + 56px) var(--safe-left);
     width: auto;
     max-height: 55dvh;
     overflow-y: auto;
   }
-  .gotv:not([data-screen="radar"]) .gotv-orders-grid {
+  .gotv:not([data-screen="radar"]) .gotv-orders:not(.gotv-nextplay) .gotv-orders-grid {
     grid-auto-flow: row;
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .gotv:not([data-screen="radar"]) .gotv-orders button {
     min-height: 40px;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-nextplay {
+    bottom: calc(var(--safe-bottom) + 56px);
   }
   .gotv:not([data-screen="radar"]) .gotv-team {
     bottom: calc(var(--safe-bottom) + 56px);
@@ -1555,7 +1605,7 @@
   .gotv:not([data-screen="radar"]) .gotv-score {
     width: 274px;
     height: 38px;
-    grid-template-columns: 1fr 60px 1fr;
+    grid-template-columns: 1fr 70px 1fr;
   }
   .gotv:not([data-screen="radar"]) .gotv-score > div {
     gap: 5px;
@@ -1599,34 +1649,34 @@
   .gotv:not([data-screen="radar"]) .gotv-exit {
     top: var(--safe-top);
     right: var(--safe-right);
-    width: 38px;
-    height: 38px;
+    width: 40px;
+    height: 40px;
   }
   .gotv:not([data-screen="radar"]) .gotv-clean-toggle {
     top: var(--safe-top);
-    right: calc(var(--safe-right) + 42px);
-    width: 38px;
-    height: 38px;
+    right: calc(var(--safe-right) + 44px);
+    width: 40px;
+    height: 40px;
   }
   .gotv:not([data-screen="radar"]) .gotv-next {
     top: var(--safe-top);
-    right: calc(var(--safe-right) + 84px);
-    width: 38px;
-    height: 38px;
+    right: calc(var(--safe-right) + 88px);
+    width: 40px;
+    height: 40px;
   }
   .gotv:not([data-screen="radar"]) .gotv-rest {
     top: var(--safe-top);
-    right: calc(var(--safe-right) + 126px);
-    width: 38px;
-    height: 38px;
+    right: calc(var(--safe-right) + 132px);
+    width: 40px;
+    height: 40px;
   }
   .gotv:not([data-screen="radar"]) .gotv-alive {
-    top: calc(var(--safe-top) + 42px);
+    top: calc(var(--safe-top) + 44px);
     right: var(--safe-right);
-    height: 34px;
+    height: 40px;
   }
   .gotv:not([data-screen="radar"]) .gotv-kills {
-    top: calc(var(--safe-top) + 82px);
+    top: calc(var(--safe-top) + 88px);
     right: var(--safe-right);
   }
   .gotv:not([data-screen="radar"]) .gotv-shout {
@@ -1647,57 +1697,44 @@
     margin: 0;
   }
   .gotv:not([data-screen="radar"]) .gotv-bar {
-    height: 40px;
+    height: 44px;
     gap: 4px;
     padding: 2px;
   }
   .gotv:not([data-screen="radar"]) .gotv-bar > :is(button, details),
   .gotv:not([data-screen="radar"]) .gotv-bar > details > summary {
-    min-width: 38px;
-    height: 36px;
+    min-width: 40px;
+    height: 40px;
   }
   .gotv:not([data-screen="radar"]) .gotv-calls-toggle {
     right: var(--safe-right);
     bottom: var(--safe-bottom);
     height: 40px;
   }
-  .gotv:not([data-screen="radar"]) .gotv-orders {
-    inset: auto auto calc(var(--safe-bottom) + 46px) 50%;
+  .gotv:not([data-screen="radar"]) .gotv-orders:not(.gotv-nextplay) {
+    inset: auto auto calc(var(--safe-bottom) + 50px) 50%;
     translate: -50% 0;
     width: min(460px, calc(100vw - 24px));
     max-height: calc(100dvh - 116px);
     overflow-y: auto;
   }
   .gotv:not([data-screen="radar"]) .gotv-orders button {
-    min-height: 36px;
+    min-height: 40px;
   }
-  .gotv:not([data-screen="radar"]) .gotv-team {
-    bottom: calc(var(--safe-bottom) + 46px);
+  .gotv:not([data-screen="radar"]) .gotv-orders .gotv-book-head kbd {
+    display: inline-grid;
   }
-}
-
-@media (max-width: 700px), (max-height: 480px) {
-  .gotv:not([data-screen="radar"]) .v3-label-unit {
-    grid-template-columns: 1fr;
-    width: 78px;
-    height: 22px;
-    border-radius: 4px;
-    background: rgb(8 14 23 / 0.78);
+  /* Entre os rounds a faixa fica embaixo do placar, longe da legenda e do lance do round. */
+  .gotv:not([data-screen="radar"]) .gotv-nextplay {
+    top: calc(var(--safe-top) + 76px);
   }
-  .gotv:not([data-screen="radar"]) .v3-face {
+  .gotv:not([data-screen="radar"]):has(.gotv-nextplay) .gotv-shout {
+    top: 212px;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-rest span {
     display: none;
   }
-  .gotv:not([data-screen="radar"]) .v3-who {
-    grid-template-columns: 1fr 18px;
-    gap: 1px 4px;
-    padding: 0 5px;
-    font: 600 10px/11px "Inter", Arial, sans-serif;
-  }
-  .gotv:not([data-screen="radar"]) .v3-who em {
-    font-size: 9px;
-    line-height: 10px;
-  }
-  .gotv:not([data-screen="radar"]) .v3-who u {
-    height: 2.5px;
+  .gotv:not([data-screen="radar"]) .gotv-team {
+    bottom: calc(var(--safe-bottom) + 50px);
   }
 }

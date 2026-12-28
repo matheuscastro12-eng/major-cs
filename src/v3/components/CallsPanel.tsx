@@ -207,7 +207,7 @@ export function NextRound({ m, busy, onNext }: { m: LiveMatchState; busy: boolea
   const { t } = useI18n();
   const ended = m.roundPhase === "ended";
   return (
-    <button className="gotv-next" data-ended={ended || undefined} aria-keyshortcuts="N" disabled={busy} onClick={onNext}>
+    <button className="gotv-next" data-ended={ended || undefined} aria-label={t("live.nextRound")} aria-keyshortcuts="N" disabled={busy} onClick={onNext}>
       <kbd aria-hidden="true">N</kbd>
       <span>{t("live.nextRound")}</span>
       <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
