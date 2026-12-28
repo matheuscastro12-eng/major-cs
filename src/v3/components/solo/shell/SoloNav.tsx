@@ -16,7 +16,7 @@ const MENU: { title?: TranslationKey; items: { id: SoloPage; icon: ComponentProp
   { title: tk("rp.shell.you"), items: [{ id: "atleta", icon: "Equipe" }, { id: "evolucao", icon: "Tática" }, { id: "dinheiro", icon: "Caixa" }] },
   { title: tk("fm.nav.team"), items: [{ id: "vestiario", icon: "Camisa" }] },
   { title: tk("rp.shell.career"), items: [{ id: "radar", icon: "Olheiro" }, { id: "jornada", icon: "Calendário" }, { id: "trofeus", icon: "MAJOR" }] },
-  { title: tk("fm.nav.world"), items: [{ id: "hltv", icon: "Rede", href: "hltv/noticias" }] },
+  { title: tk("fm.nav.world"), items: [{ id: "hltv", icon: "Rede", href: "draft5/noticias" }] },
 ];
 
 const STATUS: Record<S.SoloSquadStatus, TranslationKey> = {
@@ -53,8 +53,8 @@ export default function SoloNav({ s, page, counts, controls, profile, account }:
           <a href="#hub">{t("app.central")}</a>
           <a href="#perfil">{t("career.perfil")}</a>
           {account}
-          <a href="#hltv/noticias">{t("app.hltvVivo")}</a>
-          <a href="#hltv/hall">{t("app.hallDaFama")}</a>
+          <a href="#draft5/noticias">{t("app.hltvVivo")}</a>
+          <a href="#draft5/hall">{t("app.hallDaFama")}</a>
         </div>
       </details>
       <div className="fm-club pro-who" style={{ "--letters": s.player.nick.length } as CSSProperties}>

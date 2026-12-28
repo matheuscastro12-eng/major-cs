@@ -1,4 +1,5 @@
 // Troca de tela: de onde para onde a pessoa foi, e o movimento que conta isso.
+import { draft5Hash, legacyHash } from "../../../portalAddress";
 import { useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { ask, begin, flat, land, leave, paged, place, record, spot } from "./over";
@@ -26,7 +27,8 @@ const modeOf = (hash: string) => steps(hash)[0] ?? "";
 const onStage = ([mode, page]: string[]) => page === "partida" && mode !== "hltv";
 /** Movimento de um endereço a outro, sem saber do histórico. */
 export function moveOf(order: Order, from: string, to: string): Move {
-  const a = steps(from), b = steps(to);
+  // A ordem das telas conhece o portal pelo nome de dentro, hltv: com draft5 ele deixaria de ser vizinho das outras abas.
+  const a = steps(legacyHash(from)), b = steps(legacyHash(to));
   if (onStage(a) || onStage(b)) return "scene";
   if (modeOf(from) !== modeOf(to)) return floor(modeOf(to)) >= floor(modeOf(from)) ? "in" : "out";
   for (let i = 1; i < 4; i++) {
@@ -198,6 +200,8 @@ let rules: Over = {};
  * `menu`: troca de página como o menu, sem deixar caminho de volta no alto. `whole`: abre como página, ainda que coubesse por cima.
  */
 export function go(to: string, also?: () => void, { instead = false, menu = false, whole = false } = {}) {
+  // Link antigo do portal vale pelo novo já aqui: as comparações abaixo são com o endereço que está na barra.
+  to = draft5Hash(to);
   if (!turn) {
     also?.();
     location.hash = to;

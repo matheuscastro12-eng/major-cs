@@ -7,6 +7,7 @@ import { sendTrouble } from './v3/components/report/sendTrouble.ts'
 import { openLocale } from './v3/i18n/core.ts'
 import App from './App.tsx'
 import { movedTo } from './oldAddress.ts'
+import { showDraft5Address } from './portalAddress.ts'
 import Opened from './Opened.tsx'
 
 const DesktopLauncherGate = lazy(() => import('./desktop/DesktopLauncherGate.tsx'))
@@ -15,6 +16,9 @@ const AdminCrmRoute = lazy(() => import('./desktop/AdminCrmRoute.tsx'))
 // Antes de qualquer tela ler o endereço.
 const moved = movedTo(location)
 if (moved) history.replaceState(null, '', moved)
+// Link antigo do portal, com hltv no endereço, abre o mesmo lugar com draft5.
+showDraft5Address()
+addEventListener('hashchange', showDraft5Address)
 
 const isAdminCrmRoute = /^\/admin(\/|$)/.test(location.pathname)
 

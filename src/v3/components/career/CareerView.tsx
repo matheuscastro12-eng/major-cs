@@ -60,7 +60,7 @@ export default function CareerView({ href, s, set, world, stops, halted }: {
         case "hltv":
           return sub === "celular"
             ? world.life && <PhonePanel life={world.life} focusId={item} />
-            : <div className="hl"><PortalItem world={world} base="#carreira/hltv/" section={sub} id={item} /></div>;
+            : <div className="hl"><PortalItem world={world} base="#carreira/draft5/" section={sub} id={item} /></div>;
         default:
           return null;
       }

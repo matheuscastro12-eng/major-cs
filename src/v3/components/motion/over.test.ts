@@ -1,3 +1,4 @@
+import { draft5Hash } from "../../../portalAddress";
 import { describe, expect, it } from "vitest";
 import { ask, flat, paged, read } from "./over";
 import type { Over, Spot } from "./over";
@@ -9,6 +10,7 @@ const rules: Over = {
   "carreira/inbox": "away",
   "carreira/mercado": (id) => (id.startsWith("mesa-") ? null : "any"),
   "carreira/hltv": (id) => (id.startsWith("celular") ? "only" : null),
+  "carreira/draft5": (id) => (id.startsWith("celular") ? "only" : null),
 };
 const hub = flat("#carreira/hub"),
   none = flat("");
@@ -18,12 +20,12 @@ const mark = ({ page, from, depth, up }: Spot) => ({ rtm: { page, from, depth, u
 describe("o que abre por cima da página", () => {
   it("ver um item, de outra tela do mesmo modo, não tira a pessoa de onde está", () => {
     for (const to of ["#carreira/torneio/blast", "#carreira/elenco/p1", "#carreira/inbox/m1", "#carreira/mercado/zywoo", "#carreira/hltv/celular"])
-      expect(ask(rules, hub, to), to).toEqual({ page: "#carreira/hub", over: to, from: "", depth: 1, up: null });
+      expect(ask(rules, hub, to), to).toEqual({ page: "#carreira/hub", over: draft5Hash(to), from: "", depth: 1, up: null });
   });
 
   it("a página inteira continua página", () => {
     for (const to of ["#carreira/elenco", "#carreira/inbox", "#carreira/hltv/ranking", "#carreira/mercado/mesa-3", "#carreira/diretoria", "#hub"])
-      expect(ask(rules, hub, to, true), to).toEqual(flat(to));
+      expect(ask(rules, hub, to, true), to).toEqual(flat(draft5Hash(to)));
   });
 
   it("na própria lista, a carta se mostra ao lado; o jogador, por cima", () => {
@@ -76,10 +78,10 @@ describe("o que abre por cima da página", () => {
 
   it("o HLTV aberto da Central conta a carreira: o que ele abre nela volta até ele", () => {
     const portal = flat("#hltv/partidas"),
-      up = { to: "#hltv/partidas", steps: 1 };
+      up = { to: "#draft5/partidas", steps: 1 };
     expect(ask(OVER, portal, "#carreira/torneio/blast")).toEqual(flat("#carreira/torneio/blast", up));
     // A página de um jogo do HLTV não é a partida: dela também se volta.
-    expect(ask(OVER, flat("#hltv/partida/m1"), "#carreira/resultado/m1").up).toEqual({ to: "#hltv/partida/m1", steps: 1 });
+    expect(ask(OVER, flat("#hltv/partida/m1"), "#carreira/resultado/m1").up).toEqual({ to: "#draft5/partida/m1", steps: 1 });
     // A ficha abre por cima do Elenco, e é o Elenco que tem a volta.
     expect(ask(OVER, portal, "#carreira/elenco/p1")).toEqual({ page: "#carreira/elenco", over: "#carreira/elenco/p1", from: "", depth: 1, up });
     // Pelo menu, à partida ou à Central, não há volta.
@@ -129,17 +131,17 @@ describe("o que abre por cima da página", () => {
         story = ask(OVER, front, base + "noticia/a1"),
         team = ask(OVER, story, base + "time/furia"),
         rival = ask(OVER, team, base + "time/navi");
-      expect(story).toEqual(flat(base + "noticia/a1", { to: base + "noticias", steps: 1 }));
-      expect(team.up).toEqual({ to: base + "noticia/a1", steps: 1 });
+      expect(story).toEqual(flat(draft5Hash(base + "noticia/a1"), { to: draft5Hash(base + "noticias"), steps: 1 }));
+      expect(team.up).toEqual({ to: draft5Hash(base + "noticia/a1"), steps: 1 });
       // De um time a outro também se entra: é outro assunto.
-      expect(rival.up).toEqual({ to: base + "time/furia", steps: 1 });
+      expect(rival.up).toEqual({ to: draft5Hash(base + "time/furia"), steps: 1 });
       // "Ver os 40" leva a outra seção. A aba dela, no alto, é menu.
-      expect(ask(OVER, front, base + "ranking").up).toEqual({ to: base + "noticias", steps: 1 });
+      expect(ask(OVER, front, base + "ranking").up).toEqual({ to: draft5Hash(base + "noticias"), steps: 1 });
       expect(ask(OVER, front, base + "ranking", true).up).toBe(null);
       // Outra semana ou outra ordem da mesma seção não muda de onde se veio, nem pela faixa de semanas, que é um menu.
       const matches = ask(OVER, front, base + "partidas/3");
       for (const menu of [false, true]) {
-        expect(ask(OVER, matches, base + "partidas/4", menu).up).toEqual({ to: base + "noticias", steps: 2 });
+        expect(ask(OVER, matches, base + "partidas/4", menu).up).toEqual({ to: draft5Hash(base + "noticias"), steps: 2 });
         expect(ask(OVER, flat(base + "partidas/3"), base + "partidas/4", menu).up).toBe(null);
       }
       expect(ask(OVER, story, base + "ranking", true).up).toBe(null);
@@ -148,8 +150,8 @@ describe("o que abre por cima da página", () => {
 
   it("no Solo e no Ultimate, que não têm gaveta, o assunto é página e a volta diz de onde se veio", () => {
     for (const [from, to] of [["#solo/hub", "#solo/hltv/noticia/a1"], ["#solo/hub", "#solo/jornada"], ["#ut/elenco", "#ut/packs"], ["#ut/totw", "#ut/mercado"]]) {
-      expect(ask(OVER, flat(from), to)).toEqual(flat(to, { to: from, steps: 1 }));
-      expect(ask(OVER, flat(from), to, true)).toEqual(flat(to));
+      expect(ask(OVER, flat(from), to)).toEqual(flat(draft5Hash(to), { to: from, steps: 1 }));
+      expect(ask(OVER, flat(from), to, true)).toEqual(flat(draft5Hash(to)));
     }
   });
 });

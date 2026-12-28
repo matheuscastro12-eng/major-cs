@@ -69,8 +69,8 @@ export default function ProfileScreen({
         </details>
       </section>
       <div className="flex">
-        <a href="#hltv/noticias">{t("app.hltvVivo")}</a>
-        <a href="#hltv/hall">{t("app.hallDaFama")}</a>
+        <a href="#draft5/noticias">{t("app.hltvVivo")}</a>
+        <a href="#draft5/hall">{t("app.hallDaFama")}</a>
         <a href="#hub">{t(oneMode ? "app.central" : "hub.modosDeJogo")}</a>
       </div>
       <h2 className="division">{t("profile.salaDeTrofeus")}{" "}<small>{t("profile.conquistas", { count: Object.keys(p.achievements).length, count2: shown.length })}</small>

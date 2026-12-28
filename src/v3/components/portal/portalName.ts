@@ -35,6 +35,6 @@ export function portalName({ hltv, desk, player, clubs }: Named, section: string
 }
 /** O mesmo, a partir do endereço inteiro, para os modos em que ele não passa por `parseFmHash`. */
 export function portalNameAt(world: Named, href: string): string {
-  const [section, id = ""] = (href.split("hltv/")[1] ?? "").split("/");
+  const [section, id = ""] = (href.split(/(?:hltv|draft5)\//)[1] ?? "").split("/");
   return portalName(world, section, decoded(id));
 }
