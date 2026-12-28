@@ -14,7 +14,7 @@ import Foil from "./Foil";
 import Fresh from "./Fresh";
 import { Reading, StyleEdge } from "./MatchRead";
 import { hydrateUtStateFromServer, isUtAuthenticated, syncUtClubClaimReward, syncUtClubRollDraft, syncUtClubStartDraft, syncUtClubStartWeekend, type ServerClubSnapshot } from "../../engine/ut/clubSync";
-import { runAuthoritativeAction } from "./serverAction";
+import { runAuthoritativeAction, type quickBattleOnServer } from "./serverAction";
 import { hasUtWsServer } from "../../engine/ut/onlineClient";
 import { OnlineMatchRoom } from "./RivalsPanel";
 import SwissPanel from "./SwissPanel";
@@ -82,9 +82,13 @@ export function MatchButtons({
   rival,
   create,
   play,
+  onServer,
+  onSync,
 }: MatchProps & Pick<Parameters<typeof PlayButton>[0], "rival" | "create"> & {
   map: Parameters<typeof loadMapMeta>[0];
   play: (meta: Awaited<ReturnType<typeof loadMapMeta>>) => U.UtMatchResult;
+  /** Com conta: o servidor joga, paga e só então responde. Sem isto, a simulação é local. */
+  onServer?: () => ReturnType<typeof quickBattleOnServer>;
 }) {
   const { t } = useI18n();
   const [busy, setBusy] = useState(false),
@@ -95,9 +99,20 @@ export function MatchButtons({
   async function quick() {
     setBusy(true);
     try {
-      const meta = await loadMapMeta(map);
-      if (!still()) return;
-      const result = play(meta);
+      let result: U.UtMatchResult;
+      if (onServer && isUtAuthenticated()) {
+        const paid = await onServer();
+        if (!still()) {
+          // A tela mudou enquanto o servidor jogava: o prêmio já é do clube, só não há recibo.
+          if (paid.club) onSync?.(paid.club);
+          return;
+        }
+        result = paid.result;
+      } else {
+        const meta = await loadMapMeta(map);
+        if (!still()) return;
+        result = play(meta);
+      }
       run(result);
       const profile =
         result.record && U.toProfileMatch(result.state, result.record.id);

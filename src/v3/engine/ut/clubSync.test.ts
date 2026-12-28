@@ -1,10 +1,12 @@
 // Squad Battles com conta: a sessão que o servidor exige chega junto do placar, por qualquer caminho até a partida.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { squadBattleOf, syncUtClubRecordSquadBattle, syncUtClubStartSquadBattle } from './clubSync.ts';
+import { reportOf } from './battleReport.testkit.ts';
+import { flushSquadBattles, squadBattleOf, syncUtClubQuickBattle, syncUtClubRecordSquadBattle, syncUtClubStartSquadBattle } from './clubSync.ts';
 import { createFeaturedMatch, createSquadBattleMatch, createUtState, getFeaturedSquads, totwBattle, weekOf } from './utEngine.ts';
 
-vi.mock('../../../state/account.ts', () => ({ getToken: () => 'conta' }));
+vi.mock('../../../state/account.ts', () => ({ getToken: () => 'conta', readCachedAccount: () => ({ email: account }) }));
 
+let account = 'a@rtm.test';
 const NOW = Date.UTC(2026, 11, 28, 12);
 const MIN = 10_000, COOLDOWN = 20_000;
 
@@ -12,32 +14,43 @@ const MIN = 10_000, COOLDOWN = 20_000;
 function fakeServer() {
   let session: { token: string; battleId: string; at: number } | null = null, last = -Infinity, serial = 0;
   const credited: string[] = [], actions: string[] = [];
-  const refuse = (code: string) => ({ ok: false, code, message: code });
-  const answer = (b: { action: string; battleId: string; sessionToken?: string }) => {
+  const refuse = (code: string, retryInMs?: number) => ({ ok: false, code, message: code, retryInMs });
+  const paid = new Map<string, object>();
+  const answer = (b: { action: string; battleId: string; sessionToken?: string; requestId?: string }) => {
     actions.push(b.action);
     if (b.action === 'sb-start-match') {
       session = { token: `t${++serial}`, battleId: b.battleId, at: Date.now() };
       return { ok: true, club: {}, sessionToken: session.token };
     }
-    if (Date.now() - last < COOLDOWN) return refuse('SB_COOLDOWN');
+    if (b.action === 'sb-quick-match') {
+      if (!paid.has(b.requestId!)) credited.push(b.battleId);
+      paid.set(b.requestId!, { ok: true, club: { credited: credited.length } });
+      return paid.get(b.requestId!) as { ok: boolean };
+    }
+    if (Date.now() - last < COOLDOWN) return refuse('SB_COOLDOWN', last + COOLDOWN - Date.now());
     if (!session || session.token !== b.sessionToken) return refuse('SB_NO_SESSION');
     if (session.battleId !== b.battleId) return refuse('SB_SESSION_MISMATCH');
-    if (Date.now() - session.at < MIN) return refuse('SB_TOO_FAST');
+    if (Date.now() - session.at < MIN) return refuse('SB_TOO_FAST', session.at + MIN - Date.now());
     session = null;
     last = Date.now();
     credited.push(b.battleId);
     return { ok: true, club: {} };
   };
-  vi.stubGlobal('fetch', async (_: string, init: { body: string }) => {
+  const net = { up: true, loseReply: false, kept: [] as (boolean | undefined)[] };
+  vi.stubGlobal('fetch', async (_: string, init: { body: string; keepalive?: boolean }) => {
+    net.kept.push(init.keepalive);
+    if (!net.up) throw new TypeError('Failed to fetch');
     const json = answer(JSON.parse(init.body));
+    if (net.loseReply) throw new TypeError('Failed to fetch');
     return { ok: json.ok, json: async () => json };
   });
-  return { credited, actions, forget: () => { session = null; } };
+  return { credited, actions, net, forget: () => { session = null; } };
 }
 
-const score = { scoreUser: 13, scoreOpponent: 7, mapId: 'de_mirage' } as const;
+const score = { scoreUser: 13, scoreOpponent: 7, mapId: 'de_mirage', report: reportOf(13, 7, ['a', 'b', 'c', 'd', 'e']) } as const;
 
 beforeEach(() => {
+  account = 'a@rtm.test';
   vi.useFakeTimers({ now: NOW });
   const store = new Map<string, string>();
   vi.stubGlobal('localStorage', {
@@ -69,7 +82,7 @@ describe('registro no servidor', () => {
     expect(server.actions).toEqual(['sb-start-match', 'sb-record-match']);
   });
 
-  it('duas simulações rápidas seguidas são creditadas, uma depois da outra', async () => {
+  it('duas partidas seguidas são creditadas, uma depois da outra', async () => {
     const server = fakeServer();
     const both = Promise.all(['selecao-br', 'major-kings'].map((battleId) => syncUtClubRecordSquadBattle({ battleId, difficulty: 'PROFISSIONAL', isFeatured: true, ...score })));
     await vi.advanceTimersByTimeAsync(120_000);
@@ -84,5 +97,52 @@ describe('registro no servidor', () => {
     const done = syncUtClubRecordSquadBattle({ ...battle, ...score });
     await vi.advanceTimersByTimeAsync(60_000);
     expect((await done).ok).toBe(true);
+  });
+
+  it('aba fechada antes da resposta: a próxima entrada registra a partida que ficou, uma vez', async () => {
+    const server = fakeServer(), battle = { battleId: 'sb-0-3', mapId: 'de_mirage' } as const;
+    await syncUtClubStartSquadBattle(battle);
+    vi.setSystemTime(NOW + 60_000);
+    server.net.up = false;
+    const dead = syncUtClubRecordSquadBattle({ ...battle, ...score });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect((await dead).ok).toBe(false);
+    server.net.up = true;
+    expect(await flushSquadBattles()).toEqual({});
+    expect(server.credited).toEqual(['sb-0-3']);
+    expect(await flushSquadBattles()).toBeNull();
+  });
+});
+
+describe('simulação rápida', () => {
+  const battle = { battleId: 'selecao-br', difficulty: 'PROFISSIONAL', isFeatured: true, mapId: 'de_mirage' } as const;
+
+  it('é um pedido só, que sobrevive ao fechamento da aba, e não espera nada', async () => {
+    const server = fakeServer();
+    expect((await syncUtClubQuickBattle(battle)).ok).toBe(true);
+    expect(server.actions).toEqual(['sb-quick-match']);
+    expect(server.net.kept).toEqual([true]);
+    expect(await flushSquadBattles()).toBeNull();
+  });
+
+  it('resposta perdida: tentar de novo ou voltar depois usa a mesma chave e paga uma vez', async () => {
+    const server = fakeServer();
+    server.net.loseReply = true;
+    expect(await syncUtClubQuickBattle(battle)).toMatchObject({ ok: false, code: 'NETWORK' });
+    server.net.loseReply = false;
+    expect(await flushSquadBattles()).toEqual({ credited: 1 });
+    expect(server.credited).toEqual(['selecao-br']);
+  });
+
+  it('o que uma conta deixou pendente não vai pela outra', async () => {
+    const server = fakeServer();
+    server.net.up = false;
+    await syncUtClubQuickBattle(battle);
+    server.net.up = true;
+    account = 'b@rtm.test';
+    expect(await flushSquadBattles()).toBeNull();
+    expect(server.credited).toEqual([]);
+    account = 'a@rtm.test';
+    expect(await flushSquadBattles()).toEqual({ credited: 1 });
   });
 });

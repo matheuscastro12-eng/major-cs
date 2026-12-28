@@ -156,7 +156,9 @@ describe('E2E Road to Ultimate — anti-cheat, economia autoritativa e partida o
     // 3. Venda rápida: bloqueia carta titular e vende carta reserva.
     const failSell = await quickSellAuthoritativeCards(sql, email, [pulled.id]);
     expect(failSell.ok).toBe(false);
-    const benchCard = pack.club.ownedCards.find((c) => !replaced.includes(c.id))!;
+    const starter = pack.club.ownedCards.find((c) => c.untradeable && !replaced.includes(c.id))!;
+    expect(await quickSellAuthoritativeCards(sql, email, [starter.id])).toMatchObject({ ok: false, code: 'UNTRADEABLE' });
+    const benchCard = pack.cards.find((c) => !replaced.includes(c.id))!;
     const okSell = await quickSellAuthoritativeCards(sql, email, [benchCard.id]);
     expect(okSell.ok).toBe(true);
     if (okSell.ok) expect(okSell.coinsAwarded).toBeGreaterThan(0);

@@ -9,7 +9,7 @@ import SbcPanel from "./ut/SbcPanel";
 import { Draft, Major } from "./ut/CompetitivePanel";
 import { useEffect, useRef, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
-import { hydrateUtStateFromServer, syncUtClubBootstrap, syncUtClubLineup, type ServerClubSnapshot } from "../engine/ut/clubSync";
+import { flushSquadBattles, hydrateUtStateFromServer, syncUtClubBootstrap, syncUtClubLineup, type ServerClubSnapshot } from "../engine/ut/clubSync";
 import { hasUtWsServer } from "../engine/ut/onlineClient";
 import * as U from "../engine/ut/utEngine";
 import type { ProfileMatch } from "../engine/profile";
@@ -84,7 +84,10 @@ export default function UT({
     syncedClub.current = true;
     lastLineupKey.current = `${s.clubName}|${s.clubTag}|${s.coachId ?? ""}|${U.getActiveSquad(s).map((c) => c.id).join(",")}`;
     void syncUtClubBootstrap(s).then((snap) => {
-      if (snap) set((cur) => (cur ? hydrateUtStateFromServer(cur, snap) : cur));
+      if (!snap) return;
+      set((cur) => (cur ? hydrateUtStateFromServer(cur, snap) : cur));
+      // Partidas que a última visita mandou e não viu a resposta.
+      void flushSquadBattles().then((club) => club && set((cur) => (cur ? hydrateUtStateFromServer(cur, club) : cur)));
     });
   }, [s, set]);
   useEffect(() => {

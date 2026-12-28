@@ -26,12 +26,14 @@ import { starterCards, starterCores } from '../src/v3/engine/ut/starters.ts';
 import { getUtPack, rollPack } from '../src/v3/engine/ut/store.ts';
 import { swissWindow } from '../src/v3/engine/ut/swiss.ts';
 import { weekOf } from '../src/v3/engine/ut/totw.ts';
+import { coachesOf } from '../src/v3/engine/ut/coaching.ts';
 import type { UtCapsuleId } from '../src/v3/engine/ut/capsules.ts';
 import type { UtEquippedCosmetics } from '../src/v3/engine/ut/cosmetics.ts';
 import type { UtCard, UtDivision, UtMarket, UtPackId, UtSquadBattle } from '../src/v3/engine/ut/types.ts';
 import { WEEKEND_MAJOR_MATCHES, WEEKEND_QUALIFY_POINTS, weekendMajorTier } from '../src/v3/engine/ut/weekendMajor.ts';
 import { clubToUtState, executeAuthoritativeEconomyAction, utStateToClubPatch } from './ut-economy.ts';
 import { grantReward } from '../src/v3/engine/ut/rewards.ts';
+import type { SbLedger } from './ut-battles.ts';
 import type { RateSql } from './rate-limit.ts';
 import { sessionEmail } from './session.js';
 
@@ -96,7 +98,7 @@ export interface ServerProgressionState {
   unopenedPacks?: Partial<Record<UtPackId, number>>;
 }
 
-export interface ServerEconomyState {
+export interface ServerEconomyState extends SbLedger {
   market?: UtMarket;
   completedSbcs?: Record<string, number>;
   unopenedCapsules?: Partial<Record<UtCapsuleId, number>>;
@@ -117,16 +119,8 @@ export interface ServerEconomyState {
   nextSerial?: number;
   firstPack?: boolean;
   record?: { wins: number; losses: number };
-  sbDailyCount?: { day: string; count: number; lastAt: number };
-  activeSbSession?: {
-    token: string;
-    battleId: string;
-    isFeatured: boolean;
-    isTotw: boolean;
-    difficulty?: string;
-    mapId: string;
-    startedAt: number;
-  } | null;
+  /** Partidas juntos de cada dupla, para o entrosamento da simulação no servidor. */
+  pairGames?: Record<string, number>;
 }
 
 export interface AuthoritativeClubSnapshot {
@@ -208,7 +202,7 @@ export function reconstructOwnedCard(record: OwnedCardRecord): UtCard | null {
   const withId: UtCard = {
     ...base,
     id: typeof record.id === 'string' && record.id.length <= MAX_CARD_ID ? record.id : base.id,
-    ...(record.untradeable ? { untradeable: true } : {}),
+    ...(record.untradeable ? { untradeable: true, quickSellCoins: 0 } : {}),
   };
   if (!record.evo) return withId;
   const applied = applyEvoToCard(withId, record.evo);
@@ -364,12 +358,12 @@ function generateServerStarterKit(): { ownedCards: OwnedCardRecord[]; activeSqua
   if (!core) {
     const fallback = PLAYER_ROLES.map((role, i) => {
       const tpl = UT_CARD_CATALOG.find((c) => c.rarity === 'BASE' && c.role === role && c.overall <= MAX_STARTER_OVR)!;
-      return { id: `${tpl.templateId}~s${i + 1}`, templateId: tpl.templateId };
+      return { id: `${tpl.templateId}~s${i + 1}`, templateId: tpl.templateId, untradeable: true };
     });
     return { ownedCards: fallback, activeSquad: fallback.map((c) => c.id), coachId: null };
   }
   const templates = starterCards(core, rng);
-  const ownedCards = templates.map((t, i) => ({ id: `${t.templateId}~s${i + 1}`, templateId: t.templateId }));
+  const ownedCards = templates.map((t, i) => ({ id: `${t.templateId}~s${i + 1}`, templateId: t.templateId, untradeable: true }));
   return { ownedCards, activeSquad: ownedCards.slice(0, 5).map((c) => c.id), coachId: core.coach.id };
 }
 
@@ -395,7 +389,7 @@ function sanitizeStarterOwnedCards(input: unknown): OwnedCardRecord[] {
     seen.add(id);
     seenPlayers.add(card.playerId);
     // No bootstrap inicial nenhuma EVO vem pronta do cliente: EVOs só avançam no servidor.
-    out.push({ id, templateId });
+    out.push({ id, templateId, untradeable: true });
   }
   return out;
 }
@@ -424,7 +418,7 @@ export async function bootstrapAuthoritativeClub(
     : STARTER_COINS_CAP;
 
   let ownedCards = sanitizeStarterOwnedCards(input.ownedCards);
-  let coachId = findCoach(typeof input.coachId === 'string' ? input.coachId : null)?.id ?? null;
+  let coachId = coachFor(input.coachId, {});
   let activeSquad: string[];
 
   if (ownedCards.length < 5) {
@@ -450,23 +444,14 @@ export async function bootstrapAuthoritativeClub(
   return loaded;
 }
 
-/** Atualiza apenas metadados e a escalação titular usando exclusivamente cartas que pertencem à conta no Postgres. */
-export async function updateAuthoritativeLineup(
-  sql: RateSql,
-  email: string,
-  input: { clubName?: unknown; clubTag?: unknown; coachId?: unknown; activeSquad: unknown },
-  now = Date.now(),
-): Promise<{ ok: true; club: AuthoritativeClubSnapshot } | { ok: false; code: string; message: string }> {
-  const club = await loadAuthoritativeClub(sql, email);
-  if (!club) return { ok: false, code: 'NO_CLUB', message: 'Clube ainda não inicializado nesta conta.' };
-  if (!Array.isArray(input.activeSquad) || input.activeSquad.length !== 5) {
-    return { ok: false, code: 'BAD_SQUAD', message: 'O quinteto titular precisa de exatamente 5 cartas.' };
-  }
+/** Cinco cartas do clube que formam um quinteto válido, ou o motivo da recusa. Aceita o id da carta ou o do modelo dela. */
+export function pickSquad(club: Pick<AuthoritativeClubSnapshot, 'ownedCards'>, wanted: unknown): { ok: true; ids: string[] } | { ok: false; code: string; message: string } {
+  if (!Array.isArray(wanted) || wanted.length !== 5) return { ok: false, code: 'BAD_SQUAD', message: 'O quinteto titular precisa de exatamente 5 cartas.' };
   const byId = new Map(club.ownedCards.map((c) => [c.id, c]));
   const byTemplate = new Map(club.ownedCards.map((c) => [c.templateId, c]));
   const picked: UtCard[] = [];
   const ids: string[] = [];
-  for (const rawId of input.activeSquad) {
+  for (const rawId of wanted) {
     if (typeof rawId !== 'string') return { ok: false, code: 'BAD_SQUAD', message: 'Carta inválida no quinteto.' };
     const record = byId.get(rawId) ?? byTemplate.get(baseTemplateOf(rawId));
     if (!record) return { ok: false, code: 'UNOWNED_CARD', message: 'Elenco recusado: há carta que não pertence ao clube desta conta.' };
@@ -476,11 +461,29 @@ export async function updateAuthoritativeLineup(
     ids.push(record.id);
   }
   const problem = squadProblem(picked);
-  if (problem) return { ok: false, code: 'BAD_SQUAD', message: problem };
+  return problem ? { ok: false, code: 'BAD_SQUAD', message: problem } : { ok: true, ids };
+}
+
+/** O técnico pedido, se o clube pode usá-lo: os especiais só assinam por DME. */
+const coachFor = (coachId: unknown, eco: ServerEconomyState): string | null =>
+  coachesOf(eco).find((c) => c.id === coachId)?.id ?? null;
+
+/** Atualiza apenas metadados e a escalação titular usando exclusivamente cartas que pertencem à conta no Postgres. */
+export async function updateAuthoritativeLineup(
+  sql: RateSql,
+  email: string,
+  input: { clubName?: unknown; clubTag?: unknown; coachId?: unknown; activeSquad: unknown },
+  now = Date.now(),
+): Promise<{ ok: true; club: AuthoritativeClubSnapshot } | { ok: false; code: string; message: string }> {
+  const club = await loadAuthoritativeClub(sql, email);
+  if (!club) return { ok: false, code: 'NO_CLUB', message: 'Clube ainda não inicializado nesta conta.' };
+  const squad = pickSquad(club, input.activeSquad);
+  if (!squad.ok) return squad;
+  const { ids } = squad;
 
   const clubName = cleanText(input.clubName, 24) || club.clubName;
   const clubTag = cleanText(input.clubTag, 5).toUpperCase() || club.clubTag;
-  const coachId = input.coachId === undefined ? club.coachId : (findCoach(typeof input.coachId === 'string' ? input.coachId : null)?.id ?? null);
+  const coachId = input.coachId === undefined ? club.coachId : coachFor(input.coachId, club.economyState);
 
   const prog = normalizeProgression(club.progressionState, now);
   prog.dailyProgress.clubAction = (prog.dailyProgress.clubAction ?? 0) + 1;
@@ -714,6 +717,7 @@ export async function quickSellAuthoritativeCards(
       if (activeSet.has(record.id)) {
         return { ok: false, code: 'IN_ACTIVE_SQUAD', message: 'Tire a carta do quinteto titular antes de vendê-la.' };
       }
+      if (record.untradeable) return { ok: false, code: 'UNTRADEABLE', message: 'Carta intransferível não vira moeda.' };
       const card = reconstructOwnedCard(record);
       if (card) coinsAwarded += card.quickSellCoins;
       soldCount += 1;
@@ -829,7 +833,7 @@ export async function claimAuthoritativeReward(
                  weekend_state = ${JSON.stringify(weekendState)}::jsonb,
                  version = version + 1,
                  updated_at = now()
-           WHERE email = ${email}
+           WHERE email = ${email} AND version = ${club.version}
            RETURNING *`
       : await sql`
           UPDATE rtm_ult_clubs

@@ -418,6 +418,10 @@ const levelOf = (difficulty: UtDifficulty) => SQUAD_BATTLE_LEVELS.find((l) => l.
 /** Pontos na liga semanal por uma vitória de 13 a 7. O placar de verdade muda a conta. */
 export const squadBattleLeaguePoints = (difficulty: UtDifficulty): number => featuredPoints(true, 13, 7, levelOf(difficulty).multiplier);
 
+/** Moedas da batalha. Derrota rende uma parte, maior com o placar apertado. O servidor paga pela mesma conta. */
+export const squadBattleCoins = (rewardCoins: number, won: boolean, scoreUser: number): number =>
+  (won ? rewardCoins : Math.round((rewardCoins * (0.15 + scoreUser * 0.02)) / 10) * 10);
+
 const battleMatchId = (state: UtState, battleId: string) => `ut-${state.seed}-${battleId}`;
 
 /** O elenco da batalha como adversário de uma partida na tela. */
@@ -456,7 +460,7 @@ export function finishSquadBattle(state: UtState, match: LiveMatchState, now = D
   if (!battle || battle.result || !match.finished) return refuseMatch(state, 'Esta partida não vale recompensa.');
   const won = match.winner === 'USER';
   const settled = settleUtMatch(state, match, 'SQUAD_BATTLE', {
-    coins: won ? battle.rewardCoins : Math.round((battle.rewardCoins * (0.15 + getUserScore(match) * 0.02)) / 10) * 10, points: won ? battle.rewardPoints : 1,
+    coins: squadBattleCoins(battle.rewardCoins, won, getUserScore(match)), points: won ? battle.rewardPoints : 1,
   }, now);
   const isTotw = battle.id.startsWith('totw-');
   // O desafio da Seleção tem prêmio próprio e fica fora da liga.

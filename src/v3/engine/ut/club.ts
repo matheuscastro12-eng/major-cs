@@ -12,7 +12,7 @@ import { recordObjectiveMatch } from './objectives.ts';
 import { recordPassMatch } from './seasonPass.ts';
 import type { UtCard, UtDivision, UtMatchRecord, UtState } from './types.ts';
 
-const HISTORY_LIMIT = 60;
+export const HISTORY_LIMIT = 60;
 
 /** Os titulares, na ordem IGL, AWP, ENTRY, LURKER, ANCHOR. Vaga vazia fica de fora. */
 export const getActiveSquad = (state: UtState): UtCard[] =>

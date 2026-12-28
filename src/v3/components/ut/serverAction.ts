@@ -5,10 +5,15 @@ import {
   syncUtClubClaimRivalsCheckpoint,
   syncUtClubClaimRivalsWeekly,
   syncUtClubPassClaimAll,
+  syncUtClubQuickBattle,
   isUtAuthenticated,
   type ClubActionResponse,
   type ServerClubSnapshot,
 } from "../../engine/ut/clubSync";
+import { HISTORY_LIMIT } from "../../engine/ut/club";
+import { evoUpgradeMessage } from "../../engine/ut/cardEvo";
+import { logMatch } from "../../engine/ut/cardLog";
+import type { UtMatchResult } from "../../engine/ut/matchFlow";
 import type { UtCard, UtResult, UtState } from "../../engine/ut/types";
 import type { Run } from "./adapters";
 
@@ -85,4 +90,23 @@ export async function claimDueAuthoritative(
     return r.ok;
   }
   return runAuthoritativeAction(s, run, onSync, { local: () => H.claimDue(s, due), server: () => call });
+}
+
+/** Simulação rápida no servidor, no formato do recibo. Recusada, o clube fica como estava e a tela diz o motivo. */
+export async function quickBattleOnServer(
+  s: UtState,
+  input: Parameters<typeof syncUtClubQuickBattle>[0],
+): Promise<{ result: UtMatchResult; club: ServerClubSnapshot | null }> {
+  const res = await syncUtClubQuickBattle(input);
+  if (!res.ok || !res.battle) return { club: null, result: { state: s, ok: false, message: res.ok ? (res.message ?? "") : res.error, record: null, upgrades: [] } };
+  const { record, lines, upgrades, moment } = res.battle,
+    next = hydrateUtStateFromServer(s, res.club);
+  return {
+    club: res.club,
+    result: {
+      ok: true, record, upgrades, moment,
+      state: { ...next, clubCards: logMatch(next.clubCards, record, lines), history: [record, ...next.history.filter((h) => h.id !== record.id)].slice(0, HISTORY_LIMIT) },
+      message: [res.message ?? "", ...upgrades.map(evoUpgradeMessage)].join(" ").trim(),
+    },
+  };
 }

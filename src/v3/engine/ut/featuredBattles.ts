@@ -168,8 +168,8 @@ function payWeek(state: UtState, w: SquadBattlesWeek, now: number) {
   return { position, tier, ...grantReward(state, tier.reward, `sb-${w.week}`, now) };
 }
 
-/** Semana nova: o prêmio esquecido da passada entra no clube. */
-function roll(state: UtState, now: number): UtState {
+/** Semana nova: o prêmio esquecido da passada entra no clube. Na mesma semana, só garante que a rotação está no save. */
+export function enterBattlesWeek(state: UtState, now: number): UtState {
   const old = state.featuredBattles;
   const paid = old && old.week !== weekOf(now) && !old.claimed && old.points > 0 ? payWeek(state, old, now).state : state;
   return { ...paid, featuredBattles: getSquadBattlesWeek(state, now) };
@@ -177,7 +177,7 @@ function roll(state: UtState, now: number): UtState {
 
 /** Os quatro adversários calibrados pontuam na mesma liga dos elencos em destaque. */
 export function addSquadBattlePoints(state: UtState, points: number, won: boolean, now: number): UtState {
-  const rolled = roll(state, now);
+  const rolled = enterBattlesWeek(state, now);
   const w = rolled.featuredBattles!;
   return { ...rolled, featuredBattles: { ...w, points: w.points + points, wins: w.wins + Number(won), losses: w.losses + Number(!won) } };
 }
@@ -189,7 +189,7 @@ export function refreshFeaturedSquads(state: UtState, now = Date.now()): UtResul
   if (!spent && w.day === dayOf(now)) return { state, ok: false, message: 'Jogue os quatro elencos ou volte amanhã.' };
   const rotation = w.rotation + 1;
   return {
-    state: { ...roll(state, now), featuredBattles: { ...w, rotation, day: dayOf(now), squadIds: rotate(state, w.week, rotation), played: {} } }, ok: true, message: 'Novos elencos em destaque.',
+    state: { ...enterBattlesWeek(state, now), featuredBattles: { ...w, rotation, day: dayOf(now), squadIds: rotate(state, w.week, rotation), played: {} } }, ok: true, message: 'Novos elencos em destaque.',
   };
 }
 
@@ -233,8 +233,8 @@ export function finishFeaturedMatch(state: UtState, match: LiveMatchState, now =
   const next: SquadBattlesWeek = {
     ...w, points: w.points + points, wins: w.wins + Number(won), losses: w.losses + Number(!won), played: { ...w.played, [squadId]: { difficulty: info.id, won, points } },
   };
-  // Se a semana virou no meio, roll paga a antiga já com esta partida na próxima ação.
-  const base = w.week === state.featuredBattles?.week ? settled.state : roll(settled.state, now);
+  // Se a semana virou no meio, enterBattlesWeek paga a antiga já com esta partida na próxima ação.
+  const base = w.week === state.featuredBattles?.week ? settled.state : enterBattlesWeek(settled.state, now);
   return { ...settled, state: { ...base, featuredBattles: next }, message: `${settled.message} ${points.toLocaleString('pt-BR')} pontos no ranking.` };
 }
 

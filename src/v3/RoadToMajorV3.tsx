@@ -8,6 +8,7 @@ import * as P from "./engine/profile";
 import * as F from "./engine/career/fmCareer";
 import * as S from "./engine/solo/soloCareer";
 import * as U from "./engine/ut/utEngine";
+import { battleReport } from "./engine/ut/battleReport";
 import { hydrateUtStateFromServer, isUtAuthenticated, squadBattleOf, syncUtClubRecordSquadBattle, syncUtClubStartSquadBattle } from "./engine/ut/clubSync";
 import { computeHltvPostMatchSummary } from "./engine/liveMatch";
 import { VENUE_THEMES } from "./data/tournaments";
@@ -148,11 +149,12 @@ function Game() {
   )?.liveMatch;
   // Squad Battles abre a sessão no servidor aqui, no único ponto por onde passa toda partida: Casa, Jogar, lista e Seleção da Semana.
   const battleAt = mode === "ut" && match && !match.finished ? match.id : null,
-    battleMap = match?.mapId;
+    battleMap = match?.mapId,
+    battleSquad = battleAt && u ? U.getActiveSquad(u).map((c) => c.id).join(",") : "";
   useEffect(() => {
     const battle = battleAt && squadBattleOf(battleAt);
-    if (battle && battleMap && isUtAuthenticated()) void syncUtClubStartSquadBattle({ ...battle, mapId: battleMap });
-  }, [battleAt, battleMap]);
+    if (battle && battleMap && isUtAuthenticated()) void syncUtClubStartSquadBattle({ ...battle, mapId: battleMap, activeSquad: battleSquad.split(",") });
+  }, [battleAt, battleMap, battleSquad]);
   // De onde a pessoa foi entrar na conta: é para lá que ela volta.
   const carded = useCard((c) => c.from),
     [stop, stopAt] = useState(() => carded ?? "#hub"),
@@ -327,6 +329,7 @@ function Game() {
             scoreUser: done.record.scoreUser,
             scoreOpponent: done.record.scoreOpponent,
             mapId: done.record.mapId,
+            report: battleReport(m),
           }).then((srv) => {
             if (srv.ok) ut((cur) => (cur ? hydrateUtStateFromServer(cur, srv.club) : cur));
           });

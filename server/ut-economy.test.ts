@@ -5,6 +5,7 @@ import type { PGlite } from '@electric-sql/pglite';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { EVO_TRACKS } from '../src/v3/engine/ut/cardEvo.ts';
 import { UT_CARD_CATALOG } from '../src/v3/engine/ut/cards.ts';
+import { reportOf } from '../src/v3/engine/ut/battleReport.testkit.ts';
 import { hydrateUtStateFromServer } from '../src/v3/engine/ut/clubSync.ts';
 import { UT_CAPSULE_CATALOG } from '../src/v3/engine/ut/capsules.ts';
 import { UT_COSMETICS } from '../src/v3/engine/ut/cosmetics.ts';
@@ -18,6 +19,7 @@ import { WEEKEND_QUALIFY_POINTS } from '../src/v3/engine/ut/weekendMajor.ts';
 import { openDb } from './pglite.testkit.ts';
 import type { RateSql } from './rate-limit.ts';
 import { issueAccountToken } from './session.js';
+import { SB_COOLDOWN_MS, SB_DAILY_CAP } from './ut-battles.ts';
 import {
   bootstrapAuthoritativeClub,
   claimAllAuthoritativeObjectives,
@@ -31,8 +33,6 @@ import {
 import {
   clubToUtState,
   executeAuthoritativeEconomyAction,
-  SB_COOLDOWN_MS,
-  SB_DAILY_CAP,
 } from './ut-economy.ts';
 
 const LIMIT = 120_000;
@@ -105,6 +105,7 @@ describe('economia e progressão autoritativas do Road to Ultimate', () => {
       mapId: 'de_mirage',
       isFeatured: true,
       sessionToken: sbToken1,
+      report: reportOf(13, 7, loaded.activeSquad),
     }, FRIDAY + 30_000);
     expect(sbRes.ok).toBe(true);
 
@@ -262,6 +263,7 @@ describe('economia e progressão autoritativas do Road to Ultimate', () => {
       mapId: 'de_mirage',
       isFeatured: true,
       sessionToken: sbTok,
+      report: reportOf(13, 6, clubForSb.activeSquad),
     }, FRIDAY + 14_000);
     expect(instantWin.ok).toBe(false);
     if (!instantWin.ok) expect(instantWin.code).toBe('SB_TOO_FAST');
@@ -275,6 +277,7 @@ describe('economia e progressão autoritativas do Road to Ultimate', () => {
       mapId: 'de_mirage',
       isFeatured: true,
       sessionToken: sbTok,
+      report: reportOf(13, 6, clubForSb.activeSquad),
     }, FRIDAY + 25_000);
     expect(badScore.ok).toBe(false);
     if (!badScore.ok) expect(badScore.code).toBe('BAD_SCORE');
@@ -289,19 +292,21 @@ describe('economia e progressão autoritativas do Road to Ultimate', () => {
       mapId: 'de_mirage',
       isFeatured: true,
       sessionToken: sbTok,
-    }, FRIDAY + 25_000);
+      report: reportOf(13, 6, clubForSb.activeSquad),
+    }, FRIDAY + 35_000);
     expect(okSb.ok).toBe(true);
     if (okSb.ok) expect(okSb.club.economyState.featuredBattles?.played[sbSquads[0].id]).toMatchObject({ difficulty: 'PROFISSIONAL', won: true });
 
     // Cooldown bloqueia registro imediato (< SB_COOLDOWN_MS)
+    const second = { battleId: sbSquads[1].id, difficulty: 'PROFISSIONAL', mapId: 'de_nuke', isFeatured: true };
+    const sbStart2 = await executeAuthoritativeEconomyAction(sql, email, 'sb-start-match', second, FRIDAY + 35_000);
     const tooFast = await executeAuthoritativeEconomyAction(sql, email, 'sb-record-match', {
-      battleId: sbSquads[1].id,
-      difficulty: 'PROFISSIONAL',
+      ...second,
       scoreUser: 13,
-      scoreOpponent: 8,
-      mapId: 'de_nuke',
-      isFeatured: true,
-    }, FRIDAY + 25_000 + SB_COOLDOWN_MS - 1_000);
+      scoreOpponent: 0,
+      sessionToken: sbStart2.ok ? sbStart2.sessionToken : undefined,
+      report: reportOf(13, 0, clubForSb.activeSquad),
+    }, FRIDAY + 35_000 + SB_COOLDOWN_MS - 1_000);
     expect(tooFast.ok).toBe(false);
     if (!tooFast.ok) expect(tooFast.code).toBe('SB_COOLDOWN');
 

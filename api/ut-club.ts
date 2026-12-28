@@ -19,7 +19,7 @@ import {
   startAuthoritativeDraft,
   updateAuthoritativeLineup,
 } from '../server/ut-club.ts';
-import { executeAuthoritativeEconomyAction } from '../server/ut-economy.ts';
+import { executeAuthoritativeEconomyAction, publishBattles } from '../server/ut-economy.ts';
 
 interface Res {
   status: (code: number) => { json: (body: unknown) => void };
@@ -49,6 +49,8 @@ const ECONOMY_ACTIONS = new Set([
   'pass-claim-all',
   'sb-start-match',
   'sb-record-match',
+  'sb-quick-match',
+  'sb-refresh-battles',
   'sb-claim-reward',
   'sb-refresh-featured',
   'sb-set-difficulty',
@@ -93,7 +95,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
         ownedCards: body.ownedCards,
         activeSquad: body.activeSquad,
       });
-      return res.status(200).json({ ok: true, club });
+      return res.status(200).json({ ok: true, club: await publishBattles(sql, club) });
     }
     if (action === 'set-lineup') {
       const result = await updateAuthoritativeLineup(sql, email, {

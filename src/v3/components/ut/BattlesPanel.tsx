@@ -1,5 +1,5 @@
-import { runAuthoritativeAction } from "./serverAction";
-import { hydrateUtStateFromServer, isUtAuthenticated, syncUtClubClaimSquadBattlesReward, syncUtClubRecordSquadBattle, syncUtClubRefreshFeaturedSquads, syncUtClubSetSquadBattleDifficulty } from "../../engine/ut/clubSync";
+import { quickBattleOnServer, runAuthoritativeAction } from "./serverAction";
+import { syncUtClubClaimSquadBattlesReward, syncUtClubRefreshBattles, syncUtClubRefreshFeaturedSquads, syncUtClubSetSquadBattleDifficulty } from "../../engine/ut/clubSync";
 // Squad Battles: a liga da semana uma vez só, e as duas listas de rivais que pontuam nela.
 import { td, tk, useI18n } from "../../i18n";
 import { useState } from "react";
@@ -158,25 +158,8 @@ function Featured(props: MatchProps) {
                     {...props}
                     map={map}
                     create={() => U.createFeaturedMatch(s, a.id, difficulty, map)}
-                    play={(meta) => {
-                      const localRes = U.playSquadBattleMatch(s, a.id, difficulty, meta);
-                      if (localRes.ok && localRes.record && isUtAuthenticated()) {
-                        void syncUtClubRecordSquadBattle({
-                          battleId: a.id,
-                          difficulty,
-                          scoreUser: localRes.record.scoreUser,
-                          scoreOpponent: localRes.record.scoreOpponent,
-                          mapId: localRes.record.mapId,
-                          isFeatured: true,
-                        }).then((srv) => {
-                          if (srv.ok) {
-                            props.onSync?.(srv.club);
-                            props.set?.((cur) => (cur ? hydrateUtStateFromServer(cur, srv.club) : cur));
-                          }
-                        });
-                      }
-                      return localRes;
-                    }}
+                    play={(meta) => U.playSquadBattleMatch(s, a.id, difficulty, meta)}
+                    onServer={() => quickBattleOnServer(s, { battleId: a.id, difficulty, mapId: map, isFeatured: true, activeSquad: U.getActiveSquad(s).map((c) => c.id) })}
                   />
                 </>
               )}
@@ -228,10 +211,9 @@ function Rotation({ s, set, run, onSync }: Omit<BattleProps, "record">) {
           <button
             disabled={!!s.liveMatch}
             onClick={() =>
-              run({
-                state: U.refreshSquadBattles(s),
-                ok: true,
-                message: `Rotação ${s.battleRotation + 1}: quatro adversários novos.`,
+              void runAuthoritativeAction(s, run, onSync, {
+                local: () => ({ state: U.refreshSquadBattles(s), ok: true, message: `Rotação ${s.battleRotation + 1}: quatro adversários novos.` }),
+                server: () => syncUtClubRefreshBattles(),
               })
             }
           >
