@@ -6,7 +6,7 @@
 import { randomInt } from 'node:crypto';
 import { deserialize, serialize } from 'node:v8';
 import { gunzipSync, gzipSync } from 'node:zlib';
-import type { ClientMessage, OnlineClub, OnlineErrorCode, ServerMessage } from '../src/v3/engine/ut/protocol.ts';
+import type { ClientMessage, OnlineClub, OnlineErrorCode, OnlinePhase, ServerMessage, UtQueueMode } from '../src/v3/engine/ut/protocol.ts';
 import { PROTOCOL, ROOM_CODE_PATTERN } from '../src/v3/engine/ut/protocol.ts';
 import { verifyOnlineClub } from '../src/v3/engine/ut/pvp.ts';
 import type { VerifiedClub } from '../src/v3/engine/ut/pvp.ts';
@@ -14,22 +14,29 @@ import type { OnlineReply, OnlineRequest } from '../src/v3/engine/ut/pollSocket.
 import { rateLimitHit } from './rate-limit.ts';
 import type { RateSql } from './rate-limit.ts';
 import { seatBot } from './ut-bot.ts';
-import { canMeet, eloGap, roomCode } from './ut-queue.ts';
+import { recordOnlineMatchResult, resolveOnlineClub } from './ut-club.ts';
+import type { UtOnlineMatchMode } from './ut-club.ts';
+import { canMeet, canMeetDraft, canMeetWeekend, eloGap, roomCode } from './ut-queue.ts';
 import { handleSeat, isSeatMessage, Room, ROOM_DEFAULTS } from './ut-room.ts';
 import type { Link, RoomOptions, Seat } from './ut-room.ts';
 
 /** O passo do relógio, o mesmo do servidor de WebSocket: cada um vira um pedaço do round na tela. */
 const STEP_MS = 200;
-/** Abaixo disto a sala não anda nem grava: os dois jogadores perguntam quase juntos, e uma conta serve aos dois. */
-const LEAST_ADVANCE_MS = 300;
+/** Abaixo disto a sala não anda nem grava durante o round ao vivo. */
+const LIVE_ADVANCE_MS = 350;
+/** Em freeze/veto/pause o relógio só muda de segundo em segundo: evita reescrever Postgres 3x/s sem necessidade. */
+const CALM_ADVANCE_MS = 900;
 /** Sem perguntar por este tempo, caiu. A aba escondida pergunta uma vez por segundo. */
 const AWAY_MS = 4000;
 /** Quem só leu ainda precisa provar que está lá antes de contar como queda. */
-const PROOF_MS = 1500;
+const PROOF_MS = 1800;
 /** Sala parada por mais que isto acabou para todo mundo. */
 const DEAD_MS = 15 * 60_000;
 const QUEUE_TIMEOUT_MS = 45_000;
 const QUEUE_AWAY_SEC = 6;
+const QUEUE_SEEN_REFRESH_MS = 2000;
+/** Limpeza periódica de salas expiradas e fila ociosa (no máximo 1x a cada 30s por instância). */
+const CLEANUP_EVERY_MS = 30_000;
 const MAX_ROOMS = 200;
 const MAX_TRIES = 6;
 const MAX_CACHED = 24;
@@ -39,6 +46,15 @@ const FULL_BOX = 45;
 /** Entradas por IP. Operadora de celular põe muita gente atrás do mesmo. */
 const ENTRY_RATE = { limit: 60, windowSec: 600 };
 const CONN = /^[\w-]{20,64}$/;
+const QUEUE_MODES = new Set<UtQueueMode>(['rivals', 'weekend', 'draft']);
+
+/** Intervalo sugerido para o cliente conforme a fase da partida (reduz req/s no Neon fora do LIVE). */
+function pollHintFor(phase: OnlinePhase): number {
+  if (phase === 'LIVE') return 450;
+  if (phase === 'FREEZE' || phase === 'VETO' || phase === 'TIMEOUT') return 950;
+  if (phase === 'LOBBY') return 1100;
+  return 1500;
+}
 
 /** Correio de um lugar: o que ele ainda não confirmou que recebeu, e até onde o servidor já o ouviu. */
 class Mailbox implements Link {
@@ -68,6 +84,14 @@ class Mailbox implements Link {
 interface Table { room: Room; clockAt: number; mail: Map<string, Mailbox> }
 interface Saved { room: object; clockAt: number; mail: { box: Mailbox; seat: number }[] }
 
+/** Envelope gravado em rtm_ult_queue.club para preservar fila, e-mail autenticado, forma e cartas EVO verificadas. */
+interface QueuedEnvelope extends OnlineClub {
+  queueMode?: UtQueueMode;
+  accountEmail?: string | null;
+  matchForm?: number;
+  verifiedClub?: VerifiedClub;
+}
+
 export function packTable({ room, clockAt, mail }: Table): string {
   const boxes = [...mail.values()].map((box) => ({ box: { ...box, room: null, seat: null }, seat: box.seat ? room.seats.indexOf(box.seat) : -1 }));
   return gzipSync(serialize({ room: room.save(), clockAt, mail: boxes }), { level: 4 }).toString('base64');
@@ -75,21 +99,17 @@ export function packTable({ room, clockAt, mail }: Table): string {
 export function unpackTable(state: string, options: RoomOptions): Table {
   const saved = deserialize(gunzipSync(Buffer.from(state, 'base64'))) as Saved;
   const room = Room.restore(saved.room, options);
-  const mail = new Map(saved.mail.map(({ box, seat }) => {
-    Object.setPrototypeOf(box, Mailbox.prototype);
-    if (seat >= 0) {
-      Object.assign(box, { room, seat: room.seats[seat] });
-      if (box.open) room.seats[seat].client = box;
-    }
-    return [box.conn, box];
-  }));
+  const mail = new Map<string, Mailbox>();
+  for (const { box: raw, seat: index } of saved.mail) {
+    const box = Object.setPrototypeOf(raw, Mailbox.prototype) as Mailbox;
+    const seat = room.seats[index] ?? null;
+    box.room = seat ? room : null;
+    box.seat = seat;
+    if (seat && box.open) seat.client = box;
+    mail.set(box.conn, box);
+  }
   return { room, clockAt: saved.clockAt, mail };
 }
-
-type Sql = RateSql;
-interface Cached { version: number; table: Table }
-type Entry = Extract<ClientMessage, { type: 'JOIN_QUEUE' | 'CREATE_ROOM' | 'CREATE_BOT' | 'JOIN_ROOM' }>;
-const ENTRIES = new Set(['JOIN_QUEUE', 'CREATE_ROOM', 'CREATE_BOT', 'JOIN_ROOM']);
 
 class Refused extends Error {
   readonly code: OnlineErrorCode;
@@ -100,62 +120,78 @@ class Refused extends Error {
 }
 const refuse = (code: OnlineErrorCode, message: string): never => { throw new Refused(code, message); };
 const goodbye = (code: OnlineErrorCode, message: string): OnlineReply => ({ heard: 0, out: [[1, { type: 'ERROR', code, message }]], closed: true });
+const errorCode = (e: unknown): string => String((e as { code?: string; cause?: { code?: string } })?.code
+  ?? (e as { cause?: { code?: string } })?.cause?.code ?? '');
 const NO_ROOM = 'Esta partida não existe mais.';
 
+const ENTRIES = new Set<ClientMessage['type']>(['CREATE_ROOM', 'CREATE_BOT', 'JOIN_ROOM', 'JOIN_QUEUE']);
+type Entry = Extract<ClientMessage, { type: 'CREATE_ROOM' | 'CREATE_BOT' | 'JOIN_ROOM' | 'JOIN_QUEUE' }>;
+
 function checkRequest(body: Record<string, unknown> | null): OnlineRequest {
-  const { conn, room, ack = 0, send = [], bye, hold = 0 } = body ?? {};
-  const letters = Array.isArray(send) && send.length <= MAX_LETTERS
-    && send.every((s: unknown) => Array.isArray(s) && Number.isInteger(s[0]) && typeof s[1] === 'object' && s[1] !== null);
-  if (typeof conn !== 'string' || !CONN.test(conn) || !letters || !Number.isInteger(ack) || typeof hold !== 'number') return refuse('BAD_MESSAGE', 'Pedido inválido.');
-  if (room !== undefined && (typeof room !== 'string' || !ROOM_CODE_PATTERN.test(room))) return refuse('BAD_MESSAGE', 'Pedido inválido.');
-  return { conn, room, ack: ack as number, send: send as OnlineRequest['send'], bye: bye === true, hold };
-}
-
-const errorCode = (error: unknown) => (error as { code?: string } | null)?.code;
-
-export interface OnlineDeps {
-  sql: Sql;
-  options?: Partial<RoomOptions>;
-  /** Relógio dos testes. Sem ele vale o do banco: instâncias diferentes não têm a mesma hora. */
-  clock?: () => number;
-}
-
-export function createOnline({ sql, options: overrides, clock }: OnlineDeps) {
-  const options = { ...ROOM_DEFAULTS, ...overrides };
-  /** Salas já abertas nesta instância: só relê do banco quem mudou em outra. */
-  const cache = new Map<string, Cached>();
-  /** Um pedido por sala de cada vez dentro da instância; entre instâncias, quem decide é a versão. */
-  const lines = new Map<string, Promise<unknown>>();
-
-  function inLine<T>(code: string, job: () => Promise<T>): Promise<T> {
-    const turn = (lines.get(code) ?? Promise.resolve()).then(job, job);
-    const done = turn.catch(() => {}).finally(() => { if (lines.get(code) === done) lines.delete(code); });
-    lines.set(code, done);
-    return turn;
+  if (!body) refuse('BAD_MESSAGE', 'Mensagem inválida.');
+  const { conn, room, ack, send, bye, hold } = body!;
+  if (typeof conn !== 'string' || !CONN.test(conn)) return refuse('BAD_MESSAGE', 'Conexão inválida.');
+  if (room !== undefined && (typeof room !== 'string' || !ROOM_CODE_PATTERN.test(room))) return refuse('BAD_MESSAGE', 'Mensagem inválida.');
+  if (!Number.isSafeInteger(ack) || (ack as number) < 0) refuse('BAD_MESSAGE', 'Mensagem inválida.');
+  if (!Array.isArray(send) || send.length > MAX_LETTERS) return refuse('BAD_MESSAGE', 'Mensagem inválida.');
+  for (const item of send) {
+    if (!Array.isArray(item) || item.length !== 2 || !Number.isSafeInteger(item[0]) || item[0] <= 0 || !item[1] || typeof item[1] !== 'object') {
+      refuse('BAD_MESSAGE', 'Mensagem inválida.');
+    }
   }
+  return {
+    conn, room, ack: ack as number, send: send as [number, ClientMessage][],
+    ...(bye === true && { bye: true }), ...(typeof hold === 'number' && Number.isFinite(hold) && { hold }),
+  };
+}
 
-  function keep(code: string, entry: Cached): void {
+function parseQueueMode(raw: unknown): UtQueueMode {
+  return typeof raw === 'string' && QUEUE_MODES.has(raw as UtQueueMode) ? (raw as UtQueueMode) : 'rivals';
+}
+
+export interface CreateOnlineOptions {
+  sql: RateSql;
+  options?: Partial<RoomOptions>;
+  /** Só para testes: substitui o relógio do banco. */
+  clock?: () => number;
+  /** Só para testes: permite pular a checagem de janela sexta–domingo na Weekend Major. */
+  enforceWeekendWindow?: boolean;
+}
+
+export function createOnline({ sql, options: custom, clock, enforceWeekendWindow = true }: CreateOnlineOptions) {
+  const options: RoomOptions = { ...ROOM_DEFAULTS, ...custom };
+  /** Uma instância quente não desempacota a mesma sala duas vezes quando a versão não mudou. */
+  const cache = new Map<string, { version: number; table: Table }>();
+  /** Pedidos para a mesma sala nesta instância esperam em fila, para não brigarem no banco. */
+  const busy = new Map<string, Promise<unknown>>();
+  let lastRoomCleanupAt = 0;
+  let lastQueueCleanupAt = 0;
+
+  const keep = (code: string, entry: { version: number; table: Table }) => {
     cache.delete(code);
     cache.set(code, entry);
     if (cache.size > MAX_CACHED) cache.delete(cache.keys().next().value!);
+  };
+  function inLine<T>(key: string, work: () => Promise<T>): Promise<T> {
+    const next = (busy.get(key) ?? Promise.resolve()).then(work, work);
+    const done = next.then(() => { if (busy.get(key) === done) busy.delete(key); }, () => { if (busy.get(key) === done) busy.delete(key); });
+    busy.set(key, done);
+    return next;
   }
 
-  // ─── Sala ────────────────────────────────────────────────────────────────
-
-  /** Anda o relógio até agora, e nota quem parou de perguntar no meio do caminho. */
+  /** Adianta a sala até now em passos de STEP_MS, e marca como caída quem parou de perguntar. */
   function advance(table: Table, now: number): void {
-    const { room, mail } = table;
-    if (now - table.clockAt > DEAD_MS) room.close();
-    try {
-      while (now - table.clockAt >= STEP_MS && !room.closed) {
-        table.clockAt += STEP_MS;
-        for (const box of mail.values()) if (box.seat && box.open && table.clockAt - box.seen > AWAY_MS) hangUp(box);
-        if (!room.closed) room.update(STEP_MS);
-      }
-    } catch (error) {
-      // Sala com defeito fecha sozinha, e ninguém perde por isso.
-      console.error(`[ut-online] sala ${room.code}`, error);
+    const { room } = table;
+    if (room.closed) return;
+    if (now - table.clockAt > DEAD_MS) {
       room.close();
+      table.clockAt = now;
+      return;
+    }
+    while (table.clockAt + STEP_MS <= now && !room.closed) {
+      table.clockAt += STEP_MS;
+      for (const box of table.mail.values()) if (box.open && table.clockAt - box.seen >= AWAY_MS) hangUp(box);
+      room.update(STEP_MS);
     }
     if (room.closed) table.clockAt = now;
   }
@@ -167,8 +203,41 @@ export function createOnline({ sql, options: overrides, clock }: OnlineDeps) {
     if (room && seat) room.disconnect(seat);
   }
 
-  /** Lê a sala, deixa `act` mexer nela e grava. Se outra instância gravou antes, tudo recomeça da versão nova. */
-  const withRoom = <T>(code: string, act: (table: Table, now: number) => { save: boolean; value: T }): Promise<T> => inLine(code, async () => {
+  /** Quando a sala termina, grava o resultado autoritativo no Postgres e anexa o estado atualizado ao MATCH_END. */
+  async function settleIfFinished(table: Table, now: number): Promise<void> {
+    const { room } = table;
+    if (room.phase !== 'FINISHED' || room.recorded || room.seats.length !== 2) return;
+    room.recorded = true;
+    const [s0, s1] = room.seats;
+    if (!s0.result || !s1.result) return;
+    const mode: UtOnlineMatchMode = room.practice ? 'practice' : room.friendly ? 'friendly' : room.queueMode;
+    const updates = await recordOnlineMatchResult(sql, {
+      matchId: room.matchId,
+      mode,
+      roomCode: room.code,
+      mapId: room.mapId,
+      now,
+      seats: [
+        { email: s0.email ?? null, score: s0.result.scoreYou, won: s0.result.won, eloDelta: s0.result.eloDelta, coins: s0.result.coins, points: s0.result.points },
+        { email: s1.email ?? null, score: s1.result.scoreYou, won: s1.result.won, eloDelta: s1.result.eloDelta, coins: s1.result.coins, points: s1.result.points },
+      ],
+    });
+    for (let i = 0; i < 2; i++) {
+      const upd = updates[i];
+      const seat = room.seats[i];
+      if (!upd || !seat.result) continue;
+      seat.result = { ...seat.result, serverClub: upd };
+      for (const box of table.mail.values()) {
+        if (box.seat !== seat) continue;
+        for (const entry of box.out) {
+          if (entry[1].type === 'MATCH_END') entry[1] = { type: 'MATCH_END', result: seat.result };
+        }
+      }
+    }
+  }
+
+  /** Lê a sala, deixa act mexer nela e grava. Se outra instância gravou antes, tudo recomeça da versão nova. */
+  const withRoom = <T>(code: string, act: (table: Table, now: number) => Promise<{ save: boolean; value: T }> | { save: boolean; value: T }): Promise<T> => inLine(code, async () => {
     for (let tries = 0; tries < MAX_TRIES; tries++) {
       const known = cache.get(code);
       const [row] = await sql`
@@ -183,7 +252,7 @@ export function createOnline({ sql, options: overrides, clock }: OnlineDeps) {
       const table = row.state === null ? known!.table : unpackTable(String(row.state), options);
       // O que está na memória só vale depois de gravado.
       cache.delete(code);
-      const { save, value } = act(table, clock?.() ?? Number(row.now));
+      const { save, value } = await act(table, clock?.() ?? Number(row.now));
       if (!save) {
         keep(code, { version, table });
         return value;
@@ -199,7 +268,13 @@ export function createOnline({ sql, options: overrides, clock }: OnlineDeps) {
     return refuse('SERVER_FULL', 'O servidor está ocupado. Tente de novo em instantes.');
   });
 
-  const reply = (box: Mailbox, code: string): OnlineReply => ({ heard: box.heard, room: code, out: [...box.out], ...(box.seat ? {} : { closed: true }) });
+  const reply = (box: Mailbox, code: string, phase: OnlinePhase): OnlineReply => ({
+    heard: box.heard,
+    room: code,
+    out: [...box.out],
+    pollMs: pollHintFor(phase),
+    ...(box.seat ? {} : { closed: true }),
+  });
 
   function obey(box: Mailbox, send: OnlineRequest['send']): void {
     for (const [n, message] of send) {
@@ -215,13 +290,22 @@ export function createOnline({ sql, options: overrides, clock }: OnlineDeps) {
     }
   }
 
-  const visit = (code: string, request: OnlineRequest): Promise<OnlineReply> => withRoom(code, (table, now) => {
+  const visit = (code: string, request: OnlineRequest): Promise<OnlineReply> => withRoom(code, async (table, now) => {
     const box = table.mail.get(request.conn);
     if (!box) return refuse('REPLACED', 'Esta partida foi aberta em outra aba.');
+    const beforeOut = box.out.length;
     box.out = box.out.filter(([n]) => n > request.ack);
+    const acked = box.out.length !== beforeOut;
     const fresh = request.send.some(([n]) => n > box.heard);
-    const due = now - table.clockAt >= LEAST_ADVANCE_MS && !table.room.closed;
-    if (!due && !fresh && !request.bye && box.open && now - box.seen < PROOF_MS) return { save: false, value: reply(box, code) };
+    const { phase, closed } = table.room;
+    const advanceThreshold = phase === 'LIVE' ? LIVE_ADVANCE_MS : CALM_ADVANCE_MS;
+    // Em LOBBY e FINISHED o relógio só precisa rodar quando está perto de expirar ou se alguém mandou ação/bye.
+    const passivePhase = phase === 'LOBBY' || phase === 'FINISHED';
+    const due = !closed && (passivePhase ? now - table.clockAt >= DEAD_MS : now - table.clockAt >= advanceThreshold);
+    const needsProof = !passivePhase && now - box.seen >= PROOF_MS;
+    if (!due && !fresh && !request.bye && box.open && !needsProof && !acked) {
+      return { save: false, value: reply(box, code, phase) };
+    }
     advance(table, now);
     box.seen = now;
     // A sala acabou enquanto esta conexão estava fora: não há lugar para onde voltar.
@@ -234,24 +318,33 @@ export function createOnline({ sql, options: overrides, clock }: OnlineDeps) {
     }
     obey(box, request.send);
     if (request.bye && box.open && box.seat) hangUp(box);
-    return { save: true, value: reply(box, code) };
+    await settleIfFinished(table, now);
+    return { save: true, value: reply(box, code, table.room.phase) };
   });
 
   // ─── Entrada ─────────────────────────────────────────────────────────────
 
-  function sit(table: Table, conn: string, now: number, heard: number, club: VerifiedClub, delta: boolean): Mailbox {
+  function sit(table: Table, conn: string, now: number, heard: number, club: VerifiedClub, delta: boolean, email: string | null = null): Mailbox {
     const box = new Mailbox(conn, now, heard);
     table.mail.set(conn, box);
-    table.room.addSeat(box, club, delta);
+    const seat = table.room.addSeat(box, club, delta);
+    seat.email = email;
     return box;
   }
 
-  /** Abre uma sala nova com quem `fill` sentar nela. */
+  /** Abre uma sala nova com quem fill sentar nela. Limpeza periódica no máximo 1x/30s para economizar Postgres. */
   async function open(fill: (table: Table, now: number) => void): Promise<string> {
-    const [{ now, rooms }] = await sql`
-      WITH old AS (DELETE FROM rtm_ult_rooms WHERE updated_at < now() - interval '15 minutes' RETURNING 1)
-      SELECT (extract(epoch FROM clock_timestamp()) * 1000)::float8 AS now,
-             (SELECT count(*) FROM rtm_ult_rooms WHERE updated_at > now() - interval '1 minute')::int AS rooms`;
+    const wall = Date.now();
+    const shouldClean = wall - lastRoomCleanupAt >= CLEANUP_EVERY_MS;
+    if (shouldClean) lastRoomCleanupAt = wall;
+    const [{ now, rooms }] = shouldClean
+      ? await sql`
+          WITH old AS (DELETE FROM rtm_ult_rooms WHERE updated_at < now() - interval '15 minutes' RETURNING 1)
+          SELECT (extract(epoch FROM clock_timestamp()) * 1000)::float8 AS now,
+                 (SELECT count(*) FROM rtm_ult_rooms WHERE updated_at > now() - interval '1 minute')::int AS rooms`
+      : await sql`
+          SELECT (extract(epoch FROM clock_timestamp()) * 1000)::float8 AS now,
+                 (SELECT count(*) FROM rtm_ult_rooms WHERE updated_at > now() - interval '1 minute')::int AS rooms`;
     if (Number(rooms) >= MAX_ROOMS) refuse('SERVER_FULL', 'Servidor cheio. Tente de novo em instantes.');
     for (;;) {
       const code = roomCode(randomInt), at = clock?.() ?? Number(now);
@@ -266,12 +359,26 @@ export function createOnline({ sql, options: overrides, clock }: OnlineDeps) {
 
   async function enter(message: Entry, n: number, request: OnlineRequest, ip: string): Promise<OnlineReply> {
     if (message.protocol !== PROTOCOL) refuse('OUTDATED', 'Esta versão do jogo é antiga. Recarregue a página para jogar online.');
-    const club = verifyOnlineClub(message.club);
-    if (!club) return refuse('BAD_SQUAD', 'Quinteto inválido: são cinco cartas de jogadores diferentes.');
+    const queueMode = message.type === 'JOIN_QUEUE' ? parseQueueMode(message.queueMode) : 'rivals';
+    const mode: UtOnlineMatchMode = message.type === 'JOIN_QUEUE'
+      ? queueMode
+      : message.type === 'CREATE_BOT'
+        ? 'practice'
+        : 'friendly';
+    const resolved = await resolveOnlineClub(sql, {
+      token: message.accountToken,
+      requestedClub: message.club,
+      mode,
+      now: clock?.() ?? Date.now(),
+      enforceWeekendWindow,
+    });
+    if (!resolved.ok) return refuse(resolved.code, resolved.message);
+    const { club, email, matchForm } = resolved;
+
     const rate = await rateLimitHit(sql, [{ key: `ut-online:ip:${ip}`, ...ENTRY_RATE }]);
     if (rate.limited) refuse('RATE_LIMIT', 'Muitas entradas seguidas. Espere um minuto.');
     const { conn } = request, delta = message.delta === true;
-    if (message.type === 'JOIN_QUEUE') return joinQueue(club, delta, n, conn);
+    if (message.type === 'JOIN_QUEUE') return joinQueue(club, delta, n, conn, queueMode, email, matchForm);
     if (message.type === 'JOIN_ROOM') {
       const code = String(message.roomCode ?? '').toUpperCase();
       if (!ROOM_CODE_PATTERN.test(code)) refuse('ROOM_NOT_FOUND', 'Sala não encontrada. Confira o código.');
@@ -279,13 +386,16 @@ export function createOnline({ sql, options: overrides, clock }: OnlineDeps) {
         advance(table, now);
         if (table.room.closed) refuse('ROOM_NOT_FOUND', 'Sala não encontrada. Confira o código.');
         if (table.room.phase !== 'LOBBY' || table.room.seats.length !== 1) refuse('ROOM_FULL', 'Esta sala já está completa.');
-        const box = sit(table, conn, now, n, club, delta);
+        // Sala por código é sempre amistoso sem valer pontos nem ELO.
+        table.room.friendly = true;
+        const box = sit(table, conn, now, n, club, delta, email);
         table.room.start();
-        return { save: true, value: reply(box, code) };
+        return { save: true, value: reply(box, code, table.room.phase) };
       });
     }
     const code = await open((table, now) => {
-      const box = sit(table, conn, now, n, club, delta);
+      if (message.type === 'CREATE_ROOM') table.room.friendly = true;
+      const box = sit(table, conn, now, n, club, delta, email);
       if (message.type === 'CREATE_BOT') {
         seatBot(table.room);
         table.room.start();
@@ -308,20 +418,83 @@ export function createOnline({ sql, options: overrides, clock }: OnlineDeps) {
       const box = new Mailbox(conn, now, n);
       table.mail.set(conn, box);
       table.room.rejoin(seat, box, delta === true);
-      return { save: true, value: reply(box, code) };
+      return { save: true, value: reply(box, code, table.room.phase) };
     });
   };
 
   // ─── Fila ────────────────────────────────────────────────────────────────
 
-  async function joinQueue({ profile, squad, coachId }: VerifiedClub, delta: boolean, heard: number, conn: string): Promise<OnlineReply> {
+  async function joinQueue(
+    verifiedClub: VerifiedClub,
+    delta: boolean,
+    heard: number,
+    conn: string,
+    queueMode: UtQueueMode,
+    email: string | null,
+    matchForm: number,
+  ): Promise<OnlineReply> {
+    const { profile, squad, coachId } = verifiedClub;
     const { clubName, clubTag, elo, division } = profile;
-    const club: OnlineClub = { clubName, clubTag, elo, division, squad: squad.map((c) => c.id), ...(coachId && { coachId }) };
-    await sql`
-      WITH old AS (DELETE FROM rtm_ult_queue WHERE seen < now() - interval '2 minutes' RETURNING 1)
-      INSERT INTO rtm_ult_queue (conn, club, elo, delta, heard) VALUES (${conn}, ${JSON.stringify(club)}, ${elo}, ${delta}, ${heard})
-      ON CONFLICT (conn) DO UPDATE SET club = EXCLUDED.club, elo = EXCLUDED.elo, heard = EXCLUDED.heard, since = now(), seen = now(), room_code = NULL`;
-    return { heard, out: [[1, { type: 'QUEUED', position: 1 }]] };
+    const envelope: QueuedEnvelope = {
+      clubName, clubTag, elo, division, squad: squad.map((c) => c.id),
+      ...(coachId && { coachId }),
+      queueMode,
+      accountEmail: email,
+      matchForm,
+      verifiedClub,
+    };
+    const wall = Date.now();
+    const shouldClean = wall - lastQueueCleanupAt >= CLEANUP_EVERY_MS;
+    if (shouldClean) lastQueueCleanupAt = wall;
+    const payload = JSON.stringify(envelope);
+    try {
+      if (shouldClean) {
+        await sql`
+          WITH old AS (DELETE FROM rtm_ult_queue WHERE seen < now() - interval '2 minutes' RETURNING 1)
+          INSERT INTO rtm_ult_queue (conn, club, elo, delta, heard, queue_mode, account_email, match_form)
+          VALUES (${conn}, ${payload}, ${elo}, ${delta}, ${heard}, ${queueMode}, ${email}, ${matchForm})
+          ON CONFLICT (conn) DO UPDATE
+            SET club = EXCLUDED.club, elo = EXCLUDED.elo, heard = EXCLUDED.heard,
+                queue_mode = EXCLUDED.queue_mode, account_email = EXCLUDED.account_email, match_form = EXCLUDED.match_form,
+                since = now(), seen = now(), room_code = NULL`;
+      } else {
+        await sql`
+          INSERT INTO rtm_ult_queue (conn, club, elo, delta, heard, queue_mode, account_email, match_form)
+          VALUES (${conn}, ${payload}, ${elo}, ${delta}, ${heard}, ${queueMode}, ${email}, ${matchForm})
+          ON CONFLICT (conn) DO UPDATE
+            SET club = EXCLUDED.club, elo = EXCLUDED.elo, heard = EXCLUDED.heard,
+                queue_mode = EXCLUDED.queue_mode, account_email = EXCLUDED.account_email, match_form = EXCLUDED.match_form,
+                since = now(), seen = now(), room_code = NULL`;
+      }
+    } catch (error) {
+      // Compatibilidade com schema 2026-12-27-ut-online.sql sem as colunas novas (os metadados também estão em club JSON).
+      if (errorCode(error) !== '42703') throw error;
+      await sql`
+        WITH old AS (DELETE FROM rtm_ult_queue WHERE seen < now() - interval '2 minutes' RETURNING 1)
+        INSERT INTO rtm_ult_queue (conn, club, elo, delta, heard) VALUES (${conn}, ${payload}, ${elo}, ${delta}, ${heard})
+        ON CONFLICT (conn) DO UPDATE SET club = EXCLUDED.club, elo = EXCLUDED.elo, heard = EXCLUDED.heard, since = now(), seen = now(), room_code = NULL`;
+    }
+    return { heard, out: [[1, { type: 'QUEUED', position: 1 }]], pollMs: 1100 };
+  }
+
+  function decodeQueued(row: Record<string, unknown>) {
+    const raw = (typeof row.club === 'string' ? JSON.parse(row.club) : row.club) as QueuedEnvelope;
+    const queueMode = parseQueueMode(row.queue_mode ?? raw?.queueMode);
+    const email = typeof row.account_email === 'string' ? row.account_email : (typeof raw?.accountEmail === 'string' ? raw.accountEmail : null);
+    const matchForm = Number.isFinite(Number(row.match_form)) ? Number(row.match_form) : (Number.isFinite(Number(raw?.matchForm)) ? Number(raw.matchForm) : 0);
+    const club = raw?.verifiedClub && Array.isArray(raw.verifiedClub.squad) && raw.verifiedClub.squad.length === 5
+      ? raw.verifiedClub
+      : verifyOnlineClub(raw)!;
+    return {
+      conn: String(row.conn),
+      delta: row.delta === true,
+      heard: Number(row.heard),
+      waited: Number(row.waited),
+      queueMode,
+      email,
+      matchForm,
+      club,
+    };
   }
 
   /** Quem está na fila pergunta, e é a pergunta que procura o par. */
@@ -332,31 +505,66 @@ export function createOnline({ sql, options: overrides, clock }: OnlineDeps) {
       return { heard: request.send.at(-1)?.[0] ?? 0, out: [[2, { type: 'QUEUE_LEFT' }]], closed: true };
     }
     const heard = request.send.at(-1)?.[0] ?? 0;
+    // Lê primeiro para evitar UPDATE de seen em todo poll (só renova seen quando passa de QUEUE_SEEN_REFRESH_MS).
     const [me] = await sql`
-      UPDATE rtm_ult_queue SET seen = now() WHERE conn = ${conn}
-      RETURNING club, delta, heard, room_code, (extract(epoch FROM now() - since) * 1000)::float8 AS waited`;
+      SELECT club, delta, heard, room_code,
+             (extract(epoch FROM now() - since) * 1000)::float8 AS waited,
+             (extract(epoch FROM now() - seen) * 1000)::float8 AS since_seen
+        FROM rtm_ult_queue WHERE conn = ${conn}`;
     if (!me) return { heard, out: [], closed: true };
     if (me.room_code) return visit(String(me.room_code), { ...request, send: [], ack: 0 });
     if (Number(me.waited) >= QUEUE_TIMEOUT_MS) {
       await sql`DELETE FROM rtm_ult_queue WHERE conn = ${conn} AND room_code IS NULL`;
       return { heard, out: [[2, { type: 'QUEUE_TIMEOUT' }]], closed: true };
     }
-    const others = await sql`
-      SELECT conn, club, delta, heard, (extract(epoch FROM now() - since) * 1000)::float8 AS waited FROM rtm_ult_queue
-       WHERE conn <> ${conn} AND room_code IS NULL AND seen > now() - make_interval(secs => ${QUEUE_AWAY_SEC})
-       ORDER BY since LIMIT 60`;
-    const read = (row: Record<string, unknown>) => ({
-      conn: String(row.conn), delta: row.delta === true, heard: Number(row.heard), waited: Number(row.waited),
-      club: verifyOnlineClub(typeof row.club === 'string' ? JSON.parse(row.club) : row.club)!,
-    });
-    const mine = read({ ...me, conn });
-    const [rival] = others.map(read).filter((q) => q.club && canMeet(mine.club.profile, q.club.profile, Math.max(mine.waited, q.waited)))
-      .sort((a, b) => eloGap(mine.club.profile, a.club.profile) - eloGap(mine.club.profile, b.club.profile));
-    if (!rival) return { heard, out: [] };
+    if (Number(me.since_seen) >= QUEUE_SEEN_REFRESH_MS) {
+      await sql`UPDATE rtm_ult_queue SET seen = now() WHERE conn = ${conn}`;
+    }
+    const mine = decodeQueued({ ...me, conn });
+    let others: Record<string, unknown>[];
+    try {
+      others = await sql`
+        SELECT conn, club, delta, heard, queue_mode, account_email, match_form,
+               (extract(epoch FROM now() - since) * 1000)::float8 AS waited
+          FROM rtm_ult_queue
+         WHERE conn <> ${conn} AND room_code IS NULL AND queue_mode = ${mine.queueMode}
+           AND seen > now() - make_interval(secs => ${QUEUE_AWAY_SEC})
+         ORDER BY since LIMIT 60`;
+    } catch (error) {
+      if (errorCode(error) !== '42703') throw error;
+      others = await sql`
+        SELECT conn, club, delta, heard, (extract(epoch FROM now() - since) * 1000)::float8 AS waited
+          FROM rtm_ult_queue
+         WHERE conn <> ${conn} AND room_code IS NULL AND seen > now() - make_interval(secs => ${QUEUE_AWAY_SEC})
+         ORDER BY since LIMIT 60`;
+    }
+
+    const candidates = others
+      .map(decodeQueued)
+      .filter((q) => {
+        if (!q.club || q.queueMode !== mine.queueMode) return false;
+        // Evita parear a mesma conta contra ela mesma em duas abas.
+        if (mine.email && q.email && mine.email === q.email) return false;
+        const waited = Math.max(mine.waited, q.waited);
+        if (mine.queueMode === 'weekend') return canMeetWeekend(mine.matchForm, q.matchForm, waited);
+        if (mine.queueMode === 'draft') return canMeetDraft(mine.matchForm, q.matchForm, waited);
+        return canMeet(mine.club.profile, q.club.profile, waited);
+      })
+      .sort((a, b) => {
+        if (mine.queueMode === 'weekend' || mine.queueMode === 'draft') {
+          return Math.abs(mine.matchForm - a.matchForm) - Math.abs(mine.matchForm - b.matchForm);
+        }
+        return eloGap(mine.club.profile, a.club.profile) - eloGap(mine.club.profile, b.club.profile);
+      });
+
+    const [rival] = candidates;
+    if (!rival) return { heard, out: [], pollMs: 1100 };
     // A sala nasce antes de alguém ser levado a ela. Se um dos dois já foi pareado por outro pedido, ela não serve para nada.
     const code = await open((table, now) => {
+      table.room.friendly = false;
+      table.room.queueMode = mine.queueMode;
       // O correio da sala continua a contagem de quem já ouviu a fila.
-      for (const q of [mine, rival]) sit(table, q.conn, now, q.heard, q.club, q.delta).next = 10;
+      for (const q of [mine, rival]) sit(table, q.conn, now, q.heard, q.club, q.delta, q.email).next = 10;
       table.room.start();
     });
     const pair = [conn, rival.conn];
@@ -366,7 +574,7 @@ export function createOnline({ sql, options: overrides, clock }: OnlineDeps) {
     if (taken.length === 2) return visit(code, { ...request, send: [], ack: 0 });
     cache.delete(code);
     await sql`DELETE FROM rtm_ult_rooms WHERE code = ${code}`;
-    return { heard, out: [] };
+    return { heard, out: [], pollMs: 1100 };
   }
 
   /** Um pedido de um jogador. Recusas viram mensagem; só o que é defeito nosso vira exceção. */

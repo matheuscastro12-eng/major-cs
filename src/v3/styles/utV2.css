@@ -1333,3 +1333,28 @@ details .utv2-evo-preview {
   .utcab .ut-receipt details > ul { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; padding: 4px 14px 16px; }
   .utcab .ut-receipt details li > b { font-size: 22px; line-height: 26px; }
 }
+
+
+.utv2-friendly,
+.utv2-draft-sp {
+  margin-top: 0.75rem;
+  padding: 0.65rem 0.85rem;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 0.5rem;
+  background: rgba(255, 255, 255, 0.03);
+}
+.utv2-friendly summary,
+.utv2-draft-sp summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+.utv2-empty-queue {
+  margin-top: 0.75rem;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid rgba(201, 162, 75, 0.45);
+  border-radius: 0.5rem;
+  background: rgba(201, 162, 75, 0.08);
+  display: grid;
+  gap: 0.5rem;
+}

@@ -6,7 +6,8 @@ import type { Dispatch, SetStateAction } from "react";
 import type { ProfileMatch } from "../../engine/profile";
 import { createUtOnlineClient } from "../../engine/ut/onlineClient";
 import type { OnlineSession, OnlineStatus, UtOnlineClient } from "../../engine/ut/onlineClient";
-import type { ServerMessage } from "../../engine/ut/protocol";
+import type { OnlineClub, ServerMessage, UtQueueMode } from "../../engine/ut/protocol";
+import { getToken } from "../../../state/account";
 import * as U from "../../engine/ut/utEngine";
 import type { LiveMatchState } from "../../types";
 import { callName } from "../../engine/callStory";
@@ -29,8 +30,7 @@ import {
   signed,
   type Run,
 } from "./adapters";
-import { MatchButtons } from "./CompetitivePanel";
-import MatchRead from "./MatchRead";
+
 import {
   Countdown,
   Message,
@@ -250,14 +250,29 @@ function Weekly({ s, run }: Pick<Props, "s" | "run">) {
   );
 }
 
-function Room({
+export type OnlineMatchRoomProps = Omit<Props, "run"> & {
+  queueMode?: UtQueueMode;
+  clubOverride?: OnlineClub | null;
+  showFriendlyRoom?: boolean;
+  title?: string;
+  queueLabel?: string;
+  disabledReason?: string | null;
+};
+
+export function OnlineMatchRoom({
   s,
   set,
   record,
   onDropped,
   muted,
   onToggleMute,
-}: Omit<Props, "run">) {
+  queueMode = "rivals",
+  clubOverride,
+  showFriendlyRoom = true,
+  title,
+  queueLabel,
+  disabledReason,
+}: OnlineMatchRoomProps) {
   const { t } = useI18n(),
     [client, hold] = useState<UtOnlineClient | null>(null),
     latest = useRef(s),
@@ -294,7 +309,7 @@ function Room({
   function connect(action: "fila" | "criar" | "entrar" | "treino" | "voltar") {
     const seat = action === "voltar" ? savedSeat() : null;
     if (action === "voltar" && !seat) return;
-    const club = U.toOnlineClub(s);
+    const club = clubOverride !== undefined ? clubOverride : U.toOnlineClub(s);
     if (!club) return report(tk("ut.completeOQuinteto"));
     M(undefined);
     P(undefined);
@@ -306,6 +321,7 @@ function Room({
     const c = createUtOnlineClient({
       club,
       account: s.arena?.credentials,
+      accountToken: getToken(),
       fallbackBattles: () => s.squadBattles,
       callbacks: {
         onStatus: (next) => {
@@ -362,6 +378,7 @@ function Room({
           // Abandono antes do primeiro round decidido: não há partida para rever, e o aviso está na sala.
           if (!r.scoreYou && !r.scoreOpponent) M(undefined);
           if (r.practice) return report(tk("online.practiceEnd"));
+          if (r.friendly) return report(t("ut.rv.friendlyEnd", { you: r.scoreYou, them: r.scoreOpponent }));
           const n = U.applyOnlineResult(latest.current, r).state;
           set(n);
           record({
@@ -389,7 +406,7 @@ function Room({
     hold(c);
     if (seat) c.resume(seat);
     else if (action === "treino") c.playBot();
-    else if (action === "fila") c.joinQueue();
+    else if (action === "fila") c.joinQueue(queueMode);
     else if (action === "criar") c.createRoom();
     else c.joinRoom(code);
   }
@@ -411,18 +428,20 @@ function Room({
     go("#ut/hub");
   }
   const squad = U.getActiveSquad(s),
-    ready = !!U.toOnlineClub(s),
+    ready = !!(clubOverride !== undefined ? clubOverride : U.toOnlineClub(s)) && !disabledReason,
     missing = ROLES.filter((r) => !s.activeSquad[r]),
     chem = U.getLineupChemistry(s),
     busy = BUSY.includes(status);
   return (
     <section className="utv2-room">
       <h2>
-        {t("ut.rv.room")}{" "}
+        {title ?? t("ut.rv.room")}{" "}
+        <Tag tone="hot">{t("ut.mode.onlinePvp")}</Tag>{" "}
         <span className="utv2-status" data-status={status} role="status">
           {status === "FALLBACK" && down ? t("ut.servidorForaCurto") : td(STATUS[status])}
         </span>
       </h2>
+      {disabledReason && <p className="bad">{disabledReason}</p>}
       <SquadStrip cards={squad} />
       <Stats
         items={[
@@ -449,31 +468,53 @@ function Room({
           disabled={!ready || busy}
           onClick={() => connect("fila")}
         >
-          {t("ut.buscarPorElo")}
-        </button>
-        <button disabled={!ready || busy} onClick={() => connect("criar")}>
-          {t("ut.criarSala")}
-        </button>
-        <input
-          aria-label={t("ut.rv.codeLabel")}
-          placeholder={t("ut.codigo")}
-          maxLength={6}
-          value={code}
-          onChange={(e) => C(e.target.value.toUpperCase())}
-        />
-        <button
-          disabled={code.length !== 6 || !ready || busy}
-          onClick={() => connect("entrar")}
-        >
-          {t("ut.entrar")}
-        </button>
-        <button disabled={!ready || busy} onClick={() => connect("treino")}>
-          {t("online.bot")}
+          {queueLabel ?? t("ut.buscarPorElo")}
         </button>
         <button disabled={!busy} onClick={() => client?.leave()}>
           {t("live.sair")}
         </button>
       </div>
+      {showFriendlyRoom && (
+        <details className="utv2-friendly">
+          <summary>{t("ut.rv.friendlySummary")}</summary>
+          <p>{t("ut.rv.friendlyNote")}</p>
+          <div className="flex">
+            <button disabled={!ready || busy} onClick={() => connect("criar")}>
+              {t("ut.criarSala")}
+            </button>
+            <input
+              aria-label={t("ut.rv.codeLabel")}
+              placeholder={t("ut.codigo")}
+              maxLength={6}
+              value={code}
+              onChange={(e) => C(e.target.value.toUpperCase())}
+            />
+            <button
+              disabled={code.length !== 6 || !ready || busy}
+              onClick={() => connect("entrar")}
+            >
+              {t("ut.entrar")}
+            </button>
+            <button disabled={!ready || busy} onClick={() => connect("treino")}>
+              {t("online.bot")}
+            </button>
+          </div>
+        </details>
+      )}
+      {status === "FALLBACK" && !down && (
+        <div className="utv2-empty-queue" role="region" aria-label={t("ut.rv.emptyQueueTitle")}>
+          <b>{t("ut.rv.emptyQueueTitle")}</b>
+          <div className="flex">
+            <button className="action" disabled={!ready} onClick={() => connect("fila")}>
+              {t("ut.rv.keepWaiting")}
+            </button>
+            <button disabled={!ready} onClick={() => connect("treino")}>
+              {t("online.bot")}
+            </button>
+            <a href="#ut/battles">{t("ut.rv.playSquadBattles")}</a>
+          </div>
+        </div>
+      )}
       {room && status === "WAITING_FRIEND" && (
         <p>
           <Phrase text={t("ut.rv.code")} parts={{ code: <b className="utv2-code">{room}</b> }} />{" "}
@@ -539,49 +580,6 @@ function Room({
           />
         </MatchLoading>
       )}
-    </section>
-  );
-}
-
-function HouseMatch(props: Pick<Props, "s" | "run" | "record">) {
-  const { t } = useI18n(),
-    { s } = props,
-    f = U.rivalsFixture(s),
-    { bonusActive } = U.rivalsStreak(s),
-    points =
-      U.RIVALS_HOUSE_POINTS * (bonusActive ? U.RIVALS_STREAK_MULTIPLIER : 1);
-  return (
-    <section className="utv2-house">
-      <h2>
-        {t("ut.rv.house")} <small>{t("ut.rv.houseNote")}</small>
-      </h2>
-      <div className="row">
-        <b className="utv2-crest" style={{ borderColor: f.rival.color }}>
-          {f.rival.tag}
-        </b>
-        <div>
-          <strong>{f.rival.name}</strong>
-          <small>
-            {t("ut.ovrN", { n: num(U.averageOverall(f.rival.squad)) })} · {t("fm.veto.tbd")}
-          </small>
-        </div>
-      </div>
-      <div className="duel">
-        <SquadStrip cards={U.getActiveSquad(s)} />
-        <strong>{td("VS")}</strong>
-        <SquadStrip cards={f.rival.squad} />
-      </div>
-      <MatchRead s={s} run={props.run} rival={f.rival} wide />
-      <p>
-        {t(bonusActive ? "ut.rv.houseWinDouble" : "ut.rv.houseWin", { win: num(U.RIVALS_HOUSE_COINS), n: points, loss: num(500) })}
-      </p>
-      <MatchButtons
-        {...props}
-        map={f.mapId}
-        rival={f.rival}
-        create={(map) => U.createRivalsMatch(s, undefined, map)}
-        play={(meta) => U.playRivalsMatch(s, meta)}
-      />
     </section>
   );
 }
@@ -658,15 +656,14 @@ export function History({ s }: { s: U.UtState }) {
 
 export default function RivalsPanel(props: Props) {
   const { t } = useI18n(),
-    { s, run, record } = props;
+    { s, run } = props;
   return (
     <div className="rivals">
       <Ladder s={s} run={run} />
       <div className="split">
-        <Room {...props} />
+        <OnlineMatchRoom {...props} queueMode="rivals" />
         <Weekly s={s} run={run} />
       </div>
-      <HouseMatch s={s} run={run} record={record} />
       <section>
         <h2>{t("solo.ultimasPartidas")}</h2>
         <MatchHistory records={s.history.slice(0, 5)} empty={t("ut.hist.empty")} />

@@ -1,3 +1,4 @@
+import type { UtQueueMode } from '../src/v3/engine/ut/protocol.ts';
 // A sala do PvP: veto, freeze-time, round, pausa e resultado. Não sabe por onde os jogadores chegam: o servidor de WebSocket
 // (ut-match-server.mjs) e a função da Vercel (ut-online.ts) sentam nela o mesmo tipo de conexão e adiantam o relógio com update().
 import { randomInt, randomUUID } from 'node:crypto';
@@ -91,6 +92,8 @@ export interface Seat extends VerifiedClub {
   sentSeq: number;
   delivered: boolean;
   token: string;
+  /** E-mail da conta oficial (rtm_accounts) para gravação autoritativa no Postgres. */
+  email?: string | null;
   graceMs: number;
   excused: boolean;
   ending: ServerMessage | null;
@@ -119,7 +122,7 @@ type State = Extract<ServerMessage, { type: 'MATCH_STATE' }>;
 
 /** O que a sala guarda entre um pedido e outro quando ela não mora na memória de ninguém. */
 const KEPT = [
-  'matchId', 'phase', 'clockMs', 'veto', 'match', 'mapId', 'seed', 'afterSec', 'awayFacts', 'week', 'seq', 'sinceBroadcastMs', 'excuseMs', 'closed', 'practice',
+  'matchId', 'phase', 'clockMs', 'veto', 'match', 'mapId', 'seed', 'afterSec', 'awayFacts', 'week', 'seq', 'sinceBroadcastMs', 'excuseMs', 'closed', 'practice', 'friendly', 'queueMode', 'recorded',
   'pauseQueue', 'pauseBy', 'pauseReady', 'freezeLeftMs', 'resumeMs',
 ] as const satisfies readonly (keyof Room)[];
 
@@ -153,6 +156,12 @@ export class Room {
   closed = false;
   /** Contra a máquina: não paga nada. */
   practice = false;
+  /** Amistoso em sala privada por código: não vale ELO, pontos nem moedas. */
+  friendly = false;
+  /** Fila competitiva desta sala (rivals, weekend ou draft). */
+  queueMode: UtQueueMode = 'rivals';
+  /** Resultado já gravado de forma autoritativa em rtm_ult_matches/rtm_ult_clubs. */
+  recorded = false;
   /** Lugares que pediram pausa com o round rolando, na ordem. Cada um tem a sua no próximo freeze-time. */
   pauseQueue: number[] = [];
   /** Lugar que está gastando a pausa, e quem já disse que pode voltar. */
@@ -528,7 +537,7 @@ export class Room {
       // Quem voltar agora vê o fim da partida, e não o round em que a conexão morreu.
       seat.ending = light && { type: 'MATCH_STATE', seq: this.seq, ...this.viewState(seat, light), tape: seat.tape!.still(this.meta.stage, light.sim?.t ?? 0) ?? undefined };
       seat.result = buildOnlineResult(
-        this.matchId, this.match && this.viewFor(seat), seat === winner, seat.profile, this.rival(seat).profile, forfeit, this.practice,
+        this.matchId, this.match && this.viewFor(seat), seat === winner, seat.profile, this.rival(seat).profile, forfeit, this.practice, this.friendly, this.queueMode,
       );
     }
     if (this.arena) {

@@ -16,6 +16,9 @@ export const DEFAULT_UT_SERVER_PORT = 8787;
 export const PROTOCOL = 3;
 export const ROOM_CODE_PATTERN = /^[A-HJ-NP-Z2-9]{6}$/;
 
+/** Filas online dedicadas no padrão FIFA/EA FC: Rivals (ELO), Weekend Major (forma) e UT Draft (rodada). */
+export type UtQueueMode = 'rivals' | 'weekend' | 'draft';
+
 /** Cartão de visita do clube. squad são os ids das cartas, na ordem IGL, AWP, ENTRY, LURKER, ANCHOR. */
 export interface OnlineClub {
   clubName: string;
@@ -33,10 +36,12 @@ export interface JoinOptions {
   delta?: boolean;
   /** Conta da Arena: o servidor usa o ELO dela e ignora o declarado. */
   account?: ArenaCredentials;
+  /** Token da conta oficial (rtm_accounts) para validação autoritativa de clube, cartas, EVOs e ELO no Postgres. */
+  accountToken?: string;
 }
 
 export type ClientMessage =
-  | { type: 'JOIN_QUEUE'; club: OnlineClub } & JoinOptions
+  | { type: 'JOIN_QUEUE'; club: OnlineClub; queueMode?: UtQueueMode } & JoinOptions
   | { type: 'LEAVE_QUEUE' }
   | { type: 'CREATE_ROOM'; club: OnlineClub } & JoinOptions
   /** Treino contra o time da máquina, no nível do seu. Não vale ELO, pontos nem moedas. */
@@ -90,6 +95,22 @@ export interface OnlineMatchResult {
   highlights: HighlightClip[];
   /** Contra a máquina: não entra no histórico nem paga nada. */
   practice?: boolean;
+  /** Amistoso em sala privada por código: não vale pontos nem ELO. */
+  friendly?: boolean;
+  /** Veio da fila competitiva online (Rivals, Weekend Major ou UT Draft). */
+  ranked?: boolean;
+  /** Fila competitiva que originou esta partida. */
+  queueMode?: UtQueueMode;
+  /** Estado autoritativo atualizado pelo servidor no fim da partida. */
+  serverClub?: {
+    elo: number;
+    division: UtDivision;
+    rivalsPoints: number;
+    rivalsStreak: number;
+    coins: number;
+    weekendState?: unknown;
+    draftState?: unknown;
+  };
   /** Só para quem entrou com a conta da Arena numa partida da fila. */
   account?: { elo: number; level: number; ranked: boolean; evolutions: UtEvolutions };
 }

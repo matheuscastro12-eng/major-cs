@@ -1,4 +1,5 @@
 // As portas do Ultimate, na ordem do menu, e as páginas de cada uma. A primeira página é a que o menu abre.
+import { hasUtWsServer } from "../../engine/ut/onlineClient";
 import { t, tk } from "../../i18n";
 import type { TranslationKey } from "../../i18n";
 
@@ -28,7 +29,7 @@ export const doors: readonly Door[] = [
       ["battles", tk("ut.squadBattles")],
       ["major", tk("ut.majorDeFimDeSemana")],
       ["draft", tk("ut.utDraft")],
-      ["arena", tk("ut.arenaPvp")],
+      ...(hasUtWsServer() ? ([["arena", tk("ut.arenaPvp")]] as const) : []),
       ["historico", tk("ut.hist.tab")],
     ],
   },

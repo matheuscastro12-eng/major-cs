@@ -21,6 +21,8 @@ export interface OnlineReply {
   room?: string;
   out: [number, ServerMessage][];
   closed?: true;
+  /** Intervalo sugerido pelo servidor (ms) para o próximo poll conforme a fase da partida. */
+  pollMs?: number;
 }
 
 /** O pedaço de WebSocket que o cliente usa. */
@@ -36,9 +38,9 @@ export interface Wire {
 }
 
 /** De quanto em quanto tempo perguntar, em ms. */
-export const LIVE_MS = 350;
-const CALM_MS = 800;
-const LOBBY_MS = 1500;
+export const LIVE_MS = 450;
+export const CALM_MS = 950;
+export const LOBBY_MS = 1100;
 const HIDDEN_MS = 900;
 /** Pergunta sem resposta por este tempo volta a ser feita; com a rede fora por GIVE_UP_MS, a conexão caiu. */
 const ASK_TIMEOUT_MS = 6000;
@@ -150,6 +152,9 @@ export class PollSocket implements Wire {
     this.failingSince = 0;
     this.first = false;
     this.room = reply.room ?? this.room;
+    if (typeof reply.pollMs === 'number' && Number.isFinite(reply.pollMs)) {
+      this.pace = Math.max(400, Math.min(2000, Math.round(reply.pollMs)));
+    }
     this.waiting = this.waiting.filter(([n]) => n > reply.heard);
     for (const [n, message] of reply.out) {
       // No aviso de saída a numeração não importa: a conexão acaba ali.

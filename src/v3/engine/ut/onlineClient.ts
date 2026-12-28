@@ -11,7 +11,7 @@ import { Pacer, POLLED } from './pacer.ts';
 import { PollSocket } from './pollSocket.ts';
 import type { Wire } from './pollSocket.ts';
 import { DEFAULT_UT_SERVER_PORT, PROTOCOL } from './protocol.ts';
-import type { ClientMessage, OnlineClub, OnlineErrorCode, OnlineMatchResult, OnlineOpponent, ServerMessage } from './protocol.ts';
+import type { ClientMessage, OnlineClub, OnlineErrorCode, OnlineMatchResult, OnlineOpponent, ServerMessage, UtQueueMode } from './protocol.ts';
 import { SAMPLE_RATE, TapeReader } from './tape.ts';
 import type { TapePacket } from './tape.ts';
 import type { UtSquadBattle } from './types.ts';
@@ -70,6 +70,8 @@ export interface OnlineClientOptions {
   callbacks: OnlineCallbacks;
   /** Conta da Arena (state.arena.credentials). Com ela, a fila vale o ELO da conta e a Cria da Base evolui. */
   account?: ArenaCredentials | null;
+  /** Token da conta oficial (rtm_accounts) para validação autoritativa de clube, cartas, EVOs e ELO no Postgres. */
+  accountToken?: string | null;
   /** Os Squad Battles do save. */
   fallbackBattles: () => UtSquadBattle[];
   connectTimeoutMs?: number;
@@ -91,7 +93,7 @@ export interface OnlineClientOptions {
 export interface UtOnlineClient {
   readonly status: OnlineStatus;
   readonly session: OnlineSession | null;
-  joinQueue(): void;
+  joinQueue(queueMode?: UtQueueMode): void;
   createRoom(): void;
   /** Treino contra a máquina. Não vale nada além da prática. */
   playBot(): void;
@@ -119,6 +121,7 @@ const configuredUrl = (): string | null => {
   return typeof url === 'string' && url ? url : null;
 };
 /** Onde a partida ao vivo é jogada: o servidor próprio, se houver um configurado, ou a função do próprio site. */
+export const hasUtWsServer = (): boolean => configuredUrl() !== null;
 export const utServerUrl = (): string => configuredUrl() ?? '/api/ut-online';
 export function defaultUtServerUrl(): string {
   const configured = configuredUrl();
@@ -146,7 +149,8 @@ export function createUtOnlineClient(options: OnlineClientOptions): UtOnlineClie
     club, callbacks: on, fallbackBattles, connectTimeoutMs = 5000, queueTimeoutMs = 60_000, maxReconnects = 10, reconnectDelayMs = 500,
     pingMs = 10_000, silenceMs = 15_000, stallMs = 6000, giveUpMs = 40_000,
   } = options;
-  const entry = { protocol: PROTOCOL, club, delta: true, ...(options.account ? { account: options.account } : {}) };
+  const entry = { protocol: PROTOCOL, club, delta: true, ...(options.account ? { account: options.account } : {}), ...(options.accountToken ? { accountToken: options.accountToken } : {}) };
+  let activeQueueMode: UtQueueMode = 'rivals';
   let status: OnlineStatus = 'IDLE';
   let session: OnlineSession | null = null;
   const url = options.url ?? utServerUrl();
@@ -310,7 +314,7 @@ export function createUtOnlineClient(options: OnlineClientOptions): UtOnlineClie
     if (attempts >= most) return fallBack('CONNECTION_LOST');
     setStatus('RECONNECTING');
     const again: ClientMessage = session
-      ? { type: 'REJOIN', protocol: PROTOCOL, roomCode: session.roomCode, reconnectToken: session.token, delta: true } : { type: 'JOIN_QUEUE', ...entry };
+      ? { type: 'REJOIN', protocol: PROTOCOL, roomCode: session.roomCode, reconnectToken: session.token, delta: true } : { type: 'JOIN_QUEUE', queueMode: activeQueueMode, ...entry };
     retryTimer = setTimeout(() => connect(again), Math.min(MAX_RECONNECT_DELAY_MS, reconnectDelayMs * 2 ** attempts));
     attempts++;
   }
@@ -501,7 +505,7 @@ export function createUtOnlineClient(options: OnlineClientOptions): UtOnlineClie
   return {
     get status() { return status; },
     get session() { return session; },
-    joinQueue: () => begin({ type: 'JOIN_QUEUE', ...entry }),
+    joinQueue: (queueMode: UtQueueMode = 'rivals') => { activeQueueMode = queueMode; begin({ type: 'JOIN_QUEUE', queueMode, ...entry }); },
     createRoom: () => begin({ type: 'CREATE_ROOM', ...entry }),
     playBot: () => begin({ type: 'CREATE_BOT', ...entry }),
     joinRoom: (roomCode) => begin({ type: 'JOIN_ROOM', roomCode: roomCode.trim().toUpperCase(), ...entry }),

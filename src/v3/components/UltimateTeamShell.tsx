@@ -9,6 +9,8 @@ import SbcPanel from "./ut/SbcPanel";
 import { Draft, Major } from "./ut/CompetitivePanel";
 import { useEffect, useRef, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
+import { syncUtClubBootstrap } from "../engine/ut/clubSync";
+import { hasUtWsServer } from "../engine/ut/onlineClient";
 import * as U from "../engine/ut/utEngine";
 import type { ProfileMatch } from "../engine/profile";
 import UtCabin from "./ut/UtCabin";
@@ -73,6 +75,12 @@ export default function UT({
     onDone(null);
   }, [tab, onDone]);
   const s = useAuctions(tab, saved, set);
+  const syncedClub = useRef(false);
+  useEffect(() => {
+    if (!s || syncedClub.current) return;
+    syncedClub.current = true;
+    void syncUtClubBootstrap(s);
+  }, [s]);
   if (!s) return <Enroll create={set} />;
   const run: Run = (r, title) => {
     const played = "record" in r && r.record ? (r as U.UtMatchResult) : null,
@@ -115,10 +123,10 @@ export default function UT({
       ) : tab === "battles" ? (
         <BattlesPanel key={view} s={s} set={set} run={run} record={record} start={view} />
       ) : tab === "major" ? (
-        <Major s={s} set={set} run={run} record={record} view={view} />
+        <Major s={s} set={set} run={run} record={record} view={view} onDropped={(why) => { parting.current = why; }} muted={muted} onToggleMute={onToggleMute} />
       ) : tab === "draft" ? (
-        <Draft s={s} run={run} record={record} />
-      ) : tab === "arena" ? (
+        <Draft s={s} set={set} run={run} record={record} onDropped={(why) => { parting.current = why; }} muted={muted} onToggleMute={onToggleMute} />
+      ) : tab === "arena" && hasUtWsServer() ? (
         <ArenaPanel key={view} s={s} set={set} run={run} record={record} start={view} />
       ) : tab === "historico" ? (
         <History s={s} />

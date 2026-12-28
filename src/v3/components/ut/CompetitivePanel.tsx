@@ -12,15 +12,22 @@ import { go } from "../motion/screen";
 import { Bar, Tabs } from "../ui";
 import Foil from "./Foil";
 import Fresh from "./Fresh";
-import MatchRead, { Reading, StyleEdge } from "./MatchRead";
+import { Reading, StyleEdge } from "./MatchRead";
+import { syncUtClubStartDraft } from "../../engine/ut/clubSync";
+import { hasUtWsServer } from "../../engine/ut/onlineClient";
+import { OnlineMatchRoom } from "./RivalsPanel";
 import SwissPanel from "./SwissPanel";
-import { Countdown, Phrase, SquadStrip, Stats } from "./UtParts";
+import { Countdown, Phrase, SquadStrip, Stats, Tag } from "./UtParts";
 import { useStill } from "./useStill";
 
 export type MatchProps = {
   s: U.UtState;
   run: Run;
   record: (m: ProfileMatch) => void;
+  set?: Dispatch<SetStateAction<U.UtState | null>>;
+  onDropped?: (why: string) => void;
+  muted?: boolean;
+  onToggleMute?: () => void;
 };
 /** Abre a partida na tela. */
 export function PlayButton({
@@ -162,6 +169,7 @@ function WeekendMajor(props: MatchProps) {
       <section>
         <h2>
           {t("ut.weekendMajor", { label: td(U.weekendMajorTier(m?.wins ?? 0).label) })}{" "}
+          <Tag tone="hot">{t("ut.mode.onlinePvp")}</Tag>{" "}
           <small>
             <Phrase
               text={t(slot.open ? "ut.clock.closes" : "ut.clock.opens")}
@@ -182,20 +190,27 @@ function WeekendMajor(props: MatchProps) {
           value={m?.results.length ?? 0}
           text={(m?.results.length ?? 0) + "/" + U.WEEKEND_MAJOR_MATCHES}
         />
-        {f ? (
-          <>
-            <h3>{t("ut.comp.game", { n: f.game, rival: f.rival.name })}</h3>
-            <SquadStrip cards={f.rival.squad} />
-            <p>{t("ut.ovrN", { n: num(U.averageOverall(f.rival.squad)) })}</p>
-            <MatchRead s={s} run={run} rival={f.rival} wide />
-            <MatchButtons
-              {...props}
-              map={f.mapId}
-              rival={f.rival}
-              create={(map) => U.createWeekendMajorMatch(s, undefined, map)}
-              play={(meta) => U.playWeekendMajorMatch(s, meta)}
-            />
-          </>
+        {f && props.set ? (
+          <OnlineMatchRoom
+            s={s}
+            set={props.set}
+            record={props.record}
+            onDropped={props.onDropped ?? (() => {})}
+            muted={props.muted ?? false}
+            onToggleMute={props.onToggleMute ?? (() => {})}
+            queueMode="weekend"
+            showFriendlyRoom={false}
+            title={t("ut.comp.weekendQueueTitle", { n: f.game, max: U.WEEKEND_MAJOR_MATCHES })}
+            queueLabel={t("ut.comp.weekendQueueBtn")}
+          />
+        ) : f ? (
+          <MatchButtons
+            {...props}
+            map={f.mapId}
+            rival={f.rival}
+            create={(map) => U.createWeekendMajorMatch(s, undefined, map)}
+            play={(meta) => U.playWeekendMajorMatch(s, meta)}
+          />
         ) : owed ? (
           <button
             className="action"
@@ -275,7 +290,8 @@ export function Draft(props: MatchProps) {
     <>
       <section>
         <h2>
-          {t("ut.utDraft")} {d && <small>{t("ut.comp.draftNo", { n: d.number })}</small>}
+          {t("ut.utDraft")} <Tag tone="hot">{t("ut.mode.onlinePvp")}</Tag>{" "}
+          {d && <small>{t("ut.comp.draftNo", { n: d.number })}</small>}
         </h2>
         <ol className="utv2-rounds">
           {U.DRAFT_ROUNDS.map((round, i) => {
@@ -311,17 +327,35 @@ export function Draft(props: MatchProps) {
           </Fresh>
         ) : next ? (
           <>
-            <p>{t("ut.comp.rival", { name: next.rival.name, ovr: num(U.averageOverall(next.rival.squad)), map: mapName(next.mapId) })}</p>
-            <SquadStrip cards={next.rival.squad} />
-            <Reading chance={forecast!.chances[d.results.length]} map={next.mapId} coachId={d.coachId} rival={next.rival}>
-              {coach && <StyleEdge style={coach.style} pp={U.styleEdge(coach, next.rival)} />}
-            </Reading>
-            <MatchButtons
-              {...props}
-              map={next.mapId}
-              create={() => U.createDraftMatch(s)}
-              play={(meta) => U.playDraftMatch(s, meta)}
-            />
+            {props.set && (
+              <OnlineMatchRoom
+                s={s}
+                set={props.set}
+                record={props.record}
+                onDropped={props.onDropped ?? (() => {})}
+                muted={props.muted ?? false}
+                onToggleMute={props.onToggleMute ?? (() => {})}
+                queueMode="draft"
+                clubOverride={U.toDraftOnlineClub(s)}
+                showFriendlyRoom={false}
+                title={t("ut.comp.draftQueueTitle", { round: td(next.round) })}
+                queueLabel={t("ut.comp.draftQueueBtn")}
+              />
+            )}
+            <details className="utv2-draft-sp">
+              <summary>{t("ut.comp.draftSinglePlayer")}</summary>
+              <p>{t("ut.comp.rival", { name: next.rival.name, ovr: num(U.averageOverall(next.rival.squad)), map: mapName(next.mapId) })}</p>
+              <SquadStrip cards={next.rival.squad} />
+              <Reading chance={forecast!.chances[d.results.length]} map={next.mapId} coachId={d.coachId} rival={next.rival}>
+                {coach && <StyleEdge style={coach.style} pp={U.styleEdge(coach, next.rival)} />}
+              </Reading>
+              <MatchButtons
+                {...props}
+                map={next.mapId}
+                create={() => U.createDraftMatch(s)}
+                play={(meta) => U.playDraftMatch(s, meta)}
+              />
+            </details>
           </>
         ) : d.status === "ENCERRADO" ? (
           <button
@@ -360,7 +394,13 @@ export function Draft(props: MatchProps) {
                     key={c.id}
                     aria-pressed={d.picks[role] === c.id}
                     className={d.picks[role] === c.id ? "on" : ""}
-                    onClick={() => run(U.pickDraftSlot(s, role, c.id))}
+                    onClick={() => {
+                      const picked = U.pickDraftSlot(s, role, c.id);
+                      run(picked);
+                      if (picked.state.draft?.status === "JOGANDO") {
+                        void syncUtClubStartDraft(U.getDraftSquad(picked.state.draft).map((card) => card.templateId));
+                      }
+                    }}
                   >
                     <Foil c={c} />
                     <Worth wins={winsWith({ picks: { ...d.picks, [role]: c.id } })} />
@@ -416,7 +456,8 @@ export function Draft(props: MatchProps) {
 /** O Major da semana nos três formatos, cada um com o seu endereço. */
 export function Major({ view, set, ...props }: MatchProps & { view: string; set: Dispatch<SetStateAction<U.UtState | null>> }) {
   const { t } = useI18n(),
-    at = view === "suico" || view === "treino" ? view : "serie";
+    wsOn = hasUtWsServer(),
+    at = (view === "suico" && wsOn) || view === "treino" ? view : "serie";
   return (
     <>
       <Tabs
@@ -425,12 +466,12 @@ export function Major({ view, set, ...props }: MatchProps & { view: string; set:
         value={at}
         items={[
           { id: "serie", label: tk("ut.major.series") },
-          { id: "suico", label: tk("ut.sw.weekend") },
+          ...(wsOn ? [{ id: "suico", label: tk("ut.sw.weekend") }] : []),
           { id: "treino", label: tk("ut.sw.practice") },
         ]}
       />
       <div data-screen-in>
-        {at === "serie" ? <WeekendMajor {...props} /> : <SwissPanel key={at} {...props} set={set} kind={at === "suico" ? "ONLINE" : "TREINO"} />}
+        {at === "serie" ? <WeekendMajor {...props} set={set} /> : <SwissPanel key={at} {...props} set={set} kind={at === "suico" ? "ONLINE" : "TREINO"} />}
       </div>
     </>
   );

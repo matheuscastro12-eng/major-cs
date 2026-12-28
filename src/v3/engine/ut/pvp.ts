@@ -12,7 +12,7 @@ import type { ChemistryContext } from './chemistry.ts';
 import { UT_DIVISIONS } from './divisions.ts';
 import { evolutionLevel } from './evolution.ts';
 import type { UtEvolutions } from './evolution.ts';
-import type { OnlineClub, OnlineMatchResult, OnlineOpponent } from './protocol.ts';
+import type { OnlineClub, OnlineMatchResult, OnlineOpponent, UtQueueMode } from './protocol.ts';
 import { fireBoostOf } from './totw.ts';
 import type { UtCard } from './types.ts';
 
@@ -275,14 +275,35 @@ export function eloDelta(mine: number, theirs: number, won: boolean): number {
 
 /** Resultado para quem é o USER de view. forfeit: alguém abandonou, e o placar é o do momento. */
 export function buildOnlineResult(
-  matchId: string, view: LiveMatchState | null, won: boolean, me: OnlineOpponent, opponent: OnlineOpponent, forfeit: boolean, practice = false,
+  matchId: string,
+  view: LiveMatchState | null,
+  won: boolean,
+  me: OnlineOpponent,
+  opponent: OnlineOpponent,
+  forfeit: boolean,
+  practice = false,
+  friendly = false,
+  queueMode: UtQueueMode = 'rivals',
 ): OnlineMatchResult {
   const scoreYou = view ? getUserScore(view) : 0;
+  const unranked = practice || friendly;
+  const isRivals = !unranked && queueMode === 'rivals';
   return {
-    matchId, won, forfeit, mapId: view?.mapId ?? null, scoreYou, scoreOpponent: view ? getOpponentScore(view) : 0, opponent,
-    eloDelta: practice ? 0 : eloDelta(me.elo, opponent.elo, won), ...(practice && { practice }),
-    // Desistir não paga nada; perder jogando paga por round vencido.
-    coins: practice ? 0 : won ? 3500 : forfeit ? 0 : 900 + scoreYou * 90, points: practice ? 0 : won ? 30 : -12,
+    matchId,
+    won,
+    forfeit,
+    mapId: view?.mapId ?? null,
+    scoreYou,
+    scoreOpponent: view ? getOpponentScore(view) : 0,
+    opponent,
+    eloDelta: isRivals ? eloDelta(me.elo, opponent.elo, won) : 0,
+    ...(practice && { practice: true }),
+    ...(friendly && { friendly: true }),
+    ranked: !unranked,
+    ...(!unranked && { queueMode }),
+    // Desistir não paga nada; perder jogando paga por round vencido. Amistoso e treino não pagam moedas.
+    coins: unranked ? 0 : won ? 3500 : forfeit ? 0 : 900 + scoreYou * 90,
+    points: isRivals ? (won ? 30 : -12) : 0,
     summary: view && !forfeit ? computeHltvPostMatchSummary(view) : null,
     // O registro do round fica no servidor: a tela já o recebeu ao vivo.
     highlights: (view?.highlights ?? []).map((h) => ({ ...h, demo: undefined })),

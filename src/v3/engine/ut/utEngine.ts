@@ -49,10 +49,11 @@ import { finishRivalsMatch } from './rivalsMatch.ts';
 import { starterCards, starterCores } from './starters.ts';
 import type { StarterCore } from './starters.ts';
 import { addCards } from './store.ts';
-import { createSwissRun, recordSwissRound, SWISS_FRAME, SWISS_PRIZE_COINS, swissRecord, swissTrophyLabel } from './swiss.ts';
+import { createSwissRun, recordSwissRound, SWISS_FRAME, SWISS_PRIZE_COINS, swissRecord, swissTrophyLabel, swissWindow } from './swiss.ts';
 import type { SwissRound, SwissRun } from './swiss.ts';
 import { totwBattle, weekOf } from './totw.ts';
-import { finishWeekendMajorMatch } from './weekendMajor.ts';
+import { finishWeekendMajorMatch, WEEKEND_MAJOR_MATCHES } from './weekendMajor.ts';
+import { DRAFT_ROUNDS, getDraftSquad } from './draft.ts';
 import type {
   UtCard, UtDifficulty, UtResult, UtSquad, UtSquadBattle, UtState,
 } from './types.ts';
@@ -486,6 +487,16 @@ export function toOnlineClub(state: UtState): OnlineClub | null {
       ...(state.coachId ? { coachId: state.coachId } : {}) };
 }
 
+/** Cartão de visita do elenco sorteado no UT Draft para entrar na fila Online PvP do Draft. */
+export function toDraftOnlineClub(state: UtState): OnlineClub | null {
+  const d = state.draft;
+  if (!d || d.status !== 'JOGANDO') return null;
+  const squad = getDraftSquad(d);
+  return squadProblem(squad) ? null
+    : { clubName: state.clubName, clubTag: state.clubTag, elo: state.elo, division: state.division, squad: squad.map((c) => c.templateId),
+      ...(d.coachId ? { coachId: d.coachId } : {}) };
+}
+
 /** Entrosamento e Cria da Base depois de uma partida online. Só o servidor soma progresso: sem conta, a carta não evolui. */
 function growSquad(state: UtState, performances: EvolutionPerformance[], evolutions: UtEvolutions | null | undefined): UtState {
   const played: UtState = { ...state, pairGames: addPairGames(state.pairGames, performances) };
@@ -499,19 +510,89 @@ const withArenaElo = (state: UtState, elo: number): UtState => (state.arena ? { 
 
 /** Aplica o resultado que o servidor mandou. A mesma partida só conta uma vez, mesmo que a mensagem se repita. */
 export function applyOnlineResult(state: UtState, result: OnlineMatchResult, now = Date.now()): UtResult {
+  if (result.practice || result.friendly) {
+    return {
+      state,
+      ok: true,
+      message: result.friendly
+        ? `Amistoso encerrado: ${result.scoreYou} × ${result.scoreOpponent} (sem pontos nem ELO).`
+        : `Treino encerrado: ${result.scoreYou} × ${result.scoreOpponent}.`,
+    };
+  }
   if (state.history.some((h) => h.id === result.matchId)) return fail(state, 'Resultado já aplicado.');
   const lines = result.summary ? playerLines(result.summary) : [];
+  const queueMode = result.queueMode ?? 'rivals';
+  const historyMode = queueMode === 'weekend' ? 'WEEKEND_MAJOR' : queueMode === 'draft' ? 'DRAFT' : 'PVP';
   let { state: next } = recordMatch(state, {
-    id: result.matchId, mode: 'PVP', opponentName: result.opponent.clubName, mapId: result.mapId ?? 'de_mirage',
+    id: result.matchId, mode: historyMode, opponentName: result.opponent.clubName, mapId: result.mapId ?? 'de_mirage',
     scoreUser: result.scoreYou, scoreOpponent: result.scoreOpponent, result: result.won ? 'V' : 'D', coins: result.coins, points: result.points,
     eloDelta: result.eloDelta, forfeit: result.forfeit,
   }, { lines: lines.map((l) => toMatchLine(l.cardId, l.clutches, l)), now });
+
+  if (queueMode === 'weekend') {
+    const slot = swissWindow(now);
+    const prev = next.weekendMajor?.week === slot.week
+      ? next.weekendMajor
+      : { week: slot.week, closesAt: slot.closesAt, wins: 0, losses: 0, results: [], claimed: false };
+    if (prev.results.length < WEEKEND_MAJOR_MATCHES) {
+      next = {
+        ...next,
+        weekendMajor: {
+          ...prev,
+          wins: prev.wins + (result.won ? 1 : 0),
+          losses: prev.losses + (result.won ? 0 : 1),
+          results: [...prev.results, {
+            matchId: result.matchId,
+            won: result.won,
+            opponentName: result.opponent.clubName,
+            scoreUser: result.scoreYou,
+            scoreOpponent: result.scoreOpponent,
+            mapId: result.mapId ?? 'de_mirage',
+          }],
+        },
+      };
+    }
+  } else if (queueMode === 'draft' && next.draft?.status === 'JOGANDO') {
+    const d = next.draft;
+    const wins = d.wins + (result.won ? 1 : 0);
+    const results = [...d.results, {
+      matchId: result.matchId,
+      round: DRAFT_ROUNDS[d.results.length] ?? DRAFT_ROUNDS[DRAFT_ROUNDS.length - 1],
+      won: result.won,
+      opponentName: result.opponent.clubName,
+      scoreUser: result.scoreYou,
+      scoreOpponent: result.scoreOpponent,
+    }];
+    const done = !result.won || wins >= DRAFT_ROUNDS.length;
+    next = {
+      ...next,
+      draft: {
+        ...d,
+        wins,
+        results,
+        status: done ? 'ENCERRADO' : 'JOGANDO',
+      },
+    };
+  }
+
   // Abandono não tem resumo e não faz ninguém evoluir.
   if (result.summary) next = growSquad(next, performancesOf(lines, result.won), result.account?.evolutions);
   if (result.account) next = withArenaElo(next, result.account.elo);
+  // Se o servidor devolveu estado autoritativo do Postgres, ele prevalece sobre o cálculo local.
+  if (result.serverClub) {
+    next = {
+      ...next,
+      elo: result.serverClub.elo,
+      division: result.serverClub.division,
+      rivalsPoints: result.serverClub.rivalsPoints,
+      utCoins: result.serverClub.coins,
+    };
+  }
+  const modeLabel = queueMode === 'weekend' ? 'Weekend Major' : queueMode === 'draft' ? 'UT Draft' : 'Rivals';
+  const suffix = queueMode === 'rivals' ? `: ELO ${next.elo} (${result.eloDelta > 0 ? '+' : ''}${result.eloDelta})` : ` (${result.scoreYou} × ${result.scoreOpponent})`;
   return {
     state: next, ok: true,
-    message: `${result.won ? 'Vitória' : 'Derrota'} no Rivals: ELO ${next.elo} (${result.eloDelta > 0 ? '+' : ''}${result.eloDelta}).`,
+    message: `${result.won ? 'Vitória' : 'Derrota'} no ${modeLabel}${suffix}.`,
   };
 }
 

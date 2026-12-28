@@ -1,0 +1,602 @@
+// Clube autoritativo do Road to Ultimate no Postgres (rtm_ult_clubs e rtm_ult_matches).
+// Autentica pela sessão oficial de rtm_accounts (server/session.ts), valida propriedade de cartas,
+// reconstrói bônus de EVO pelo catálogo e grava resultados oficiais de Rivals, Weekend Major e Draft.
+import { applyEvoToCard } from '../src/v3/engine/ut/cardEvo.ts';
+import { averageOverall, cardFromId, computeUtChemistry, squadProblem } from '../src/v3/engine/ut/cards.ts';
+import { computeCsChemistry, findCoach } from '../src/v3/engine/ut/chemistry.ts';
+import { DIVISION_THRESHOLDS, UT_DIVISIONS } from '../src/v3/engine/ut/divisions.ts';
+import { DRAFT_ENTRY_COINS, DRAFT_REWARDS } from '../src/v3/engine/ut/draft.ts';
+import type { OnlineClub, OnlineOpponent } from '../src/v3/engine/ut/protocol.ts';
+import { verifyOnlineClub } from '../src/v3/engine/ut/pvp.ts';
+import type { VerifiedClub } from '../src/v3/engine/ut/pvp.ts';
+import { RIVALS_STREAK_FROM, RIVALS_STREAK_MULTIPLIER } from '../src/v3/engine/ut/rivals.ts';
+import { swissWindow } from '../src/v3/engine/ut/swiss.ts';
+import type { UtCard, UtDivision } from '../src/v3/engine/ut/types.ts';
+import { WEEKEND_MAJOR_MATCHES, weekendMajorTier } from '../src/v3/engine/ut/weekendMajor.ts';
+import type { RateSql } from './rate-limit.ts';
+import { sessionEmail } from './session.js';
+
+export type UtQueueMode = 'rivals' | 'weekend' | 'draft';
+export type UtOnlineMatchMode = UtQueueMode | 'friendly' | 'practice';
+
+export interface OwnedCardRecord {
+  id: string;
+  templateId: string;
+  evo?: {
+    trackId: string;
+    stage: number;
+    progress?: number[];
+    completed?: boolean;
+    baseOverall?: number;
+  } | null;
+}
+
+export interface ServerWeekendState {
+  week: string;
+  wins: number;
+  losses: number;
+  played: number;
+  claimed: boolean;
+  results: ('VITORIA' | 'DERROTA')[];
+}
+
+export interface ServerDraftState {
+  active: boolean;
+  round: number;
+  wins: number;
+  losses: number;
+  squad: string[];
+  claimed: boolean;
+}
+
+export interface ServerWeeklyTargets {
+  week: string;
+  wins: number;
+  matches: number;
+  points: number;
+}
+
+export interface AuthoritativeClubSnapshot {
+  email: string;
+  clubName: string;
+  clubTag: string;
+  coachId: string | null;
+  coins: number;
+  elo: number;
+  division: UtDivision;
+  rivalsPoints: number;
+  rivalsStreak: number;
+  rivalsBestStreak: number;
+  ownedCards: OwnedCardRecord[];
+  activeSquad: string[];
+  weekendState: ServerWeekendState | null;
+  draftState: ServerDraftState | null;
+  weeklyTargets: ServerWeeklyTargets | null;
+  version: number;
+}
+
+export interface AuthoritativeMatchUpdate {
+  elo: number;
+  division: UtDivision;
+  rivalsPoints: number;
+  rivalsStreak: number;
+  coins: number;
+  weekendState: ServerWeekendState | null;
+  draftState: ServerDraftState | null;
+}
+
+const STARTER_COINS_CAP = 5_000;
+const MAX_OWNED_BOOTSTRAP = 40;
+const MAX_CARD_ID = 80;
+
+const cleanText = (value: unknown, max: number): string => (typeof value === 'string'
+  ? [...value].filter((c) => c >= ' ' && c !== '\u007f').join('').trim().slice(0, max)
+  : '');
+
+const errorCode = (e: unknown): string => String((e as { code?: string; cause?: { code?: string } })?.code
+  ?? (e as { cause?: { code?: string } })?.cause?.code ?? '');
+
+const parseJson = <T>(raw: unknown, fallback: T): T => {
+  if (raw == null) return fallback;
+  if (typeof raw === 'string') {
+    try { return JSON.parse(raw) as T; } catch { return fallback; }
+  }
+  return raw as T;
+};
+
+const baseTemplateOf = (id: string): string => id.split('~')[0] ?? id;
+const cardFromTemplateOrId = (id: string): UtCard | null => cardFromId(id.includes('~') ? id : `${id}~1`);
+
+function divisionForPoints(points: number): UtDivision {
+  let div: UtDivision = 'DIV_10';
+  for (let i = 0; i < UT_DIVISIONS.length; i++) {
+    if (points >= (DIVISION_THRESHOLDS[i] ?? Infinity)) div = UT_DIVISIONS[i];
+  }
+  return div;
+}
+
+/** Reconstrói uma carta possuída a partir do catálogo e aplica as etapas de EVO gravadas no Postgres. */
+export function reconstructOwnedCard(record: OwnedCardRecord): UtCard | null {
+  if (!record || typeof record.templateId !== 'string' || record.templateId.length > MAX_CARD_ID) return null;
+  const base = cardFromTemplateOrId(record.templateId);
+  if (!base) return null;
+  const withId: UtCard = { ...base, id: typeof record.id === 'string' && record.id.length <= MAX_CARD_ID ? record.id : base.id };
+  return record.evo ? applyEvoToCard(withId, record.evo) : withId;
+}
+
+function rowToSnapshot(row: Record<string, unknown>): AuthoritativeClubSnapshot {
+  const elo = Number.isFinite(Number(row.elo)) ? Math.max(0, Math.min(4000, Math.round(Number(row.elo)))) : 1000;
+  const rawDiv = String(row.division ?? '') as UtDivision;
+  const rivalsPoints = Math.max(0, Math.round(Number(row.rivals_points) || 0));
+  const division = UT_DIVISIONS.includes(rawDiv) ? rawDiv : divisionForPoints(rivalsPoints);
+  return {
+    email: String(row.email),
+    clubName: cleanText(row.club_name, 24) || 'Meu Clube',
+    clubTag: cleanText(row.club_tag, 5).toUpperCase() || 'CLB',
+    coachId: findCoach(typeof row.coach_id === 'string' ? row.coach_id : null)?.id ?? null,
+    coins: Math.max(0, Math.round(Number(row.coins) || 0)),
+    elo,
+    division,
+    rivalsPoints,
+    rivalsStreak: Math.max(0, Math.round(Number(row.rivals_streak) || 0)),
+    rivalsBestStreak: Math.max(0, Math.round(Number(row.rivals_best_streak) || 0)),
+    ownedCards: parseJson<OwnedCardRecord[]>(row.owned_cards, []),
+    activeSquad: parseJson<string[]>(row.active_squad, []),
+    weekendState: parseJson<ServerWeekendState | null>(row.weekend_state, null),
+    draftState: parseJson<ServerDraftState | null>(row.draft_state, null),
+    weeklyTargets: parseJson<ServerWeeklyTargets | null>(row.weekly_targets, null),
+    version: Math.max(1, Math.round(Number(row.version) || 1)),
+  };
+}
+
+/** Resolve o e-mail autenticado a partir do token da conta (rtm_accounts). */
+export async function authenticateUtToken(sql: RateSql, token: unknown): Promise<string | null> {
+  if (typeof token !== 'string' || !token.trim()) return null;
+  return sessionEmail(sql, token.trim());
+}
+
+/** Carrega o clube autoritativo do Postgres. Retorna null se não existir ou se a tabela ainda não foi migrada. */
+export async function loadAuthoritativeClub(sql: RateSql, email: string): Promise<AuthoritativeClubSnapshot | null> {
+  try {
+    const rows = await sql`SELECT * FROM rtm_ult_clubs WHERE email = ${email} LIMIT 1`;
+    return rows.length ? rowToSnapshot(rows[0]) : null;
+  } catch (error) {
+    if (errorCode(error) === '42P01') return null;
+    throw error;
+  }
+}
+
+function sanitizeOwnedCards(input: unknown): OwnedCardRecord[] {
+  if (!Array.isArray(input)) return [];
+  const out: OwnedCardRecord[] = [];
+  const seen = new Set<string>();
+  for (const item of input.slice(0, MAX_OWNED_BOOTSTRAP)) {
+    if (!item || typeof item !== 'object') continue;
+    const raw = item as Partial<OwnedCardRecord>;
+    const templateId = typeof raw.templateId === 'string' ? raw.templateId.slice(0, MAX_CARD_ID) : '';
+    if (!templateId || !cardFromTemplateOrId(templateId)) continue;
+    const id = typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim().slice(0, MAX_CARD_ID) : `${templateId}#${out.length + 1}`;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    // No bootstrap inicial nenhuma EVO vem pronta do cliente: EVOs só avançam no servidor.
+    out.push({ id, templateId });
+  }
+  return out;
+}
+
+/** Inicializa o clube no Postgres na primeira sincronização da conta (nunca sobrescreve ELO/moedas/cartas existentes). */
+export async function bootstrapAuthoritativeClub(
+  sql: RateSql,
+  email: string,
+  input: {
+    clubName?: unknown;
+    clubTag?: unknown;
+    coachId?: unknown;
+    coins?: unknown;
+    ownedCards?: unknown;
+    activeSquad?: unknown;
+  },
+): Promise<AuthoritativeClubSnapshot> {
+  const existing = await loadAuthoritativeClub(sql, email);
+  if (existing) return existing;
+
+  const clubName = cleanText(input.clubName, 24) || 'Meu Clube';
+  const clubTag = cleanText(input.clubTag, 5).toUpperCase() || 'CLB';
+  const coachId = findCoach(typeof input.coachId === 'string' ? input.coachId : null)?.id ?? null;
+  const coins = Math.max(0, Math.min(STARTER_COINS_CAP, Math.round(Number(input.coins) || 0)));
+  const ownedCards = sanitizeOwnedCards(input.ownedCards);
+  const ownedIds = new Set(ownedCards.map((c) => c.id));
+  const rawSquad = Array.isArray(input.activeSquad) ? input.activeSquad.filter((id): id is string => typeof id === 'string') : [];
+  const activeSquad = rawSquad.filter((id) => ownedIds.has(id)).slice(0, 5);
+
+  const [row] = await sql`
+    INSERT INTO rtm_ult_clubs (email, club_name, club_tag, coach_id, coins, elo, division, owned_cards, active_squad)
+    VALUES (${email}, ${clubName}, ${clubTag}, ${coachId}, ${coins}, 1000, 'DIV_10', ${JSON.stringify(ownedCards)}::jsonb, ${JSON.stringify(activeSquad)}::jsonb)
+    ON CONFLICT (email) DO NOTHING
+    RETURNING *`;
+  if (row) return rowToSnapshot(row);
+  const loaded = await loadAuthoritativeClub(sql, email);
+  if (!loaded) throw new Error('Falha ao carregar clube autoritativo.');
+  return loaded;
+}
+
+/** Atualiza apenas metadados e a escalação titular usando exclusivamente cartas que pertencem à conta no Postgres. */
+export async function updateAuthoritativeLineup(
+  sql: RateSql,
+  email: string,
+  input: { clubName?: unknown; clubTag?: unknown; coachId?: unknown; activeSquad: unknown },
+): Promise<{ ok: true; club: AuthoritativeClubSnapshot } | { ok: false; code: string; message: string }> {
+  const club = await loadAuthoritativeClub(sql, email);
+  if (!club) return { ok: false, code: 'NO_CLUB', message: 'Clube ainda não inicializado nesta conta.' };
+  if (!Array.isArray(input.activeSquad) || input.activeSquad.length !== 5) {
+    return { ok: false, code: 'BAD_SQUAD', message: 'O quinteto titular precisa de exatamente 5 cartas.' };
+  }
+  const byId = new Map(club.ownedCards.map((c) => [c.id, c]));
+  const byTemplate = new Map(club.ownedCards.map((c) => [c.templateId, c]));
+  const picked: UtCard[] = [];
+  const ids: string[] = [];
+  for (const rawId of input.activeSquad) {
+    if (typeof rawId !== 'string') return { ok: false, code: 'BAD_SQUAD', message: 'Carta inválida no quinteto.' };
+    const record = byId.get(rawId) ?? byTemplate.get(baseTemplateOf(rawId));
+    if (!record) return { ok: false, code: 'UNOWNED_CARD', message: 'Elenco recusado: há carta que não pertence ao clube desta conta.' };
+    const card = reconstructOwnedCard(record);
+    if (!card) return { ok: false, code: 'BAD_SQUAD', message: 'Carta fora do catálogo.' };
+    picked.push(card);
+    ids.push(record.id);
+  }
+  const problem = squadProblem(picked);
+  if (problem) return { ok: false, code: 'BAD_SQUAD', message: problem };
+
+  const clubName = cleanText(input.clubName, 24) || club.clubName;
+  const clubTag = cleanText(input.clubTag, 5).toUpperCase() || club.clubTag;
+  const coachId = input.coachId === undefined ? club.coachId : (findCoach(typeof input.coachId === 'string' ? input.coachId : null)?.id ?? null);
+
+  const [updated] = await sql`
+    UPDATE rtm_ult_clubs
+       SET club_name = ${clubName},
+           club_tag = ${clubTag},
+           coach_id = ${coachId},
+           active_squad = ${JSON.stringify(ids)}::jsonb,
+           version = version + 1,
+           updated_at = now()
+     WHERE email = ${email}
+     RETURNING *`;
+  return { ok: true, club: rowToSnapshot(updated) };
+}
+
+/** Inicia uma campanha de UT Draft Online no servidor, descontando a taxa de entrada em moedas. */
+export async function startAuthoritativeDraft(
+  sql: RateSql,
+  email: string,
+  squadTemplateIds: unknown,
+): Promise<{ ok: true; club: AuthoritativeClubSnapshot } | { ok: false; code: string; message: string }> {
+  const club = await loadAuthoritativeClub(sql, email);
+  if (!club) return { ok: false, code: 'NO_CLUB', message: 'Clube ainda não inicializado nesta conta.' };
+  if (club.draftState?.active) return { ok: false, code: 'DRAFT_ACTIVE', message: 'Já existe uma campanha de UT Draft em andamento.' };
+  if (!Array.isArray(squadTemplateIds) || squadTemplateIds.length !== 5) {
+    return { ok: false, code: 'BAD_SQUAD', message: 'O elenco do UT Draft precisa de 5 cartas válidas.' };
+  }
+  const cards: UtCard[] = [];
+  const cleanIds: string[] = [];
+  for (const id of squadTemplateIds) {
+    if (typeof id !== 'string' || id.length > MAX_CARD_ID) return { ok: false, code: 'BAD_SQUAD', message: 'Carta inválida no Draft.' };
+    const card = cardFromTemplateOrId(id);
+    if (!card) return { ok: false, code: 'BAD_SQUAD', message: 'Carta do Draft fora do catálogo.' };
+    cards.push(card);
+    cleanIds.push(card.templateId);
+  }
+  const problem = squadProblem(cards);
+  if (problem) return { ok: false, code: 'BAD_SQUAD', message: problem };
+  if (club.coins < DRAFT_ENTRY_COINS) {
+    return { ok: false, code: 'LOW_COINS', message: `Faltam ${DRAFT_ENTRY_COINS - club.coins} moedas para entrar no UT Draft.` };
+  }
+  const draftState: ServerDraftState = { active: true, round: 0, wins: 0, losses: 0, squad: cleanIds, claimed: false };
+  const [updated] = await sql`
+    UPDATE rtm_ult_clubs
+       SET coins = coins - ${DRAFT_ENTRY_COINS},
+           draft_state = ${JSON.stringify(draftState)}::jsonb,
+           version = version + 1,
+           updated_at = now()
+     WHERE email = ${email} AND coins >= ${DRAFT_ENTRY_COINS}
+     RETURNING *`;
+  if (!updated) return { ok: false, code: 'LOW_COINS', message: 'Saldo insuficiente para iniciar o UT Draft.' };
+  return { ok: true, club: rowToSnapshot(updated) };
+}
+
+/** Resgata a recompensa em moedas da Weekend Major ou do UT Draft diretamente no servidor. */
+export async function claimAuthoritativeReward(
+  sql: RateSql,
+  email: string,
+  kind: 'weekend' | 'draft',
+): Promise<{ ok: true; club: AuthoritativeClubSnapshot; coinsAwarded: number } | { ok: false; code: string; message: string }> {
+  const club = await loadAuthoritativeClub(sql, email);
+  if (!club) return { ok: false, code: 'NO_CLUB', message: 'Clube ainda não inicializado nesta conta.' };
+  if (kind === 'weekend') {
+    const w = club.weekendState;
+    if (!w || w.played === 0 || w.claimed) return { ok: false, code: 'NOTHING_TO_CLAIM', message: 'Nenhum prêmio de Weekend Major disponível.' };
+    const tier = weekendMajorTier(w.wins);
+    const coinsAwarded = tier.reward.coins ?? 0;
+    const next: ServerWeekendState = { ...w, claimed: true };
+    const [updated] = await sql`
+      UPDATE rtm_ult_clubs
+         SET coins = coins + ${coinsAwarded},
+             weekend_state = ${JSON.stringify(next)}::jsonb,
+             version = version + 1,
+             updated_at = now()
+       WHERE email = ${email}
+       RETURNING *`;
+    return { ok: true, club: rowToSnapshot(updated), coinsAwarded };
+  }
+  const d = club.draftState;
+  if (!d || d.active || d.claimed) return { ok: false, code: 'NOTHING_TO_CLAIM', message: 'Nenhum prêmio de UT Draft disponível.' };
+  const reward = DRAFT_REWARDS[Math.max(0, Math.min(DRAFT_REWARDS.length - 1, d.wins))];
+  const coinsAwarded = reward?.coins ?? 0;
+  const next: ServerDraftState = { ...d, claimed: true };
+  const [updated] = await sql`
+    UPDATE rtm_ult_clubs
+       SET coins = coins + ${coinsAwarded},
+           draft_state = ${JSON.stringify(next)}::jsonb,
+           version = version + 1,
+           updated_at = now()
+     WHERE email = ${email}
+     RETURNING *`;
+  return { ok: true, club: rowToSnapshot(updated), coinsAwarded };
+}
+
+export type ResolveOnlineClubResult =
+  | { ok: true; club: VerifiedClub; email: string | null; matchForm: number; authoritative: boolean }
+  | { ok: false; code: 'BAD_SQUAD' | 'BAD_ACCOUNT' | 'NOT_ALLOWED'; message: string };
+
+/**
+ * Valida o clube para entrada em fila ou sala online.
+ * - Com conta autenticada e clube no Postgres: carrega cartas possuídas, aplica EVOs oficiais,
+ *   impõe ELO/divisão do banco e valida limites de Weekend Major (janela + 15 jogos) e Draft (elenco sorteado).
+ * - Sem conta autenticada (modo local/dev sem token): usa verifyOnlineClub como fallback seguro (sem EVO).
+ */
+export async function resolveOnlineClub(
+  sql: RateSql,
+  input: {
+    token?: unknown;
+    requestedClub: unknown;
+    mode: UtOnlineMatchMode;
+    now?: number;
+    enforceWeekendWindow?: boolean;
+  },
+): Promise<ResolveOnlineClubResult> {
+  const email = await authenticateUtToken(sql, input.token);
+  const now = input.now ?? Date.now();
+
+  if (email) {
+    const serverClub = await loadAuthoritativeClub(sql, email);
+    if (serverClub) {
+      const req = (input.requestedClub ?? {}) as Partial<OnlineClub>;
+      const reqSquad = Array.isArray(req.squad) ? req.squad : [];
+
+      if (input.mode === 'weekend') {
+        const slot = swissWindow(now);
+        if (input.enforceWeekendWindow !== false && !slot.open) {
+          return { ok: false, code: 'NOT_ALLOWED', message: 'A Weekend Major está fechada agora. Volte na janela de sexta a domingo.' };
+        }
+        const sameWeek = serverClub.weekendState?.week === slot.week ? serverClub.weekendState : null;
+        if (sameWeek && sameWeek.played >= WEEKEND_MAJOR_MATCHES) {
+          return { ok: false, code: 'NOT_ALLOWED', message: `Você já disputou todas as ${WEEKEND_MAJOR_MATCHES} partidas da Weekend Major desta semana.` };
+        }
+      }
+
+      if (input.mode === 'draft') {
+        const d = serverClub.draftState;
+        if (!d || !d.active || d.losses > 0 || d.round >= 4) {
+          return { ok: false, code: 'NOT_ALLOWED', message: 'Inicie uma campanha de UT Draft antes de entrar na fila do Draft.' };
+        }
+        const allowed = new Set(d.squad);
+        const idsToUse = reqSquad.length === 5 ? reqSquad : d.squad;
+        const draftCards: UtCard[] = [];
+        for (const rawId of idsToUse) {
+          if (typeof rawId !== 'string') return { ok: false, code: 'BAD_SQUAD', message: 'Elenco inválido para o UT Draft.' };
+          const tpl = baseTemplateOf(rawId);
+          if (!allowed.has(tpl)) return { ok: false, code: 'BAD_SQUAD', message: 'Elenco recusado: use apenas as 5 cartas sorteadas neste UT Draft.' };
+          const card = cardFromTemplateOrId(tpl);
+          if (!card) return { ok: false, code: 'BAD_SQUAD', message: 'Carta do Draft fora do catálogo.' };
+          draftCards.push(card);
+        }
+        if (squadProblem(draftCards)) return { ok: false, code: 'BAD_SQUAD', message: 'Quinteto inválido no UT Draft.' };
+        const profile: OnlineOpponent = {
+          clubName: serverClub.clubName,
+          clubTag: serverClub.clubTag,
+          elo: serverClub.elo,
+          division: serverClub.division,
+          avgOverall: averageOverall(draftCards),
+          chemistry: computeUtChemistry(draftCards).total,
+          csChemistry: computeCsChemistry(draftCards, { coachId: serverClub.coachId }).total,
+        };
+        return { ok: true, club: { squad: draftCards, coachId: serverClub.coachId, profile }, email, matchForm: d.round, authoritative: true };
+      }
+
+      // Rivals, Weekend Major, Friendly ou Practice com clube autoritativo:
+      // TODAS as 5 cartas precisam pertencer a serverClub.ownedCards, e seus bônus de EVO vêm do Postgres.
+      const byId = new Map(serverClub.ownedCards.map((c) => [c.id, c]));
+      const byTemplate = new Map(serverClub.ownedCards.map((c) => [c.templateId, c]));
+      const chosenIds = reqSquad.length === 5 ? reqSquad : serverClub.activeSquad;
+      if (chosenIds.length !== 5) {
+        return { ok: false, code: 'BAD_SQUAD', message: 'Quinteto inválido: são cinco cartas de jogadores diferentes.' };
+      }
+      const ownedCards: UtCard[] = [];
+      for (const rawId of chosenIds) {
+        if (typeof rawId !== 'string' || rawId.length > MAX_CARD_ID) {
+          return { ok: false, code: 'BAD_SQUAD', message: 'Carta inválida no elenco.' };
+        }
+        const record = byId.get(rawId) ?? byTemplate.get(baseTemplateOf(rawId));
+        if (!record) {
+          return { ok: false, code: 'BAD_SQUAD', message: 'Elenco recusado: há carta que não pertence ao clube desta conta.' };
+        }
+        const reconstructed = reconstructOwnedCard(record);
+        if (!reconstructed) {
+          return { ok: false, code: 'BAD_SQUAD', message: 'Carta fora do catálogo.' };
+        }
+        ownedCards.push(reconstructed);
+      }
+      if (squadProblem(ownedCards)) {
+        return { ok: false, code: 'BAD_SQUAD', message: 'Quinteto inválido: são cinco cartas de jogadores diferentes.' };
+      }
+      const profile: OnlineOpponent = {
+        clubName: serverClub.clubName,
+        clubTag: serverClub.clubTag,
+        elo: serverClub.elo,
+        division: serverClub.division,
+        avgOverall: averageOverall(ownedCards),
+        chemistry: computeUtChemistry(ownedCards).total,
+        csChemistry: computeCsChemistry(ownedCards, { coachId: serverClub.coachId }).total,
+      };
+      const slot = swissWindow(now);
+      const sameWeek = serverClub.weekendState?.week === slot.week ? serverClub.weekendState : null;
+      const matchForm = input.mode === 'weekend' ? (sameWeek ? sameWeek.wins - sameWeek.losses : 0) : 0;
+      return { ok: true, club: { squad: ownedCards, coachId: serverClub.coachId, profile }, email, matchForm, authoritative: true };
+    }
+  }
+
+  // Fallback seguro para ambiente sem clube migrado / testes locais sem token.
+  const verified = verifyOnlineClub(input.requestedClub);
+  if (!verified) return { ok: false, code: 'BAD_SQUAD', message: 'Quinteto inválido: são cinco cartas de jogadores diferentes.' };
+  return { ok: true, club: verified, email, matchForm: 0, authoritative: false };
+}
+
+export interface RecordOnlineMatchInput {
+  matchId: string;
+  mode: UtOnlineMatchMode;
+  roomCode: string;
+  mapId: string | null;
+  now?: number;
+  seats: [
+    { email: string | null; score: number; won: boolean; eloDelta: number; coins: number; points: number },
+    { email: string | null; score: number; won: boolean; eloDelta: number; coins: number; points: number },
+  ];
+}
+
+/**
+ * Grava o resultado oficial de uma partida online no Postgres (idempotente por matchId).
+ * Atualiza ELO, divisão, pontos, sequência, moedas e progresso de Weekend Major / Draft diretamente no servidor.
+ */
+export async function recordOnlineMatchResult(
+  sql: RateSql,
+  input: RecordOnlineMatchInput,
+): Promise<[AuthoritativeMatchUpdate | null, AuthoritativeMatchUpdate | null]> {
+  if (input.mode === 'practice') return [null, null];
+  const [a, b] = input.seats;
+  if (!a.email && !b.email) return [null, null];
+
+  const isFriendly = input.mode === 'friendly';
+  const eloA = isFriendly || input.mode !== 'rivals' ? 0 : a.eloDelta;
+  const eloB = isFriendly || input.mode !== 'rivals' ? 0 : b.eloDelta;
+  const coinsA = isFriendly ? 0 : Math.max(0, a.coins);
+  const coinsB = isFriendly ? 0 : Math.max(0, b.coins);
+  const ptsA = isFriendly || input.mode !== 'rivals' ? 0 : a.points;
+  const ptsB = isFriendly || input.mode !== 'rivals' ? 0 : b.points;
+  const winnerEmail = a.won ? a.email : b.won ? b.email : null;
+
+  try {
+    const inserted = await sql`
+      INSERT INTO rtm_ult_matches
+        (match_id, mode, room_code, email_a, email_b, score_a, score_b, winner_email, map_id, elo_delta_a, elo_delta_b, coins_a, coins_b, points_a, points_b)
+      VALUES
+        (${input.matchId}, ${input.mode}, ${input.roomCode}, ${a.email}, ${b.email}, ${a.score}, ${b.score}, ${winnerEmail}, ${input.mapId}, ${eloA}, ${eloB}, ${coinsA}, ${coinsB}, ${ptsA}, ${ptsB})
+      ON CONFLICT (match_id) DO NOTHING
+      RETURNING match_id`;
+    if (!inserted.length) return [null, null];
+  } catch (error) {
+    if (errorCode(error) === '42P01') return [null, null];
+    throw error;
+  }
+
+  if (isFriendly) return [null, null];
+
+  const now = input.now ?? Date.now();
+  const slot = swissWindow(now);
+
+  async function applyForSeat(
+    seat: { email: string | null; won: boolean },
+    eloDelta: number,
+    coinsDelta: number,
+    basePoints: number,
+  ): Promise<AuthoritativeMatchUpdate | null> {
+    if (!seat.email) return null;
+    const club = await loadAuthoritativeClub(sql, seat.email);
+    if (!club) return null;
+
+    let elo = club.elo;
+    let division = club.division;
+    let rivalsPoints = club.rivalsPoints;
+    let rivalsStreak = club.rivalsStreak;
+    let rivalsBestStreak = club.rivalsBestStreak;
+    let weekendState = club.weekendState;
+    let draftState = club.draftState;
+    const coins = club.coins + coinsDelta;
+
+    if (input.mode === 'rivals') {
+      elo = Math.max(0, Math.min(4000, club.elo + eloDelta));
+      rivalsStreak = seat.won ? club.rivalsStreak + 1 : 0;
+      rivalsBestStreak = Math.max(club.rivalsBestStreak, rivalsStreak);
+      const streakMult = seat.won && rivalsStreak >= RIVALS_STREAK_FROM ? RIVALS_STREAK_MULTIPLIER : 1;
+      const gained = seat.won ? basePoints * streakMult : basePoints;
+      rivalsPoints = Math.max(0, club.rivalsPoints + gained);
+      division = divisionForPoints(rivalsPoints);
+    } else if (input.mode === 'weekend') {
+      const prev = club.weekendState?.week === slot.week
+        ? club.weekendState
+        : { week: slot.week, wins: 0, losses: 0, played: 0, claimed: false, results: [] as ('VITORIA' | 'DERROTA')[] };
+      if (prev.played < WEEKEND_MAJOR_MATCHES) {
+        weekendState = {
+          ...prev,
+          wins: prev.wins + (seat.won ? 1 : 0),
+          losses: prev.losses + (seat.won ? 0 : 1),
+          played: prev.played + 1,
+          results: [...prev.results, seat.won ? 'VITORIA' : 'DERROTA'],
+        };
+      }
+    } else if (input.mode === 'draft' && club.draftState?.active) {
+      const nextWins = club.draftState.wins + (seat.won ? 1 : 0);
+      const nextLosses = club.draftState.losses + (seat.won ? 0 : 1);
+      const nextRound = seat.won ? club.draftState.round + 1 : club.draftState.round;
+      const finished = !seat.won || nextWins >= 4;
+      draftState = {
+        ...club.draftState,
+        wins: nextWins,
+        losses: nextLosses,
+        round: nextRound,
+        active: !finished,
+      };
+    }
+
+    const prevTargets = club.weeklyTargets?.week === slot.week
+      ? club.weeklyTargets
+      : { week: slot.week, wins: 0, matches: 0, points: 0 };
+    const weeklyTargets: ServerWeeklyTargets = {
+      week: slot.week,
+      wins: prevTargets.wins + (seat.won ? 1 : 0),
+      matches: prevTargets.matches + 1,
+      points: prevTargets.points + Math.max(0, basePoints),
+    };
+
+    await sql`
+      UPDATE rtm_ult_clubs
+         SET coins = ${coins},
+             elo = ${elo},
+             division = ${division},
+             rivals_points = ${rivalsPoints},
+             rivals_streak = ${rivalsStreak},
+             rivals_best_streak = ${rivalsBestStreak},
+             weekend_state = ${weekendState ? JSON.stringify(weekendState) : null}::jsonb,
+             draft_state = ${draftState ? JSON.stringify(draftState) : null}::jsonb,
+             weekly_targets = ${JSON.stringify(weeklyTargets)}::jsonb,
+             version = version + 1,
+             updated_at = now()
+       WHERE email = ${seat.email}`;
+
+    return { elo, division, rivalsPoints, rivalsStreak, coins, weekendState, draftState };
+  }
+
+  const [updA, updB] = await Promise.all([
+    applyForSeat(a, eloA, coinsA, ptsA),
+    applyForSeat(b, eloB, coinsB, ptsB),
+  ]);
+  return [updA, updB];
+}
