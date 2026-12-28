@@ -1,8 +1,6 @@
 // O convite para a conta vitalícia dentro da carreira de quem joga de graça: quantos campeonatos grátis já foram, o que a conta
 // abre e quanto custa. O selo fica sempre à vista; o card só aparece nos momentos de moments.ts, e "Depois" o cala até a outra semana.
 import { useEffect, useRef, useState } from "react";
-import { useAccount } from "../../../state/account";
-import { usePaywallGate } from "../../../state/paywallGate";
 import { trackPaywallCta, trackPaywallView } from "../../../state/track";
 import * as F from "../../engine/career/fmCareer";
 import { useI18n } from "../../i18n";
@@ -10,27 +8,13 @@ import { bigWin } from "../invite/bigWin";
 import { cupsPlayed } from "./gate";
 import Gives from "./Gives";
 import { putOff, useMoment } from "./moments";
-import { askOffer, useOffer, usePriceTag } from "./offer";
 import { PLANS } from "./plan";
 import { Cost, PromoNote, Was } from "./Price";
 import { milestone } from "./milestone";
+import { useBuyer, useSale } from "./sale";
 import { useSeen } from "./useSeen";
 import "./perks.css";
 
-/** O preço, para quem pode comprar agora; null para quem já pagou ou está num endereço que não vende a conta. */
-function useBuyer(): string | null {
-  const { account, ready } = useAccount(),
-    up = useOffer((o) => o.up),
-    price = usePriceTag();
-  useEffect(() => void askOffer(), []);
-  return up && ready && !account?.paid && price ? price : null;
-}
-/** O mesmo, só onde os campeonatos grátis acabam. */
-function useSale(): string | null {
-  const price = useBuyer(),
-    gated = usePaywallGate(true);
-  return gated ? price : null;
-}
 const weekOf = (s: F.FmCareerState) => `${F.getUserClub(s).id}-${s.season}-${s.week}`;
 
 /**
@@ -56,7 +40,7 @@ export function OfferPlate({ s, chip }: { s: F.FmCareerState; chip?: boolean }) 
         <span aria-hidden="true">{Array.from({ length: total }, (_, i) => <i key={i} data-done={i < n || undefined} />)}</span>
         {t("offer.free", { n, total })}
       </span>
-      <span className="offer-go"><b>{t("offer.open")}</b> {!chip && <span><Was /><strong>{price}</strong></span>}</span>
+      <span className="offer-go"><b>{t("offer.open")}</b> <span><Was /><strong>{price}</strong></span></span>
     </a>
   );
 }
@@ -99,9 +83,11 @@ export default function OfferCard({ s, src }: { s: F.FmCareerState; src: "v3-vis
 /** Do lado de "salva neste navegador": o caminho para continuar em outro aparelho. */
 export function CloudLink() {
   const { t } = useI18n(),
-    price = useBuyer();
+    price = useBuyer(),
+    link = useRef<HTMLAnchorElement>(null),
+    seen = useSeen(link, !!price);
   useEffect(() => {
-    if (price) trackPaywallView("v3-nuvem");
-  }, [price]);
-  return price && <a href="#entrar/criar" onClick={() => trackPaywallCta("v3-nuvem")}>{t("offer.cloud")}</a>;
+    if (seen) trackPaywallView("v3-nuvem");
+  }, [seen]);
+  return price && <a ref={link} href="#entrar/criar" onClick={() => trackPaywallCta("v3-nuvem")}>{t("offer.cloud")}</a>;
 }

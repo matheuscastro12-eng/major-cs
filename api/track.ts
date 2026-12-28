@@ -32,7 +32,8 @@ const ALLOWED_TYPES = new Set([
   // podia rejeitar (sessão expirada, erro do Stripe) e o clique sumia sem
   // feedback nem chance de retry. checkout_error separa essa falha muda de um
   // abandono real do usuário.
-  'checkout_error',   // {src, method, reason} — beginCheckout()/beginPix() rejeitou
+  'checkout_error',   // {src, method, reason} — beginCheckout()/beginPix() rejeitou. No 409 o motivo é 'ja-tem-conta', 'ja-pago' ou 'pagamento-aberto'
+  'checkout_cancel',  // {src, from, method} — voltou do cartão (Stripe) sem pagar
   'signup_start',     // {src} — submit do cadastro pré-pagamento
   'signup_done',      // {src} — cadastro criado (rtm_pending_signups/conta)
   // funil da DEMO do Road to Pro (iter47): {step: 'open'|'created'|'week', week?}
@@ -44,7 +45,7 @@ const ALLOWED_TYPES = new Set([
   // Da trava ao Pix. src = primeiro lugar da sessão que mostrou a conta; from = o último, de onde a pessoa saiu para a compra.
   // Todo evento leva mobile (tela com menos de 720 px), posto em src/state/track.ts.
   'paywall_cta_clicked',   // {src, from, placement, moment?} — clicou para comprar. placement é o do paywall_view: v3-campeonatos (trava), v3-menu, v3-selo,
-                           // v3-visao, v3-resultado, v3-campanha, v3-vaga, v3-carreiras, v3-nuvem, v3-comparador, v3-historia, v3-escudo, v3-hub
+                           // v3-visao, v3-resultado, v3-campanha, v3-vaga, v3-carreiras, v3-nuvem, v3-comparador, v3-historia, v3-escudo, v3-hub, v3-entre-campeonatos
   'checkout_view',         // {src, from} — abriu a tela de compra (1x/sessão/from)
   'checkout_form_abandon', // {src, from, secondsOpen, typed} — saiu dela sem gerar cobrança
   'pix_charge_created',    // {src, from} — o Pix foi gerado (1x por código). O par é pix_confirmed, e no servidor purchase_done

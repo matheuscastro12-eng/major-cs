@@ -30,7 +30,9 @@ const all = () => [<OfferPlate s={s} />, <OfferPlate s={s} chip />, <OfferCard s
 
 it("grátis: a conta dos campeonatos, o preço cheio riscado ao lado do de hoje, e a data em que volta", () => {
   const [plate, chip, card, cloud] = all();
-  expect(text(plate)).toContain("/3 campeonatos grátis");
+  expect(text(plate)).toContain("/5 campeonatos grátis");
+  // O selo também diz quanto custa.
+  expect(text(chip)).toMatch(/R\$\s?30,00/);
   expect(chip).toContain(t("offer.open"));
   expect(card).toMatch(/<s class="price-was">R\$\s35,00<\/s> <b>R\$\s30,00<\/b>/);
   expect(text(card)).toContain("até 3 de janeiro. Depois volta para R$ 35,00.");

@@ -46,6 +46,21 @@ it("quem viu a oferta no menu e comprou na trava guarda os dois lugares, e o apa
   expect(JSON.stringify(sent)).not.toContain("codigo");
 });
 
+it("a tela de compra conta como checkout, e nunca como oferta vista", () => {
+  T.trackBuyPage(true);
+  T.trackBuyPage(true);
+  expect(sent.map(({ type, data }) => [type, data.from])).toEqual([["checkout_view", "v3-conta"]]);
+});
+
+it("quem entra pela aba de Entrar leva v3-aba, e a volta de um pagamento não abre outro checkout", () => {
+  T.trackBuyPage(false);
+  expect(sent).toEqual([]);
+  T.setCheckoutSrc("v3-aba");
+  T.trackBuyPage(true);
+  T.trackCheckoutCancel();
+  expect(sent.map(({ type, data }) => [type, data.from])).toEqual([["checkout_view", "v3-aba"], ["checkout_cancel", "v3-aba"]]);
+});
+
 it("cada passo da carreira conta uma vez, mesmo depois de recarregar, e outra carreira conta de novo", async () => {
   T.trackCareerMilestone("career_hub_opened", "a");
   T.trackCareerMilestone("career_hub_opened", "a");

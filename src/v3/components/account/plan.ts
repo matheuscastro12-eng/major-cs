@@ -17,7 +17,7 @@ export interface Plan {
   compare: boolean;
 }
 export const PLANS = {
-  free: { saves: 1, cups: 3, dress: false, history: false, compare: false },
+  free: { saves: 1, cups: 5, dress: false, history: false, compare: false },
   paid: { saves: 5, cups: Infinity, dress: true, history: true, compare: true },
 } as const satisfies Record<string, Plan>;
 

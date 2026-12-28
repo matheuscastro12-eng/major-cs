@@ -206,13 +206,37 @@ test('account checkout falls back to the legacy Payment Link without Stripe key'
 });
 
 // [paywall] todo checkout do Stripe sai em BRL (sem Adaptive Pricing → USD),
-// em pt-BR e com "ROAD TO MAJOR" na fatura (sufixo válido: ≤ 22, sem < > \ ' " *).
-test('checkout do Stripe: BRL sem adaptive pricing, pt-BR e sufixo de fatura válido', async () => {
+// no idioma de quem paga e com "ROAD TO MAJOR" na fatura (sufixo válido: ≤ 22, sem < > \ ' " *).
+test('checkout do Stripe: BRL sem adaptive pricing e sufixo de fatura válido em qualquer idioma', async () => {
   const { stripeBrlPresentation, STRIPE_STATEMENT_SUFFIX } = await import('./payments.js');
-  assert.deepEqual(stripeBrlPresentation.adaptive_pricing, { enabled: false });
-  assert.equal(stripeBrlPresentation.locale, 'pt-BR');
-  assert.equal(stripeBrlPresentation.payment_intent_data.statement_descriptor_suffix, STRIPE_STATEMENT_SUFFIX);
+  for (const [asked, locale] of [['pt-BR', 'pt-BR'], [['de'], 'de'], [undefined, 'auto']] as const) {
+    const shown = stripeBrlPresentation(asked);
+    assert.deepEqual(shown.adaptive_pricing, { enabled: false });
+    assert.equal(shown.locale, locale);
+    assert.equal(shown.payment_intent_data.statement_descriptor_suffix, STRIPE_STATEMENT_SUFFIX);
+  }
   assert.ok(STRIPE_STATEMENT_SUFFIX.length <= 22);
   assert.ok(!/[<>\\'"*]/.test(STRIPE_STATEMENT_SUFFIX));
   assert.ok(/[a-z]/i.test(STRIPE_STATEMENT_SUFFIX));
+});
+
+test('idioma do Stripe: os dez do jogo, os que só o navegador fala e o que ninguém fala', async () => {
+  const { stripeLocale } = await import('./payments.js');
+  const cases: [unknown, string][] = [
+    ['pt-BR', 'pt-BR'], ['pt-PT', 'pt'], ['en', 'en'], ['es', 'es'], ['fr', 'fr'], ['de', 'de'], ['ru', 'ru'], ['zh-CN', 'zh'], ['ja', 'ja'],
+    // O Stripe não fala cazaque: vale o próximo idioma da pessoa ou, sem outro, o do navegador.
+    [['kk', 'ru-KZ'], 'ru'], ['kk', 'auto'],
+    [['cs-CZ', 'en'], 'cs'], ['pl', 'pl'], ['pt', 'pt-BR'], ['pt-AO', 'pt-BR'], ['es-UY', 'es-419'], ['es-ES', 'es'], ['en-US', 'en'], ['en_GB', 'en-GB'], ['nn-NO', 'nb'], ['zh-TW', 'zh-TW'],
+    [undefined, 'auto'], [null, 'auto'], ['', 'auto'], [[], 'auto'], [{}, 'auto'], [[1, 'xx', '<script>'], 'auto'], ['constructor', 'auto'],
+  ];
+  for (const [asked, locale] of cases) assert.equal(stripeLocale(asked), locale, JSON.stringify(asked));
+});
+
+test('checkout da conta leva o idioma pedido, e a volta sem pagar avisa o jogo', async () => {
+  const { accountCheckoutParams } = await import('./payments.js');
+  const params = accountCheckoutParams('player@example.com', 'https://roadtomajor.com.br', ['fr-FR']);
+  assert.equal(params.locale, 'fr');
+  assert.equal(params.line_items[0].price_data.currency, 'brl');
+  assert.equal(params.cancel_url, 'https://roadtomajor.com.br/jogar?conta=cancelada');
+  assert.equal(accountCheckoutParams('player@example.com', 'https://roadtomajor.com.br').locale, 'auto');
 });

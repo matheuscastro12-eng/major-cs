@@ -1,10 +1,11 @@
 // A recusa e a saída dela. Sem campo, ela fala do pedido inteiro.
+import { Fragment } from "react";
 import { tk, useI18n } from "../../i18n";
 import type { TranslationKey } from "../../i18n";
 import { SUPPORT } from "./trouble";
-import type { Trouble } from "./trouble";
+import type { Trouble, Way } from "./trouble";
 
-const WAYS: Record<NonNullable<Trouble["way"]>, [TranslationKey, string]> = {
+const WAYS: Record<Way, [TranslationKey, string]> = {
   enter: [tk("account.enter"), "#entrar"],
   buy: [tk("account.toPay"), "#entrar/criar"],
   reset: [tk("account.toReset"), "#entrar/senha"],
@@ -13,10 +14,13 @@ const WAYS: Record<NonNullable<Trouble["way"]>, [TranslationKey, string]> = {
 
 export default function Refusal({ trouble }: { trouble: Trouble }) {
   const { t } = useI18n(),
-    way = trouble.pay ? ([tk("account.payCard"), trouble.pay] as const) : trouble.way && WAYS[trouble.way];
+    ways = [...(trouble.pay ? [[tk("account.payCard"), trouble.pay] as const] : trouble.way ? [WAYS[trouble.way]] : []), ...(trouble.also ?? []).map((way) => WAYS[way])];
   return (
     <>
-      {t(trouble.text)} {way && <a href={way[1]} {...(way[1] === SUPPORT && { target: "_blank", rel: "noreferrer" })}>{t(way[0])}</a>}
+      {t(trouble.text)}{" "}
+      {ways.map(([name, href], i) => (
+        <Fragment key={href}>{i > 0 && " · "}<a href={href} {...(href === SUPPORT && { target: "_blank", rel: "noreferrer" })}>{t(name)}</a></Fragment>
+      ))}
     </>
   );
 }

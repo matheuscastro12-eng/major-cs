@@ -59,7 +59,7 @@ describe("o convite", () => {
     const at = (season: number) => ({ mode: "carreira", tab: "hub", manager: { season }, solo: null }),
       stops = (season: number, extra: number) => stopsAt("campeonatos", at(season)) && !friendsOpened("campeonatos", at(season), extra);
     expect([stops(1, 0), stops(2, 0), stops(2, 1), stops(3, 1), stops(3, 2), stops(4, 2)]).toEqual([false, true, false, true, false, true]);
-    // Sem amigo nenhum, a primeira temporada para no terceiro campeonato.
+    // Sem amigo nenhum, a primeira temporada para no quinto campeonato.
     expect(friendsOpened("campeonatos", at(1), 0)).toBe(false);
     expect(friendsOpened("campeonatos", at(1), 1)).toBe(true);
     expect(friendsOpened("online", at(2), 2)).toBe(false);
