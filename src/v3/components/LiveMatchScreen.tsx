@@ -792,8 +792,9 @@ export default function Live({
     soloNick = m.solo && m.units.find((u) => u.id === m.solo!.playerId)?.nick;
   const guiding = guideView(live, guided, !!online || !!replay || entering || (still && !live.paused));
   const openBook = (on: boolean) => bookRound(on ? live.round : 0);
-  // A gaveta só vale com as chamadas na tela: na próxima jogada, no replay e no fim ela não esconde a legenda nem segura o Esc.
+  // A gaveta fecha quando as chamadas saem da tela: na próxima jogada, no replay e no fim. Senão ela voltaria aberta no round seguinte.
   const callsUp = callsOpen && !choosing && !m.finished && !replay;
+  if (callsOpen && !callsUp) showCalls(false);
   // Os blocos congelados (Frozen) chamam por aqui: o clique sempre vê a partida de agora.
   const handlers = {
     step,

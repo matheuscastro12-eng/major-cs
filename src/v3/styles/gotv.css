@@ -1031,7 +1031,7 @@
 .gotv-asked li > b { font: 600 14px/20px var(--font-ui); }
 .gotv-asked li > span { color: var(--gray); font: 500 13px/18px var(--font-ui); }
 
-/* ── Mobile 3D HUD: compact controls, collapsible rosters & calls drawer, clean-view toggle ── */
+/* O 3D no celular: controles menores, elencos e chamadas em gaveta, e o olho que limpa a tela. */
 .gotv-clean-toggle,
 .gotv-calls-toggle,
 .gotv-alive-pips,
@@ -1039,7 +1039,7 @@
   display: none;
 }
 
-/* Shared mobile 3D cleanup: both portrait phones (<=700px) and landscape phones (<=480px height) */
+/* Vale em pé (até 700px de largura) e deitado (até 480px de altura). */
 @media (max-width: 700px), (max-height: 480px) {
   .gotv:not([data-screen="radar"]) {
     --safe-top: max(6px, env(safe-area-inset-top));
@@ -1048,7 +1048,7 @@
     --safe-left: max(8px, env(safe-area-inset-left));
   }
 
-  /* Clean-view toggle button */
+  /* O olho: esconde e mostra o resto. */
   .gotv:not([data-screen="radar"]) .gotv-clean-toggle {
     position: absolute;
     z-index: 5;
@@ -1064,7 +1064,7 @@
     background: rgb(9 12 17 / 0.62);
   }
 
-  /* Compact round read strip on 3D */
+  /* O round em uma linha, colado no placar. */
   .gotv:not([data-screen="radar"]) .gotv-read {
     grid-template-columns: minmax(0, 1fr);
     min-height: 22px;
@@ -1096,7 +1096,7 @@
     line-height: 12px;
   }
 
-  /* Compact minimap & single-line prep badge */
+  /* Da semana, só a ficha mais forte, em uma linha. */
   .gotv:not([data-screen="radar"]) .gotv-prep {
     width: auto;
     max-width: 152px;
@@ -1133,7 +1133,7 @@
     display: none;
   }
 
-  /* Compact alive/HP toggle pill & collapsible side rosters */
+  /* O contador de vivos, com a vida de cada um, abre e fecha os elencos. */
   .gotv:not([data-screen="radar"]) .gotv-alive {
     position: absolute;
     z-index: 4;
@@ -1189,7 +1189,7 @@
     pointer-events: none;
   }
 
-  /* Collapsible tactical calls toggle + drawer */
+  /* O botão de chamadas e a gaveta dele. */
   .gotv:not([data-screen="radar"]) .gotv-calls-toggle {
     position: absolute;
     z-index: 5;
@@ -1246,10 +1246,8 @@
     align-items: center;
     justify-content: space-between;
     padding: 0 2px 2px;
-    font: 700 13px/16px var(--font-display);
+    font: 700 15px/20px var(--font-display);
     color: var(--side);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
   }
   .gotv:not([data-screen="radar"]) .gotv-orders .gotv-orders-close {
     display: grid;
@@ -1264,7 +1262,7 @@
     font: 700 18px/1 var(--font-ui);
   }
 
-  /* Compact corner buttons so they never collide with scoreboard */
+  /* Botões do canto pequenos: não chegam no placar. */
   .gotv:not([data-screen="radar"]) .gotv-next:not(.gotv-rest, [data-ended]) span,
   .gotv:not([data-screen="radar"]) .gotv-next kbd,
   .gotv:not([data-screen="radar"]) .gotv-exit span {
@@ -1277,7 +1275,7 @@
     justify-content: center;
   }
 
-  /* Compact killfeed (max 3 lines, top-right, unobtrusive) */
+  /* Abates: três linhas no máximo. */
   .gotv:not([data-screen="radar"]) .gotv-kills {
     gap: 2px;
     pointer-events: none;
@@ -1299,7 +1297,7 @@
     max-width: 34px;
   }
 
-  /* Compact shout & own-play banners */
+  /* A chamada grande, em tamanho de celular. */
   .gotv:not([data-screen="radar"]) .gotv-shout {
     padding: 4px 10px;
     max-width: min(300px, calc(100vw - 24px));
@@ -1314,7 +1312,7 @@
     line-height: 12px;
   }
 
-  /* Compact watched player HUD card */
+  /* A cartela de quem está na câmera, em duas linhas. */
   .gotv:not([data-screen="radar"]) .gotv-card {
     grid-template: "face who ammo" 24px "hp hp hp" 16px / 34px minmax(0, 1fr) auto;
     column-gap: 6px;
@@ -1359,7 +1357,7 @@
     max-width: 44px;
   }
 
-  /* Compact caption & full-width bottom rail without horizontal idle shift */
+  /* O rodapé vai de ponta a ponta, e a legenda fica em uma linha. */
   .gotv:not([data-screen="radar"]) .gotv-caption:has(+ .gotv-card > .gotv-face:not([data-event]) > :is(img:not(.crest), .drawn, .portrait)) {
     margin-bottom: 0;
   }
@@ -1388,14 +1386,14 @@
     text-overflow: ellipsis;
   }
 
-  /* Clean-view mode: hide everything except compact scoreboard and restore toggle */
+  /* Tela limpa: ficam o placar, o olho e o que pede escolha (a pergunta do round e a próxima jogada). */
   .gotv:not([data-screen="radar"])[data-clean] :is(
     .gotv-mapbox,
     .gotv-prep,
     .gotv-read,
     .gotv-alive,
     .gotv-team,
-    .gotv-orders,
+    .gotv-orders:not(.gotv-nextplay),
     .gotv-nextplay-last,
     .gotv-calls-toggle,
     .gotv-next,
@@ -1443,7 +1441,7 @@
   }
 }
 
-/* Portrait phone (<= 700px wide) 3D layout */
+/* Em pé */
 @media (max-width: 700px) {
   .gotv:not([data-screen="radar"]) {
     --in: 8px;
@@ -1590,7 +1588,15 @@
   }
 }
 
-/* Landscape phone (> 700px wide, <= 480px tall) 3D layout */
+/* Deitado e estreito: o aviso fica entre o minimapa e os botões da direita. */
+@media (max-width: 700px) and (max-height: 450px) {
+  .gotv:not([data-screen="radar"]) .gotv-top > :not(.gotv-notice) + .gotv-notice {
+    max-width: calc(100vw - var(--radar) - 232px);
+    margin-left: calc(var(--radar) + 8px);
+  }
+}
+
+/* Deitado */
 @media (min-width: 701px) and (max-height: 480px) {
   .gotv:not([data-screen="radar"]) {
     --in: 8px;
@@ -1715,7 +1721,7 @@
     inset: auto auto calc(var(--safe-bottom) + 50px) 50%;
     translate: -50% 0;
     width: min(460px, calc(100vw - 24px));
-    max-height: calc(100dvh - 116px);
+    max-height: calc(100dvh - 130px);
     overflow-y: auto;
   }
   .gotv:not([data-screen="radar"]) .gotv-orders button {

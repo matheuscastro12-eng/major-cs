@@ -10,6 +10,7 @@ import type { BookCall } from "../types";
 import type { CallKeys } from "./callKeys";
 import { GUIDE_KEYS } from "./callKeys";
 import type { CallsView, GuideView } from "./callsView";
+import * as I from "./CsIcons";
 import { glue } from "./gotvView";
 import * as audio from "../audio/soundEngine";
 
@@ -62,7 +63,7 @@ export function CallsPanel({ view, side, keys, pledge, onCall, onBook, onKeys, o
       {onClose && (
         <div className="gotv-orders-head">
           <span>{t("live.callsShort")}</span>
-          <button type="button" className="gotv-orders-close" aria-label={t("live.callsClose")} onClick={onClose}>×</button>
+          <button type="button" className="gotv-orders-close" aria-label={t("live.callsClose")} onClick={onClose}><I.Icon name="Fechar" size={14} /></button>
         </div>
       )}
       {children}
