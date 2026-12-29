@@ -99,7 +99,7 @@
 .walkout { transition: opacity var(--m-count) ease; }
 .walkout[data-leaving] { opacity: 0; pointer-events: none; }
 .walkout[data-leaving="quick"] { transition-duration: var(--m-move); }
-.gotv:has(.walkout[data-leaving]) :is(.gotv-top, .gotv-team, .gotv-alive, .gotv-bottom, .gotv-kills, .gotv-radar, .gotv-caption, .gotv-chat, .gotv-orders, .gotv-shout, .gotv-next, .gotv-mapbox) { visibility: visible; }
+.gotv:has(.walkout[data-leaving]) :is(.gotv-top, .gotv-team, .gotv-alive, .gotv-bottom, .gotv-kills, .gotv-radar, .gotv-caption, .gotv-chat, .gotv-orders, .gotv-shout, .gotv-next, .gotv-mapbox, .gotv-clean-toggle, .gotv-calls-toggle) { visibility: visible; }
 
 @media (max-width: 760px) {
   .m-load { padding: 14px 14px 10px; }

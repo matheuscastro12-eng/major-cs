@@ -558,9 +558,9 @@
 .gotv-bars::after { bottom: 0; transform: translateY(101%); }
 .gotv[data-cine] .gotv-bars { opacity: 1; }
 .gotv[data-cine] .gotv-bars::before, .gotv[data-cine] .gotv-bars::after { transform: none; }
-.gotv :is(.gotv-team, .gotv-mapbox, .gotv-prep, .gotv-orders, .gotv-exit, .gotv-next, .gotv-alive, .gotv-chat, .gotv-notice) { transition: opacity 260ms ease-out; }
+.gotv :is(.gotv-team, .gotv-mapbox, .gotv-prep, .gotv-orders, .gotv-exit, .gotv-clean-toggle, .gotv-calls-toggle, .gotv-next, .gotv-alive, .gotv-chat, .gotv-notice) { transition: opacity 260ms ease-out; }
 /* Quem está com o mouse ou o teclado em cima de um deles não perde o controle no meio do clique. */
-.gotv[data-cine] :is(.gotv-team, .gotv-mapbox, .gotv-prep, .gotv-orders, .gotv-exit, .gotv-next[data-ended], .gotv-alive, .gotv-chat, .gotv-notice):not(:hover, :focus-within) { opacity: 0; }
+.gotv[data-cine] :is(.gotv-team, .gotv-mapbox, .gotv-prep, .gotv-orders, .gotv-exit, .gotv-clean-toggle, .gotv-calls-toggle, .gotv-next[data-ended], .gotv-alive, .gotv-chat, .gotv-notice):not(:hover, :focus-within) { opacity: 0; }
 .gotv[data-cine] .gotv-bar:not(:hover, :has([open]), :has(:focus-visible)) { opacity: 0; }
 .gotv[data-cine] .gotv-bottom:not(:has(.gotv-bar [open], .gotv-bar :focus-visible)) { translate: -50% calc(56px - var(--bar) - 14px); }
 
@@ -1030,3 +1030,717 @@
 .gotv-asked li > small { grid-row: 1 / 3; color: var(--gray); font: 500 13px/20px var(--font-ui); }
 .gotv-asked li > b { font: 600 14px/20px var(--font-ui); }
 .gotv-asked li > span { color: var(--gray); font: 500 13px/18px var(--font-ui); }
+
+/* O 3D no celular: controles menores, elencos e chamadas em gaveta, e o olho que limpa a tela. */
+.gotv-clean-toggle,
+.gotv-calls-toggle,
+.gotv-alive-pips,
+.gotv-orders-head {
+  display: none;
+}
+
+/* Vale em pé (até 700px de largura) e deitado (até 480px de altura). */
+@media (max-width: 700px), (max-height: 480px) {
+  .gotv:not([data-screen="radar"]) {
+    --safe-top: max(6px, env(safe-area-inset-top));
+    --safe-right: max(8px, env(safe-area-inset-right));
+    --safe-bottom: max(6px, env(safe-area-inset-bottom));
+    --safe-left: max(8px, env(safe-area-inset-left));
+  }
+
+  /* O olho: esconde e mostra o resto. */
+  .gotv:not([data-screen="radar"]) .gotv-clean-toggle {
+    position: absolute;
+    z-index: 5;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border-radius: 6px;
+    background: var(--box);
+    box-shadow: var(--edge);
+    color: var(--text);
+  }
+  .gotv:not([data-screen="radar"])[data-clean] .gotv-clean-toggle {
+    background: rgb(9 12 17 / 0.62);
+  }
+
+  /* O round em uma linha, colado no placar. */
+  .gotv:not([data-screen="radar"]) .gotv-read {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 22px;
+    margin-top: -6px;
+    border-radius: 0 0 6px 6px;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-read-side {
+    display: none;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-read > p {
+    padding: 2px 8px;
+    gap: 0;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-read strong {
+    font-size: 13px;
+    line-height: 16px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-read:not([data-end]) small {
+    display: none;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-read[data-end] > p {
+    padding-block: 0;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-read[data-end] small {
+    font-size: 10px;
+    line-height: 12px;
+  }
+
+  /* Da semana, só a ficha mais forte, em uma linha. */
+  .gotv:not([data-screen="radar"]) .gotv-prep {
+    width: auto;
+    max-width: 152px;
+    gap: 2px;
+    pointer-events: none;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-prep li {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-height: 20px;
+    padding: 2px 7px;
+    font-size: 11px;
+    line-height: 13px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-prep b {
+    position: static;
+    translate: none;
+    font-size: 11px;
+    flex: none;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-prep li > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-prep small {
+    display: none;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-prep li:not([data-live]),
+  .gotv:not([data-screen="radar"]) .gotv-prep li[data-live] ~ li[data-live] {
+    display: none;
+  }
+
+  /* O contador de vivos, com a vida de cada um, abre e fecha os elencos. */
+  .gotv:not([data-screen="radar"]) .gotv-alive {
+    position: absolute;
+    z-index: 4;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding-inline: 10px;
+    border-radius: 6px;
+    background: var(--box);
+    box-shadow: var(--edge);
+  }
+  .gotv:not([data-screen="radar"]) .gotv-alive b {
+    font: 700 15px/15px var(--font-display);
+  }
+  .gotv:not([data-screen="radar"]) .gotv-alive > span {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-alive-num {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 3px;
+    font: 700 12px/14px var(--font-ui);
+  }
+  .gotv:not([data-screen="radar"]) .gotv-alive-pips {
+    display: flex;
+    gap: 2px;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-alive-pips i {
+    display: block;
+    width: 8px;
+    height: 3px;
+    border-radius: 1.5px;
+    background: linear-gradient(var(--side), var(--side)) 0 / calc(var(--hp, 1) * 100%) 100% no-repeat, rgb(248 250 255 / 0.18);
+  }
+  .gotv:not([data-screen="radar"]) .gotv-alive-pips i[data-low] {
+    background: linear-gradient(#ff5a4e, #ff5a4e) 0 / calc(var(--hp, 1) * 100%) 100% no-repeat, rgb(248 250 255 / 0.18);
+  }
+  .gotv:not([data-screen="radar"]) .gotv-alive-pips i[data-dead] {
+    background: rgb(248 250 255 / 0.1);
+  }
+  .gotv:not([data-screen="radar"]) .gotv-team {
+    display: none;
+    z-index: 6;
+  }
+  .gotv:not([data-screen="radar"])[data-teams] .gotv-team {
+    display: grid;
+  }
+  .gotv:not([data-screen="radar"])[data-teams] :is(.gotv-card, .gotv-caption, .gotv-chat, .gotv-calls-toggle) {
+    visibility: hidden;
+    pointer-events: none;
+  }
+
+  /* O botão de chamadas e a gaveta dele. */
+  .gotv:not([data-screen="radar"]) .gotv-calls-toggle {
+    position: absolute;
+    z-index: 5;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 12px;
+    border-radius: 6px;
+    background: var(--box);
+    box-shadow: var(--edge), inset 3px 0 0 var(--side);
+    color: var(--text);
+    font: 700 13px/1 var(--font-ui);
+    white-space: nowrap;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-calls-toggle small {
+    color: var(--gray);
+    font: 600 11px/1 var(--font-ui);
+    font-variant-numeric: tabular-nums;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-calls-toggle[aria-expanded="true"] {
+    background: var(--side);
+    color: var(--ink);
+  }
+  .gotv:not([data-screen="radar"]) .gotv-calls-toggle[aria-expanded="true"] small {
+    color: var(--ink);
+  }
+  .gotv:not([data-screen="radar"])[data-asking] .gotv-calls-toggle {
+    visibility: hidden;
+    pointer-events: none;
+  }
+
+  /* A próxima jogada também é .gotv-orders, mas tem hora para escolher: fica à vista, fora da gaveta. */
+  .gotv:not([data-screen="radar"]) .gotv-orders:not(.gotv-nextplay) {
+    display: none;
+    z-index: 7;
+    padding: 8px;
+    border-radius: 8px;
+    background: rgb(9 13 19 / 0.94);
+    box-shadow: var(--edge), var(--drop);
+  }
+  .gotv:not([data-screen="radar"])[data-calls] .gotv-orders:not(.gotv-nextplay) {
+    display: grid;
+    gap: 6px;
+  }
+  .gotv:not([data-screen="radar"])[data-teams] .gotv-nextplay {
+    visibility: hidden;
+  }
+  .gotv:not([data-screen="radar"])[data-calls] :is(.gotv-card, .gotv-caption, .gotv-chat, .gotv-calls-toggle) {
+    visibility: hidden;
+    pointer-events: none;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-orders-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 2px 2px;
+    font: 700 15px/20px var(--font-display);
+    color: var(--side);
+  }
+  .gotv:not([data-screen="radar"]) .gotv-orders .gotv-orders-close {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 40px;
+    padding: 0;
+    border-radius: 5px;
+    background: rgb(248 250 255 / 0.08);
+    box-shadow: none;
+    color: var(--text);
+    font: 700 18px/1 var(--font-ui);
+  }
+
+  /* Botões do canto pequenos: não chegam no placar. */
+  .gotv:not([data-screen="radar"]) .gotv-next:not(.gotv-rest, [data-ended]) span,
+  .gotv:not([data-screen="radar"]) .gotv-next kbd,
+  .gotv:not([data-screen="radar"]) .gotv-exit span {
+    display: none;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-exit,
+  .gotv:not([data-screen="radar"]) .gotv-next,
+  .gotv:not([data-screen="radar"]) .gotv-rest {
+    padding: 0;
+    justify-content: center;
+  }
+
+  /* Abates: três linhas no máximo. */
+  .gotv:not([data-screen="radar"]) .gotv-kills {
+    gap: 2px;
+    pointer-events: none;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-kills li:nth-last-child(n + 4) {
+    display: none;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-kills li {
+    height: 20px;
+    gap: 5px;
+    padding-inline: 6px;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-kills b {
+    font-size: 11px;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-kills .gear {
+    height: 11px;
+    width: auto;
+    max-width: 34px;
+  }
+
+  /* A chamada grande, em tamanho de celular. */
+  .gotv:not([data-screen="radar"]) .gotv-shout {
+    padding: 4px 10px;
+    max-width: min(300px, calc(100vw - 24px));
+    pointer-events: none;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-shout strong {
+    font-size: 14px;
+    line-height: 17px;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-shout small {
+    font-size: 10px;
+    line-height: 12px;
+  }
+
+  /* A cartela de quem está na câmera, em duas linhas. */
+  .gotv:not([data-screen="radar"]) .gotv-card {
+    grid-template: "face who ammo" 24px "hp hp hp" 16px / 34px minmax(0, 1fr) auto;
+    column-gap: 6px;
+    border-radius: 6px;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-card > .gotv-face,
+  .gotv:not([data-screen="radar"]) .gotv-card > .gotv-face:not([data-event]) {
+    height: 24px;
+    margin-top: 0;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-who strong {
+    font-size: 13px;
+    line-height: 14px;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-who small {
+    display: none;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-card > .gotv-streak {
+    display: none;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-ammo {
+    padding-right: 6px;
+    gap: 2px;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-ammo b {
+    font-size: 15px;
+    line-height: 16px;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-ammo small {
+    font-size: 10px;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-card > .gotv-hp {
+    height: 16px;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-card .gotv-hp b {
+    font-size: 12px;
+    line-height: 16px;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-card .gotv-hp .gear:last-child {
+    height: 10px;
+    width: auto;
+    max-width: 44px;
+  }
+
+  /* O rodapé vai de ponta a ponta, e a legenda fica em uma linha. */
+  .gotv:not([data-screen="radar"]) .gotv-caption:has(+ .gotv-card > .gotv-face:not([data-event]) > :is(img:not(.crest), .drawn, .portrait)) {
+    margin-bottom: 0;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-bottom {
+    left: 0;
+    right: 0;
+    width: auto;
+    max-width: none;
+    translate: 0 0;
+    justify-items: center;
+    gap: 4px;
+  }
+  .gotv:not([data-screen="radar"])[data-idle] .gotv-bottom:not(:has(.gotv-bar [open], .gotv-bar :focus-visible)) {
+    translate: 0 54px;
+  }
+  .gotv:not([data-screen="radar"])[data-cine] .gotv-bottom:not(:has(.gotv-bar [open], .gotv-bar :focus-visible)) {
+    translate: 0 calc(56px - var(--bar) - 14px);
+  }
+  .gotv:not([data-screen="radar"]) .gotv-caption {
+    max-width: min(320px, calc(100vw - 20px));
+    padding: 2px 8px;
+    font-size: 11px;
+    line-height: 15px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Tela limpa: ficam o placar, o olho e o que pede escolha (a pergunta do round e a próxima jogada). */
+  .gotv:not([data-screen="radar"])[data-clean] :is(
+    .gotv-mapbox,
+    .gotv-prep,
+    .gotv-read,
+    .gotv-alive,
+    .gotv-team,
+    .gotv-orders:not(.gotv-nextplay),
+    .gotv-nextplay-last,
+    .gotv-calls-toggle,
+    .gotv-next,
+    .gotv-rest,
+    .gotv-kills,
+    .gotv-shout,
+    .gotv-card,
+    .gotv-caption,
+    .gotv-chat,
+    .gotv-bar,
+    .gotv-exit,
+    .gotv-rec,
+    .gotv-pause,
+    .v3-label-unit
+  ) {
+    display: none !important;
+  }
+  .gotv:not([data-screen="radar"])[data-clean] .gotv-score {
+    opacity: 0.88;
+  }
+
+  /* Nome e vida ao lado do boneco. Mesmo tamanho de SMALL_CARD em matchScene.ts. */
+  .gotv:not([data-screen="radar"]) .v3-label-unit {
+    grid-template-columns: 1fr;
+    width: 78px;
+    height: 22px;
+    border-radius: 4px;
+    background: rgb(8 14 23 / 0.78);
+  }
+  .gotv:not([data-screen="radar"]) .v3-face {
+    display: none;
+  }
+  .gotv:not([data-screen="radar"]) .v3-who {
+    grid-template-columns: 1fr 18px;
+    gap: 1px 4px;
+    padding: 0 5px;
+    font: 600 10px/11px "Inter", Arial, sans-serif;
+  }
+  .gotv:not([data-screen="radar"]) .v3-who em {
+    font-size: 9px;
+    line-height: 10px;
+  }
+  .gotv:not([data-screen="radar"]) .v3-who u {
+    height: 2.5px;
+  }
+}
+
+/* Em pé */
+@media (max-width: 700px) {
+  .gotv:not([data-screen="radar"]) {
+    --in: 8px;
+    --radar: 88px;
+    --read: 24px;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-top {
+    top: var(--safe-top);
+    right: var(--safe-right);
+    left: var(--safe-left);
+    translate: none;
+    justify-items: start;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-score {
+    width: min(264px, calc(100vw - 112px));
+    height: 44px;
+    margin-right: 0;
+    grid-template-columns: 1fr 70px 1fr;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-score > div {
+    gap: 5px;
+    padding-inline: 7px 4px;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-score > .CT {
+    padding-inline: 4px 7px;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-score :is(.crest, .CT > svg, .TR > svg) {
+    width: 18px;
+    height: 18px;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-club strong {
+    font-size: 14px;
+    line-height: 15px;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-score > div > b {
+    font-size: 26px;
+    line-height: 28px;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-clock strong {
+    font-size: 18px;
+    line-height: 19px;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-read {
+    width: min(264px, calc(100vw - 112px));
+  }
+  .gotv:not([data-screen="radar"]) .gotv-exit {
+    top: var(--safe-top);
+    right: var(--safe-right);
+    width: 44px;
+    height: 44px;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-clean-toggle {
+    top: var(--safe-top);
+    right: calc(var(--safe-right) + 48px);
+    width: 44px;
+    height: 44px;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-mapbox {
+    top: calc(var(--safe-top) + 74px);
+    left: var(--safe-left);
+  }
+  .gotv:not([data-screen="radar"]) .gotv-prep {
+    top: calc(var(--safe-top) + 166px);
+    left: var(--safe-left);
+  }
+  .gotv:not([data-screen="radar"]) .gotv-alive {
+    top: calc(var(--safe-top) + 74px);
+    right: var(--safe-right);
+    height: 40px;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-next {
+    top: calc(var(--safe-top) + 120px);
+    right: var(--safe-right);
+    width: 40px;
+    height: 40px;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-rest {
+    top: calc(var(--safe-top) + 120px);
+    right: calc(var(--safe-right) + 46px);
+    right: calc(anchor(--next left) + 6px);
+    width: auto;
+    height: 40px;
+    padding-inline: 12px;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-next[data-ended] {
+    width: auto;
+    padding-inline: 14px;
+  }
+  /* No intervalo o próximo round ganha o nome, e os dois por extenso chegariam no minimapa. */
+  .gotv:not([data-screen="radar"]) .gotv-next[data-ended] + .gotv-rest span {
+    display: none;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-kills {
+    top: calc(var(--safe-top) + 166px);
+    right: var(--safe-right);
+  }
+  .gotv:not([data-screen="radar"]) .gotv-shout {
+    top: calc(var(--safe-top) + 188px);
+  }
+  .gotv:not([data-screen="radar"]) .gotv-bottom {
+    bottom: var(--safe-bottom);
+    padding-inline: var(--safe-left) var(--safe-right);
+  }
+  /* A faixa em cima da barra é do botão de chamadas: a legenda para antes dela, e a cartela divide a linha com ele. */
+  .gotv:not([data-screen="radar"])[data-idle] .gotv-bottom:not(:has(.gotv-bar [open], .gotv-bar :focus-visible)) {
+    translate: none;
+  }
+  .gotv:not([data-screen="radar"]):not(:has(.gotv-nextplay)) .gotv-bottom .gotv-bar {
+    margin-top: 46px;
+  }
+  .gotv:not([data-screen="radar"]):has(.gotv-nextplay) .gotv-bottom > .gotv-bar.gotv-bar {
+    margin-top: 204px;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-card {
+    justify-self: start;
+    width: min(236px, calc(100vw - 140px));
+    align-self: start;
+    margin-bottom: -48px;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-calls-toggle {
+    right: var(--safe-right);
+    bottom: calc(var(--safe-bottom) + 56px);
+    height: 44px;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-orders:not(.gotv-nextplay) {
+    inset: auto var(--safe-right) calc(var(--safe-bottom) + 56px) var(--safe-left);
+    width: auto;
+    max-height: 55dvh;
+    overflow-y: auto;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-orders:not(.gotv-nextplay) .gotv-orders-grid {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .gotv:not([data-screen="radar"]) .gotv-orders button {
+    min-height: 40px;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-nextplay {
+    bottom: calc(var(--safe-bottom) + 56px);
+  }
+  .gotv:not([data-screen="radar"]) .gotv-team {
+    bottom: calc(var(--safe-bottom) + 56px);
+    width: calc(50% - 12px);
+  }
+}
+
+/* Deitado e estreito: o aviso fica entre o minimapa e os botões da direita. */
+@media (max-width: 700px) and (max-height: 450px) {
+  .gotv:not([data-screen="radar"]) .gotv-top > :not(.gotv-notice) + .gotv-notice {
+    max-width: calc(100vw - var(--radar) - 232px);
+    margin-left: calc(var(--radar) + 8px);
+  }
+}
+
+/* Deitado */
+@media (min-width: 701px) and (max-height: 480px) {
+  .gotv:not([data-screen="radar"]) {
+    --in: 8px;
+    --radar: 82px;
+    --team: 168px;
+    --card: 34px;
+    --gap: 3px;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-top {
+    top: var(--safe-top);
+  }
+  .gotv:not([data-screen="radar"]) .gotv-score {
+    width: 274px;
+    height: 38px;
+    grid-template-columns: 1fr 70px 1fr;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-score > div {
+    gap: 5px;
+    padding-inline: 7px 5px;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-score > .CT {
+    padding-inline: 5px 7px;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-score :is(.crest, .CT > svg, .TR > svg) {
+    width: 18px;
+    height: 18px;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-club strong {
+    font-size: 14px;
+    line-height: 15px;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-score > div > b {
+    font-size: 26px;
+    line-height: 28px;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-clock strong {
+    font-size: 18px;
+    line-height: 19px;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-clock small {
+    font-size: 10px;
+    line-height: 11px;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-read {
+    width: 274px;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-mapbox {
+    top: var(--safe-top);
+    left: var(--safe-left);
+  }
+  .gotv:not([data-screen="radar"]) .gotv-prep {
+    top: calc(var(--safe-top) + 86px);
+    left: var(--safe-left);
+    max-width: 146px;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-exit {
+    top: var(--safe-top);
+    right: var(--safe-right);
+    width: 40px;
+    height: 40px;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-clean-toggle {
+    top: var(--safe-top);
+    right: calc(var(--safe-right) + 44px);
+    width: 40px;
+    height: 40px;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-next {
+    top: var(--safe-top);
+    right: calc(var(--safe-right) + 88px);
+    width: 40px;
+    height: 40px;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-rest {
+    top: var(--safe-top);
+    right: calc(var(--safe-right) + 132px);
+    width: 40px;
+    height: 40px;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-alive {
+    top: calc(var(--safe-top) + 44px);
+    right: var(--safe-right);
+    height: 40px;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-kills {
+    top: calc(var(--safe-top) + 88px);
+    right: var(--safe-right);
+  }
+  .gotv:not([data-screen="radar"]) .gotv-shout {
+    top: calc(var(--safe-top) + 68px);
+  }
+  .gotv:not([data-screen="radar"]) .gotv-chat {
+    display: none;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-bottom {
+    bottom: var(--safe-bottom);
+    gap: 4px;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-card {
+    position: absolute;
+    left: var(--safe-left);
+    bottom: 0;
+    width: 208px;
+    margin: 0;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-bar {
+    height: 44px;
+    gap: 4px;
+    padding: 2px;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-bar > :is(button, details),
+  .gotv:not([data-screen="radar"]) .gotv-bar > details > summary {
+    min-width: 40px;
+    height: 40px;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-calls-toggle {
+    right: var(--safe-right);
+    bottom: var(--safe-bottom);
+    height: 40px;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-orders:not(.gotv-nextplay) {
+    inset: auto auto calc(var(--safe-bottom) + 50px) 50%;
+    translate: -50% 0;
+    width: min(460px, calc(100vw - 24px));
+    max-height: calc(100dvh - 130px);
+    overflow-y: auto;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-orders button {
+    min-height: 40px;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-orders .gotv-book-head kbd {
+    display: inline-grid;
+  }
+  /* Entre os rounds a faixa fica embaixo do placar, longe da legenda e do lance do round. */
+  .gotv:not([data-screen="radar"]) .gotv-nextplay {
+    top: calc(var(--safe-top) + 76px);
+  }
+  .gotv:not([data-screen="radar"]):has(.gotv-nextplay) .gotv-shout {
+    top: 212px;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-rest span {
+    display: none;
+  }
+  .gotv:not([data-screen="radar"]) .gotv-team {
+    bottom: calc(var(--safe-bottom) + 50px);
+  }
+}
