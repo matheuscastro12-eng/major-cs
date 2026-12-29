@@ -258,7 +258,7 @@ const catalog: Catalog = {
   "landing.escolhaSeuModo": "Режимді таңда",
   "landing.03SavesIndependentes": "03 / Тәуелсіз сейвтер",
   "landing.foraDoServidor": "Серверден тыс",
-  "landing.acessoLivre": "Еркін кіру",
+  "landing.acessoLivre": "Тегін демо",
   "landing.manchetesRankingMundialELideresEm": "Жаңалықтар, әлемдік рейтинг және бес көрсеткіш бойынша көшбасшылар.",
   "landing.seusMaioresLancesEmReplay3d": "Үздік сәттерің 3D реплейде, граффити мен стикерлер.",
   "landing.credencialClubeFavoritoTemaETrofeus": "Аккредитация, сүйікті клуб, тақырып және трофейлер.",

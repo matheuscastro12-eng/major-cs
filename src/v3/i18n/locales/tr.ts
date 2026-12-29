@@ -258,7 +258,7 @@ const catalog: Catalog = {
   "landing.escolhaSeuModo": "Modunu seç",
   "landing.03SavesIndependentes": "03 / Bağımsız kayıtlar",
   "landing.foraDoServidor": "Sunucu dışında",
-  "landing.acessoLivre": "Ücretsiz erişim",
+  "landing.acessoLivre": "Ücretsiz demo",
   "landing.manchetesRankingMundialELideresEm": "Manşetler, dünya sıralaması ve beş istatistikte liderler.",
   "landing.seusMaioresLancesEmReplay3d": "En iyi hamlelerin 3D tekrarda, grafiti ve çıkartmalarda.",
   "landing.credencialClubeFavoritoTemaETrofeus": "Kimlik kartı, favori kulüp, tema ve kupalar.",

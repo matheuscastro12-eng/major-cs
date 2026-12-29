@@ -257,7 +257,7 @@ export default {
   "landing.escolhaSeuModo": "Escolha seu modo",
   "landing.03SavesIndependentes": "03 / Saves independentes",
   "landing.foraDoServidor": "Fora do servidor",
-  "landing.acessoLivre": "Acesso livre",
+  "landing.acessoLivre": "Demo grátis",
   "landing.manchetesRankingMundialELideresEm": "Manchetes, ranking mundial e líderes em cinco métricas.",
   "landing.seusMaioresLancesEmReplay3d": "Seus maiores lances em replay 3D, grafites e stickers.",
   "landing.credencialClubeFavoritoTemaETrofeus": "Credencial, clube favorito, tema e troféus.",
