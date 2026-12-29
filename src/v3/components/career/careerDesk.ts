@@ -33,6 +33,7 @@ export class CareerDesk {
 
   constructor({ disk = C.localDisk(), tab, room = (write) => write(), touched = () => {}, erased = () => {} }: Hooks = {}) {
     this.io = { disk, tab, room, touched, erased };
+    C.shrinkSlots(disk);
     const slot = C.openedSlot(disk, tab);
     const save = this.saveOf(slot);
     this.visited(slot, save);
@@ -72,10 +73,8 @@ export class CareerDesk {
   }
   /** Fecha a gravação da vaga aberta antes de outra tomar o lugar. */
   private leave(): boolean {
-    const { save, slot } = this.view;
     if (!this.safe()) return false;
-    save.retire();
-    C.parkSlot(slot, this.io.disk);
+    this.view.save.retire();
     return true;
   }
   /** Abrir conta como acesso, mesmo que nada mude no save. */
