@@ -75,7 +75,7 @@ export const saveText = read;
 
 function adopt(slot: SlotId, text: string): boolean {
   const n = slotNoOf(slot);
-  if (!makeRoom(() => (n ? putSlotText(n, text, !isOpened(slot)) : put(SAVE_KEYS[slot], text)))) return false;
+  if (!makeRoom(() => (n ? putSlotText(n, text) : put(SAVE_KEYS[slot], text)))) return false;
   unstick(slot);
   swap(slot);
   return true;
