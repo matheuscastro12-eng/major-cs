@@ -30,7 +30,7 @@ O navegador não manda mais nota. Ele manda o gesto: onde e quando a pessoa toco
 2. remonta o desafio, que sai do id da partida, do round, do jogador, da vida dele e da C4;
 3. calcula a nota com `scorePlay`, a mesma função e os mesmos números que a tela usou.
 
-Nota inventada não tem onde entrar, e gesto de outro round erra este. Quem joga limpo recebe a nota que viu: a precisão guardada é de 1 ms e 1/10.000 da tela. No teste com 1.800 gestos, no máximo 0,5% podem mudar de faixa em relação à conta antiga, só os que estavam em cima da linha.
+Nota inventada não tem onde entrar, e gesto de outro round erra este. Quem joga limpo recebe exatamente a nota que viu, porque a tela já usa os números arredondados (1 ms e 1/10.000 da tela). Comparado com a conta antiga, sem arredondar, 59 de 42.000 gestos sorteados (0,14%) mudaram de faixa, para mais ou para menos: só os que estavam em cima da linha.
 
 **Limites do que um gesto pode fazer:** até 4 mini-games por mapa, um por round, só no clutch oferecido. Um flick vale no máximo 1 abate, um spray 2, a pop-flash 12 pontos na força do round, e o defuse desarma a C4. O teto da sequência da conta já supõe quem acerta todos.
 
