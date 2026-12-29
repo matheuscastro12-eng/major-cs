@@ -1,11 +1,12 @@
 // Treino de função: escolher a que ele vai aprender vendo antes prazo, chance, custo e resultado, e acompanhar até o fim.
 import { useState } from "react";
+import type { ReactNode } from "react";
 import type { RealPlayer } from "../../data/realTeams";
 import { PLAYER_ROLES } from "../../data/realTeams";
 import * as F from "../../engine/career/fmCareer";
 import { formatNumber, t as say, td, useI18n } from "../../i18n";
 import type { PlayerRole } from "../../types";
-import { once } from "./deal/press";
+import { once, usePress } from "./deal/press";
 import { dayShort, nickOf, signed } from "./fmText";
 import { decimal, weekOf } from "./fmWeek";
 import { ATTRS, ROLE } from "./roles";
@@ -26,6 +27,12 @@ export function InTraining({ s, id }: { s: F.FmCareerState; id: string }) {
   return plan ? <small className="fm-role-next">{leftText(s, plan)}</small> : null;
 }
 
+/** Evoluir e mudar de função disputam a mesma semana dele. Com um dos dois andando, o outro já diz por que espera. */
+export function OnePlan({ s, p }: Pick<Props, "s" | "p">) {
+  const { t } = useI18n();
+  return p.loan || F.growPlanOf(s, p.id) || F.rolePlanOf(s, p.id) ? null : <p className="fm-one-plan">{t("funcao.one")}</p>;
+}
+
 /** Na ficha do jogador. */
 export function RolePlan(props: Props) {
   const { t } = useI18n(),
@@ -33,14 +40,16 @@ export function RolePlan(props: Props) {
   return (
     <section className="fm-grow">
       <h3>{t("funcao.title")} {plan && <small>{leftText(props.s, plan)}</small>}</h3>
+      <OnePlan {...props} />
       <RoleForm {...props} />
     </section>
   );
 }
 
-export function RoleForm({ s, set, p }: Props) {
+/** `children` entra no treino em andamento, antes do botão de parar. */
+export function RoleForm({ s, set, p, children }: Props & { children?: ReactNode }) {
   const plan = F.rolePlanOf(s, p.id);
-  return plan ? <Running s={s} set={set} p={p} plan={plan} /> : <Choose s={s} set={set} p={p} />;
+  return plan ? <Running s={s} set={set} p={p} plan={plan}>{children}</Running> : <Choose s={s} set={set} p={p} />;
 }
 
 /** Os dias da agenda desta semana que adiantam o treino. */
@@ -62,7 +71,56 @@ function Gains({ from, to }: { from: RealPlayer; to: RealPlayer }) {
   );
 }
 
-function Running({ s, set, p, plan }: Props & { plan: F.RolePlan }) {
+/** O que vem no fim, dos dois jeitos. Quem é titular leva a química e as jogadas do time junto. */
+function Ends({ p, gap }: { p: RealPlayer; gap: PlayerRole | null }) {
+  const { t } = useI18n(),
+    { done, failed } = F.ROLE_END,
+    shift = (name: string, by: number) => <span key={name}>{name} <b data-bad={by < 0 || undefined}>{signed(by)}</b></span>;
+  return (
+    <dl className="fm-role-ends">
+      <div data-tone="good">
+        <dt>{t("funcao.ifOk")}</dt>
+        <dd>
+          {gap && <strong>{t("funcao.gap", { role: roleName(gap) })}</strong>}
+          {p.isStarter && [shift(t("career.quimica"), done.chemistry), shift(t("funcao.book"), done.book)]}
+          {shift(t("career.moral"), done.morale)}
+          {shift(t("story.ui.relation"), done.bond)}
+        </dd>
+      </div>
+      <div data-tone="bad">
+        <dt>{t("funcao.ifNot")}</dt>
+        <dd><span>{t("funcao.stays", { role: roleName(p.role) })}</span>{shift(t("career.moral"), failed.morale)}</dd>
+      </div>
+    </dl>
+  );
+}
+
+/** Parar em dois passos: a perda fica à vista antes do primeiro botão, e só o segundo para. */
+export function Stop({ s, set, p, to, sure = false }: Props & { to: PlayerRole; sure?: boolean }) {
+  const { t } = useI18n(),
+    [asking, ask] = useState(sure),
+    // A pergunta nasce em cima do botão que a abriu: o segundo clique de um duplo não para o treino.
+    press = usePress(String(asking)),
+    cost = t("funcao.stopCost", { morale: -F.ROLE_END.stopped.morale });
+  if (!asking)
+    return (
+      <>
+        <p className="fm-note">{cost}</p>
+        <button {...once(() => ask(true))}>{t("funcao.stop")}</button>
+      </>
+    );
+  return (
+    <>
+      <p role="alert" className="fm-role-sure"><b>{t("funcao.stopSure", { role: roleName(to) })}</b> {cost}</p>
+      <div className="fm-role-pair">
+        <button autoFocus {...once(() => ask(false))}>{t("funcao.keep")}</button>
+        <button data-bad {...press(() => set(F.stopRolePlan(s, p.id)))}>{t("funcao.stopYes")}</button>
+      </div>
+    </>
+  );
+}
+
+function Running({ s, set, p, plan, children }: Props & { plan: F.RolePlan; children?: ReactNode }) {
   const { t } = useI18n(),
     done = Math.min(1, plan.done / plan.weeks);
   return (
@@ -76,8 +134,8 @@ function Running({ s, set, p, plan }: Props & { plan: F.RolePlan }) {
       </dl>
       <Gains from={p} to={F.roleResult(p, plan.to)} />
       <p className="fm-note">{t("funcao.terms", { fatigue: F.ROLE_FATIGUE })}<Days s={s} id={p.id} to={plan.to} /></p>
-      <button {...once(() => set(F.stopRolePlan(s, p.id)))}>{t("funcao.stop")}</button>
-      <p className="fm-note">{t("funcao.stopCost", { morale: -F.ROLE_END.stopped.morale })}</p>
+      {children}
+      <Stop s={s} set={set} p={p} to={plan.to} />
     </>
   );
 }
@@ -93,7 +151,8 @@ function Choose({ s, set, p }: Props) {
     blocker = F.roleBlocker(s, p.id, to),
     last = F.lastRoleMove(s, p.id),
     others = [...F.growPlans(s), ...F.rolePlans(s)],
-    toll = F.ROLE_TOLL[offer.stance].morale;
+    toll = F.ROLE_TOLL[offer.stance],
+    [now, then] = offer.strength.map((v) => Math.round(v * 10) / 10);
   return (
     <>
       {last && (
@@ -109,13 +168,15 @@ function Choose({ s, set, p }: Props) {
         <div><dt>{t("funcao.affinity")}</dt><dd>{offer.affinity} <small>{t(`funcao.fit.${offer.fit}`)}</small></dd></div>
         <div><dt>{t("funcao.time")}</dt><dd>{t("roster.nSemanas", { weeks: F.roleWeeksLeft(s, p.id, to, offer.weeks, blocksOf(s)) })}</dd></div>
         <div><dt>{t("funcao.chance")}</dt><dd>{100 - offer.risk}%</dd></div>
-        <div><dt>{t("funcao.dip")}</dt><dd>{signed(-offer.dip)}</dd></div>
-        {toll !== 0 && <div><dt>{t("career.moral")}</dt><dd>{signed(toll)}</dd></div>}
-        {p.isStarter && <div><dt>{t("funcao.strength")}</dt><dd>{decimal(offer.strength[0], 1)} → {decimal(offer.strength[1], 1)}</dd></div>}
+        <div><dt>{t("funcao.dip")}</dt><dd>{signed(-offer.dip)} <small>{t("funcao.unit")}</small></dd></div>
+        {toll.morale !== 0 && <div><dt>{t("funcao.toll")}</dt><dd>{signed(toll.morale)}</dd></div>}
+        {toll.bond !== 0 && <div><dt>{t("funcao.tollBond")}</dt><dd>{signed(toll.bond)}</dd></div>}
+        {p.isStarter && <div><dt>{t("funcao.strength")}</dt><dd>{decimal(now, 1)} → <b data-bad={then < now || undefined}>{decimal(then, 1)}</b></dd></div>}
       </dl>
       <Gains from={p} to={offer.result} />
+      <Ends p={p} gap={offer.gap} />
       <p className="fm-note">
-        {t("funcao.terms", { fatigue: F.ROLE_FATIGUE })}<Days s={s} id={p.id} to={to} /> {offer.gap && t("funcao.gap", { role: roleName(offer.gap) })}
+        {t("funcao.terms", { fatigue: F.ROLE_FATIGUE })}<Days s={s} id={p.id} to={to} /> {blocker !== "REST" && t("funcao.rest", { weeks: F.ROLE_REST })}
       </p>
       <button className="action" disabled={!!blocker} {...once(() => set(F.startRolePlan(s, p.id, to)))}>{t("funcao.start", { role: roleName(to) })}</button>
       {blocker === "BUSY" && (

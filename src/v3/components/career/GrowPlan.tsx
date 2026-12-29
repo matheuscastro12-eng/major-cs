@@ -6,6 +6,7 @@ import { td, useI18n } from "../../i18n";
 import { once } from "./deal/press";
 import { nickOf } from "./fmText";
 import { TrainAlone } from "./Grow";
+import { OnePlan } from "./RolePlan";
 import { ATTRS } from "./roles";
 
 type Props = { s: F.FmCareerState; set: (s: F.FmCareerState) => void; p: RealPlayer };
@@ -31,6 +32,7 @@ export default function GrowPlan({ s, set, p }: Props) {
   return (
     <section className="fm-grow">
       <h3>{t("evo.title")} {plan && <small>{t("evo.left", { topic: topicName(plan.topic), weeks: Math.max(1, Math.ceil((plan.weeks - plan.done) / F.growPace(s, p.id, sessions))) })}</small>}</h3>
+      <OnePlan s={s} p={p} />
       {plan && (
         <div className="fm-grow-bar" role="progressbar" aria-label={t("evo.title")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((plan.done / plan.weeks) * 100)}>
           <i style={{ transform: `scaleX(${Math.min(1, plan.done / plan.weeks)})` }} />

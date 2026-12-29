@@ -145,3 +145,5 @@
 - A barra de progresso do Plano de evolução media 7 px e tinha ponta oval, por herdar o estilo de ícone. Agora ocupa a faixa inteira, nos dois planos.
 - Revisão: 1440×900 e 390×844 em Funções, ficha e Elenco, com e sem treino em andamento; Funções também em alemão, russo e japonês em 390. Sem rolagem lateral e sem erro da página no console.
 - Não testado: tema claro, celular e leitor de tela reais. `/unslop` não foi rodado: a linguagem visual não mudou.
+- Crítica independente, no mesmo dia: o fim do treino ganhou duas linhas antes do botão, "Se der certo" e "Se não der", no molde de "Boa hora / Hora ruim" das Chamadas; a função que o time perde e a força que cai usam `--negative`; o painel de Funções tem retrato, função de hoje e a que ele aprende; parar pede confirmação; a ficha avisa que é um treino por vez; o caminho de volta diz "Funções". Retratos com `PlayerJerseyPortrait`. Em 390, a função desce para baixo do nome, por extenso.
+- Ficou como estava: dez valores sem agrupamento forte, afinidade só depois de tocar na função e "Mental" sozinho na segunda linha em 390.

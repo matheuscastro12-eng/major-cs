@@ -98,8 +98,22 @@ div.fm-file-loan { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .fm-role-figs dt { color: var(--gray); font: 500 13px/18px var(--sans); }
 .fm-role-figs dd { margin: 0; color: var(--white); font: 700 20px/26px var(--display); font-variant-numeric: lining-nums tabular-nums; }
 .fm-shell .fm-role-figs small { color: var(--gray); font: 500 13px/18px var(--sans); }
-.fm-shell .fm-role-says { margin: 0; color: var(--white); font: 500 15px/22px var(--sans); }
-.fm-shell .fm-role-says[data-stance="RECUSA"] b { color: var(--negative); }
+.fm-shell .fm-grow p.fm-role-says { margin: 0; color: var(--white); font: 500 15px/22px var(--sans); }
+.fm-shell .fm-grow p.fm-role-says[data-stance="RECUSA"] b { color: var(--negative); }
+.fm-role-figs b[data-bad] { color: var(--negative); }
+/* O fim do treino dos dois jeitos, no molde de "Boa hora / Hora ruim" das chamadas. */
+.fm-shell .fm-grow dl.fm-role-ends { display: grid; gap: 8px; margin: 2px 0; padding: 10px 0; border-block: 1px solid var(--line); }
+.fm-role-ends > div { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 12px; }
+.fm-shell .fm-role-ends dt { color: var(--positive); font: 600 14px/20px var(--sans); }
+.fm-shell .fm-role-ends [data-tone="bad"] dt { color: var(--negative); }
+.fm-role-ends dd { display: flex; flex-wrap: wrap; gap: 2px 16px; margin: 0; color: var(--white); font: 500 14px/20px var(--sans); }
+.fm-shell .fm-role-ends strong { flex: 1 0 100%; color: var(--negative); font: 600 15px/20px var(--sans); }
+.fm-role-ends b { color: var(--positive); font-weight: 600; font-variant-numeric: lining-nums tabular-nums; }
+.fm-role-ends b[data-bad] { color: var(--negative); }
+.fm-shell .fm-grow p.fm-role-sure { margin: 0; color: var(--white); font: 500 14px/20px var(--sans); }
+.fm-role-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.fm-shell .fm-role-pair button[data-bad] { border-color: var(--negative); color: var(--negative); }
+.fm-shell .fm-grow p.fm-one-plan { margin: 0; color: var(--white); font: 500 14px/20px var(--sans); }
 /* A função que ele aprende, embaixo da de hoje. */
 .fm-shell .fm-role-next { display: block; color: var(--accent); font: 600 12px/16px var(--sans); white-space: normal; }
 @container fm-work (width < 520px) { .fm-grow-topics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

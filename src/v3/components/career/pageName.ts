@@ -54,7 +54,7 @@ export function pageName(s: F.FmCareerState, hash: string): string {
   if (page === "tatica" && F.playOf(s, item)) return playTitle(item, F.ownPlays(s));
   if (page === "vestiario" && sub === CHEM_SUB) return t("chem.title");
   if (page === "diretoria" && sub === BASE_SUB) return t("sede.title");
-  if (page === "staff" && sub === ROLES_SUB) return t("funcao.title");
+  if (page === "staff" && sub === ROLES_SUB) return t("funcao.tab");
   if (page === "staff" && sub) return t("tactics.treinoDaSemana");
   if (page === "sala" && sub === RIVAL) return F.getNextFmOpponent(s)?.name ?? t(PAGE_NAME.sala);
   if (page === "hltv") return portalName(portal, sub, item);

@@ -32,7 +32,7 @@ O técnico treina um jogador do elenco para jogar em outra função. Vale só na
 - **Fim com sucesso.** A função muda. Três atributos da função nova sobem 2, e o que mais marcava a antiga cai 2. O overall anda o que os pesos da função mandam, entre −8 e +2. Moral +5, relação +4. Se for titular: química −3 e domínio das jogadas −4.
 - **Fim sem sucesso.** Segue na função antiga, sem perder atributo. Moral −8.
 - **Depois.** 12 semanas até outro treino de função com o mesmo jogador.
-- **Parar no meio.** Moral −3 e o progresso se perde.
+- **Parar no meio.** Moral −3 e o progresso se perde. A tela avisa antes do botão e pede confirmação.
 
 **Reação do jogador.** Pesa a relação com o técnico, a afinidade, a ambição, o temperamento, a idade, se ele é destaque ou reserva e se há vaga na função nova.
 
@@ -47,7 +47,7 @@ O técnico treina um jogador do elenco para jogar em outra função. Vale só na
 
 ## Onde aparece
 
-- **Tática e treino › Funções:** o elenco com a função de cada um e quem está treinando; ao lado, a escolha com tudo que muda antes do clique.
+- **Tática e treino › Funções:** o elenco com a função de cada um e quem está treinando; ao lado, a escolha com tudo que muda antes do clique. Isso inclui o que vem se der certo (função que o time perde, química, jogadas, moral, relação), se não der, e a espera até o próximo treino.
 - **Ficha do jogador:** a mesma escolha e o andamento. A função em treino aparece ao lado da atual, também na tabela do elenco.
 - **Notícias do clube:** começo e fim, com ou sem sucesso.
 - **Caixa de entrada:** no meio do treino o jogador pede sessões individuais (dá para prometer, e a promessa é cobrada); no fim, a carta do assistente ou do jogador.
