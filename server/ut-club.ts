@@ -1012,13 +1012,13 @@ export interface RecordOnlineMatchInput {
 async function pairForfeits(sql: RateSql, a: string, b: string, matchId: string, now: number): Promise<PairForfeit[]> {
   try {
     const rows = await sql`
-      SELECT winner_email, score_a, score_b, (extract(epoch FROM created_at) * 1000)::float8 AS at
+      SELECT mode, winner_email, score_a, score_b, (extract(epoch FROM created_at) * 1000)::float8 AS at
         FROM rtm_ult_matches
        WHERE ((email_a = ${a} AND email_b = ${b}) OR (email_a = ${b} AND email_b = ${a}))
-         AND mode IN ('rivals', 'weekend') AND match_id <> ${matchId} AND winner_email IS NOT NULL
+         AND mode IN ('rivals', 'weekend', 'draft') AND match_id <> ${matchId} AND winner_email IS NOT NULL
          AND created_at > ${new Date(now - LOOKBACK_MS).toISOString()}
        ORDER BY created_at DESC LIMIT 200`;
-    return rows.filter((r) => !isMapOver(Number(r.score_a), Number(r.score_b))).map((r) => ({ winner: String(r.winner_email), at: Number(r.at) }));
+    return rows.filter((r) => !isMapOver(Number(r.score_a), Number(r.score_b))).map((r) => ({ winner: String(r.winner_email), at: Number(r.at), draft: r.mode === 'draft' }));
   } catch (error) {
     if (errorCode(error) === '42P01') return [];
     throw error;
@@ -1041,9 +1041,9 @@ export async function recordOnlineMatchResult(
   const winnerEmail = a.won ? a.email : b.won ? b.email : null;
 
   let voided: VoidedReason | undefined, review: ReviewReason[] = [];
-  if (input.forfeit && input.mode !== 'draft' && winnerEmail) {
+  if (input.forfeit && winnerEmail) {
     const past = a.email && b.email ? await pairForfeits(sql, a.email, b.email, input.matchId, now) : [];
-    ({ voided, review } = judgeForfeit(winnerEmail, a.score + b.score, now, past));
+    ({ voided, review } = judgeForfeit(winnerEmail, a.score + b.score, now, past, input.mode === 'draft'));
   }
   /** Quem saiu perde como sempre. Quem ganhou de um par repetido não leva nem as moedas. */
   const paidTo = (seat: RecordOnlineMatchInput['seats'][number]) => {
@@ -1080,6 +1080,8 @@ export async function recordOnlineMatchResult(
   ): Promise<AuthoritativeMatchUpdate | null> {
     if (!seat.email) return null;
 
+    // Quem saiu, ou caiu e não voltou: perde como sempre, e a partida não rende passe, missões, metas nem EVO.
+    const quit = !!input.forfeit && !seat.won;
     const passMode = input.mode === 'weekend' ? 'WEEKEND_MAJOR' : input.mode === 'draft' ? 'DRAFT' : 'RIVALS';
 
     // Concorrência otimista com retry (até 5 tentativas) para não sobrescrever ações simultâneas de economia/loja.
@@ -1111,7 +1113,7 @@ export async function recordOnlineMatchResult(
       const coins = club.coins + coinsDelta;
 
       const prog = normalizeProgression(club.progressionState, now);
-      prog.dailyProgress.matches = (prog.dailyProgress.matches ?? 0) + 1;
+      if (!quit) prog.dailyProgress.matches = (prog.dailyProgress.matches ?? 0) + 1;
       if (seat.won) {
         prog.dailyProgress.wins = (prog.dailyProgress.wins ?? 0) + 1;
         prog.totalWins += 1;
@@ -1125,7 +1127,7 @@ export async function recordOnlineMatchResult(
         const gained = seat.won ? basePoints * streakMult : basePoints;
         rivalsPoints = Math.max(0, club.rivalsPoints + gained);
         division = divisionForPoints(rivalsPoints);
-        prog.rivalsPlayed += 1;
+        if (!quit) prog.rivalsPlayed += 1;
         if (seat.won) prog.weeklyProgress.rivalsWins = (prog.weeklyProgress.rivalsWins ?? 0) + 1;
       } else if (input.mode === 'weekend') {
         const prev = club.weekendState?.week === slot.week
@@ -1157,7 +1159,7 @@ export async function recordOnlineMatchResult(
       const prevTargets = club.weeklyTargets?.week === slot.week
         ? club.weeklyTargets
         : { week: slot.week, wins: 0, matches: 0, points: 0 };
-      const weeklyTargets: ServerWeeklyTargets = {
+      const weeklyTargets: ServerWeeklyTargets | null = quit ? club.weeklyTargets : {
         week: slot.week,
         wins: prevTargets.wins + (seat.won ? 1 : 0),
         matches: prevTargets.matches + 1,
@@ -1177,7 +1179,7 @@ export async function recordOnlineMatchResult(
 
       // Credita XP do Passe de Temporada e missões de partida autoritativamente no servidor.
       const prevPassXp = utForMatch.seasonPass?.xp ?? prog.passXp ?? 0;
-      const passAfter = recordPassMatch(utForMatch, passMode, {
+      const passAfter = quit ? utForMatch : recordPassMatch(utForMatch, passMode, {
         matchId: input.matchId,
         mapId: (input.mapId ?? 'de_mirage') as import('../src/v3/types.ts').MapId,
         won: seat.won,
@@ -1195,7 +1197,7 @@ export async function recordOnlineMatchResult(
 
       // Avança EVOs ativas das cartas titulares em partidas online do clube (Rivals / Weekend Major).
       let nextOwnedCards = club.ownedCards;
-      if (input.mode !== 'draft' && club.ownedCards.some((oc) => oc.evo && !oc.evo.completed)) {
+      if (!quit && input.mode !== 'draft' && club.ownedCards.some((oc) => oc.evo && !oc.evo.completed)) {
         const evoAfter = recordEvoMatchProgress(utForMatch, {
           matchId: input.matchId,
           mapId: (input.mapId ?? 'de_mirage') as import('../src/v3/types.ts').MapId,
@@ -1232,7 +1234,7 @@ export async function recordOnlineMatchResult(
                  rivals_best_streak = ${rivalsBestStreak},
                  weekend_state = ${weekendState ? JSON.stringify(weekendState) : null}::jsonb,
                  draft_state = ${draftState ? JSON.stringify(draftState) : null}::jsonb,
-                 weekly_targets = ${JSON.stringify(weeklyTargets)}::jsonb,
+                 weekly_targets = ${weeklyTargets ? JSON.stringify(weeklyTargets) : null}::jsonb,
                  progression_state = ${JSON.stringify(prog)}::jsonb,
                  economy_state = ${JSON.stringify(nextEconomyState)}::jsonb,
                  version = version + 1,
@@ -1251,7 +1253,7 @@ export async function recordOnlineMatchResult(
                    rivals_best_streak = ${rivalsBestStreak},
                    weekend_state = ${weekendState ? JSON.stringify(weekendState) : null}::jsonb,
                    draft_state = ${draftState ? JSON.stringify(draftState) : null}::jsonb,
-                   weekly_targets = ${JSON.stringify(weeklyTargets)}::jsonb,
+                   weekly_targets = ${weeklyTargets ? JSON.stringify(weeklyTargets) : null}::jsonb,
                    version = version + 1,
                    updated_at = now()
              WHERE email = ${seat.email} AND version = ${club.version}

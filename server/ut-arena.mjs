@@ -14,6 +14,7 @@ import {
   createSwissRun, pickSwissOpponent, recordSwissRound, SWISS_FRAME, swissTargetElo, swissWindow,
 } from '../src/v3/engine/ut/swiss.ts';
 import { weekOf } from '../src/v3/engine/ut/totw.ts';
+import { judgeForfeit, LOOKBACK_MS, markReview } from './ut-fairplay.ts';
 import { TokenBuckets } from './ut-limits.mjs';
 import { MAP_METAS } from './ut-maps.ts';
 import { AccountStore } from './ut-store.mjs';
@@ -40,6 +41,8 @@ const INACTIVE_MS = 90 * DAY_MS;
 /** Conta criada e nunca usada. */
 const UNUSED_MS = 7 * DAY_MS;
 const DEFENSE_LOG = 30;
+/** Desistências guardadas por conta, para reconhecer o par que repete. */
+const FORFEITS_KEPT = 200;
 const RANKING_ROWS = 50;
 const OFFER_SIZE = 6;
 const REAL_IN_OFFER = 4;
@@ -323,6 +326,24 @@ export class Arena {
     const pairGames = pairGamesOf(verified.squad, account.pairGames);
     const csChemistry = computeCsChemistry(verified.squad, { coachId: verified.coachId, pairGames }).total;
     return { ...verified, pairGames, accountId: account.id, profile: { ...verified.profile, elo: account.elo, csChemistry } };
+  }
+
+  /**
+   * Julga uma desistência da fila com a regra do ut-online e a anota nas duas contas, no mesmo JSON do resto. Contas gravadas antes
+   * não têm `forfeits` nem `review`. Devolve por que a vitória não vale, se for o caso.
+   */
+  judgeLive(winnerId, loserId, rounds, matchId) {
+    const winner = this.store.get(winnerId), loser = this.store.get(loserId);
+    if (!winner || !loser || winner === loser) return undefined;
+    const now = this.now();
+    const past = (winner.forfeits ?? []).filter((f) => f.rival === loserId && now - f.at < LOOKBACK_MS).map((f) => ({ winner: f.won ? winnerId : loserId, at: f.at }));
+    const { voided, review } = judgeForfeit(winnerId, rounds, now, past);
+    for (const [account, rival, won] of [[winner, loserId, true], [loser, winnerId, false]]) {
+      account.forfeits = [...(account.forfeits ?? []).filter((f) => now - f.at < LOOKBACK_MS), { rival, won, at: now }].slice(-FORFEITS_KEPT);
+      if (review.length) account.review = markReview(account.review, review, matchId, now);
+      this.save(account);
+    }
+    return voided;
   }
 
   /** Duas contas diferentes que não se enfrentaram agora há pouco. Marca o encontro. */

@@ -295,7 +295,7 @@ export default {
   "live.sairDaPartida": "Sair da partida",
   "live.sair": "Sair",
   "live.sairDaPartida2": "Sair da partida?",
-  "live.sairAgoraEncerraASuaConexao": "Sair agora conta como derrota nesta partida online.",
+  "live.sairAgoraEncerraASuaConexao": "Sair agora conta como derrota nesta partida online. Ela não dá XP do passe nem conta nas missões.",
   "live.elaFicaSalvaNoRoundVoce": "Ela fica salva no round {round}. Você retoma pelo hub quando quiser.",
   "live.continuarNaPartida": "Continuar na partida",
   "live.verOsDezJogadores": "Ver os dez jogadores",

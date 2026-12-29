@@ -296,7 +296,7 @@ const catalog: Catalog = {
   "live.sairDaPartida": "Выйти из матча",
   "live.sair": "Выйти",
   "live.sairDaPartida2": "Выйти из матча?",
-  "live.sairAgoraEncerraASuaConexao": "Если выйти сейчас, этот онлайн-матч засчитают как поражение.",
+  "live.sairAgoraEncerraASuaConexao": "Если выйти сейчас, этот онлайн-матч засчитают как поражение. Он не даст опыта пропуска и не пойдёт в зачёт заданий.",
   "live.elaFicaSalvaNoRoundVoce": "Матч сохранится на раунде {round}. Продолжишь из хаба, когда захочешь.",
   "live.continuarNaPartida": "Остаться в матче",
   "live.verOsDezJogadores": "Все десять игроков",

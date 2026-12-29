@@ -296,7 +296,7 @@ const catalog: Catalog = {
   "live.sairDaPartida": "Maçtan ayrıl",
   "live.sair": "Ayrıl",
   "live.sairDaPartida2": "Maçtan ayrılıyor musun?",
-  "live.sairAgoraEncerraASuaConexao": "Şimdi ayrılırsan bu online maç mağlubiyet sayılır.",
+  "live.sairAgoraEncerraASuaConexao": "Şimdi ayrılırsan bu online maç mağlubiyet sayılır. Pass XP'si vermez ve görevlere sayılmaz.",
   "live.elaFicaSalvaNoRoundVoce": "Maç {round}. raundda kayıtlı kalır. İstediğin zaman ana menüden devam edebilirsin.",
   "live.continuarNaPartida": "Maçta kal",
   "live.verOsDezJogadores": "On oyuncunun hepsini gör",

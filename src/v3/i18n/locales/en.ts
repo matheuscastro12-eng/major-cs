@@ -296,7 +296,7 @@ const catalog: Catalog = {
   "live.sairDaPartida": "Leave match",
   "live.sair": "Leave",
   "live.sairDaPartida2": "Leave the match?",
-  "live.sairAgoraEncerraASuaConexao": "Leaving now counts as a loss in this online match.",
+  "live.sairAgoraEncerraASuaConexao": "Leaving now counts as a loss in this online match. It gives no pass XP and doesn't count toward missions.",
   "live.elaFicaSalvaNoRoundVoce": "It stays saved at round {round}. Resume from the hub anytime.",
   "live.continuarNaPartida": "Stay in match",
   "live.verOsDezJogadores": "View all ten players",

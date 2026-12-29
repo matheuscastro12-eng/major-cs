@@ -296,7 +296,7 @@ const catalog: Catalog = {
   "live.sairDaPartida": "Opuść mecz",
   "live.sair": "Wyjdź",
   "live.sairDaPartida2": "Opuścić mecz?",
-  "live.sairAgoraEncerraASuaConexao": "Wyjście teraz oznacza porażkę w tym meczu online.",
+  "live.sairAgoraEncerraASuaConexao": "Wyjście teraz oznacza porażkę w tym meczu online. Mecz nie da XP przepustki i nie zaliczy się do misji.",
   "live.elaFicaSalvaNoRoundVoce": "Mecz zostaje zapisany w rundzie {round}. Możesz go wznowić z menu głównego w każdej chwili.",
   "live.continuarNaPartida": "Zostań w meczu",
   "live.verOsDezJogadores": "Pokaż wszystkich dziesięciu graczy",

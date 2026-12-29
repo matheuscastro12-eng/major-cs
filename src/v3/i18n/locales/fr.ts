@@ -296,7 +296,7 @@ const catalog: Catalog = {
   "live.sairDaPartida": "Quitter le match",
   "live.sair": "Quitter",
   "live.sairDaPartida2": "Quitter le match ?",
-  "live.sairAgoraEncerraASuaConexao": "Quitter maintenant compte comme une défaite dans cette partie en ligne.",
+  "live.sairAgoraEncerraASuaConexao": "Quitter maintenant compte comme une défaite dans cette partie en ligne. Elle ne donne pas d'XP de pass et ne compte pas pour les missions.",
   "live.elaFicaSalvaNoRoundVoce": "Il reste sauvegardé au round {round}. Tu le reprends depuis le hub quand tu veux.",
   "live.continuarNaPartida": "Rester dans le match",
   "live.verOsDezJogadores": "Voir les dix joueurs",

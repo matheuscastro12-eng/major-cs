@@ -296,7 +296,7 @@ const catalog: Catalog = {
   "live.sairDaPartida": "Матчтан шығу",
   "live.sair": "Шығу",
   "live.sairDaPartida2": "Матчтан шығасың ба?",
-  "live.sairAgoraEncerraASuaConexao": "Қазір шықсаң, бұл онлайн матч жеңіліс болып саналады.",
+  "live.sairAgoraEncerraASuaConexao": "Қазір шықсаң, бұл онлайн матч жеңіліс болып саналады. Ол пасс XP-ін бермейді және миссияларға есептелмейді.",
   "live.elaFicaSalvaNoRoundVoce": "Матч {round}-раундта сақталады. Хаб арқылы кез келген уақытта жалғастырасың.",
   "live.continuarNaPartida": "Матчта қалу",
   "live.verOsDezJogadores": "Он ойыншыны көру",

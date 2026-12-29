@@ -296,7 +296,7 @@ const catalog: Catalog = {
   "live.sairDaPartida": "退出比赛",
   "live.sair": "退出",
   "live.sairDaPartida2": "退出比赛？",
-  "live.sairAgoraEncerraASuaConexao": "现在退出，本场在线比赛将判负。",
+  "live.sairAgoraEncerraASuaConexao": "现在退出，本场在线比赛将判负，不获得通行证经验，也不计入任务。",
   "live.elaFicaSalvaNoRoundVoce": "比赛保存在第{round}回合，随时可从中心继续。",
   "live.continuarNaPartida": "继续比赛",
   "live.verOsDezJogadores": "查看十名选手",

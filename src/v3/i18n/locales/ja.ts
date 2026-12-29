@@ -296,7 +296,7 @@ const catalog: Catalog = {
   "live.sairDaPartida": "試合を退出",
   "live.sair": "退出",
   "live.sairDaPartida2": "試合を退出しますか？",
-  "live.sairAgoraEncerraASuaConexao": "今退出すると、このオンライン試合は敗北扱いになります。",
+  "live.sairAgoraEncerraASuaConexao": "今退出すると、このオンライン試合は敗北扱いになります。パスXPは入らず、ミッションにも数えられません。",
   "live.elaFicaSalvaNoRoundVoce": "試合はラウンド{round}で保存されます。ハブからいつでも再開できます。",
   "live.continuarNaPartida": "試合を続ける",
   "live.verOsDezJogadores": "10人の選手を見る",

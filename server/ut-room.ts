@@ -19,7 +19,7 @@ import {
 import type { VerifiedClub } from '../src/v3/engine/ut/pvp.ts';
 import { PROTOCOL } from '../src/v3/engine/ut/protocol.ts';
 import type {
-  ClientMessage, OnlineDuel, OnlineErrorCode, OnlineMatchResult, OnlinePhase, ServerMessage,
+  ClientMessage, OnlineDuel, OnlineErrorCode, OnlineMatchResult, OnlinePhase, ServerMessage, VoidedReason,
 } from '../src/v3/engine/ut/protocol.ts';
 import { RoundTape, SeatTape } from '../src/v3/engine/ut/tapeWriter.ts';
 import type { Slice } from '../src/v3/engine/ut/tapeWriter.ts';
@@ -112,6 +112,7 @@ export interface Seat extends VerifiedClub {
 
 /** Quem soma a partida nas contas. Só o servidor de WebSocket tem uma. */
 interface Ledger {
+  judgeLive(winner: string | null | undefined, loser: string | null | undefined, rounds: number, matchId: string): VoidedReason | undefined;
   rankLivePair(a: string | null | undefined, b: string | null | undefined): boolean;
   settleLive(accountId: string, squad: UtCard[], result: OnlineMatchResult, ranked: boolean): OnlineMatchResult['account'] | null;
 }
@@ -551,6 +552,9 @@ export class Room {
     }
     // Só a fila ranked liquida nas contas. Amistoso e treino nunca chegam aqui, mesmo que a sala tenha a Arena.
     if (this.arena && this.ranked) {
+      const paid = winner.result!;
+      const voided = forfeit ? this.arena.judgeLive(winner.accountId, this.rival(winner).accountId, paid.scoreYou + paid.scoreOpponent, this.matchId) : undefined;
+      if (voided) winner.result = { ...paid, voided, eloDelta: 0, points: 0, coins: voided === 'REPEAT' ? 0 : paid.coins };
       const ranked = this.arena.rankLivePair(this.seats[0].accountId, this.seats[1].accountId);
       for (const seat of this.seats) {
         const account = seat.accountId && this.arena.settleLive(seat.accountId, seat.squad, seat.result!, ranked && !seat.result!.voided);

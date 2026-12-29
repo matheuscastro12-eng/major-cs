@@ -296,7 +296,7 @@ const catalog: Catalog = {
   "live.sairDaPartida": "Match verlassen",
   "live.sair": "Verlassen",
   "live.sairDaPartida2": "Match verlassen?",
-  "live.sairAgoraEncerraASuaConexao": "Wenn du jetzt gehst, zählt dieses Online-Match als Niederlage.",
+  "live.sairAgoraEncerraASuaConexao": "Wenn du jetzt gehst, zählt dieses Online-Match als Niederlage. Es bringt keine Pass-XP und zählt nicht für Missionen.",
   "live.elaFicaSalvaNoRoundVoce": "Es bleibt in Runde {round} gespeichert. Fortsetzen kannst du jederzeit im Hub.",
   "live.continuarNaPartida": "Im Match bleiben",
   "live.verOsDezJogadores": "Alle zehn Spieler zeigen",

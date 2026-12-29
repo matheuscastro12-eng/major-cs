@@ -337,7 +337,9 @@ describe('E2E Road to Ultimate — anti-cheat, economia autoritativa e partida o
     // XP do Passe de Temporada creditado autoritativamente no servidor para ambos os lados.
     expect(afterA!.progressionState.passXp).toBeGreaterThanOrEqual(120);
     expect(afterA!.economyState.seasonPass?.xp).toBeGreaterThanOrEqual(120);
-    expect(afterB!.progressionState.passXp).toBeGreaterThanOrEqual(60);
+    // B saiu da partida: perde ELO e não soma passe nem missões.
+    expect(afterB!.progressionState.passXp ?? 0).toBe(0);
+    expect(afterB!.progressionState.dailyProgress?.matches ?? 0).toBe(0);
     expect(afterB!.elo).toBeLessThan(1000);
 
     const matchRows = await sql`SELECT * FROM rtm_ult_matches WHERE room_code = ${roomCode}`;

@@ -18,7 +18,8 @@ const MARKS_KEPT = 10;
 
 /** PAIR: o par repete demais. SWAP: revezam quem ganha. CLOCK: sempre na mesma hora. */
 export type ReviewReason = 'PAIR' | 'SWAP' | 'CLOCK';
-export interface PairForfeit { winner: string; at: number }
+/** `draft`: foi no UT Draft. Conta para a revisão do par, e nunca para anular a vitória de alguém. */
+export interface PairForfeit { winner: string; at: number; draft?: boolean }
 /** Para uma pessoa olhar. Não muda nada na conta. matches são ids de rtm_ult_matches. */
 export interface ReviewMark { reasons: ReviewReason[]; firstAt: number; lastAt: number; matches: string[] }
 
@@ -28,12 +29,16 @@ function clockGap(a: number, b: number): number {
   return Math.min(gap, DAY - gap);
 }
 
-/** past: as outras desistências ranqueadas do mesmo par, de qualquer lado. */
-export function judgeForfeit(winner: string, rounds: number, now: number, past: PairForfeit[]): { voided?: VoidedReason; review: ReviewReason[] } {
+/**
+ * past: as outras desistências ranqueadas do mesmo par, de qualquer lado. No Draft a vitória vale sempre: quem ficou pagou a
+ * entrada e não escolheu ser abandonado. Lá a combinação só aparece na revisão.
+ */
+export function judgeForfeit(winner: string, rounds: number, now: number, past: PairForfeit[], draft = false): { voided?: VoidedReason; review: ReviewReason[] } {
   const within = (ms: number) => past.filter((p) => now - p.at < ms);
-  const swapped = within(SWAP_MS).some((p) => p.winner !== winner);
+  const swaps = within(SWAP_MS).filter((p) => p.winner !== winner), swapped = swaps.length > 0;
   const days = new Set([now, ...within(CLOCK_MS).filter((p) => clockGap(p.at, now) <= HOUR / 2).map((p) => p.at)].map((at) => Math.round((at - now) / DAY)));
-  const voided = swapped || within(REPEAT_MS).length ? 'REPEAT' : voidsEarly(rounds) ? 'EARLY' : undefined;
+  const repeats = [...swaps, ...within(REPEAT_MS)].some((p) => !p.draft);
+  const voided = draft ? undefined : repeats ? 'REPEAT' : voidsEarly(rounds) ? 'EARLY' : undefined;
   return {
     ...(voided && { voided }),
     review: [

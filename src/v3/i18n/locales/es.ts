@@ -296,7 +296,7 @@ const catalog: Catalog = {
   "live.sairDaPartida": "Salir de la partida",
   "live.sair": "Salir",
   "live.sairDaPartida2": "¿Salir de la partida?",
-  "live.sairAgoraEncerraASuaConexao": "Salir ahora cuenta como derrota en esta partida en línea.",
+  "live.sairAgoraEncerraASuaConexao": "Salir ahora cuenta como derrota en esta partida en línea. No da XP del pase ni cuenta para las misiones.",
   "live.elaFicaSalvaNoRoundVoce": "Queda guardada en la ronda {round}. La reanudas desde el hub cuando quieras.",
   "live.continuarNaPartida": "Seguir en la partida",
   "live.verOsDezJogadores": "Ver a los diez jugadores",

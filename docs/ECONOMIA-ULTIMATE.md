@@ -76,7 +76,7 @@ Não mudaram: as 85 mil moedas iniciais, o preço dos packs, o teto de 16 Squad 
 
 A regra da desistência fecha uma brecha: uma segunda conta podia sair no veto e render 3.500 moedas a cada poucos segundos. As chances mostradas na loja saem da mesma conta do sorteio e já refletem os números novos. O formulário de venda sugere o preço que os compradores costumam pagar.
 
-## Desistência em Rivals e Weekend Major
+## Desistência em Rivals, Weekend Major e UT Draft
 
 | Situação | Quem ficou | Quem saiu |
 | --- | --- | --- |
@@ -85,7 +85,27 @@ A regra da desistência fecha uma brecha: uma segunda conta podia sair no veto e
 | O par reveza quem sai, em até 7 dias | nada | perde como sempre |
 | Qualquer outra | vitória normal, moedas pelos rounds | perde como sempre |
 
-"Nada" quer dizer: sem pontos, ELO, sequência, metas, passe, missões ou EVO. No Weekend Major a vitória não entra na campanha, mas também não gasta uma das partidas. Seis rounds são metade do primeiro tempo: sair antes disso rende pouco para quem combina, e quem abandona um jogo perdido costuma sair depois.
+A tabela vale para Rivals e Weekend Major. "Nada" quer dizer: sem pontos, ELO, sequência, metas, passe, missões ou EVO. No Weekend Major a vitória não entra na campanha, mas também não gasta uma das partidas. Seis rounds são metade do primeiro tempo: sair antes disso rende pouco para quem combina, e quem abandona um jogo perdido costuma sair depois.
+
+**Quem saiu não ganha progresso.** Em qualquer desistência, das três filas, quem sai não soma XP do passe, missões, metas da semana, EVO nem o passo "jogar Rivals" da trilha de estreia. O resto é como antes: perde ELO e pontos, zera a sequência, gasta a partida do Weekend Major e encerra a campanha do Draft.
+
+Vale para toda desistência, não só a precoce ou combinada, por três motivos:
+
+- Só com a precoce, bastaria esperar o sexto round para sair e receber.
+- O navegador já fazia assim. O servidor somava, e a sincronização devolvia o XP.
+- Quem perde jogando até o fim continua recebendo tudo, então ficar sempre compensa.
+
+Cair e não voltar em 45 segundos conta como sair, porque o servidor não distingue os dois. Se a queda foi do servidor, ou se os dois caíram, a partida não conta para ninguém.
+
+**UT Draft.** Quem ficou pagou a entrada e não escolheu ser abandonado. Por isso a vitória dele vale sempre, no veto ou repetida: avança a rodada e soma passe, missões e as moedas pelos rounds jogados, como antes. O que muda é só para quem sai (sem progresso) e a revisão: desistências do par no Draft contam para as marcas abaixo. Elas nunca anulam uma vitória em Rivals ou no Weekend Major.
+
+**Arena antiga (`ut-match-server`).** Aplica as mesmas regras de repetição, revezamento e revisão, sem migration: o histórico (`forfeits`) e a marca (`review`) ficam no JSON de cada conta, na pasta `UT_DATA_DIR`. Três limites:
+
+- Sem `UT_DATA_DIR`, o histórico some ao reiniciar.
+- Sem conta da Arena dos dois lados, vale só a regra dos 6 rounds.
+- A conta da Arena é anônima, sem e-mail. Quem cria outra começa sem histórico.
+
+Ela também mantém a espera de 10 minutos entre partidas do mesmo par, em que o ELO não muda para ninguém. Para listar as marcas: `jq '.accounts[] | select(.review) | {id, review}' arena-*.json`.
 
 **Revisão.** O servidor marca as duas contas em `economy_state.review`, sem punir ninguém e sem mostrar ao navegador:
 
@@ -95,12 +115,11 @@ A regra da desistência fecha uma brecha: uma segunda conta podia sair no veto e
 
 Uma queda sozinha não marca. Para listar: `SELECT email, economy_state->'review' FROM rtm_ult_clubs WHERE economy_state ? 'review'`.
 
-IP e aparelho não entram: o servidor não os guarda junto da partida, e passar a guardar seria coleta nova. O UT Draft ficou como era, porque cada tentativa custa a entrada. As regras estão em `server/ut-fairplay.ts`.
+IP e aparelho não entram: o servidor não os guarda junto da partida, e passar a guardar seria coleta nova. As regras estão em `server/ut-fairplay.ts`.
 
 ## O que ainda merece atenção
 
-- **Quem desiste ainda soma XP de passe e a partida nas missões**, como antes. Falta decidir se sair no começo deve deixar de somar.
-- **O servidor antigo da Arena** (`ut-match-server`) aplica só a regra dos 6 rounds e a espera entre partidas do mesmo par que ele já tinha. Repetição em 24 h e revisão valem no `ut-online`.
+- **Combinar no UT Draft** ainda rende a quem fica: a entrada paga de cada conta limita, e o par repetido aparece na revisão.
 - **O começo é rápido:** o médio chega à nota 90 em 4 dias, e o hardcore no primeiro. As 85 mil moedas iniciais, os packs grátis e as cem cartas de nota 90 ou mais explicam. Numa rodada pequena, começar com 30 mil quase não mudou isso. Alongar pede menos packs grátis ou um catálogo de elite menor, e isso é decisão de produto.
 - **O hardcore ainda junta um pouco:** 566 mil na oitava semana, e 1,75 milhão nos 10% mais ricos. Falta um gasto de fim de jogo.
 - **Hábitos são suposição:** quantas partidas cada perfil joga, quando compra e quanto vence. Repita a simulação com dados reais algumas semanas depois do lançamento.
