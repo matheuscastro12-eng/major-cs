@@ -13,7 +13,7 @@ export type LangCode = Lang | Exclude<Locale, 'pt-BR'>;
 
 const FLAGS: Record<Locale, string> = {
   'pt-BR': '🇧🇷', 'pt-PT': '🇵🇹', en: '🇺🇸', es: '🇪🇸', fr: '🇫🇷',
-  de: '🇩🇪', ru: '🇷🇺', 'zh-CN': '🇨🇳', ja: '🇯🇵', kk: '🇰🇿',
+  de: '🇩🇪', ru: '🇷🇺', 'zh-CN': '🇨🇳', ja: '🇯🇵', kk: '🇰🇿', pl: '🇵🇱', tr: '🇹🇷',
 };
 export const LANGS: { code: LangCode; label: string; flag: string }[] = LOCALES.map((l) => ({
   code: toLegacy(l.code) as LangCode,

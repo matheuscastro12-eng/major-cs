@@ -97,6 +97,8 @@ export interface SceneProps {
   onClimax?: () => void;
   /** Silhueta dos jogadores através da parede. */
   xray?: boolean;
+  /** O X-Ray mostra também os adversários. Sem isto, só o próprio time. */
+  xrayRivals?: boolean;
   /** Foto do jogador para o cartão ao lado do boneco. Sem foto, entra a inicial. */
   photoOf?: (nick: string) => string | undefined;
   /** Ordem da última chamada, por índice do jogador, para o cartão dele. */
@@ -186,9 +188,12 @@ const STONE_MAPS: ReadonlySet<MapId> = new Set<MapId>(['de_mirage', 'de_inferno'
 const CLOUD_LEAD = 2.5;
 /** Contra gente, nuvem que o time achou depois de aberta: passou disto, ela só aparece no lugar. */
 const LATE_POP_SEC = 0.5;
+/** De quantos em quantos quadros se confere se há parede entre a câmera e um adversário. */
+const SIGHT_FRAMES = 5;
 /** Tamanho do cartão do jogador em px, igual ao do CSS (`.v3-label-unit`). */
-const CARD_WIDTH = 120;
-const CARD_HEIGHT = 36;
+const CARD = { width: 120, height: 36 };
+/** No celular o cartão perde a foto, na mesma condição de tela do gotv.css. */
+const SMALL_CARD = { width: 78, height: 22 };
 /** Salto de relógio que nenhum passo normal dá, nem em 4x nem com a internet ruim. */
 const SKIP_SECONDS = 2.5;
 /** Quanto o campo de visão fecha no auge da câmera lenta. */
@@ -329,6 +334,7 @@ export async function createMatchScene(
   // Em produção, ler o log do programa no primeiro uso força o quadro a esperar a compilação. O erro de shader aparece no dev.
   renderer.debug.checkShaderErrors = import.meta.env.DEV;
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const phone = window.matchMedia('(max-width: 700px), (max-height: 480px)');
   const governor = new ResolutionGovernor();
   let drowned = false;
   renderer.autoClear = false;
@@ -499,14 +505,14 @@ export async function createMatchScene(
   // Cor de interface: entra por cima da imagem pronta, sem passar pela curva da câmera.
   const markerScene = new THREE.Scene();
   markerScene.add(markers);
-  const labels: { el: HTMLSpanElement; anchor: THREE.Vector3; lift: number; player: boolean; shown: () => boolean }[] = [];
-  const addLabel = (anchor: THREE.Vector3, lift: number, className: string, shown: () => boolean) => {
+  const labels: { el: HTMLSpanElement; anchor: THREE.Vector3; lift: number; player: boolean; shown: () => boolean; /** Um adversário ao vivo: o cartão só vale com ele à vista da câmera. */ rival: boolean; clear: boolean; due: number }[] = [];
+  const addLabel = (anchor: THREE.Vector3, lift: number, className: string, shown: () => boolean, rival = false) => {
     const el = document.createElement('span');
     el.className = `v3-label ${className}`;
     // O cartão do jogador é desenhado no CSS da transmissão; aqui fica só a posição.
     el.style.cssText = className === 'v3-label-unit' ? 'position:absolute;left:0;top:0;pointer-events:none;will-change:transform;' : LABEL_CSS;
     overlay.append(el);
-    labels.push({ el, anchor, lift, player: className === 'v3-label-unit', shown });
+    labels.push({ el, anchor, lift, player: className === 'v3-label-unit', shown, rival, clear: false, due: labels.length % SIGHT_FRAMES });
     return el;
   };
   /** Cartão ao lado do boneco: foto, nome e vida. Só mexe no DOM quando algo muda. */
@@ -623,7 +629,7 @@ export async function createMatchScene(
     marker.add(ring, cone);
     markers.add(marker);
     const at = new THREE.Vector3();
-    const label = addLabel(at, 3, 'v3-label-unit', () => Boolean(shown?.units[i]?.alive && !shown.units[i].unseen));
+    const label = addLabel(at, 3, 'v3-label-unit', () => Boolean(shown?.units[i]?.alive && !shown.units[i].unseen), i >= 5);
     return {
       holder, rig, marker, ring, cone, at, speed: 0, pace: 0, model: 'KNIFE', aiming: false, busy: false, scoped: false, yaw: 0, pitch: 0, walked: 0, crouch: 0, strafe: 0, move: 0, footY: 0, alive: true, offscreen: false, owed: 0,
       card: playerCard(label),
@@ -1013,7 +1019,7 @@ export async function createMatchScene(
   }
 
   function syncActors(m: LiveMatchState, dt: number, aerial: boolean, hidePov: boolean): void {
-    const xray = getProps().xray ?? false;
+    const { xray = false, xrayRivals = false } = getProps();
     // O olho do ator observado: a câmera ainda não andou neste quadro.
     const lens = hidePov && actors[povIndex] ? eyeOf(povIndex) : null;
     // Em 2x ou 4x a passada acelera junto: o tempo do corpo é o do registro.
@@ -1045,7 +1051,8 @@ export async function createMatchScene(
         if (arriving) for (let t = 0; t < FALLEN_SECONDS; t += 0.05) a.rig.update(0.05, 0, a.pitch, false);
       }
       a.alive = unit.alive;
-      a.rig.setXray(xray && unit.alive && !(hidePov && i === povIndex));
+      // Através da parede só se vê o próprio time, a não ser que a pessoa peça os dois. No replay o round já acabou, e valem os dez.
+      a.rig.setXray(xray && unit.alive && (i < 5 || xrayRivals || clip !== null) && !(hidePov && i === povIndex));
       // Passo de lado também mexe as pernas, mesmo sem avançar no corredor.
       const pace = onTape ? a.pace : Math.max(a.pace, Math.abs(a.strafe) * RUN_SPEED);
       a.owed += lived;
@@ -1725,13 +1732,15 @@ export async function createMatchScene(
   }
 
   /** De cima, todos os nomes e os bombsites. De perto, nome e vida de quem o X-Ray mostra; sem ele, só na câmera de canto. */
-  function syncLabels(above: boolean, xray: boolean): void {
+  function syncLabels(above: boolean, xray: boolean, rivals: boolean): void {
     const on = above || xray || cinematic;
     overlay.style.display = on ? '' : 'none';
     if (!on) return;
     const taken: [number, number][] = [];
-    const p = new THREE.Vector3();
-    for (const { el, anchor, lift, player, shown: visible } of labels) {
+    const card = phone.matches && overlay.closest('.gotv') ? SMALL_CARD : CARD;
+    const p = new THREE.Vector3(), head = new THREE.Vector3();
+    for (const label of labels) {
+      const { el, anchor, lift, player, shown: visible } = label;
       const beside = player && !above;
       const away = beside ? camera.position.distanceTo(anchor) / metre : 0;
       const crouch = beside ? actors.find((a) => a.at === anchor)?.crouch ?? 0 : 0;
@@ -1740,8 +1749,13 @@ export async function createMatchScene(
       let y = ((1 - p.y) * height) / 2;
       const own = firstPerson && player && anchor === actors[povIndex].at;
       const inside = visible() && (player || above) && !own && Math.abs(p.z) < 1 && x > 30 && x < width - 30 && y > 20 && y < height;
-      el.style.display = inside ? '' : 'none';
-      if (!inside) continue;
+      if (inside && beside && label.rival && !clip && !rivals && ++label.due >= SIGHT_FRAMES) {
+        label.due = 0;
+        label.clear = !wallBetween(camera.position, head.copy(anchor).setY(anchor.y + (1.6 - crouch * CROUCH_DROP_M) * metre));
+      }
+      const show = inside && (!beside || !label.rival || rivals || clip !== null || label.clear);
+      el.style.display = show ? '' : 'none';
+      if (!show) continue;
       if (!beside) {
         while (taken.some(([u, v]) => Math.abs(x - u) < 96 && Math.abs(y - v) < 34)) y -= 35;
         taken.push([x, y]);
@@ -1751,9 +1765,9 @@ export async function createMatchScene(
       // Ao lado do ombro, do lado que cabe na tela. De longe o cartão encolhe com o boneco.
       const k = THREE.MathUtils.clamp(15 / Math.max(1, away), 0.66, 1);
       const shoulder = (0.42 * metre * height) / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * Math.max(0.5, away) * metre) + 6;
-      const left = x + shoulder + CARD_WIDTH * k > width;
-      x += left ? -shoulder - (CARD_WIDTH * k) / 2 : shoulder + (CARD_WIDTH * k) / 2;
-      while (taken.some(([u, v]) => Math.abs(x - u) < CARD_WIDTH * 0.8 * k && Math.abs(y - v) < CARD_HEIGHT * k)) y -= CARD_HEIGHT * k + 2;
+      const left = x + shoulder + card.width * k > width;
+      x += left ? -shoulder - (card.width * k) / 2 : shoulder + (card.width * k) / 2;
+      while (taken.some(([u, v]) => Math.abs(x - u) < card.width * 0.8 * k && Math.abs(y - v) < card.height * k)) y -= card.height * k + 2;
       taken.push([x, y]);
       el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-50%) scale(${k.toFixed(2)})`;
     }
@@ -2051,7 +2065,7 @@ export async function createMatchScene(
       canvas.toBlob(photo, 'image/png');
       photo = null;
     }
-    syncLabels(aerialView && blend > 0.6, props.xray ?? false);
+    syncLabels(aerialView && blend > 0.6, props.xray ?? false, (props.xray && props.xrayRivals) ?? false);
 
     if (clip && clipTime > clip.frames[clip.frames.length - 1].t + REPLAY_TAIL_SECONDS) props.onReplayEnd?.();
     if (released) void askStickers(1)();

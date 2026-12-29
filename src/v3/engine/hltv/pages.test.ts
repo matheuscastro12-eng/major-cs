@@ -22,6 +22,7 @@ describe('metades do mapa', () => {
     expect(halves.map((h) => h.score)).toEqual([[7, 5], [5, 7], [3, 0], [1, 2]]);
     expect(halves.slice(0, 2).map((h) => h.side)).toEqual(['TR', 'CT']);
     expect(halves[2].side).not.toBe(halves[3].side);
+    expect(halvesOf(rounds, 'CT')!.map((h) => h.side)).toEqual(halves.map((h) => (h.side === 'TR' ? 'CT' : 'TR')));
     expect(halvesOf('')).toBeNull();
   });
 });

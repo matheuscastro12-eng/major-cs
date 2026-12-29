@@ -12,7 +12,7 @@ export type PhoneText = Wide<typeof pt>;
 
 export const PHONE_FILES: Record<Locale, () => Promise<{ default: PhoneText }>> = {
   "pt-BR": () => import("./pt-BR"), "pt-PT": () => import("./pt-PT"), en: () => import("./en"), es: () => import("./es"), fr: () => import("./fr"),
-  de: () => import("./de"), ru: () => import("./ru"), "zh-CN": () => import("./zh-CN"), ja: () => import("./ja"), kk: () => import("./kk"),
+  de: () => import("./de"), ru: () => import("./ru"), "zh-CN": () => import("./zh-CN"), ja: () => import("./ja"), kk: () => import("./kk"), pl: () => import("./pl"), tr: () => import("./tr"),
 };
 const loaded: Partial<Record<Locale, PhoneText>> = {};
 

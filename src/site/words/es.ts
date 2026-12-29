@@ -94,7 +94,7 @@ export const es: Words = {
 
   teams: {
     title: 'Equipos de CS2 para dirigir en la Carrera · Road to Major',
-    description: (n) => `Los ${n} clubes de CS2 de Road to Major, por región y puesto en el ranking. Mira la plantilla de cada uno y empieza gratis en el navegador.`,
+    description: (n) => `Los ${n} clubes de CS2 de Road to Major, por región y puesto en el ranking. Mira la plantilla de cada uno y prueba la demo gratis en el navegador.`,
     h1: (n) => `${n} equipos para dirigir`,
     intro: 'Todos pueden ser tuyos en la Carrera, del líder al último del ranking. Abre uno para ver la plantilla, el objetivo de la directiva y la primera temporada.',
     play: 'Elegir mi club',
@@ -158,12 +158,12 @@ export const es: Words = {
   },
 
   home: {
-    title: 'Juego de mánager de CS2 gratis en el navegador · Road to Major',
+    title: 'Juego de mánager de CS2, demo gratis en el navegador · Road to Major',
     description: (n) => `Sé el entrenador de un club de CS2: elige entre ${n} equipos, entrena, ficha, haz el veto y gana el Major. Gratis para empezar, sin descargar.`,
     kicker: 'Mánager de Counter-Strike 2',
     h1: 'Un juego de mánager de CS2 en tu navegador',
     intro: (n) => `Toma el mando de uno de los ${n} clubes, arma la plantilla, prepara cada partido y míralo en 3D. La meta es la de todo equipo: ganar el Major.`,
-    play: 'Jugar gratis',
+    play: 'Jugar la demo gratis',
     figures: { clubs: 'clubes para dirigir', cups: 'torneos', price: 'torneos gratis', free: '3' },
     how: 'Cómo funciona',
     steps: [

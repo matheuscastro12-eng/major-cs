@@ -217,7 +217,7 @@ describe('campeonatos', () => {
 });
 
 describe('em cada idioma', () => {
-  it.each(['en', 'es', 'fr', 'de', 'ru', 'zh-CN', 'ja', 'kk'] as Locale[])('%s: nenhuma destas notícias fica em português', async (code) => {
+  it.each(['en', 'es', 'fr', 'de', 'ru', 'zh-CN', 'ja', 'kk', 'pl', 'tr'] as Locale[])('%s: nenhuma destas notícias fica em português', async (code) => {
     await setLocale(code);
     expect(said.length).toBeGreaterThan(20);
     expect([untranslated(said.flatMap(textsOf), code), unsaid(said, code)]).toEqual([[], []]);

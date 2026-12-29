@@ -172,7 +172,7 @@ describe('textos do portal e do celular', () => {
   const { texts: written, tales } = portalTexts();
   const texts = [...new Set([...written, ...phoneTexts(), ...filmTexts()])].filter((x) => !NAMES.includes(x));
 
-  it.each(['en', 'es', 'fr', 'de', 'ru', 'zh-CN', 'ja', 'kk'] as Locale[])('%s: nada fica em português', async (code) => {
+  it.each(['en', 'es', 'fr', 'de', 'ru', 'zh-CN', 'ja', 'kk', 'pl', 'tr'] as Locale[])('%s: nada fica em português', async (code) => {
     await setLocale(code);
     expect([untranslated(texts, code), unsaid(tales, code)]).toEqual([[], []]);
   });
@@ -215,11 +215,11 @@ describe('textos do portal e do celular', () => {
     const [sample] = portalOf('FURIA', 'furia').articles;
     const told = (nth: number) => titleOf({ ...sample, tale: { code: 'VENCE_BIS', v: 0, say: [], w: { club: 'FURIA', rival: 'paiN', times: nth, nth } } });
     const said: Partial<Record<Locale, string>> = {};
-    for (const code of ['pt-BR', 'pt-PT', 'es', 'fr', 'de', 'ru'] as Locale[]) {
+    for (const code of ['pt-BR', 'pt-PT', 'es', 'fr', 'de', 'ru', 'pl', 'tr'] as Locale[]) {
       await setLocale(code);
       said[code] = /\S*2\S*/.exec(told(2))![0];
     }
-    expect(said).toEqual({ 'pt-BR': '2ª', 'pt-PT': '2.ª', es: '2.ª', fr: '2e', de: '2.', ru: '2-й' });
+    expect(said).toEqual({ 'pt-BR': '2ª', 'pt-PT': '2.ª', es: '2.ª', fr: '2e', de: '2.', ru: '2-й', pl: '2.', tr: '2.' });
     await setLocale('en');
     expect([2, 3, 4, 11, 21, 22].map((n) => /\d+\S*/.exec(told(n))![0])).toEqual(['2nd', '3rd', '4th', '11th', '21st', '22nd']);
     await setLocale(before);

@@ -1,4 +1,4 @@
-// Textos comuns aos jogos de mesa e palco, nos dez idiomas.
+// Textos comuns aos jogos de mesa e palco, em todos os idiomas.
 export default {
   "pt-BR": {
     "offgame.kit.level0": "Nível fácil",
@@ -89,5 +89,23 @@ export default {
     "offgame.kit.good": "Командаға ұнады",
     "offgame.kit.soft": "Бірге болғанның өзі жақсы",
     "offgame.kit.done": "Командамен қайту",
+  },
+  "pl": {
+    "offgame.kit.level0": "Poziom łatwy",
+    "offgame.kit.level1": "Poziom średni",
+    "offgame.kit.level2": "Poziom trudny",
+    "offgame.kit.great": "Wieczór do zapamiętania",
+    "offgame.kit.good": "Drużyna dobrze się bawiła",
+    "offgame.kit.soft": "Przynajmniej towarzystwo było dobre",
+    "offgame.kit.done": "Wróć z drużyną",
+  },
+  "tr": {
+    "offgame.kit.level0": "Kolay seviye",
+    "offgame.kit.level1": "Orta seviye",
+    "offgame.kit.level2": "Zor seviye",
+    "offgame.kit.great": "Unutulmaz bir gece",
+    "offgame.kit.good": "Takım eğlendi",
+    "offgame.kit.soft": "En azından sohbet güzeldi",
+    "offgame.kit.done": "Takımla geri dön",
   },
 };

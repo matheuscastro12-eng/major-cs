@@ -10,7 +10,7 @@ export const TOPIC_NAME = {
 /** O assunto no meio de uma frase: "treino de entrada no bomb". Em alemão o substantivo continua com maiúscula, e "A" é nome de bomb. */
 export const topicInText = (topic: MatchTopic): string => {
   const name = t(TOPIC_NAME[topic]);
-  return getLocale() === "de" ? name : name.replace(/^\p{Lu}(?=\p{Ll})/u, (c) => c.toLocaleLowerCase());
+  return getLocale() === "de" ? name : name.replace(/^\p{Lu}(?=\p{Ll})/u, (c) => c.toLocaleLowerCase(getLocale()));
 };
 const BAD = {
   RETAKE: "cause.retake.bad", POSTPLANT: "cause.postplant.bad", EXECUTE: "cause.execute.bad", SITE_A: "cause.site.bad", SITE_B: "cause.site.bad",

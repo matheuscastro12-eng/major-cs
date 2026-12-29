@@ -95,7 +95,7 @@ export const en: Words = {
 
   teams: {
     title: 'CS2 teams you can manage in Career mode · Road to Major',
-    description: (n) => `All ${n} CS2 clubs in Road to Major, by region and ranking. Check each roster and start your manager career for free in your browser.`,
+    description: (n) => `All ${n} CS2 clubs in Road to Major, by region and ranking. Check each roster and try the free demo in your browser.`,
     h1: (n) => `${n} teams to manage`,
     intro: 'Any of them can be yours in Career mode, from first to last in the ranking. Open one to see its roster, the board’s goal and its first season.',
     play: 'Pick my club',
@@ -164,7 +164,7 @@ export const en: Words = {
     kicker: 'Counter-Strike 2 manager',
     h1: 'A CS2 manager game in your browser',
     intro: (n) => `Take over one of ${n} clubs, build the roster, prepare each match and watch it play out in 3D. The goal is the one every team has: win the Major.`,
-    play: 'Play for free',
+    play: 'Play the free demo',
     figures: { clubs: 'clubs to manage', cups: 'tournaments', price: 'free tournaments', free: '3' },
     how: 'How it works',
     steps: [

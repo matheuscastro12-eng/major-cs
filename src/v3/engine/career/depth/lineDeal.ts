@@ -1,6 +1,6 @@
 // A proposta pela line inteira de outro clube: primeiro o clube, depois a conversa de contrato com cada jogador, e o que acontece com quem já estava aqui.
 // O outro lado usa os mesmos limites, jeitos e memória da mesa de um jogador (table.ts, valuation.ts).
-import { marketBuyoutK, marketSalaryK, PLAYER_ROLES, regionOfNation } from '../../../data/realTeams.ts';
+import { marketBuyoutK, marketSalaryK, PLAYER_ROLES, regionOfNation, worthK } from '../../../data/realTeams.ts';
 import type { RealClub, RealPlayer } from '../../../data/realTeams.ts';
 import { homeRegion } from '../../../data/tournaments.ts';
 import { clamp } from '../../career.ts';
@@ -862,7 +862,7 @@ export const coreOf = (state: FmCareerState): string[] => [...lineOf(getUserClub
 function topUpK(state: FmCareerState, buyer: RealClub, ids: readonly string[]): number {
   const mine = getUserClub(state).players.filter((p) => ids.includes(p.id));
   const back = [...lineOf(buyer)].sort((a, b) => Number(mine.some((p) => p.role === b.role)) - Number(mine.some((p) => p.role === a.role)) || a.overall - b.overall).slice(0, mine.length);
-  return Math.floor(sum(mine.map((p) => ourValueK(state, p))) - sum(back.map((p) => p.buyoutK * 0.9)));
+  return Math.floor(sum(mine.map((p) => ourValueK(state, p))) - sum(back.map((p) => worthK(p) * 0.9)));
 }
 
 export function offerForOurs(state: FmCareerState): FmCareerState {
@@ -902,7 +902,7 @@ function trade(state: FmCareerState, deal: LineDeal, scope: 'LINE' | 'CORE'): { 
   for (const p of out) next = forgetPlayer(paySellOn(next, p.id, p.nick, Math.round((cashK * p.salaryK) / free)), p.id);
   const { ties, joinedAbsWeek, pairAffinity } = getDepth(next);
   next = withDepth(next, {
-    ties: { ...ties, ...Object.fromEntries(back.map((p) => [p.id, { paidK: p.buyoutK, absWeek: absWeek(state) }])) }, joinedAbsWeek: { ...joinedAbsWeek, ...Object.fromEntries(back.map((p) => [p.id, absWeek(state)])) },
+    ties: { ...ties, ...Object.fromEntries(back.map((p) => [p.id, { paidK: worthK(p), absWeek: absWeek(state) }])) }, joinedAbsWeek: { ...joinedAbsWeek, ...Object.fromEntries(back.map((p) => [p.id, absWeek(state)])) },
     pairAffinity: { ...pairAffinity, ...Object.fromEntries(back.flatMap((a, i) => back.slice(i + 1).map((b) => [pairKey(a.id, b.id), 64]))) },
   });
   const chemistry = startingChemistry(startersOf(getUserClub(next)), (a, b) => back.some((p) => p.id === a.id) === back.some((p) => p.id === b.id));

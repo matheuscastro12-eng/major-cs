@@ -1,3 +1,4 @@
+import { worthK } from '../../../data/realTeams.ts';
 // Vestiário: hierarquia, panelinhas, duplas, idioma e promessas.
 import type { RealClub, RealPlayer } from '../../../data/realTeams.ts';
 import type { PlayerRole, TeamworkBonus } from '../../../types.ts';
@@ -314,7 +315,7 @@ const GOOD_OFFER = 0.95;
 export function releasePledge(state: FmCareerState, playerId: string, priceK: number): { id: string; minK: number; breaks: boolean } | null {
   const player = getUserClub(state).players.find((p) => p.id === playerId);
   const open = activePromises(state, playerId).find((p) => p.kind === 'LIBERAR');
-  return player && open ? { id: open.id, minK: Math.ceil(player.buyoutK * GOOD_OFFER), breaks: priceK >= player.buyoutK * GOOD_OFFER } : null;
+  return player && open ? { id: open.id, minK: Math.ceil(worthK(player) * GOOD_OFFER), breaks: priceK >= worthK(player) * GOOD_OFFER } : null;
 }
 /** Proposta boa recusada por quem tinha prometido liberar. */
 export function refuseOffer(state: FmCareerState, playerId: string, priceK: number): FmCareerState {

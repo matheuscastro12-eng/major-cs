@@ -19,7 +19,7 @@ const STYLE_OF = Object.fromEntries(STYLES.map((id) => [SOLO_ARCHETYPES[id].best
 export const topBoosts = (id: SoloArchetype): { at: number; by: number }[] =>
   SOLO_ARCHETYPES[id].bonus.map((by, at) => ({ at, by })).sort((a, b) => b.by - a.by).slice(0, 2);
 
-const COUNTRY_OF: Partial<Record<Locale, string>> = { "pt-PT": "PT", en: "US", es: "ES", fr: "FR", de: "DE", ru: "RU", "zh-CN": "CN", ja: "JP", kk: "KZ" };
+const COUNTRY_OF: Partial<Record<Locale, string>> = { "pt-PT": "PT", en: "US", es: "ES", fr: "FR", de: "DE", ru: "RU", "zh-CN": "CN", ja: "JP", kk: "KZ", pl: "PL", tr: "TR" };
 /** De onde a pessoa deve ser: a região do navegador no idioma do jogo ("es-AR") ou o país do idioma. */
 export function countryOf(locale: Locale, languages: readonly string[]): string {
   const [speech] = locale.split("-");

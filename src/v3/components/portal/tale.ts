@@ -20,7 +20,7 @@ const write = (base: string, v: number, words: Record<string, string>): string =
 
 /** "2ª", "2nd", "2e": a vez, do jeito que o idioma escreve. Nos que não estão aqui, a frase já traz o que falta. */
 const NTH: Partial<Record<Locale, (n: number) => string>> = {
-  "pt-BR": (n) => `${n}ª`, "pt-PT": (n) => `${n}.ª`, es: (n) => `${n}.ª`, fr: (n) => `${n}e`, de: (n) => `${n}.`, ru: (n) => `${n}-й`,
+  "pt-BR": (n) => `${n}ª`, "pt-PT": (n) => `${n}.ª`, es: (n) => `${n}.ª`, fr: (n) => `${n}e`, de: (n) => `${n}.`, ru: (n) => `${n}-й`, pl: (n) => `${n}.`, tr: (n) => `${n}.`,
   en: (n) => n + ((n % 100 > 10 && n % 100 < 14 ? "" : ["", "st", "nd", "rd"][n % 10]) || "th"),
 };
 const MONEY = /K$/,

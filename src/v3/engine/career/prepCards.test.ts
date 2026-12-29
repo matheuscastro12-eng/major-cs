@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { createVetoState } from '../../data/initialState.ts';
 import { MAP_IDS } from '../../data/maps.ts';
 import { getLocale, LOCALES, setLocale, td } from '../../i18n/index.tsx';
 import type { MapId, MatchTopic } from '../../types.ts';
@@ -9,7 +10,7 @@ import * as F from './fmCareer.ts';
 import type { FmCareerState } from './fmCareer.ts';
 
 /** Semana com os mapas da série na mão. */
-const week = () => F.completeFmVeto(career());
+const week = () => { const s = career(); return F.completeFmVeto({ ...s, veto: createVetoState(s.veto.format) }); };
 const rivalOf = (s: FmCareerState) => F.getNextFmOpponent(s)!;
 const facing = (s: FmCareerState, id: string): FmCareerState => ({ ...s, nextOpponentId: id });
 const cards = (s: FmCareerState, map = s.selectedMapId) => F.careerPrep(s, rivalOf(s), map);

@@ -160,7 +160,7 @@ describe('a escolha', () => {
       const detail = F.upsetView(s)!.chosen!.detail;
       const done = F.completeFmVeto(s);
       expect(done.veto.pickedMaps).toEqual(expect.arrayContaining(home));
-      expect(detail).toMatchObject({ path: 'HOME', maps: home, steps: done.veto.steps });
+      expect(detail).toMatchObject({ path: 'HOME', maps: home, steps: done.veto.steps.slice(s.veto.steps.length) });
       expect(s.selectedMapId).toBe(done.veto.pickedMaps[0]);
     }
   });

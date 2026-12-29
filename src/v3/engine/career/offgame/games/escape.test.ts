@@ -76,9 +76,9 @@ describe('escape', () => {
   it('funciona com uma pessoa ou nenhuma', () => {
     for (const n of [0, 1, 2]) expect(create(setup('x', 1, n)).doors.flat()).toHaveLength(5);
   });
-  it('os dez idiomas têm as mesmas chaves e marcadores', () => {
+  it('os doze idiomas têm as mesmas chaves e marcadores', () => {
     const holes = (t: string) => [...new Set(t.match(/\{\w+\}/g))].sort().join(), base = TEXT['pt-BR'] as Record<string, string>;
-    expect(Object.keys(TEXT)).toHaveLength(10);
+    expect(Object.keys(TEXT)).toHaveLength(12);
     for (const c of COLORS) expect(base).toHaveProperty([`offgame.escape.color.${c}`]);
     for (const list of Object.values(TEXT) as Record<string, string>[]) {
       expect(Object.keys(list)).toEqual(Object.keys(base));

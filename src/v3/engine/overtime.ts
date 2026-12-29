@@ -46,3 +46,7 @@ export function mapScore(rng: Rng, loser: number): [high: number, low: number] {
   return loser === HALFTIME_AFTER_ROUND - 1 && rng() < OVERTIME_SHARE
     ? [HALFTIME_AFTER_ROUND + OVERTIME_HALF + 1, HALFTIME_AFTER_ROUND + Math.floor(rng() * OVERTIME_HALF)] : [ROUNDS_TO_WIN, loser];
 }
+
+/** O lado do clube e o do rival num round. start: o clube começou o mapa de CT. */
+export const quickSides = (round: number, start?: 'CT') => ((swapsBy(round) % 2 === 0) === !start
+  ? ['TR', 'CT'] as const : ['CT', 'TR'] as const);

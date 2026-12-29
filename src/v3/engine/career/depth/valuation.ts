@@ -1,5 +1,5 @@
 // O que cada lado da mesa quer e o que o clube consegue saber: limite em faixa, vontade do jogador, jeito de negociar e memória.
-import { marketSalaryK, REAL_CLUBS, regionOfNation } from '../../../data/realTeams.ts';
+import { marketSalaryK, REAL_CLUBS, regionOfNation, worthK } from '../../../data/realTeams.ts';
 import { homeRegion } from '../../../data/tournaments.ts';
 import { isAway } from '../base/rules.ts';
 import type { RealClub, RealPlayer } from '../../../data/realTeams.ts';
@@ -237,9 +237,10 @@ const resaleShare = (state: FmCareerState, tie: PlayerTie) =>
 /** Quanto o circuito paga hoje por alguém do elenco. Quem acabou de chegar vale menos do que custou. */
 export function saleValueK(state: FmCareerState, player: RealPlayer): number {
   const tie = getDepth(state).ties[player.id];
-  if (!tie) return player.buyoutK;
-  const base = Math.min(player.buyoutK, tie.paidK * 0.85);
-  return Math.round(base + (player.buyoutK - base) * resaleShare(state, tie));
+  const full = worthK(player);
+  if (!tie) return full;
+  const base = Math.min(full, tie.paidK * 0.85);
+  return Math.round(base + (full - base) * resaleShare(state, tie));
 }
 
 /**
@@ -248,7 +249,7 @@ export function saleValueK(state: FmCareerState, player: RealPlayer): number {
  */
 export function saleCapK(state: FmCareerState, player: RealPlayer): number {
   const tie = getDepth(state).ties[player.id];
-  const full = player.buyoutK * 1.5;
+  const full = worthK(player) * 1.5;
   if (!tie) return Math.round(full);
   const base = Math.min(full, tie.paidK * 0.87);
   return Math.floor(base + (full - base) * resaleShare(state, tie));

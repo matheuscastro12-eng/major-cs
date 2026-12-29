@@ -1,15 +1,13 @@
 import type { HltvStatLine } from '../hltv/hltvEngine.ts';
 import { isPistolRound } from '../liveMatch.ts';
-import { HALFTIME_AFTER_ROUND, isMapPoint, opensHalf, OVERTIME_HALF, REGULATION_ROUNDS, ROUNDS_TO_WIN, swapsBy } from '../overtime.ts';
+import { HALFTIME_AFTER_ROUND, isMapPoint, opensHalf, OVERTIME_HALF, quickSides, REGULATION_ROUNDS, ROUNDS_TO_WIN } from '../overtime.ts';
 import type { Rng } from '../../../engine/rng.ts';
 import type { PrepCard } from '../../types.ts';
 import { getUserClub, mean, startersOf } from './shared.ts';
 import type { FmCareerState, FmMapResult, FmQuickMatch } from './types.ts';
 
 export const HALF_ROUNDS = HALFTIME_AFTER_ROUND;
-export { OVERTIME_HALF, REGULATION_ROUNDS };
-export const quickSides = (round: number) => (swapsBy(round) % 2 === 0
-  ? ['TR', 'CT'] as const : ['CT', 'TR'] as const);
+export { OVERTIME_HALF, quickSides, REGULATION_ROUNDS };
 const morale = (s: FmCareerState) => Math.round(mean(startersOf(getUserClub(s)).map((p) => p.morale)));
 
 /**
@@ -70,21 +68,21 @@ export function quickMatchReport(before: FmCareerState, after: FmCareerState, li
     return { ...line, nick: player.nick, mine: player.clubId === before.userClubId };
   });
   return {
-    matchId: m.id, mvpId: mvp.playerId, rounds: last.rounds, moraleDelta: morale(after) - morale(before),
+    matchId: m.id, mvpId: mvp.playerId, rounds: last.rounds, ...(last.start && { start: last.start }), moraleDelta: morale(after) - morale(before),
     ...(last.reasons && { reasons: last.reasons }),
-    ...(maps.length > 1 && { maps: maps.map((x) => ({ mapId: x.mapId, rounds: x.rounds, ...(x.reasons && { reasons: x.reasons }), ...(x.lines && { lines: named(x.lines) }) })) }),
+    ...(maps.length > 1 && { maps: maps.map((x) => ({ mapId: x.mapId, rounds: x.rounds, ...(x.start && { start: x.start }), ...(x.reasons && { reasons: x.reasons }), ...(x.lines && { lines: named(x.lines) }) })) }),
     lines: named(lines),
   };
 }
 
-/** Mesmo lado inicial e mesma virada do jogo da carreira em 3D. */
-export function quickRounds(report: Pick<FmQuickMatch, 'rounds' | 'reasons'>) {
+/** O mesmo lado inicial e a mesma virada do mapa em 3D. */
+export function quickRounds(report: Pick<FmQuickMatch, 'rounds' | 'reasons' | 'start'>) {
   let scoreUser = 0, scoreOpponent = 0;
   return [...report.rounds].map((winner, i) => {
     const round = i + 1, mine = winner === 'U';
     if (mine) scoreUser++;
     else scoreOpponent++;
-    const [userSide, rivalSide] = quickSides(round);
+    const [userSide, rivalSide] = quickSides(round, report.start);
     const winnerSide = mine ? userSide : rivalSide;
     return {
       round, mine, userSide, winnerSide, reason: report.reasons?.[i], scoreUser, scoreOpponent,

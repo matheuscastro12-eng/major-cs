@@ -10,6 +10,7 @@ import type { BookCall } from "../types";
 import type { CallKeys } from "./callKeys";
 import { GUIDE_KEYS } from "./callKeys";
 import type { CallsView, GuideView } from "./callsView";
+import * as I from "./CsIcons";
 import { glue } from "./gotvView";
 import * as audio from "../audio/soundEngine";
 
@@ -29,7 +30,7 @@ export function PledgeLine({ pledge }: { pledge: Pledge }) {
 }
 
 /** Chamadas do round, sempre à mão: o que dá para pedir, o que pesa em cada uma agora e no que a última deu. */
-export function CallsPanel({ view, side, keys, pledge, onCall, onBook, onKeys, children }: {
+export function CallsPanel({ view, side, keys, pledge, onCall, onBook, onKeys, onClose, children }: {
   view: CallsView;
   side: "TR" | "CT";
   pledge?: Pledge;
@@ -38,6 +39,8 @@ export function CallsPanel({ view, side, keys, pledge, onCall, onBook, onKeys, c
   onCall: (key: string) => void;
   onBook: (open: boolean) => void;
   onKeys: () => void;
+  /** Fecha a gaveta de chamadas no celular. */
+  onClose?: () => void;
   /** A orientação de um jogador só, em cima dos botões do time. */
   children?: ReactNode;
 }) {
@@ -57,6 +60,12 @@ export function CallsPanel({ view, side, keys, pledge, onCall, onBook, onKeys, c
     );
   return (
     <section className={"gotv-orders " + side} aria-label={t("live.calls")} data-waiting={wait > 0 || undefined} data-direct={direct.length > 0 || undefined}>
+      {onClose && (
+        <div className="gotv-orders-head">
+          <span>{t("live.callsShort")}</span>
+          <button type="button" className="gotv-orders-close" aria-label={t("live.callsClose")} onClick={onClose}><I.Icon name="Fechar" size={14} /></button>
+        </div>
+      )}
       {children}
       <div className="gotv-orders-grid" title={shut ? t("live.callClosed") : undefined}>
         {options.map((o) => (
@@ -205,7 +214,7 @@ export function NextRound({ m, busy, onNext }: { m: LiveMatchState; busy: boolea
   const { t } = useI18n();
   const ended = m.roundPhase === "ended";
   return (
-    <button className="gotv-next" data-ended={ended || undefined} aria-keyshortcuts="N" disabled={busy} onClick={onNext}>
+    <button className="gotv-next" data-ended={ended || undefined} aria-label={t("live.nextRound")} aria-keyshortcuts="N" disabled={busy} onClick={onNext}>
       <kbd aria-hidden="true">N</kbd>
       <span>{t("live.nextRound")}</span>
       <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
@@ -220,7 +229,7 @@ export function NextRound({ m, busy, onNext }: { m: LiveMatchState; busy: boolea
 export function SimulateRest({ busy, onGo }: { busy: boolean; onGo: () => void }) {
   const { t } = useI18n();
   return (
-    <button className="gotv-next gotv-rest" title={t("live.simularNota")} disabled={busy} onClick={onGo}>
+    <button className="gotv-next gotv-rest" aria-label={t("live.simularResto")} title={t("live.simularNota")} disabled={busy} onClick={onGo}>
       <span>{t("live.simularResto")}</span>
       <svg viewBox="0 0 18 16" width="16" height="14" aria-hidden="true">
         <path fill="currentColor" d="M1.500 2.500 8 8l-6.500 5.500zM8 2.500 14.500 8 8 13.500zM15 2.500h2v11h-2z" />

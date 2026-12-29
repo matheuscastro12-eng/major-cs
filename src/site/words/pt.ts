@@ -104,7 +104,7 @@ export const pt = {
   // ─── Listas ───
   teams: {
     title: 'Times de CS2 para comandar na Carreira · Road to Major',
-    description: (n: number) => `Os ${n} clubes de CS2 do Road to Major, por região e posição no ranking. Veja o elenco de cada um e comece a carreira grátis no navegador.`,
+    description: (n: number) => `Os ${n} clubes de CS2 do Road to Major, por região e posição no ranking. Veja o elenco de cada um e experimente a demo grátis no navegador.`,
     h1: (n: number) => `${n} times para comandar`,
     intro: 'Todos podem ser seus na Carreira, do líder ao último do ranking. Abra um para ver o elenco, a meta da diretoria e a primeira temporada.',
     play: 'Escolher meu clube',

@@ -78,6 +78,8 @@ export interface MatchViewport3DProps {
   onClimax?: () => void;
   /** Silhueta dos jogadores através da parede. Sem valor: ligada em Broadcast e Tática, desligada na 1ª pessoa e na livre. */
   xray?: boolean;
+  /** O X-Ray mostra também os adversários. */
+  xrayRivals?: boolean;
   /** Foto do jogador no cartão ao lado do boneco. */
   photoOf?: (nick: string) => string | undefined;
   /** Ordem da última chamada, no cartão do jogador na cena. */
@@ -149,7 +151,7 @@ function RadarFallback({ assets, match, onAdvance, replaying }: {
 
 export function MatchViewport3D({
   match, resting, onAdvance, view = 'GOTV_FPS', povPlayerId, onPovChange, onShots, onImpact, onSceneChange, quality, onDown, onDrowning, onHeavy, grafites = NO_GRAFFITI, weaponSticker = null, stickerPool, cosmetics = null, clubs = null, arenaAccentColor = null,
-  heartbeatIntensity = 0, replay = null, onReplayEnd, climax = null, onClimax, xray, photoOf, tagOf, onPhotoError, onDirectorChange, hideCrosshair, ref, className, style,
+  heartbeatIntensity = 0, replay = null, onReplayEnd, climax = null, onClimax, xray, xrayRivals = false, photoOf, tagOf, onPhotoError, onDirectorChange, hideCrosshair, ref, className, style,
 }: MatchViewport3DProps) {
   const { t } = useI18n();
   const hostRef = useRef<HTMLDivElement>(null);
@@ -165,7 +167,7 @@ export function MatchViewport3D({
   };
   const props: SceneProps = {
     match, resting, onAdvance, view, povPlayerId: povPlayerId ?? ownPov, onPovChange: changePov, onShots, onImpact, grafites, weaponSticker, stickerPool, cosmetics, clubs, arenaAccentColor,
-    heartbeatIntensity, replay, onReplayEnd, climax, onClimax, xray: xray ?? (view === 'BROADCAST' || view === 'TACTICAL'), photoOf, tagOf, onPhotoError, onDirectorChange, hideCrosshair, onDrowning, onHeavy,
+    heartbeatIntensity, replay, onReplayEnd, climax, onClimax, xray: xray ?? (view === 'BROADCAST' || view === 'TACTICAL'), xrayRivals, photoOf, tagOf, onPhotoError, onDirectorChange, hideCrosshair, onDrowning, onHeavy,
   };
   const latest = useRef(props);
   const tellDown = useRef(onDown);

@@ -49,8 +49,10 @@ describe('veto', () => {
   });
 
   it('o mapa da semana é o que o veto do assistente dá, mesmo depois do treino, e um ban seu muda os dois juntos', () => {
-    for (const id of ['mibr', 'furia', 'galorys']) {
-      let next = quiet(advance(career(id), 2));
+    // Quem joga na terceira semana muda com o circuito: valem os três primeiros que têm jogo marcado.
+    const playing = ['mibr', 'galorys', 'furia', 'vitality', 'spirit', 'g2'].map((id) => quiet(advance(career(id), 2))).filter((x) => x.nextOpponentId).slice(0, 3);
+    expect(playing).toHaveLength(3);
+    for (let next of playing) {
       const monday = next.selectedMapId;
       expect(F.completeFmVeto(next).selectedMapId).toBe(monday);
       while (F.getDiary(next).day < 5) next = pass(next);

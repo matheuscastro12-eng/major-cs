@@ -478,12 +478,16 @@ describe('mini-games', () => {
 
   it('spray: seguir o guia é laser, dedo parado perde, soltar cedo custa', () => {
     const c = createSprayChallenge(setup());
-    expect(scoreSpray(c, c.guide)).toMatchObject({ grade: 'LASER', adherencePct: 100, kills: 3 });
+    expect(scoreSpray(c, c.guide)).toMatchObject({ grade: 'LASER', adherencePct: 100, kills: 2 });
     expect(scoreSpray(c, c.guide.map((p) => ({ ...p, x: p.x + 0.1 }))).grade).toBe('LASER');
     const still = scoreSpray(c, [{ ...c.guide[0], atMs: 0 }, { ...c.guide[0], atMs: c.durationMs }]);
     expect(still.success).toBe(false);
     expect(scoreSpray(c, c.guide.slice(0, 12)).adherencePct).toBeLessThan(60);
     expect(scoreSpray(c, []).grade).toBe('PERDIDO');
+    // Quem decorou o desenho de um não repete a nota máxima no próximo, mesmo quando ele cai do mesmo lado.
+    const known = createSprayChallenge(setup('a', 'mouse')).guide;
+    const others = seeds.map((s) => scoreSpray(createSprayChallenge(setup(s, 'mouse')), known).adherencePct);
+    expect(others.filter((x) => x >= 85).length / seeds.length).toBeLessThan(0.4);
   });
 
   it('segurar e soltar: a janela, o cedo, o tarde e o pulso que acelera', () => {
@@ -511,8 +515,8 @@ describe('mini-games', () => {
     const hero = m.units[0];
     const spray = createSprayChallenge(setup());
     const good = applyMinigameResult(m, hero.id, scoreSpray(spray, spray.guide));
-    expect(good.units[0].kills).toBe(hero.kills + 3);
-    expect(good.units.filter((u) => !u.alive)).toHaveLength(3);
+    expect(good.units[0].kills).toBe(hero.kills + 2);
+    expect(good.units.filter((u) => !u.alive)).toHaveLength(2);
     const bad = applyMinigameResult(m, hero.id, scoreFlick(createFlickChallenge(setup()), null));
     expect(bad.units[0].alive).toBe(false);
     expect(applyMinigameResult(bad, hero.id, scoreSpray(spray, spray.guide))).toBe(bad);

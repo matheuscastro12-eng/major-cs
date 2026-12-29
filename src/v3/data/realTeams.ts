@@ -155,6 +155,14 @@ export function marketBuyoutK(overall: number, potential: number, contractMonths
   return Math.max(10, Math.round((salaryK * (12 + contractMonths * 0.7) * upside) / 5) * 5);
 }
 
+/** Craque é raro: até 84 vale a conta do contrato, e daí para cima cada ponto custa mais que o anterior. */
+export const starShare = (overall: number): number => {
+  const over = Math.max(0, overall - 84);
+  return 1 + 0.12 * over + 0.028 * over ** 2;
+};
+/** Quanto o circuito paga por ele: a multa do contrato e, no craque, o que ele vale a mais. */
+export const worthK = (player: Pick<RealPlayer, 'buyoutK' | 'overall'>): number => Math.round(player.buyoutK * starShare(player.overall));
+
 function potentialFor(overall: number, age: number): number {
   const room = age <= 18 ? 10 : age <= 20 ? 7 : age <= 22 ? 5 : age <= 24 ? 3 : age <= 26 ? 1 : 0;
   // Quem já decide contra a elite antes dos 23 vai mais longe. Quem joga na base do circuito ainda cresce um pouco, sem virar titular de elite.

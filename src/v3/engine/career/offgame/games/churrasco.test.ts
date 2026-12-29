@@ -77,9 +77,9 @@ describe('churrasco', () => {
   it('aceita de uma a oito pessoas', () => {
     for (const n of [1, 2, 6, 8]) expect(run(setup(0.5, 'a', n), 0, 'p0').result.score).toBe(1);
   });
-  it('os dez idiomas têm as mesmas chaves e marcadores', () => {
+  it('os doze idiomas têm as mesmas chaves e marcadores', () => {
     const marks = (t: string) => (t.match(/\{\w+\}/g) ?? []).sort(), base = texts['pt-BR'] as Record<string, string>;
-    expect(Object.keys(texts)).toHaveLength(10);
+    expect(Object.keys(texts)).toHaveLength(12);
     for (const list of Object.values(texts) as Record<string, string>[]) {
       expect(Object.keys(list)).toEqual(Object.keys(base));
       for (const [k, v] of Object.entries(list)) expect([k, ...marks(v)]).toEqual([k, ...marks(base[k])]);

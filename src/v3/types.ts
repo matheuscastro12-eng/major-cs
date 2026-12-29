@@ -818,6 +818,8 @@ export interface LiveMatchState {
   scoreTR: number;
   scoreCT: number;
   userSide: Side;
+  /** O clube começou o mapa de CT. */
+  start?: 'CT';
   roundClockSec: number;
   c4State: 'carried' | 'planted' | 'defused' | 'exploded';
   c4Site?: 'A' | 'B';

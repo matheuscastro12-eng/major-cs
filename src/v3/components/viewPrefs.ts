@@ -2,6 +2,8 @@
 import { deviceQuality } from "../engine/render3d/device";
 import type { Quality } from "../engine/render3d/environment";
 
+/** Quem o X-Ray mostra através da parede: ninguém, só o próprio time ou os dois. */
+export type Xray = "OFF" | "TEAM" | "ALL";
 export type MatchScreen = "3D" | "RADAR";
 /** AUTO = o jogo escolhe pela máquina. */
 export type Graphics = "AUTO" | "HIGH" | "LIGHT";
@@ -14,6 +16,7 @@ const VETO_KEY = "rtm-v3-own-veto";
 const ENCORE_KEY = "rtm-v3-live-replay";
 const ASKS_KEY = "rtm-v3-live-moments";
 const FELL_KEY = "rtm-v3-live-fell";
+const XRAY_KEY = "rtm-v3-live-xray";
 const KEYS_KEY = "rtm-v3-call-keys";
 const HEAVY_KEY = "rtm-v3-live-heavy";
 const TOLD_KEY = "rtm-v3-live-told";
@@ -53,6 +56,12 @@ export const screenOf = (matchId: string): MatchScreen => (read(FLAT_KEY, "sessi
 /** true = o lance que decide um round nosso passa de novo, visto de fora. */
 export const readEncore = () => read(ENCORE_KEY) !== "off";
 export const saveEncore = (on: boolean) => write(ENCORE_KEY, on ? "on" : "off");
+
+export const readXray = (): Xray => {
+  const saved = read(XRAY_KEY);
+  return saved === "OFF" || saved === "ALL" ? saved : "TEAM";
+};
+export const saveXray = (xray: Xray) => write(XRAY_KEY, xray);
 
 /** true = o jogo pergunta ao técnico quando algo muda no round. É o padrão. */
 export const readMoments = () => read(ASKS_KEY) !== "off";

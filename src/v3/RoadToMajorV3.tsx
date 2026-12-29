@@ -128,7 +128,7 @@ function Game() {
       if (e.key === null) return save.external();
       if (!SLOTS.some((n) => slotKey(n) === e.key)) return;
       const { state } = save.read();
-      // Fechar a carreira em outra aba só a compacta: o conteúdo é o mesmo, e não há o que escolher.
+      // Outra aba pode só ter compactado o save: o conteúdo é o mesmo, e não há o que escolher.
       if (e.key === slotKey(slot) && !(state && e.newValue && slotText(slot) === JSON.stringify(state))) save.external();
       desk.refresh();
     };

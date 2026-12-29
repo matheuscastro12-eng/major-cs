@@ -1,5 +1,6 @@
 import { useI18n, t, td, tk, formatNumber, getLocale } from "../i18n";
 import { useClubs } from "./saveClubs";
+import type { CSSProperties } from "react";
 import { useState, useEffect, useEffectEvent, useLayoutEffect, useRef, useMemo } from "react";
 import type {
   CoachChoice,
@@ -65,7 +66,7 @@ import { openReport } from "./report/trouble";
 import SceneNote, { LightNote } from "./SceneNote";
 import { useScene3d } from "./useScene3d";
 import { useFlatAsked, useMatchOpen } from "./useMatchLoad";
-import { noteHeavy, readEncore, readGraphics, readMoments, readReel, saveEncore, saveGraphics, saveMoments, saveReel, saveScreen, sceneQuality, screenOf } from "./viewPrefs";
+import { noteHeavy, readEncore, readGraphics, readMoments, readReel, readXray, saveEncore, saveGraphics, saveMoments, saveReel, saveScreen, saveXray, sceneQuality, screenOf, type Xray } from "./viewPrefs";
 import type { Graphics, MatchScreen } from "./viewPrefs";
 import type { ClubBadge } from "../engine/render3d/clubKit";
 import { MatchViewport3D } from "./MatchViewport3D";
@@ -116,6 +117,8 @@ const PICK_AFTER = 0.4;
 const OWN_PLAY_SEC = 6;
 /** Quem sobrou sozinho fica na tela antes de o mini-game abrir. */
 const BRACE_MS = 1700;
+/** Quem aparece através da parede. O padrão mostra só o próprio time. */
+const XRAYS = [["OFF", "live.xray.off"], ["TEAM", "live.xray.team"], ["ALL", "live.xray.all"]] as const;
 const GRAPHICS = [
   ["AUTO", tk("live.graphics.auto")],
   ["HIGH", tk("live.graphics.high")],
@@ -125,6 +128,13 @@ const PRESSURE = { BAIXA: tk("live.baixa"), MÉDIA: tk("live.media"), ALTA: tk("
   string,
   string
 >;
+const EyeIcon = ({ off }: { off: boolean }) => (
+  <svg viewBox="0 0 18 18" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M1.5 9s2.8-4.8 7.5-4.8S16.5 9 16.5 9s-2.8 4.8-7.5 4.8S1.5 9 1.5 9Z" />
+    <circle cx="9" cy="9" r="2.3" />
+    {off && <path d="M2.5 15.5 15.5 2.5" />}
+  </svg>
+);
 const SkipIcon = () => (
   <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden>
     <path fill="currentColor" d="M3 2.500 10.500 8 3 13.500zM11 2.500h2.200v11H11z" />
@@ -226,7 +236,7 @@ export default function Live({
     // A partida abre na transmissão: o observador automático corta para onde está a trocação.
     [view, look] = useState<B.CameraView>("BROADCAST"),
     [director, setDirector] = useState<DirectorSnapshot | null>(null),
-    [xray, setXray] = useState(true),
+    [xrayPick, setXray] = useState(readXray),
     [replay, play] = useState<HighlightClip | null>(null),
     [recording, record] = useState(false),
     [notice, tell] = useState(""),
@@ -242,6 +252,8 @@ export default function Live({
     [chatOn, showChat] = useState(false),
     [idle, rest] = useState(false),
     [teams, showTeams] = useState(false),
+    [callsOpen, showCalls] = useState(false),
+    [cleanHud, setCleanHud] = useState(false),
     [asking, ask] = useState(false),
     // Os melhores momentos são o padrão; a escolha de ver o mapa inteiro fica guardada.
     [reel, setReel] = useState(readReel),
@@ -571,6 +583,15 @@ export default function Live({
     setEncores(on);
     saveEncore(on);
   }
+  // Contra gente ninguém vê o outro time pela parede.
+  const xrays = XRAYS.filter(([k]) => !online || k !== "ALL");
+  const xray: Xray = online && xrayPick === "ALL" ? "TEAM" : xrayPick,
+    xrayText = `X-Ray: ${t(XRAYS.find(([k]) => k === xray)![1])}`;
+  function pickXray(next: Xray) {
+    setXray(next);
+    saveXray(next);
+    tell(`X-Ray: ${t(XRAYS.find(([k]) => k === next)![1])}`);
+  }
   function pickAsks(on: boolean) {
     setAsks(on);
     saveMoments(on);
@@ -785,6 +806,9 @@ export default function Live({
     soloNick = m.solo && m.units.find((u) => u.id === m.solo!.playerId)?.nick;
   const guiding = guideView(live, guided, !!online || !!replay || entering || (still && !live.paused));
   const openBook = (on: boolean) => bookRound(on ? live.round : 0);
+  // A gaveta fecha quando as chamadas saem da tela: na próxima jogada, no replay e no fim. Senão ela voltaria aberta no round seguinte.
+  const callsUp = callsOpen && !choosing && !m.finished && !replay;
+  if (callsOpen && !callsUp) showCalls(false);
   // Os blocos congelados (Frozen) chamam por aqui: o clique sempre vê a partida de agora.
   const handlers = {
     step,
@@ -808,6 +832,7 @@ export default function Live({
     order: (o: CoachOrder) => set((x) => E.applyCoachOrder(x, o)),
     screenTo: pickScreen,
     graphicsTo: pickGraphics,
+    xrayNext: () => pickXray(nextOf(xrays.map(([k]) => k), xray)),
     tactic: () => (online ? canPause(online.room) && online.client.requestTimeout() : timeouts > 0 && board(true)),
     pick: (id: string | null) => {
       audio.playRadio();
@@ -905,8 +930,7 @@ export default function Live({
     const onKey = (e: KeyboardEvent) => {
       const letter = e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && !(e.target instanceof HTMLElement && e.target.closest("input,select,textarea")) ? e.key.toUpperCase() : "";
       if (letter === "X" && !document.querySelector("dialog[open]")) {
-        setXray((v) => !v);
-        return;
+        return act.current.xrayNext();
       }
       if (letter && !document.querySelector("dialog[open]")) {
         if (letter === "N") return act.current.next();
@@ -921,7 +945,9 @@ export default function Live({
       if (menu) {
         menu.open = false;
         menu.querySelector("summary")?.focus();
-      } else if (teams) showTeams(false);
+      } else if (callsUp) showCalls(false);
+      else if (teams) showTeams(false);
+      else if (cleanHud) setCleanHud(false);
       else if (!online)
         set((x) => (x.finished ? x : { ...x, paused: !x.paused }));
     };
@@ -935,7 +961,7 @@ export default function Live({
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("pointerdown", onDown);
     };
-  }, [online, teams, fast]);
+  }, [online, teams, callsUp, cleanHud, fast]);
   const question = asks && !online && !replay && !fast && !entering && !timeout ? askOpen(live) : null,
     // Com a pergunta aberta a partida anda em câmera lenta: ninguém perde o lance, e dá tempo de ler.
     pace = question ? MOMENT_SPEED : m.speed;
@@ -989,6 +1015,8 @@ export default function Live({
       ref={root}
       data-idle={(idle && !still) || undefined}
       data-teams={teams || undefined}
+      data-calls={callsUp || undefined}
+      data-clean={cleanHud || undefined}
       data-screen={flat ? "radar" : undefined}
       data-cine={climax.cine || bracing || undefined}
       data-asking={question ? "" : undefined}
@@ -1042,7 +1070,8 @@ export default function Live({
         onReplayEnd={climax.encore ? () => climax.leave(endReplay) : endReplay}
         climax={climax.lit}
         onClimax={climax.strike}
-        xray={!hero && xray && !climax.encore}
+        xray={!hero && xray !== "OFF" && !climax.encore}
+        xrayRivals={xray === "ALL"}
         hideCrosshair={gaming}
         photoOf={(nick) => playerPhoto(nick, broken)}
         tagOf={(index) => tags[index] ?? undefined}
@@ -1138,9 +1167,22 @@ export default function Live({
         )}
       </div>
       <Frozen
-        deps={[t, !online, m.round]}
+        deps={[t, !online, m.round, cleanHud]}
         render={() => (
           <>
+      <button
+        type="button"
+        className="gotv-clean-toggle"
+        aria-label={t(cleanHud ? "live.cleanShow" : "live.cleanHide")}
+        title={t(cleanHud ? "live.cleanShow" : "live.cleanHide")}
+        onClick={() => {
+          showTeams(false);
+          showCalls(false);
+          setCleanHud(!cleanHud);
+        }}
+      >
+        <EyeIcon off={cleanHud} />
+      </button>
       <button
         className="gotv-exit"
         aria-label={t("live.sairDaPartida")}
@@ -1184,14 +1226,32 @@ export default function Live({
         className="gotv-alive"
         aria-expanded={teams}
         aria-label={t("live.verOsDezJogadores")}
-        onClick={() => showTeams(!teams)}
+        onClick={() => {
+          showCalls(false);
+          showTeams(!teams);
+        }}
       >
-        {(["TR", "CT"] as const).map((side) => (
-          <span key={side} className={side}>
-            {side === "TR" ? "T" : "CT"}{" "}
-            <b>{m.units.filter((u) => u.side === side && u.alive).length}</b>
-          </span>
-        ))}
+        {(["TR", "CT"] as const).map((side) => {
+          const squad = m.units.filter((u) => u.side === side);
+          const aliveCount = squad.filter((u) => u.alive).length;
+          return (
+            <span key={side} className={side}>
+              <span className="gotv-alive-num">
+                {side === "TR" ? "T" : "CT"} <b>{aliveCount}</b>
+              </span>
+              <span className="gotv-alive-pips" aria-hidden="true">
+                {squad.map((u) => (
+                  <i
+                    key={u.id}
+                    data-dead={!u.alive || undefined}
+                    data-low={(u.alive && u.hp <= 25) || undefined}
+                    style={{ "--hp": u.alive ? Math.max(0.12, u.hp / 100) : 0 } as CSSProperties}
+                  />
+                ))}
+              </span>
+            </span>
+          );
+        })}
       </button>
       {(["TR", "CT"] as const).map((side) => (
         <div
@@ -1239,13 +1299,54 @@ export default function Live({
         />
       )}
       {!choosing && !m.finished && !replay && (
-        <Frozen
-          deps={[t, m.userSide, JSON.stringify(orders), JSON.stringify(guiding), online && JSON.stringify([online.room.opening, online.room.sent]), keys, called, life?.pledge?.nick, life?.pledge?.limit]}
-          render={() => <CallsPanel view={orders} side={m.userSide} pledge={life?.pledge && { ...life.pledge, used: called }} keys={keys} onCall={(key) => act.current.call(key)} onBook={(on) => act.current.book(on)} onKeys={() => rekey(true)}>
-            {online && <CallStatus room={online.room} m={live} />}
-            {guiding && <GuidePanel view={guiding} keys={keys.MAIN} onPick={guideTo} onGuide={(id, duty) => act.current.guide(id, duty)} />}
-          </CallsPanel>}
-        />
+        <>
+          <button
+            type="button"
+            className={"gotv-calls-toggle " + m.userSide}
+            aria-expanded={callsUp}
+            aria-label={t("live.calls")}
+            data-waiting={orders.wait > 0 || undefined}
+            onClick={() => {
+              showTeams(false);
+              showCalls((v) => !v);
+            }}
+          >
+            <I.Icon name="Tática" size={16} />
+            <span>{t("live.callsShort")}</span>
+            {orders.wait > 0 && <small>{orders.wait}s</small>}
+          </button>
+          <Frozen
+            deps={[t, m.userSide, JSON.stringify(orders), JSON.stringify(guiding), online && JSON.stringify([online.room.opening, online.room.sent]), keys, called, life?.pledge?.nick, life?.pledge?.limit]}
+            render={() => (
+              <CallsPanel
+                view={orders}
+                side={m.userSide}
+                pledge={life?.pledge && { ...life.pledge, used: called }}
+                keys={keys}
+                onCall={(key) => {
+                  act.current.call(key);
+                  showCalls(false);
+                }}
+                onBook={(on) => act.current.book(on)}
+                onKeys={() => rekey(true)}
+                onClose={() => showCalls(false)}
+              >
+                {online && <CallStatus room={online.room} m={live} />}
+                {guiding && (
+                  <GuidePanel
+                    view={guiding}
+                    keys={keys.MAIN}
+                    onPick={guideTo}
+                    onGuide={(id, duty) => {
+                      act.current.guide(id, duty);
+                      showCalls(false);
+                    }}
+                  />
+                )}
+              </CallsPanel>
+            )}
+          />
+        </>
       )}
       {question && <MomentCard key={question.round} m={live} ask={question} onPick={(index) => act.current.answer(index)} />}
       {rekeying && <CallKeysDialog keys={keys} onChange={setKeys} onClose={() => rekey(false)} />}
@@ -1374,11 +1475,12 @@ export default function Live({
           <button
             type="button"
             className="gotv-xray"
-            aria-pressed={xray}
-            title="X-Ray (X)"
-            onClick={() => setXray((v) => !v)}
+            aria-pressed={xray !== "OFF"}
+            aria-label={xrayText}
+            title={`${xrayText} (X)`}
+            onClick={() => act.current.xrayNext()}
           >
-            X-Ray
+            <span>X-Ray<span className="gotv-xray-who">: {xrayText.slice(7)}</span></span>
           </button>
           <hr />
             </>
@@ -1456,6 +1558,10 @@ export default function Live({
               )}
               {screen === "3D" && !replay && (
                 <>
+                  <h3>X-Ray</h3>
+                  {xrays.map(([k, label]) => (
+                    <button key={k} aria-pressed={xray === k} onClick={() => pickXray(k)}>{t(label).replace(/^./u, (c) => c.toUpperCase())}</button>
+                  ))}
                   <h3>{t("live.graphics")}</h3>
                   {GRAPHICS.map(([k, label]) => (
                     <button key={k} aria-pressed={graphics === k} onClick={() => act.current.graphicsTo(k)}>

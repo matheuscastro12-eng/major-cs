@@ -21,6 +21,8 @@ const FILES: Record<Exclude<Locale, "pt-BR">, () => Promise<{ default: Catalog }
   "zh-CN": () => import("./locales/zh-CN"),
   ja: () => import("./locales/ja"),
   kk: () => import("./locales/kk"),
+  pl: () => import("./locales/pl"),
+  tr: () => import("./locales/tr"),
 };
 /** Baixa os textos de um idioma, uma vez. Falhou: a próxima chamada tenta de novo. */
 export async function loadLocale(l: Locale): Promise<void> {
@@ -50,6 +52,8 @@ export function detectLocale(languages: readonly string[]): Locale {
     zh: "zh-CN",
     ja: "ja",
     kk: "kk",
+    pl: "pl",
+    tr: "tr",
   };
   for (const raw of languages) {
     const tag = String(raw).toLowerCase().replace("_", "-");
@@ -57,7 +61,7 @@ export function detectLocale(languages: readonly string[]): Locale {
     const found = byPrefix[tag.split("-")[0]];
     if (found) return found;
   }
-  // Sueco, polonês, turco: o jogo não fala, e quem fala lê mais inglês que português. Sem idioma nenhum, o padrão.
+  // Sueco e outros idiomas que o jogo não fala: quem fala lê mais inglês que português. Sem idioma nenhum, o padrão.
   return languages.some(Boolean) ? "en" : DEFAULT_LOCALE;
 }
 
@@ -222,7 +226,7 @@ function localizePart(part: string): string {
   // chinês e japonês letra latina maiúscula já é nome, e sigla ou "Major" não muda em idioma nenhum.
   const name = part[0].toUpperCase() + part.slice(1),
     known = td(name);
-  return known === name ? part : ["de", "ja", "zh-CN"].includes(current) || /^(?:\p{Lu}{2}|Major\b)/u.test(known) ? known : known[0].toLowerCase() + known.slice(1);
+  return known === name ? part : ["de", "ja", "zh-CN"].includes(current) || /^(?:\p{Lu}{2}|Major\b)/u.test(known) ? known : known[0].toLocaleLowerCase(tag()) + known.slice(1);
 }
 
 /** `whole`: só vale a tradução do texto inteiro. Sem isso, um trecho meio conhecido volta com a outra metade em português. */

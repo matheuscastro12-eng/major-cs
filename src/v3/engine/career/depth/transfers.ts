@@ -1,5 +1,5 @@
 // Mercado dos outros: quem precisa de quem, o rumor que nasce disso, o que cresce ou esfria no caminho e o negócio que fecha na semana marcada.
-import { FREE_AGENT_CLUB_ID, marketSalaryK, regionOfNation } from '../../../data/realTeams.ts';
+import { FREE_AGENT_CLUB_ID, marketSalaryK, regionOfNation, worthK } from '../../../data/realTeams.ts';
 import type { RealClub, RealPlayer } from '../../../data/realTeams.ts';
 import { homeRegion, SEASON_WEEKS } from '../../../data/tournaments.ts';
 import { WORLD_RUMORS } from '../../../data/worldNews.ts';
@@ -63,7 +63,7 @@ function termsOf(seller: RealClub, slot: RealPlayer, target: RealPlayer, factor:
   const cover = benchOf(seller).some((p) => target.overall - p.overall <= MAX_LOSS);
   const back = target.isStarter && target.overall - slot.overall <= MAX_LOSS && !cover;
   if (target.isStarter && !cover && !back) return null;
-  return { back, priceK: Math.max(10, Math.round(transferAskK(seller, target) * factor() - (back ? slot.buyoutK * 0.7 : 0))) };
+  return { back, priceK: Math.max(10, Math.round(transferAskK(seller, target) * factor() - (back ? worthK(slot) * 0.7 : 0))) };
 }
 
 /** Os negócios que fazem sentido para um comprador, do melhor ao pior. */

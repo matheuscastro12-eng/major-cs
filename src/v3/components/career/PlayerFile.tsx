@@ -2,7 +2,7 @@
 import { useState } from "react";
 import type { CSSProperties } from "react";
 import * as F from "../../engine/career/fmCareer";
-import { ageText } from "../../data/realTeams";
+import { ageText, worthK } from "../../data/realTeams";
 import type { RealPlayer } from "../../data/realTeams";
 import { formatNumber, td, useI18n } from "../../i18n";
 import type { TranslationKey } from "../../i18n";
@@ -113,7 +113,7 @@ export default function PlayerFile({ s, set, id }: Props & { id: string }) {
                 ? <div><dt>{t("hltv.loan")}</dt><dd>{t("roster.termo", { months: t("roster.nSemanas", { weeks: p.loan.weeksLeft }), until: untilText(s, F.loanEnd(s, p.loan)) })}</dd></div>
                 : !F.hasLeft(p) && (
                   <>
-                    <div><dt>{t("roster.valorDeMercado")}</dt><dd>{moneyK(p.buyoutK)}</dd></div>
+                    <div><dt>{t("roster.valorDeMercado")}</dt><dd>{moneyK(worthK(p))}</dd></div>
                     <div><dt>{t("mesa.lever.releaseClauseK")}</dt><dd>{clauseK ? moneyK(clauseK) : t("roster.semMulta")}</dd></div>
                   </>
                 )}

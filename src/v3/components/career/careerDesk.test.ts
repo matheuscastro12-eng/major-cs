@@ -26,7 +26,7 @@ describe("o save único de antes", () => {
     disk.setItem(F.FM_SAVE_KEY, text);
     const { desk } = setup(disk);
     expect([desk.read().slot, desk.read().slots.map((x) => x.status)]).toEqual([1, ["save", "empty", "empty", "empty", "empty"]]);
-    expect([openOf(desk)?.userClubId, openOf(desk)?.week, disk.getItem(F.FM_SAVE_KEY)]).toEqual([one.userClubId, one.week, text]);
+    expect([openOf(desk)?.userClubId, openOf(desk)?.week, C.slotText(1, disk)]).toEqual([one.userClubId, one.week, text]);
   });
 
   it("o que não abre continua com a cópia de sempre, e dá para baixar, tentar de novo e descartar", () => {
@@ -109,6 +109,20 @@ describe("várias carreiras", () => {
     expect([setup(disk, tab).desk.read().slot, setup(disk, other.tab).desk.read().slot]).toEqual([2, 1]);
   });
 
+  it("saves inteiros de uma versão anterior encolhem ao abrir, e gravar e trocar voltam a funcionar", () => {
+    const disk = new Shelf(), texts = [one, two, three].map((s) => JSON.stringify(s));
+    texts.forEach((text, i) => disk.setItem(C.slotKey(C.SLOTS[i]), text));
+    disk.setItem(`${C.slotKey(1)}-guardado`, texts[2]);
+    // O navegador já está cheio: nem uma letra a mais entrava.
+    disk.room = [...disk.box.values()].reduce((sum, text) => sum + text.length, 0);
+    const { desk } = setup(disk);
+    expect([1, 2, 3].map((n) => C.slotText(n as C.SlotNo, disk))).toEqual(texts);
+    expect(C.copyText(1, disk)).toBe(texts[2]);
+    desk.read().save.commit((s) => s && later(s, 7));
+    expect([desk.read().save.read().status, desk.open(desk.read().slot === 1 ? 2 : 1)]).toEqual(["SAVED", null]);
+    expect([...disk.box.values()].reduce((sum, text) => sum + text.length, 0)).toBeLessThan(disk.room / 3);
+  });
+
   it("partida aberta fica com a carreira dela", () => {
     const { desk } = setup(), live = { ...two, liveMatch: { id: "x" } } as unknown as F.FmCareerState;
     desk.create(one, paid.saves);
@@ -117,12 +131,12 @@ describe("várias carreiras", () => {
     expect([openOf(desk)?.liveMatch ?? null, desk.read().slots.map((x) => x.card?.live)]).toEqual([null, [false, true, undefined, undefined, undefined]]);
   });
 
-  it("as que não estão abertas ficam compactadas, menos a vaga 1, e cinco cabem onde cinco inteiras não cabiam", () => {
+  it("todas ficam compactadas, a aberta também, e cinco cabem onde duas inteiras não cabiam", () => {
     const { desk, disk } = setup();
-    disk.room = 5_200_000;
+    disk.room = JSON.stringify(one).length * 1.5;
     for (const s of [one, two, three, one, two]) expect(desk.create(s, paid.saves)).toBeNull();
     expect(desk.read().save.read().status).toBe("SAVED");
-    expect(C.SLOTS.map((n) => isPacked(disk.getItem(C.slotKey(n))!))).toEqual([false, true, true, true, false]);
+    expect(C.SLOTS.map((n) => isPacked(disk.getItem(C.slotKey(n))!))).toEqual([true, true, true, true, true]);
     for (const n of C.SLOTS) expect(C.openSlot(n, disk)?.userClubId).toBe([one, two, three, one, two][n - 1].userClubId);
   });
 

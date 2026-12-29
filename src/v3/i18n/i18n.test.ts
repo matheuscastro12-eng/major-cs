@@ -5,14 +5,14 @@ import { LOCALES } from "./types";
 import type { Locale, TranslationKey } from "./types";
 
 const CODES: Locale[] = [
-  "pt-BR", "pt-PT", "ru", "fr", "de", "es", "en", "zh-CN", "ja", "kk",
+  "pt-BR", "pt-PT", "ru", "fr", "de", "es", "en", "zh-CN", "ja", "kk", "pl", "tr",
 ];
 const OTHERS = CODES.filter((c) => c !== "pt-BR");
 const KEYS = Object.keys(ptBR) as TranslationKey[];
 const holes = (text: string) => (text.match(/\{\w+\}/g) ?? []).sort().join();
 
 describe("catálogos", () => {
-  it("tem os 10 idiomas, com metadados completos", () => {
+  it("tem os 12 idiomas, com metadados completos", () => {
     expect(LOCALES.map((l) => l.code)).toEqual(CODES);
     expect(Object.keys(CATALOGS).sort()).toEqual([...CODES].sort());
     for (const l of LOCALES) {
@@ -91,7 +91,10 @@ describe("tradução", () => {
     [["kk-KZ"], "kk"],
     [["sv-SE", "de"], "de"],
     [["sv-SE"], "en"],
-    [["pl-PL", "tr"], "en"],
+    [["pl-PL", "tr"], "pl"],
+    [["pl"], "pl"],
+    [["tr-TR"], "tr"],
+    [["sv-SE", "tr"], "tr"],
     [[""], "pt-BR"],
     [[], "pt-BR"],
   ] as [string[], Locale][])("navegador %j abre em %s", (langs, code) => {
@@ -263,7 +266,7 @@ describe("estado do idioma", () => {
   });
   it("as telas antigas e a v3 dividem o mesmo idioma", async () => {
     const { i18n, legacy } = await boot(["pt-BR"]);
-    expect(legacy.LANGS).toHaveLength(10);
+    expect(legacy.LANGS).toHaveLength(12);
     legacy.setLang("es");
     expect(i18n.getLocale()).toBe("es");
     i18n.setLocale("ru");

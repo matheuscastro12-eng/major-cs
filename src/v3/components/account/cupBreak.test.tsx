@@ -108,6 +108,8 @@ describe("quando ela abre", () => {
 
 it("o plural de cada idioma, sem chave crua nem lacuna", () => {
   expect([1, 2, 4, 5, 21].map((n) => leftKey("ru", n))).toEqual(["offer.leftOne", "offer.leftFew", "offer.leftFew", "offer.leftOther", "offer.leftOne"]);
+  expect([1, 2, 4, 5, 12, 22].map((n) => leftKey("pl", n))).toEqual(["offer.leftOne", "offer.leftFew", "offer.leftFew", "offer.leftOther", "offer.leftOther", "offer.leftFew"]);
+  expect([1, 5].map((n) => leftKey("tr", n))).toEqual(["offer.leftOne", "offer.leftOther"]);
   expect([1, 2].map((n) => leftKey("pt-BR", n))).toEqual(["offer.leftOne", "offer.leftOther"]);
   for (const { code } of LOCALES) {
     setLocale(code);

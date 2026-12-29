@@ -2,7 +2,7 @@
 // lugar. Cada vaga tem o próprio save, a própria cópia do que não abriu e a própria ficha, e nenhuma função mexe em duas.
 import type { RealClub } from '../../data/realTeams.ts';
 import { pack, isPacked, unpack } from '../pack.ts';
-import { asideKey, isUnread } from '../storage.ts';
+import { asideKey } from '../storage.ts';
 import type { SaveStorage } from '../storage.ts';
 import { getDiary } from './diary.ts';
 import { careerTitles, FM_SAVE_KEY, getUserClub, hasUnreadCareer, loadFmCareer, openFmCareer, saveFmCareer } from './fmCareer.ts';
@@ -78,6 +78,12 @@ const drop = (disk: SlotDisk, key: string) => {
   }
 };
 
+/** Como o save vai para o disco. Inteira, uma carreira passa de um milhão de letras em duas temporadas, e o navegador só guarda alguns. */
+const small = (text: string): string => {
+  const packed = pack(text);
+  return packed.length < text.length ? packed : text;
+};
+
 /** A vaga vista como se fosse a única: o resto do motor lê e grava sem saber que há outras. */
 export function slotStorage(n: SlotNo, disk: SaveStorage = localDisk()): SaveStorage {
   const real = (key: string) => (key === FM_SAVE_KEY ? slotKey(n) : key === asideKey(FM_SAVE_KEY) ? asideKey(slotKey(n)) : key);
@@ -86,7 +92,7 @@ export function slotStorage(n: SlotNo, disk: SaveStorage = localDisk()): SaveSto
       const text = disk.getItem(real(key));
       return text && unpack(text);
     },
-    setItem: (key, value) => disk.setItem(real(key), value),
+    setItem: (key, value) => disk.setItem(real(key), small(value)),
   };
 }
 
@@ -147,21 +153,20 @@ export function slotInfo(n: SlotNo, disk: SaveStorage = localDisk()): SlotInfo {
 }
 export const listSlots = (disk: SaveStorage = localDisk()): SlotInfo[] => SLOTS.map((n) => slotInfo(n, disk));
 
-/**
- * Compacta a carreira que deixou de ser a aberta: cinco inteiras não cabem no navegador. A vaga 1 fica como está, porque a versão
- * anterior do jogo ainda pode abri-la.
- */
-export function parkSlot(n: SlotNo, disk: SaveStorage = localDisk()): void {
-  const text = get(disk, slotKey(n));
-  if (n === 1 || !text || isPacked(text)) return;
-  const small = pack(text), card = filedCard(n, disk, text.length);
-  if (unpack(small) !== text || !put(disk, slotKey(n), small)) return;
-  if (card) fileCard(n, card, disk);
+/** Compacta o que as versões anteriores gravaram inteiro: as carreiras e as cópias das que não abriram. O menor sempre cabe no lugar do maior. */
+export function shrinkSlots(disk: SaveStorage = localDisk()): void {
+  for (const n of SLOTS) for (const key of [slotKey(n), asideKey(slotKey(n))]) {
+    const text = get(disk, key);
+    if (!text || isPacked(text)) continue;
+    const less = small(text), card = key === slotKey(n) ? filedCard(n, disk, text.length) : null;
+    if (less === text || unpack(less) !== text || !put(disk, key, less)) continue;
+    if (card) fileCard(n, card, disk);
+  }
 }
 
-/** Texto que chegou de fora (a conta) para esta vaga. parked: a carreira não é a que está aberta. */
-export function putSlotText(n: SlotNo, text: string, parked: boolean, disk: SaveStorage = localDisk()): boolean {
-  if (!put(disk, slotKey(n), parked && n !== 1 ? pack(text) : text)) return false;
+/** Texto que chegou de fora (a conta) para esta vaga. */
+export function putSlotText(n: SlotNo, text: string, disk: SaveStorage = localDisk()): boolean {
+  if (!put(disk, slotKey(n), small(text))) return false;
   const state = loadFmCareer(slotStorage(n, disk));
   if (state) fileCard(n, cardOfCareer(state, Date.now()), disk);
   return true;
@@ -179,9 +184,7 @@ export function clearSlot(n: SlotNo, disk: SlotDisk = localDisk()): void {
 
 export function renameSlot(n: SlotNo, name: string, disk: SaveStorage = localDisk()): boolean {
   const state = loadFmCareer(slotStorage(n, disk));
-  if (!state || !saveSlot(n, named(state, name), disk, slotInfo(n, disk).card?.at ?? undefined)) return false;
-  parkSlot(n, disk);
-  return true;
+  return !!state && saveSlot(n, named(state, name), disk, slotInfo(n, disk).card?.at ?? undefined);
 }
 /** Nome em branco devolve o do clube. */
 export function named(state: FmCareerState, name: string): FmCareerState {
@@ -241,15 +244,12 @@ export function restoreCopy(n: SlotNo, limit: number, disk: SlotDisk = localDisk
   // Os dois juntos podem não caber: a cópia sai da frente e volta se não der.
   const aside = asideKey(slotKey(n)), was = get(disk, aside)!;
   drop(disk, aside);
-  if (saveSlot(to, state, disk)) {
-    parkSlot(to, disk);
-    return to;
-  }
+  if (saveSlot(to, state, disk)) return to;
   put(disk, aside, was);
   return 'space';
 }
 /** Joga a cópia fora. O texto que não abre sai junto da vaga: sem isso, a cópia nasceria de novo ao recarregar. */
 export function discardCopy(n: SlotNo, disk: SlotDisk = localDisk()): void {
-  if (isUnread(slotKey(n), disk) || hasUnreadCareer(slotStorage(n, disk))) clearSlot(n, disk);
+  if (hasUnreadCareer(slotStorage(n, disk))) clearSlot(n, disk);
   drop(disk, asideKey(slotKey(n)));
 }

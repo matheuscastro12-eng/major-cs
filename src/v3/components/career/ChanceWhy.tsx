@@ -10,7 +10,7 @@ import "./prep.css";
 
 const PART: Record<F.ChancePart, TranslationKey> = {
   SQUAD: "chance.SQUAD", MAP: "chance.MAP", MOOD: "chance.MOOD", BODY: "chance.BODY", STAFF: "chance.STAFF", PREP: "chance.PREP", STYLE: "chance.STYLE",
-  PLAN: "chance.PLAN",
+  PLAN: "chance.PLAN", HUNT: "chance.HUNT",
 };
 /** Pontos que enchem meia barra: parcela pequena continua pequena quando o jogo é parelho. */
 const FULL = 20;
@@ -21,6 +21,7 @@ export default function ChanceWhy({ s, w, map = w.mapId }: { s: F.FmCareerState;
   const chance = F.explainFmChance(s, map);
   if (!chance || w.chance === null) return null;
   const rows = F.chancePoints(chance),
+    hunt = rows.some(([part]) => part === "HUNT") ? F.huntOf(s, map) : null,
     full = Math.max(FULL, ...rows.map(([, n]) => Math.abs(n)));
   return (
     <section className="chance-why" aria-labelledby="chance-title">
@@ -35,6 +36,7 @@ export default function ChanceWhy({ s, w, map = w.mapId }: { s: F.FmCareerState;
           </div>
         ))}
       </dl>
+      {hunt && <p>{t("chance.huntNote", { won: hunt.won, matches: hunt.matches, map: mapName(map), shown: hunt.shown })}</p>}
     </section>
   );
 }
