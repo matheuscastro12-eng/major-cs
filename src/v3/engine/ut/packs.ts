@@ -4,13 +4,14 @@ import { makeRng, pick, weightedIndex } from '../../../engine/rng.ts';
 import type { Rng } from '../../../engine/rng.ts';
 import { PLAYER_ROLES } from '../../data/realTeams.ts';
 import { hashSeed } from '../career.ts';
-import { createUtCard, drawWeights, getUtTemplate, PRINT_RUN, rarityRank, UT_RARITIES } from './cards.ts';
+import { createUtCard, getUtTemplate, PRINT_RUN, rarityRank, UT_RARITIES } from './cards.ts';
 import { getActiveSquad } from './club.ts';
 import { auctionNet } from './market.ts';
 import { cardPoints, TEAM_WORTH } from './power.ts';
 import { recordObjectivePack } from './objectives.ts';
+import { countPack, packLimitMessage, packNow, packsToday, pacePhase, releasePacks } from './pacing.ts';
 import { advanceMissions } from './seasonPass.ts';
-import { getUtPack, openUtPack, packPool, rollPack, UT_PACK_CATALOG } from './store.ts';
+import { getUtPack, openUtPack, packPool, packWeights, rollPack, UT_PACK_CATALOG } from './store.ts';
 import { nextDayReset, nextWeekReset, teamOfTheWeek, weekOf } from './totw.ts';
 import type { UtCard, UtCardTemplate, UtPack, UtPackId, UtRarity, UtResult, UtState } from './types.ts';
 
@@ -38,7 +39,7 @@ function pullChances(pack: UtPack): [UtCardTemplate, number][] {
   const pools = UT_RARITIES.map((r) => ({ odds: pack.odds[r], pool: packPool(pack, r) })).filter((p) => p.odds > 0 && p.pool.length);
   const totalOdds = pools.reduce((sum, p) => sum + p.odds, 0);
   const chances = pools.flatMap(({ odds, pool }) => {
-    const weights = drawWeights(pool), total = weights.reduce((sum, w) => sum + w, 0);
+    const weights = packWeights(pack, pool), total = weights.reduce((sum, w) => sum + w, 0);
     return pool.map((t, i): [UtCardTemplate, number] => [t, (odds / totalOdds) * (weights[i] / total)]);
   });
   chancesOf.set(pack, chances);
@@ -94,7 +95,7 @@ export function promisedCards(state: UtState, packId: UtPackId, now = Date.now()
   const enters = (t: UtCardTemplate) => (open.length
     ? open.includes(t.role) && !five.some((c) => c.playerId === t.playerId)
     : (cardPoints(state, createUtCard(t, 1, 0), now)?.points ?? 0) >= TEAM_WORTH);
-  const cards = pullChances(getUtPack(packId)!).map(([t]) => t).filter(enters), sure = cards.length ? new Set(cards) : null;
+  const cards = pullChances(packNow(state, getUtPack(packId)!, now)).map(([t]) => t).filter(enters), sure = cards.length ? new Set(cards) : null;
   promises.set(state, { week, sure });
   return sure;
 }
@@ -127,33 +128,37 @@ export interface TotwPack {
 
 /** Fica fora de UT_PACK_CATALOG: as cartas mudam toda segunda e a da Seleção sai intransferível. */
 export const TOTW_PACK: TotwPack = {
-  name: 'Pack Seleção da Semana', description: 'Quatro cartas no nível do Ouro RMR, cada uma com chance de ser da Seleção.', price: 40_000, cards: 4, totwChance: 0.08, base: 'OURO_RMR',
+  name: 'Pack Seleção da Semana', description: 'Quatro cartas no nível do Ouro RMR, cada uma com chance de ser da Seleção.', price: 50_000, cards: 4, totwChance: 0.08, base: 'OURO_RMR',
 };
 
+/** Nas primeiras semanas do clube, a carta da Seleção também sai menos. */
+const totwChanceNow = (state: UtState, now: number) => TOTW_PACK.totwChance * pacePhase(state, now).rare;
+
 /** O mesmo formato dos packs fixos, para a tela mostrar as chances sem a parte da Seleção. */
-export const totwPackOdds = (): { totw: number; odds: Record<UtRarity, number>; bands: OverallBand[] } => {
-  const base = getUtPack(TOTW_PACK.base)!;
-  const rest = 1 - TOTW_PACK.totwChance;
-  const stars = totwTemplates(Date.now());
+export const totwPackOdds = (state: UtState, now = Date.now()): { totw: number; odds: Record<UtRarity, number>; bands: OverallBand[] } => {
+  const base = packNow(state, getUtPack(TOTW_PACK.base)!, now);
+  const totw = totwChanceNow(state, now), rest = 1 - totw;
+  const stars = totwTemplates(now);
   const bands = packOverallBands(base).map(({ id, perCard }) => {
-    const chance = perCard * rest + (TOTW_PACK.totwChance * stars.filter((t) => bandOf(t.overall) === id).length) / stars.length;
+    const chance = perCard * rest + (totw * stars.filter((t) => bandOf(t.overall) === id).length) / stars.length;
     return { id, perCard: chance, perPack: 1 - (1 - chance) ** TOTW_PACK.cards };
   });
-  return { totw: TOTW_PACK.totwChance, odds: Object.fromEntries(UT_RARITIES.map((r) => [r, base.odds[r] * rest])) as Record<UtRarity, number>, bands };
+  return { totw, odds: Object.fromEntries(UT_RARITIES.map((r) => [r, base.odds[r] * rest])) as Record<UtRarity, number>, bands };
 };
 
 export const totwTemplates = (now: number): UtCardTemplate[] => teamOfTheWeek(weekOf(now)).map((p) => getUtTemplate(`totw-${p.playerId}`)!);
 
 type Opened = UtResult<{ cards: UtCard[] }>;
-/** Todo pack aberto conta nos marcos da temporada. */
-const counted = (result: Opened, now: number): Opened => (result.ok ? { ...result, state: recordObjectivePack(advanceMissions(result.state, { packs: 1 }, now), now) } : result);
+/** Todo pack aberto conta no teto do dia e nos marcos da temporada. */
+const counted = (result: Opened, now: number): Opened => (result.ok ? { ...result, state: recordObjectivePack(advanceMissions(countPack(result.state, now), { packs: 1 }, now), now) } : result);
 
 export function openTotwPack(state: UtState, now = Date.now(), seed?: number): Opened {
-  const { price, cards: size, totwChance, base, name } = TOTW_PACK;
+  const { price, cards: size, base, name } = TOTW_PACK, totwChance = totwChanceNow(state, now);
+  if (!packsToday(state, now).left) return { state, ok: false, cards: [], message: packLimitMessage(state, now) };
   if (state.utCoins < price) return { state, ok: false, cards: [], message: `Faltam ${(price - state.utCoins).toLocaleString('pt-BR')} moedas.` };
   const rng = makeRng(seed ?? hashSeed(`${state.seed}-pack-totw-${state.nextSerial}`));
   const stars = totwTemplates(now);
-  const templates = rollPack({ ...getUtPack(base)!, cards: size }, rng);
+  const templates = rollPack({ ...packNow(state, getUtPack(base)!, now), cards: size }, rng);
   for (let i = 0; i < templates.length; i++) {
     const free = stars.filter((t) => !templates.includes(t));
     if (rng() < totwChance && free.length) templates[i] = pick(rng, free);
@@ -190,18 +195,25 @@ export function openDailyDeal(state: UtState, now = Date.now(), seed?: number): 
   const deal = dailyPackDeal(state, now);
   const refuse = (message: string): Opened => ({ state, ok: false, cards: [], message });
   if (deal.used) return refuse('A oferta de hoje já foi sua. Amanhã tem outra.');
+  if (!packsToday(state, now).left) return refuse(packLimitMessage(state, now));
   if (state.utCoins < deal.price) return refuse(`Faltam ${(deal.price - state.utCoins).toLocaleString('pt-BR')} moedas.`);
   const { id } = deal.pack;
   // Entra no estoque e sai dele na mesma ação: quem já tinha packs guardados fica com a mesma quantidade.
   const paid: UtState = { ...state, utCoins: state.utCoins - deal.price, packDealDay: dayOf(now), unopenedPacks: { ...state.unopenedPacks, [id]: (state.unopenedPacks[id] ?? 0) + 1 } };
-  return counted(openUtPack(paid, id, seed), now);
+  return counted(openUtPack(paid, id, seed, (pack, rng) => rollPack(packNow(state, pack, now), rng)), now);
 }
 
-/** openUtPack com o progresso da temporada e a promessa do pack de boas-vindas. É o que a loja usa. */
-export function openStorePack(state: UtState, packId: UtPackId, now = Date.now(), seed?: number): Opened {
+/** openUtPack com o ritmo do clube, o progresso da temporada e a promessa do pack de boas-vindas. É o que a loja e o servidor usam. */
+export function openStorePack(before: UtState, packId: UtPackId, now = Date.now(), seed?: number): Opened {
+  const state = releasePacks(before, now);
+  if (!packsToday(state, now).left) return { state: before, ok: false, cards: [], message: packLimitMessage(state, now) };
   const sure = promisedCards(state, packId, now);
-  const opened = counted(openUtPack(state, packId, seed, sure ? (pack, rng) => rollPromised(pack, sure, rng) : undefined), now);
-  return opened.ok && state.firstPack && packId === 'BRONZE' ? { ...opened, state: { ...opened.state, firstPack: undefined } } : opened;
+  const opened = counted(openUtPack(state, packId, seed, (base, rng) => {
+    const pack = packNow(state, base, now);
+    return sure ? rollPromised(pack, sure, rng) : rollPack(pack, rng);
+  }), now);
+  if (!opened.ok) return { ...opened, state: before };
+  return state.firstPack && packId === 'BRONZE' ? { ...opened, state: { ...opened.state, firstPack: undefined } } : opened;
 }
 
 export const totwPackEndsAt = nextWeekReset;

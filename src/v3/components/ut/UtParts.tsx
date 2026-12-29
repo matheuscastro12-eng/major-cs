@@ -1,4 +1,4 @@
-import { formatPercent, td, tk, useI18n } from "../../i18n";
+import { formatDate, formatPercent, td, tk, useI18n } from "../../i18n";
 import { Fragment, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import * as U from "../../engine/ut/utEngine";
@@ -8,6 +8,7 @@ import NumberShift from "../motion/NumberShift";
 import { num, pct, photoFirst, roleName, signed, type Run } from "./adapters";
 import Foil from "./Foil";
 import { useNow } from "./useNow";
+import { Bar } from "../ui";
 import "../../styles/utV2.css";
 
 /** Frase do catálogo com pedaços de tela no lugar das variáveis: cada língua põe o destaque onde a frase dela pede. */
@@ -178,7 +179,7 @@ const DRAW_LABEL: Record<U.UtRewardDraw, string> = {
 };
 
 /** O prêmio aberto: cada item, o que pode sair dele e as cartas possíveis com rosto. */
-export function RewardDetail({ reward }: { reward: U.UtReward }) {
+export function RewardDetail({ s, reward }: { s: U.UtState; reward: U.UtReward }) {
   const { t } = useI18n(),
     now = useNow(60_000),
     card = reward.templateId && getUtTemplate(reward.templateId),
@@ -196,7 +197,7 @@ export function RewardDetail({ reward }: { reward: U.UtReward }) {
           return (
             <li key={id}><i className="ut-award" aria-hidden="true" />
               <b>{td(`${n}× ${pack.name}`)}</b>{" "}
-              <small>{t("ut.reward.packOdds", { n: pack.cards, pct: pct(U.packOverallBands(pack)[0].perPack) })}</small>
+              <small>{t("ut.reward.packOdds", { n: pack.cards, pct: pct(U.packOverallBands(U.packNow(s, pack))[0].perPack) })}</small>
             </li>
           );
         },
@@ -245,6 +246,52 @@ export function RewardDetail({ reward }: { reward: U.UtReward }) {
         </li>
       )}
     </ul>
+  );
+}
+
+/** Quantos packs ainda se abrem hoje. No teto, diz que acabou e quando o dia vira. */
+export function PackDay({ s }: { s: U.UtState }) {
+  const { t } = useI18n(),
+    now = useNow(60_000),
+    { opened, max, left } = U.packsToday(s, now),
+    odds = U.fullOddsAt(s, now);
+  return (
+    <section>
+      <Bar label={t("ut.pace.today")} value={Math.min(opened, max)} max={max} text={t("ut.nOf", { n: opened, max })} tone={left ? undefined : "good"} />
+      <p role="status">
+        {left ? t(left === 1 ? "ut.pace.left.one" : "ut.pace.left.other", { n: left }) : <b>{td(U.packLimitMessage(s, now))}</b>}{" "}
+        <Phrase text={t("ut.pace.turns")} parts={{ time: <Countdown to={U.nextPackDay(now)} /> }} />
+      </p>
+      {odds && <p>{t("ut.pace.odds", { date: shortDay(odds) })}</p>}
+    </section>
+  );
+}
+
+const shortDay = (at: number) => formatDate(new Date(at), { day: "2-digit", month: "2-digit" });
+
+/** Prêmios já ganhos que ainda vão chegar, com o dia de cada um. */
+export function OnTheWay({ s }: { s: U.UtState }) {
+  const { t } = useI18n(),
+    now = useNow(60_000),
+    items = [
+      ...U.packsOnTheWay(s, now).map((p) => ({ at: p.at, name: td(U.getUtPack(p.id)?.name ?? p.id) })),
+      ...U.cardsOnTheWay(s, now).map(({ card, at }) => ({ at, name: `${card.nick}, ${t("ut.ovrDetail", { ovr: card.overall, detail: roleName(card.role) })}` })),
+    ].sort((a, b) => a.at - b.at);
+  if (!items.length) return null;
+  return (
+    <section>
+      <h2>
+        {t("ut.pace.way")} <small>{items.length}</small>
+      </h2>
+      <p>{t("ut.pace.wayNote")}</p>
+      <ul className="utv2-reward">
+        {items.map(({ at, name }, i) => (
+          <li key={i}>
+            <b>{name}</b> <small>{t("ut.pace.arrives", { date: shortDay(at) })}</small>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

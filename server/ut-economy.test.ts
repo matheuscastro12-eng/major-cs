@@ -180,6 +180,8 @@ describe('economia e progressão autoritativas do Road to Ultimate', () => {
 
     // Abre packs extras para garantir cartas reservas elegíveis a um DME/SBC e completa no servidor.
     for (let i = 0; i < 4; i++) {
+      // Um pack por visita: o teto do dia está em ut-pacing.test.ts.
+      await sql`UPDATE rtm_ult_clubs SET economy_state = economy_state - 'packPace' WHERE email = ${email}`;
       await openAuthoritativePack(sql, email, 'BRONZE', FRIDAY + 8100 + i * 10);
     }
     const clubForSbc = (await loadAuthoritativeClub(sql, email))!;

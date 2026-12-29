@@ -233,12 +233,12 @@ function Weekly({ s, run, onSync }: Pick<Props, "s" | "run" | "onSync">) {
       <div className="utv2-compare">
         <div>
           <h3>{t("ut.rv.current", { division: td(U.divisionLabel(w.division)) })}</h3>
-          <RewardDetail reward={chosen.current} />
+          <RewardDetail s={s} reward={chosen.current} />
         </div>
         {chosen.next && (
           <div className="utv2-compare-next">
             <h3>{t("ut.rv.next", { division: td(U.divisionLabel(next)) })}</h3>
-            <RewardDetail reward={chosen.next} />
+            <RewardDetail s={s} reward={chosen.next} />
           </div>
         )}
       </div>

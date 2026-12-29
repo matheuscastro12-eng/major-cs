@@ -1,5 +1,5 @@
 import { runAuthoritativeAction } from "./serverAction";
-import { syncUtClubCompleteSbc, type ServerClubSnapshot } from "../../engine/ut/clubSync";
+import { syncUtClubCompleteEndgameSbc, syncUtClubCompleteSbc, type ServerClubSnapshot } from "../../engine/ut/clubSync";
 import { td, tk, useI18n } from "../../i18n";
 import { useEffect, useRef, useState } from "react";
 import { auctionNet } from "../../engine/ut/market";
@@ -48,6 +48,65 @@ function Tags({ entry, ready }: { entry: U.SbcEntry; ready?: boolean }) {
       )}
       {entry.completed && <Tag tone="good">{t("ut.sbc.done")}</Tag>}
     </span>
+  );
+}
+
+/** Fim de jogo: duas reservas de elite e moedas por um pack do topo, algumas vezes por semana. */
+function Endgame({ s, run, onSync }: { s: U.UtState; run: Run; onSync?: (club: ServerClubSnapshot) => void }) {
+  const { t } = useI18n(),
+    { fee, cards: need, fromSquad, minOverall, perWeek, reward, name, description } = U.ENDGAME_SBC,
+    view = U.getEndgameSbc(s),
+    [picked, pick] = useState<string[] | null>(null),
+    ids = (picked ?? U.suggestEndgameCards(s)).filter((id) => view.fodder.some((c) => c.id === id)),
+    short = fee - s.utCoins,
+    toggle = (id: string) => pick(ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]);
+  return (
+    <section>
+      <h2>
+        {td(name)}{" "}
+        <span className="utv2-tags">
+          <Tag>{t("ut.sbc.repeatable")}</Tag>
+          <Tag>
+            <Phrase text={t("ut.sbc.expires")} parts={{ time: <Countdown to={view.resetsAt} /> }} />
+          </Tag>
+        </span>
+      </h2>
+      <p>{td(description)}</p>
+      <Bar label={t("ut.endgame.squad")} value={Math.min(view.squad, fromSquad)} max={fromSquad} text={t("ut.nOf", { n: view.squad, max: fromSquad })} tone={view.open ? "good" : undefined} />
+      <Bar label={t("ut.endgame.done")} value={view.done} max={perWeek} text={t("ut.nOf", { n: view.done, max: perWeek })} />
+      <h3>{t("ut.prize")}</h3>
+      <RewardDetail s={s} reward={reward} />
+      {view.open && view.left > 0 && (
+        <>
+          <p>{t("ut.endgame.pick", { n: need, min: minOverall })}</p>
+          {view.fodder.length < need && <p>{t("ut.endgame.few", { n: view.fodder.length })}</p>}
+          <div className="cards">
+            {view.fodder.map((c) => {
+              const on = ids.includes(c.id);
+              return (
+                <button key={c.id} aria-pressed={on} className={on ? "on" : ""} disabled={!on && ids.length >= need} onClick={() => toggle(c.id)}>
+                  <Foil c={c} />
+                  {on ? t("ut.sbc.picked", { place: t("solo.reserva") }) : t("solo.reserva")}
+                </button>
+              );
+            })}
+          </div>
+          <p>{t("ut.endgame.gone")}</p>
+          <button
+            className="action"
+            disabled={ids.length !== need || short > 0 || !!s.liveMatch}
+            onClick={() =>
+              void runAuthoritativeAction(s, run, onSync, {
+                local: () => U.completeEndgameSbc(s, ids),
+                server: () => syncUtClubCompleteEndgameSbc(ids),
+              }).then((ok) => { if (ok) pick(null); })
+            }
+          >
+            {short > 0 ? t("ut.coinsShort", { n: num(short) }) : t("ut.endgame.submit", { n: num(fee) })}
+          </button>
+        </>
+      )}
+    </section>
   );
 }
 
@@ -123,8 +182,11 @@ export default function SbcPanel({ s, run, onSync }: { s: U.UtState; run: Run; o
   }
   const count = (tag: U.SbcTag) =>
     entries.filter((e) => e.tags.includes(tag)).length;
+  const endgame = <Endgame s={s} run={run} onSync={onSync} />,
+    elite = U.getEndgameSbc(s).open;
   return (
     <>
+      {elite && endgame}
       <ViewTabs
         label={t("ut.sbc.filter")}
         value={filter}
@@ -258,7 +320,7 @@ export default function SbcPanel({ s, run, onSync }: { s: U.UtState; run: Run; o
         </section>
         <section>
           <h2>{t("ut.prize")}</h2>
-          <RewardDetail reward={challenge.reward} />
+          <RewardDetail s={s} reward={challenge.reward} />
           <p>
             {t("ut.sbc.consumed")}
             {entry.classic && ` ${t("ut.sbc.noStarters")}`}
@@ -307,6 +369,7 @@ export default function SbcPanel({ s, run, onSync }: { s: U.UtState; run: Run; o
       {usable.length > shown && (
         <button onClick={() => more(shown + PAGE)}>{t("market.mostrarMais")}</button>
       )}
+      {!elite && endgame}
     </>
   );
 }

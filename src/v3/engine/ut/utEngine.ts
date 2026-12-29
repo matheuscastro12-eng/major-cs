@@ -92,7 +92,7 @@ export { DIVISION_THRESHOLDS, divisionForPoints, getActiveSquad } from './club.t
 export { PLAY_STYLE_IDS, PLAY_STYLES } from '../playStyles.ts';
 export type { PlayStyleInfo } from '../playStyles.ts';
 export {
-  eligibleEvoTracks, EVO_MAX_OVERALL, EVO_TRACKS, evoObjectives, evoProblem, getEvoTrack, MAX_ACTIVE_EVOS, previewCardEvolution, recordEvoMatchProgress, startCardEvolution,
+  eligibleEvoTracks, EVO_MAX_OVERALL, EVO_TRACKS, evoEntry, evoObjectives, evoProblem, getEvoTrack, MAX_ACTIVE_EVOS, previewCardEvolution, recordEvoMatchProgress, startCardEvolution,
 } from './cardEvo.ts';
 export type * from './cardEvo.ts';
 export { logNews, matesOf, SEAL_BOOST, sealsOf, UT_SEALS } from './cardLog.ts';
@@ -134,6 +134,8 @@ export {
 export type * from './featuredBattles.ts';
 export { completeSbc, evaluateSbcSubmission, getSbcChallenge, listSbcs, SBC_CHALLENGES, suggestSbcCards, weeklySbc } from './sbcChallenges.ts';
 export type * from './sbcChallenges.ts';
+export { completeEndgameSbc, ENDGAME_SBC, getEndgameSbc, suggestEndgameCards } from './endgameSbc.ts';
+export type * from './endgameSbc.ts';
 export {
   addSeasonPassXp, claimablePassRewards, claimAllSeasonPass, claimSeasonPassPremiumTier, claimSeasonPassTier, getMissions, getSeasonMilestones, getSeasonPass,
   PREMIUM_PASS_PRICE, PREMIUM_XP_BONUS, premiumPassStoreValue, SEASON_MILESTONES, seasonEndsAt, unlockPremiumPass, SEASON_PASS_LEVELS, SEASON_PASS_TIERS, seasonOf, seasonPassLevel, UT_MISSIONS, XP_PER_LEVEL,
@@ -150,8 +152,12 @@ export {
 } from './cosmetics.ts';
 export type * from './cosmetics.ts';
 
+import { paceDay } from './pacing.ts';
+export { cardsOnTheWay, HELD_MESSAGE, nextPackDay, packLimitMessage, prizesOnTheWay, packNow, packsOnTheWay, packsToday, pacePhase, fullOddsAt, releasePacks } from './pacing.ts';
+export type * from './pacing.ts';
+
 export const UT_SAVE_KEY = 'rtm-v3-ut';
-export const STARTING_COINS = 85_000;
+export const STARTING_COINS = 25_000;
 /** O servidor corta nos mesmos tamanhos. */
 export const CLUB_NAME_MAX = 24;
 export const CLUB_TAG_MAX = 5;
@@ -236,17 +242,19 @@ export interface CreateUtInput {
   seed?: number;
   /** Com quem o clube começa. Sem escolha, o primeiro trio da semente. */
   core?: StarterCore;
+  /** Hora da criação: a idade do clube conta daqui. */
+  now?: number;
 }
 
 const emptySquad = (): UtSquad => ({ IGL: null, AWP: null, ENTRY: null, LURKER: null, ANCHOR: null });
 
-/** Clube novo: 85 mil moedas, ELO 1000, o pack de boas-vindas e dez cartas BASE modestas, duas por função. O trio escolhido já entra em campo, com o técnico dele. */
-export function createUtState({ clubName, clubTag, seed = randomSeed(), core = starterCores(seed)[0] }: CreateUtInput): UtState {
+/** Clube novo: 25 mil moedas, ELO 1000, o pack de boas-vindas e dez cartas BASE modestas, duas por função. O trio escolhido já entra em campo, com o técnico dele. */
+export function createUtState({ clubName, clubTag, seed = randomSeed(), core = starterCores(seed)[0], now = Date.now() }: CreateUtInput): UtState {
   const rng = makeRng(seed);
   const base: UtState = {
     version: 1, ratingsRev: RATINGS_REV, seed, clubName: clubName.trim().slice(0, CLUB_NAME_MAX) || 'Meu Clube', clubTag: clubTag.trim().toUpperCase().slice(0, CLUB_TAG_MAX) || 'UT',
     utCoins: STARTING_COINS, rivalsPoints: 0, division: 'DIV_10', elo: START_ELO, record: { wins: 0, losses: 0 },
-    activeSquad: emptySquad(), clubCards: [], unopenedPacks: { BRONZE: 1 }, firstPack: true, completedSbcs: {}, market: createMarket(seed ^ 0x5f3759df),
+    activeSquad: emptySquad(), clubCards: [], unopenedPacks: { BRONZE: 1 }, firstPack: true, packPace: { founded: paceDay(now) }, completedSbcs: {}, market: createMarket(seed ^ 0x5f3759df),
     squadBattles: [], battleRotation: 0, liveMatch: null, history: [], nextSerial: 1000, coachId: core.coach.id,
   };
   const { state } = addCards(base, starterCards(core, rng), rng, true);
@@ -364,10 +372,10 @@ export interface SquadBattleLevel {
 }
 
 export const SQUAD_BATTLE_LEVELS: SquadBattleLevel[] = [
-  { difficulty: 'AMADOR', label: 'Amador', gap: -4, coins: 900, points: 5, multiplier: 1 },
-  { difficulty: 'PRO', label: 'Pro', gap: 0, coins: 1_300, points: 9, multiplier: 1.6 },
-  { difficulty: 'LENDARIO', label: 'Lendário', gap: 4, coins: 1_800, points: 15, multiplier: 2.4 },
-  { difficulty: 'ULTIMATE', label: 'Ultimate', gap: 8, coins: 2_400, points: 22, multiplier: 3.2 },
+  { difficulty: 'AMADOR', label: 'Amador', gap: -4, coins: 750, points: 5, multiplier: 1 },
+  { difficulty: 'PRO', label: 'Pro', gap: 0, coins: 1_100, points: 9, multiplier: 1.6 },
+  { difficulty: 'LENDARIO', label: 'Lendário', gap: 4, coins: 1_550, points: 15, multiplier: 2.4 },
+  { difficulty: 'ULTIMATE', label: 'Ultimate', gap: 8, coins: 2_050, points: 22, multiplier: 3.2 },
 ];
 
 const battleLevel = (state: UtState) => clamp(averageOverall(getActiveSquad(state)) || 73, 70, 94);

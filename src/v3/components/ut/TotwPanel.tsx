@@ -179,7 +179,7 @@ export default function TotwPanel({
         </section>
         <section>
           <h2>{td(U.TOTW_PACK.name)}</h2>
-          <p>{t("ut.totw.packOdds", { n: U.TOTW_PACK.cards, price: num(U.TOTW_PACK.price), pct: pct(1 - (1 - U.totwPackOdds().totw) ** U.TOTW_PACK.cards) })}</p>
+          <p>{t("ut.totw.packOdds", { n: U.TOTW_PACK.cards, price: num(U.TOTW_PACK.price), pct: pct(1 - (1 - U.totwPackOdds(s, now).totw) ** U.TOTW_PACK.cards) })}</p>
           <Bar
             label={t("ut.totw.owned")}
             value={mine}

@@ -7,7 +7,7 @@ import Casa from "./ut/Casa";
 import MarketPanel, { Cosmetics } from "./ut/MarketCosmeticsPanel";
 import SbcPanel from "./ut/SbcPanel";
 import { Draft, Major } from "./ut/CompetitivePanel";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import { flushSquadBattles, hydrateUtStateFromServer, syncUtClubBootstrap, syncUtClubLineup, type ServerClubSnapshot } from "../engine/ut/clubSync";
 import { hasUtWsServer } from "../engine/ut/onlineClient";
@@ -75,7 +75,9 @@ export default function UT({
     reveal(NOTHING);
     onDone(null);
   }, [tab, onDone]);
-  const s = useAuctions(tab, saved, set);
+  const club = useAuctions(tab, saved, set),
+    // O prêmio que chegou hoje entra no clube assim que a tela abre.
+    s = useMemo(() => club && U.releasePacks(club), [club]);
   const syncedClub = useRef(false);
   const lastLineupKey = useRef("");
   const onServerSync = (snap: ServerClubSnapshot) => set((cur) => (cur ? hydrateUtStateFromServer(cur, snap) : cur));
@@ -103,7 +105,8 @@ export default function UT({
       cards = (r.ok && (r.cards ?? r.rewardCards)) || [];
     set(r.state);
     onDone(played && { before: s, result: played });
-    say(played || cards.length ? "" : r.message);
+    const held = r.ok && U.prizesOnTheWay(r.state) > U.prizesOnTheWay(s);
+    say([played || cards.length ? "" : r.message, held && !played ? U.HELD_MESSAGE : ""].filter(Boolean).join(" "));
     if (!cards.length) return;
     reveal({ title: title ?? r.message, cards });
     playPackReveal(cards.reduce((a, b) => (b.overall > a.overall ? b : a)).rarity);

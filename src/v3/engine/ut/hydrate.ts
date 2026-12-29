@@ -18,7 +18,9 @@ const isTally = (v: unknown) => isShape(v) && numbers(v, 'games', 'kills', 'clut
 
 /** Só entram campos opcionais: apagar qualquer um deles é seguro. */
 type OptionalKey = 'rivalsWeek' | 'weekendMajor' | 'weekendMajorTrophies' | 'draft' | 'featuredBattles' | 'seasonPass' | 'unlockedCosmetics' | 'equippedCosmetics' | 'unlockedCoaches'
-  | 'rivalsCheckpoints' | 'evoTickets' | 'watchlist' | 'packDealDay' | 'arenaTables' | 'majorPlayoffs' | 'majorHistory' | 'practiceSwiss' | 'debutTrail' | 'objectives';
+  | 'rivalsCheckpoints' | 'evoTickets' | 'watchlist' | 'packDealDay' | 'arenaTables' | 'majorPlayoffs' | 'majorHistory' | 'practiceSwiss' | 'debutTrail' | 'objectives' | 'packPace';
+
+const waits = (list: unknown, key: string) => (list as Shape[]).every((w) => isText(w[key]) && isText(w.day) && Number.isFinite(Date.parse(w.day)));
 
 const VALID: Record<OptionalKey, (v: unknown) => boolean> = {
   rivalsWeek: (v) => isShape(v) && isText(v.week) && numbers(v, 'wins', 'losses') && isList(v.claimed, isNumber) && (UT_DIVISIONS as unknown[]).includes(v.division),
@@ -43,6 +45,8 @@ const VALID: Record<OptionalKey, (v: unknown) => boolean> = {
   practiceSwiss: (v) => isShape(v) && isText(v.status) && numbers(v, 'wins', 'losses') && isList(v.rounds, isAnyShape),
   debutTrail: (v) => isShape(v) && isList(v.claimed, isText) && (v.dismissed === undefined || typeof v.dismissed === 'boolean')
     && (v.marketMoves === undefined || isNumber(v.marketMoves)) && (v.packsOpened === undefined || isNumber(v.packsOpened)),
+  packPace: (v) => isShape(v) && [v.founded, v.day, v.last, v.lastCard].every((d) => d === undefined || (isText(d) && Number.isFinite(Date.parse(d)))) && (v.opened === undefined || isNumber(v.opened))
+    && (v.queue === undefined || (isList(v.queue, isAnyShape) && waits(v.queue, 'id'))) && (v.cards === undefined || (isList(v.cards, isAnyShape) && waits(v.cards, 'templateId'))),
   objectives: (v) => isShape(v) && isText(v.day) && isText(v.week) && isList(v.dailyClaimed, isText) && isList(v.weeklyClaimed, isText)
     && isList(v.milestoneClaimed, isText) && isCounts(v.dailyProgress) && isCounts(v.weeklyProgress),
 };

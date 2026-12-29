@@ -29,7 +29,10 @@ import {
   getObjectives,
 } from '../src/v3/engine/ut/objectives.ts';
 import type { DebutStepId } from '../src/v3/engine/ut/objectives.ts';
-import { openDailyDeal, openTotwPack } from '../src/v3/engine/ut/packs.ts';
+import { openDailyDeal, openStorePack, openTotwPack } from '../src/v3/engine/ut/packs.ts';
+import { completeEndgameSbc } from '../src/v3/engine/ut/endgameSbc.ts';
+import { pacePhase, packLimitMessage, packsToday, releasePacks } from '../src/v3/engine/ut/pacing.ts';
+import { getUtPack } from '../src/v3/engine/ut/store.ts';
 import { claimRivalsCheckpoint, claimRivalsWeeklyReward } from '../src/v3/engine/ut/rivals.ts';
 import { completeSbc } from '../src/v3/engine/ut/sbcChallenges.ts';
 import {
@@ -45,6 +48,7 @@ import type {
   UtDifficulty,
   UtDivision,
   UtMatchRecord,
+  UtPackId,
   UtSquad,
   UtState,
 } from '../src/v3/engine/ut/types.ts';
@@ -145,7 +149,7 @@ export function clubToUtState(club: AuthoritativeClubSnapshot, now = Date.now())
     unopenedPacks: { ...(prog.unopenedPacks ?? {}) },
     ...((eco.firstPack ?? ((prog.packsOpened ?? 0) === 0)) ? { firstPack: true } : {}),
     completedSbcs: { ...(eco.completedSbcs ?? {}) },
-    market: eco.market ?? createMarket(seed ^ 0x5f3759df),
+    market: eco.market ?? createMarket(seed ^ 0x5f3759df, pacePhase({ packPace: eco.packPace }, now).stock),
     squadBattles: Array.isArray(eco.squadBattles) ? eco.squadBattles : [],
     battleRotation: eco.battleRotation ?? 0,
     liveMatch: null,
@@ -161,6 +165,7 @@ export function clubToUtState(club: AuthoritativeClubSnapshot, now = Date.now())
     ...(eco.pairGames ? { pairGames: { ...eco.pairGames } } : {}),
     ...(eco.watchlist ? { watchlist: [...eco.watchlist] } : {}),
     ...(eco.packDealDay ? { packDealDay: eco.packDealDay } : {}),
+    ...(eco.packPace ? { packPace: eco.packPace } : {}),
     ...(eco.totwPaid ? { totwPaid: [...eco.totwPaid] } : {}),
     ...(eco.rivalsCheckpoints ? { rivalsCheckpoints: [...eco.rivalsCheckpoints] } : {}),
     ...(eco.featuredBattles ? { featuredBattles: eco.featuredBattles } : {}),
@@ -203,7 +208,8 @@ export function clubToUtState(club: AuthoritativeClubSnapshot, now = Date.now())
     },
   };
 
-  return baseState.squadBattles.length ? baseState : refreshSquadBattles(baseState);
+  const ready = releasePacks(baseState, now);
+  return ready.squadBattles.length ? ready : refreshSquadBattles(ready);
 }
 
 /** Extrai o patch das colunas do Postgres a partir do UtState resultante de uma ação do engine. */
@@ -263,6 +269,7 @@ export function utStateToClubPatch(
     rivalsWeek: next.rivalsWeek,
     totwPaid: next.totwPaid,
     packDealDay: next.packDealDay,
+    packPace: next.packPace,
     watchlist: next.watchlist,
     nextSerial: next.nextSerial,
     firstPack: next.firstPack,
@@ -292,12 +299,14 @@ export function utStateToClubPatch(
 const resultOf = ({ record, lines, upgrades, moment }: SbReceipt): SbResult => ({ record, lines, upgrades, moment });
 
 export type EconomyActionResult =
-  | { ok: true; club: AuthoritativeClubSnapshot; message: string; cards?: UtCard[]; changed?: boolean; coinsAwarded?: number; xpAwarded?: number; match?: LiveMatchState; checking?: boolean; battle?: SbResult }
+  | { ok: true; club: AuthoritativeClubSnapshot; message: string; cards?: UtCard[]; changed?: boolean; coinsAwarded?: number; xpAwarded?: number; match?: LiveMatchState; checking?: boolean; battle?: SbResult; usedFreePack?: boolean }
   | { ok: false; code: string; message: string; retryInMs?: number; checking?: undefined };
 
 /** Outra aba ou o elenco salvando no meio não pode custar a partida: estas releem o clube e tentam de novo. */
 const RETRIED = new Set(['sb-start-match', 'sb-record-match', 'sb-quick-match', 'sb-sync']);
 const MAX_TRIES = 4;
+/** Todo caminho que abre pack. O teto do dia vale para os três, e o motor confere de novo. */
+const PACK_ACTIONS = new Set(['open-pack', 'open-totw-pack', 'open-daily-deal']);
 
 /**
  * Executa qualquer ação autoritativa de economia/progressão no servidor com concorrência otimista (version check).
@@ -356,8 +365,22 @@ async function runEconomyAction(
   let battle: SbResult | undefined;
   let checking = false;
   let match: LiveMatchState | undefined;
+  let usedFreePack: boolean | undefined;
+
+  if (PACK_ACTIONS.has(action) && !packsToday(state, now).left) return { ok: false, code: 'PACK_LIMIT', message: packLimitMessage(state, now) };
 
   switch (action) {
+    case 'open-pack': {
+      const pack = getUtPack(String(payload.packId ?? '') as UtPackId);
+      if (!pack) return { ok: false, code: 'BAD_PACK', message: 'Pacote desconhecido.' };
+      usedFreePack = !!state.unopenedPacks[pack.id];
+      const res = openStorePack(state, pack.id, now, seed);
+      if (!res.ok) return { ok: false, code: 'LOW_COINS', message: res.message };
+      next = res.state;
+      cards = res.cards;
+      message = res.message;
+      break;
+    }
     case 'open-totw-pack': {
       const res = openTotwPack(state, now, seed);
       if (!res.ok) return { ok: false, code: 'PACK_REJECTED', message: res.message };
@@ -433,6 +456,15 @@ async function runEconomyAction(
       const cardIds = Array.isArray(payload.cardIds) ? payload.cardIds.filter((x): x is string => typeof x === 'string') : [];
       const confirmActiveSquad = Boolean(payload.confirmActiveSquad);
       const res = completeSbc(state, challengeId, cardIds, { confirmActiveSquad, now });
+      if (!res.ok) return { ok: false, code: 'SBC_REJECTED', message: res.message };
+      next = res.state;
+      cards = res.rewardCards;
+      message = res.message;
+      break;
+    }
+    case 'sbc-endgame': {
+      const cardIds = Array.isArray(payload.cardIds) ? payload.cardIds.filter((x): x is string => typeof x === 'string') : [];
+      const res = completeEndgameSbc(state, cardIds, now);
       if (!res.ok) return { ok: false, code: 'SBC_REJECTED', message: res.message };
       next = res.state;
       cards = res.rewardCards;
@@ -688,5 +720,6 @@ async function runEconomyAction(
     ...(match ? { match } : {}),
     ...(checking ? { checking } : {}),
     ...(battle ? { battle } : {}),
+    ...(usedFreePack !== undefined ? { usedFreePack } : {}),
   };
 }

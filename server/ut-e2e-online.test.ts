@@ -126,13 +126,13 @@ describe('E2E Road to Ultimate — anti-cheat, economia autoritativa e partida o
     const boot = await bootstrapAuthoritativeClub(sql, email, { clubName: 'Econ FC', clubTag: 'ECN' });
     const startCoins = boot.coins;
 
-    // 1. Abrir Pack Bronze no servidor: desconta 7.500 e adiciona 3 cartas reais em owned_cards.
+    // 1. Abrir Pack Bronze no servidor: desconta 9.400 e adiciona 3 cartas reais em owned_cards.
     const pack = await openAuthoritativePack(sql, email, 'BRONZE', now);
     expect(pack.ok).toBe(true);
     if (!pack.ok) return;
     expect(pack.usedFreePack).toBe(false);
     expect(pack.cards).toHaveLength(3);
-    expect(pack.club.coins).toBe(startCoins - 7_500);
+    expect(pack.club.coins).toBe(startCoins - 9_400);
     expect(pack.club.ownedCards.length).toBe(boot.ownedCards.length + 3);
 
     // 2. A carta nova do pack pode ser escalada no quinteto titular e aceita no online!

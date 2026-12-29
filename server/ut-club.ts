@@ -2,12 +2,12 @@
 // Autentica pela sessão oficial de rtm_accounts (server/session.ts), valida propriedade de cartas,
 // reconstrói bônus de EVO pelo catálogo, rola packs e Draft no servidor e grava resultados oficiais
 // de Rivals, Weekend Major, Draft, Objetivos e Trilha de Estreia.
-import { randomBytes, randomInt } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { makeRng, shuffle } from '../src/engine/rng.ts';
 import { PLAYER_ROLES } from '../src/v3/data/realTeams.ts';
 import { applyEvoToCard, recordEvoMatchProgress } from '../src/v3/engine/ut/cardEvo.ts';
 import {
-  averageOverall, cardFromId, computeUtChemistry, createUtCard, PRINT_RUN, squadProblem, UT_CARD_CATALOG,
+  averageOverall, cardFromId, computeUtChemistry, squadProblem, UT_CARD_CATALOG,
 } from '../src/v3/engine/ut/cards.ts';
 import { computeCsChemistry, findCoach } from '../src/v3/engine/ut/chemistry.ts';
 import { DIVISION_THRESHOLDS, UT_DIVISIONS } from '../src/v3/engine/ut/divisions.ts';
@@ -24,13 +24,15 @@ import type { RivalsWeek } from '../src/v3/engine/ut/rivals.ts';
 import { recordPassMatch } from '../src/v3/engine/ut/seasonPass.ts';
 import type { SeasonPassState } from '../src/v3/engine/ut/seasonPass.ts';
 import { starterCards, starterCores } from '../src/v3/engine/ut/starters.ts';
-import { getUtPack, rollPack } from '../src/v3/engine/ut/store.ts';
+import { paceDay, releasePacks } from '../src/v3/engine/ut/pacing.ts';
+import type { PackPace } from '../src/v3/engine/ut/pacing.ts';
+import { STARTING_COINS } from '../src/v3/engine/ut/utEngine.ts';
 import { swissWindow } from '../src/v3/engine/ut/swiss.ts';
 import { weekOf } from '../src/v3/engine/ut/totw.ts';
 import { coachesOf } from '../src/v3/engine/ut/coaching.ts';
 import type { UtCapsuleId } from '../src/v3/engine/ut/capsules.ts';
 import type { UtEquippedCosmetics } from '../src/v3/engine/ut/cosmetics.ts';
-import type { UtCard, UtDivision, UtMarket, UtPackId, UtSquadBattle } from '../src/v3/engine/ut/types.ts';
+import type { UtCard, UtDivision, UtMarket, UtPackId, UtSquadBattle, UtState } from '../src/v3/engine/ut/types.ts';
 import { WEEKEND_MAJOR_MATCHES, WEEKEND_QUALIFY_POINTS, weekendMajorTier } from '../src/v3/engine/ut/weekendMajor.ts';
 import { clubToUtState, executeAuthoritativeEconomyAction, utStateToClubPatch } from './ut-economy.ts';
 import { grantReward } from '../src/v3/engine/ut/rewards.ts';
@@ -120,6 +122,8 @@ export interface ServerEconomyState extends SbLedger {
   rivalsWeek?: RivalsWeek;
   totwPaid?: string[];
   packDealDay?: string;
+  /** Idade do clube, packs abertos no dia e packs ganhos a caminho. Sem ele, o clube é de antes do ritmo e já passou do começo. */
+  packPace?: PackPace;
   watchlist?: string[];
   nextSerial?: number;
   firstPack?: boolean;
@@ -164,8 +168,8 @@ export interface AuthoritativeMatchUpdate {
   voided?: VoidedReason;
 }
 
-/** Teto de moedas no primeiro bootstrap (alinha com STARTING_COINS de utEngine.ts). */
-export const STARTER_COINS_CAP = 85_000;
+/** Teto de moedas no primeiro bootstrap: ninguém entra com mais do que um clube novo. */
+export const STARTER_COINS_CAP = STARTING_COINS;
 /** Máximo de cartas aceitas do cliente no primeiro bootstrap (todas precisam ser BASE <= 80 OVR). */
 const MAX_OWNED_BOOTSTRAP = 12;
 const MAX_STARTER_OVR = 80;
@@ -296,6 +300,17 @@ export async function loadAuthoritativeClub(sql: RateSql, email: string): Promis
   }
 }
 
+/**
+ * O clube com os prêmios que chegaram até hoje já gravados. O navegador entrega a carta assim que o dia vira: sem isto, a
+ * escalação com ela seria recusada até a próxima ação de economia.
+ */
+async function loadArrived(sql: RateSql, email: string, now: number): Promise<AuthoritativeClubSnapshot | null> {
+  const club = await loadAuthoritativeClub(sql, email);
+  if (!club) return null;
+  const waiting = { packPace: club.economyState.packPace, unopenedPacks: {}, nextSerial: 0, clubCards: [] as UtCard[] } as unknown as UtState;
+  if (releasePacks(waiting, now) === waiting) return club;
+  return (await updateClubColumnsAtomic(sql, email, club.version, utStateToClubPatch(clubToUtState(club, now), club))) ?? loadAuthoritativeClub(sql, email);
+}
 
 /** Persiste alterações no clube com concorrência otimista (WHERE version = expectedVersion) para impedir race conditions e double-pay. */
 export async function updateClubColumnsAtomic(
@@ -414,8 +429,9 @@ export async function bootstrapAuthoritativeClub(
     ownedCards?: unknown;
     activeSquad?: unknown;
   },
+  now = Date.now(),
 ): Promise<AuthoritativeClubSnapshot> {
-  const existing = await loadAuthoritativeClub(sql, email);
+  const existing = await loadArrived(sql, email, now);
   if (existing) return existing;
 
   const clubName = cleanText(input.clubName, 24) || 'Meu Clube';
@@ -441,11 +457,26 @@ export async function bootstrapAuthoritativeClub(
     if (activeSquad.length < 5) activeSquad = ownedCards.slice(0, 5).map((c) => c.id);
   }
 
-  const [row] = await sql`
-    INSERT INTO rtm_ult_clubs (email, club_name, club_tag, coach_id, coins, elo, division, owned_cards, active_squad)
-    VALUES (${email}, ${clubName}, ${clubTag}, ${coachId}, ${coins}, 1000, 'DIV_10', ${JSON.stringify(ownedCards)}::jsonb, ${JSON.stringify(activeSquad)}::jsonb)
-    ON CONFLICT (email) DO NOTHING
-    RETURNING *`;
+  // A idade do clube conta daqui, no relógio do servidor.
+  const economyState: ServerEconomyState = { packPace: { founded: paceDay(now) } };
+  const insert = async () => {
+    try {
+      return await sql`
+        INSERT INTO rtm_ult_clubs (email, club_name, club_tag, coach_id, coins, elo, division, owned_cards, active_squad, economy_state)
+        VALUES (${email}, ${clubName}, ${clubTag}, ${coachId}, ${coins}, 1000, 'DIV_10', ${JSON.stringify(ownedCards)}::jsonb, ${JSON.stringify(activeSquad)}::jsonb, ${JSON.stringify(economyState)}::jsonb)
+        ON CONFLICT (email) DO NOTHING
+        RETURNING *`;
+    } catch (error) {
+      // Banco sem a migration de progressão: o clube nasce como antes.
+      if (errorCode(error) !== '42703') throw error;
+      return sql`
+        INSERT INTO rtm_ult_clubs (email, club_name, club_tag, coach_id, coins, elo, division, owned_cards, active_squad)
+        VALUES (${email}, ${clubName}, ${clubTag}, ${coachId}, ${coins}, 1000, 'DIV_10', ${JSON.stringify(ownedCards)}::jsonb, ${JSON.stringify(activeSquad)}::jsonb)
+        ON CONFLICT (email) DO NOTHING
+        RETURNING *`;
+    }
+  };
+  const [row] = await insert();
   if (row) return rowToSnapshot(row);
   const loaded = await loadAuthoritativeClub(sql, email);
   if (!loaded) throw new Error('Falha ao carregar clube autoritativo.');
@@ -483,7 +514,7 @@ export async function updateAuthoritativeLineup(
   input: { clubName?: unknown; clubTag?: unknown; coachId?: unknown; activeSquad: unknown },
   now = Date.now(),
 ): Promise<{ ok: true; club: AuthoritativeClubSnapshot } | { ok: false; code: string; message: string }> {
-  const club = await loadAuthoritativeClub(sql, email);
+  const club = await loadArrived(sql, email, now);
   if (!club) return { ok: false, code: 'NO_CLUB', message: 'Clube ainda não inicializado nesta conta.' };
   const squad = pickSquad(club, input.activeSquad);
   if (!squad.ok) return squad;
@@ -641,67 +672,19 @@ export async function startAuthoritativeDraft(
   }
 }
 
-/** Abre um pacote no servidor (consome pack grátis se houver ou desconta moedas), sorteia cartas e salva em owned_cards. */
+/**
+ * Abre um pacote no servidor: usa o pack ganho, se houver, senão cobra moedas. É a mesma conta da loja, com o teto do dia, a
+ * fila de packs ganhos e as chances que a tela mostra.
+ */
 export async function openAuthoritativePack(
   sql: RateSql,
   email: string,
-  packIdRaw: unknown,
+  packId: unknown,
   now = Date.now(),
-): Promise<{ ok: true; club: AuthoritativeClubSnapshot; cards: UtCard[]; usedFreePack: boolean } | { ok: false; code: string; message: string }> {
-  const club = await loadAuthoritativeClub(sql, email);
-  if (!club) return { ok: false, code: 'NO_CLUB', message: 'Clube ainda não inicializado nesta conta.' };
-  const packId = String(packIdRaw ?? '') as UtPackId;
-  const pack = getUtPack(packId);
-  if (!pack) return { ok: false, code: 'BAD_PACK', message: 'Pacote desconhecido.' };
-
-  const prog = normalizeProgression(club.progressionState, now);
-  const freeOwned = Math.max(0, Math.round(Number(prog.unopenedPacks[packId] ?? 0)));
-  const cost = freeOwned > 0 ? 0 : pack.price;
-  if (cost > 0 && club.coins < cost) {
-    return { ok: false, code: 'LOW_COINS', message: `Faltam ${cost - club.coins} moedas para abrir ${pack.name}.` };
-  }
-
-  const rng = makeRng(cryptoSeed());
-  const templates = rollPack(pack, rng);
-  const baseSerial = club.ownedCards.length + 1;
-  const cards = templates.map((t, i) => {
-    const serial = baseSerial + i;
-    const print = 1 + randomInt(PRINT_RUN[t.rarity]);
-    return createUtCard(t, print, serial, false);
-  });
-  const newRecords: OwnedCardRecord[] = cards.map((c) => ({ id: c.id, templateId: c.templateId }));
-  const nextOwned = [...club.ownedCards, ...newRecords];
-  if (freeOwned > 0) prog.unopenedPacks[packId] = freeOwned - 1;
-  prog.packsOpened += 1;
-  prog.dailyProgress.clubAction = (prog.dailyProgress.clubAction ?? 0) + 1;
-
-  try {
-    const [updated] = await sql`
-      UPDATE rtm_ult_clubs
-         SET coins = coins - ${cost},
-             owned_cards = ${JSON.stringify(nextOwned)}::jsonb,
-             progression_state = ${JSON.stringify(prog)}::jsonb,
-             version = version + 1,
-             updated_at = now()
-       WHERE email = ${email} AND coins >= ${cost} AND version = ${club.version}
-       RETURNING *`;
-    if (!updated) return { ok: false, code: 'LOW_COINS', message: 'Saldo insuficiente para abrir o pacote.' };
-    return { ok: true, club: rowToSnapshot(updated), cards, usedFreePack: freeOwned > 0 };
-  } catch (error) {
-    if (errorCode(error) === '42703') {
-      const [updated] = await sql`
-        UPDATE rtm_ult_clubs
-           SET coins = coins - ${cost},
-               owned_cards = ${JSON.stringify(nextOwned)}::jsonb,
-               version = version + 1,
-               updated_at = now()
-         WHERE email = ${email} AND coins >= ${cost} AND version = ${club.version}
-         RETURNING *`;
-      if (!updated) return { ok: false, code: 'LOW_COINS', message: 'Saldo insuficiente para abrir o pacote.' };
-      return { ok: true, club: rowToSnapshot(updated), cards, usedFreePack: freeOwned > 0 };
-    }
-    throw error;
-  }
+): Promise<{ ok: true; club: AuthoritativeClubSnapshot; cards: UtCard[]; usedFreePack: boolean; message: string } | { ok: false; code: string; message: string }> {
+  const res = await executeAuthoritativeEconomyAction(sql, email, 'open-pack', { packId }, now);
+  if (!res.ok) return res;
+  return { ok: true, club: res.club, cards: res.cards ?? [], usedFreePack: !!res.usedFreePack, message: res.message };
 }
 
 /** Venda rápida autoritativa de cartas que pertencem à conta e não estão no quinteto titular. */
@@ -890,7 +873,7 @@ export async function resolveOnlineClub(
   }
 
   if (email) {
-    const serverClub = await loadAuthoritativeClub(sql, email);
+    const serverClub = await loadArrived(sql, email, now);
     if (serverClub) {
       const req = (input.requestedClub ?? {}) as Partial<OnlineClub>;
       const reqSquad = Array.isArray(req.squad) ? req.squad : [];

@@ -103,13 +103,15 @@ export const UT_CARD_CATALOG: UtCardTemplate[] = [
 ];
 const byTemplate = new Map(UT_CARD_CATALOG.map((t) => [t.templateId, t]));
 
+/** Quanto cada ponto de overall encarece a carta no sorteio de packs e cápsulas. */
+export const PULL = 1.4;
 /** Dentro da raridade, quanto maior o overall, mais difícil. */
-const pullWeight = (t: UtCardTemplate) => 1.22 ** (80 - t.overall);
+export const pullWeight = (pull = PULL) => (t: Pick<UtCardTemplate, 'overall'>): number => pull ** (80 - t.overall);
 /** O máximo que um sorteio dá de carta de clube fora dos 50 principais. Elas são dois terços das BASE: sem limite, mais clube no jogo seria pack pior. */
 const CIRCUIT_SHARE = 0.15;
 
 /** Peso de cada carta da lista. Packs, cápsulas, mercado e a chance mostrada na tela fazem esta mesma conta. */
-export function drawWeights(pool: UtCardTemplate[], weight: (t: UtCardTemplate) => number = pullWeight): number[] {
+export function drawWeights(pool: UtCardTemplate[], weight: (t: UtCardTemplate) => number = pullWeight()): number[] {
   const weights = pool.map(weight), small = pool.map((t) => t.realClubId in CIRCUIT);
   const total = (circuit: boolean) => weights.reduce((sum, w, i) => sum + (small[i] === circuit ? w : 0), 0);
   const cut = Math.min(1, (total(false) * CIRCUIT_SHARE) / (1 - CIRCUIT_SHARE) / (total(true) || 1));

@@ -122,7 +122,8 @@ function Tracks({ s, run, onSync }: { s: U.UtState; run: Run; onSync?: (club: Se
     done = s.clubCards.filter((c) => c.evo?.completed),
     tickets = s.evoTickets ?? 0,
     full = active.length >= U.MAX_ACTIVE_EVOS,
-    short = tickets ? 0 : track.cost - s.utCoins;
+    entry = U.evoEntry(s, track),
+    short = entry.coins - s.utCoins;
   return (
     <>
       <Stats
@@ -134,9 +135,9 @@ function Tracks({ s, run, onSync }: { s: U.UtState; run: Run; onSync?: (club: Se
       />
       <section>
         <h2>
-          {td(track.name)} <small>{t("ut.evo.price", { n: num(track.cost) })}</small>
+          {td(track.name)} <small>{t(track.coinsOnly ? "ut.coins" : "ut.evo.price", { n: num(track.cost) })}</small>
         </h2>
-        <p>{td(track.description)}</p>
+        <p>{td(track.description)} {track.coinsOnly && t("ut.evo.coinsOnly")}</p>
         {card && <BeforeAfter s={s} card={card} track={track} />}
       </section>
       <div className="grid utv2-slots">
@@ -225,7 +226,7 @@ function Tracks({ s, run, onSync }: { s: U.UtState; run: Run; onSync?: (club: Se
                 >
                   {full
                     ? t("ut.evo.full")
-                    : tickets
+                    : entry.ticket
                       ? t("ut.evo.startTicket")
                       : short > 0
                         ? t("ut.coinsShort", { n: num(short) })

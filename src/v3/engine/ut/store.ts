@@ -4,8 +4,9 @@ import type { Rng } from '../../../engine/rng.ts';
 import { REAL_CLUBS } from '../../data/realTeams.ts';
 import { hashSeed } from '../career.ts';
 import {
-  averageOverall, computeUtChemistry, createUtCard, drawWeights, getUtTemplate, parseEvolved, PRINT_RUN, rarityRank, squadProblem, UT_CARD_CATALOG, UT_RARITIES,
+  averageOverall, computeUtChemistry, createUtCard, drawWeights, getUtTemplate, parseEvolved, PRINT_RUN, pullWeight, rarityRank, squadProblem, UT_CARD_CATALOG, UT_RARITIES,
 } from './cards.ts';
+import { grantPacks, holdCards } from './pacing.ts';
 import type { UtCard, UtCardTemplate, UtPack, UtPackId, UtRarity, UtResult, UtSbc, UtSbcEvaluation, UtState } from './types.ts';
 
 // ─── Packs ───────────────────────────────────────────────────────────────────
@@ -15,10 +16,10 @@ const odds = (base: number, destaque: number, mvp: number, foil: number, lenda: 
 
 /** As chances são por carta e são exatamente as do sorteio: não há garantia escondida nem ajuste por sorte. Só o pack de boas-vindas traz garantia, escrita nele (packs.ts). */
 export const UT_PACK_CATALOG: UtPack[] = [
-  { id: 'BRONZE', name: 'Pack Bronze', description: 'Três cartas para começar o clube.', price: 7_500, cards: 3, odds: odds(0.87, 0.115, 0.0125, 0.0022, 0.0003) },
-  { id: 'OURO_RMR', name: 'Pack Ouro RMR', description: 'Quatro cartas do nível que disputa vaga no Major.', price: 25_000, cards: 4, odds: odds(0.66, 0.275, 0.053, 0.0105, 0.0015) },
-  { id: 'MAJOR_FOIL', name: 'Pack Major Foil', description: 'Cinco cartas, com a melhor chance de Foil da loja.', price: 65_000, cards: 5, odds: odds(0.39, 0.415, 0.145, 0.043, 0.007) },
-  { id: 'LENDAS_BR', name: 'Pack Lendas BR', description: 'Três cartas, todas brasileiras. A lenda pode ser sua.', price: 95_000, cards: 3, odds: odds(0, 0.5, 0.29, 0.14, 0.07), nationality: 'BR' },
+  { id: 'BRONZE', name: 'Pack Bronze', description: 'Três cartas para começar o clube.', price: 9_400, cards: 3, odds: odds(0.87, 0.115, 0.0125, 0.0022, 0.0003) },
+  { id: 'OURO_RMR', name: 'Pack Ouro RMR', description: 'Quatro cartas do nível que disputa vaga no Major.', price: 31_250, cards: 4, odds: odds(0.66, 0.275, 0.053, 0.0105, 0.0015) },
+  { id: 'MAJOR_FOIL', name: 'Pack Major Foil', description: 'Cinco cartas, com a melhor chance de Foil da loja.', price: 81_250, cards: 5, odds: odds(0.39, 0.415, 0.145, 0.043, 0.007) },
+  { id: 'LENDAS_BR', name: 'Pack Lendas BR', description: 'Três cartas, todas brasileiras. A lenda pode ser sua.', price: 118_750, cards: 3, odds: odds(0, 0.5, 0.29, 0.14, 0.07), nationality: 'BR' },
 ];
 
 export const getUtPack = (id: UtPackId) => UT_PACK_CATALOG.find((p) => p.id === id);
@@ -32,13 +33,16 @@ export function packChanceOf(pack: UtPack, rarity: UtRarity): number {
 export const packPool = (pack: UtPack, rarity: UtRarity) =>
   UT_CARD_CATALOG.filter((t) => t.rarity === rarity && (!pack.nationality || t.nationality === pack.nationality));
 
+/** O peso de cada carta de uma raridade neste pack. O sorteio e a chance mostrada usam esta conta. */
+export const packWeights = (pack: UtPack, pool: UtCardTemplate[]): number[] => drawWeights(pool, pullWeight(pack.pull));
+
 export function rollPack(pack: UtPack, rng: Rng): UtCardTemplate[] {
   const pulled: UtCardTemplate[] = [];
   while (pulled.length < pack.cards) {
     const rarity = UT_RARITIES[weightedIndex(rng, UT_RARITIES.map((r) => pack.odds[r]))];
     // Sem carta repetida no mesmo pack. O sorteio da raridade não muda por isso.
     const pool = packPool(pack, rarity).filter((t) => !pulled.includes(t));
-    if (pool.length) pulled.push(pool[weightedIndex(rng, drawWeights(pool))]);
+    if (pool.length) pulled.push(pool[weightedIndex(rng, packWeights(pack, pool))]);
   }
   return pulled;
 }
@@ -123,7 +127,7 @@ export function evaluateSbc(sbc: UtSbc, submittedCards: UtCard[]): UtSbcEvaluati
 }
 
 /** Consome as cartas e entrega o prêmio. Só aceita cartas do clube que não estejam no quinteto titular. */
-export function completeSbc(state: UtState, sbcId: string, cardIds: string[]): UtResult<{ rewardCards: UtCard[]; evaluation: UtSbcEvaluation | null }> {
+export function completeSbc(state: UtState, sbcId: string, cardIds: string[], now = Date.now()): UtResult<{ rewardCards: UtCard[]; evaluation: UtSbcEvaluation | null }> {
   const fail = (message: string, evaluation: UtSbcEvaluation | null = null) => ({ state, ok: false, message, rewardCards: [], evaluation });
   const sbc = UT_SBC_CATALOG.find((s) => s.id === sbcId);
   if (!sbc) return fail('DME desconhecido.');
@@ -143,10 +147,11 @@ export function completeSbc(state: UtState, sbcId: string, cardIds: string[]): U
   let next: UtState = {
     ...state, utCoins: state.utCoins + coins, clubCards: state.clubCards.filter((c) => !ids.has(c.id)),
     completedSbcs: { ...state.completedSbcs, [sbcId]: done + 1 },
-    unopenedPacks: packId ? { ...state.unopenedPacks, [packId]: (state.unopenedPacks[packId] ?? 0) + 1 } : state.unopenedPacks,
   };
+  if (packId) next = grantPacks(next, { [packId]: 1 }, now);
   let rewardCards: UtCard[] = [];
   const template = templateId && getUtTemplate(templateId);
-  if (template) ({ state: next, cards: rewardCards } = addCards(next, [template], makeRng(hashSeed(`${state.seed}-dme-${sbcId}-${done}`)), true));
+  const held = template && holdCards(next, [template], now);
+  if (held) ({ state: next, cards: rewardCards } = addCards(held.state, held.now, makeRng(hashSeed(`${state.seed}-dme-${sbcId}-${done}`)), true));
   return { state: next, ok: true, message: `${sbc.name} concluído.`, rewardCards, evaluation };
 }

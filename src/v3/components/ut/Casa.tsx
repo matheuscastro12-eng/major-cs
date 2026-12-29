@@ -295,7 +295,7 @@ function useScene(step: H.UtStep, club: Club): Scene {
       thing: <Loot rewards={step.due.rewards} />,
     };
   if (step.kind === "PACK") {
-    const pack = U.getUtPack(step.packId)!,
+    const pack = U.packNow(s, U.getUtPack(step.packId)!, now),
       sure = U.promisedCards(s, pack.id);
     return {
       art: "/art/mode-ut.webp",

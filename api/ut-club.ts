@@ -47,6 +47,7 @@ const ECONOMY_ACTIONS = new Set([
   'market-list',
   'market-watchlist',
   'sbc-complete',
+  'sbc-endgame',
   'capsule-open',
   'capsule-trade-up',
   'cosmetic-unlock',

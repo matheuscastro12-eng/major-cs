@@ -16,6 +16,8 @@ import type { UtEvolutions } from './evolution.ts';
 import { localId } from './featuredBattles.ts';
 import type { FeaturedDifficulty, SquadBattlesWeek } from './featuredBattles.ts';
 import type { DebutStepId } from './objectives.ts';
+import { releasePacks } from './pacing.ts';
+import type { PackPace } from './pacing.ts';
 import type { UtMatchLine, UtMoment } from './performance.ts';
 import type { RivalsWeek } from './rivals.ts';
 import type { SeasonPassState } from './seasonPass.ts';
@@ -79,6 +81,7 @@ export interface ServerEconomySnapshot {
   rivalsWeek?: RivalsWeek;
   totwPaid?: string[];
   packDealDay?: string;
+  packPace?: PackPace;
   watchlist?: string[];
   nextSerial?: number;
   firstPack?: boolean;
@@ -241,7 +244,7 @@ export function hydrateUtStateFromServer(state: UtState, snap: ServerClubSnapsho
       }
     : state.objectives;
 
-  return {
+  return releasePacks({
     ...state,
     clubName: snap.clubName || state.clubName,
     clubTag: snap.clubTag || state.clubTag,
@@ -276,13 +279,15 @@ export function hydrateUtStateFromServer(state: UtState, snap: ServerClubSnapsho
     ...(eco?.nextSerial !== undefined ? { nextSerial: eco.nextSerial } : {}),
     ...(eco?.firstPack !== undefined ? { firstPack: eco.firstPack || undefined } : {}),
     ...(eco?.record ? { record: eco.record } : {}),
+    // O ritmo dos packs é o do servidor, até quando ele não tem nenhum: clube antigo não herda a fila do navegador.
+    ...(eco ? { packPace: eco.packPace } : {}),
     // Campanha do Weekend Major aberta no servidor: sem isso, recarregar a página perdia a série já iniciada.
     ...(snap.weekendState
       ? {
           weekendMajor: weekendFromServer(snap.weekendState, state.weekendMajor),
         }
       : {}),
-  };
+  });
 }
 
 /** O servidor só conta as partidas de Squad Battles; as online contam aqui. Vale a maior das duas contas de cada dupla. */
@@ -450,6 +455,8 @@ export const syncUtClubMarketWatchlist = (templateId: string) => postEco('market
 
 export const syncUtClubCompleteSbc = (challengeId: string, cardIds: string[], confirmActiveSquad = false) =>
   postEco('sbc-complete', { challengeId, cardIds, confirmActiveSquad });
+
+export const syncUtClubCompleteEndgameSbc = (cardIds: string[]) => postEco('sbc-endgame', { cardIds });
 
 export const syncUtClubOpenCapsule = (capsuleId: UtCapsuleId) => postEco('capsule-open', { capsuleId });
 export const syncUtClubTradeUp = (cardIds: string[]) => postEco('capsule-trade-up', { cardIds });
