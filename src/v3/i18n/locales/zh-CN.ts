@@ -258,7 +258,7 @@ const catalog: Catalog = {
   "landing.escolhaSeuModo": "选择你的模式",
   "landing.03SavesIndependentes": "03 / 独立存档",
   "landing.foraDoServidor": "离开服务器",
-  "landing.acessoLivre": "免费进入",
+  "landing.acessoLivre": "免费试玩",
   "landing.manchetesRankingMundialELideresEm": "头条、世界排名和五项指标领跑者。",
   "landing.seusMaioresLancesEmReplay3d": "你的高光时刻3D回放、喷漆和贴纸。",
   "landing.credencialClubeFavoritoTemaETrofeus": "证件、主队、主题和奖杯。",

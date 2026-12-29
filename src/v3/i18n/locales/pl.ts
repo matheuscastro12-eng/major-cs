@@ -258,7 +258,7 @@ const catalog: Catalog = {
   "landing.escolhaSeuModo": "Wybierz tryb",
   "landing.03SavesIndependentes": "03 / Niezależne zapisy",
   "landing.foraDoServidor": "Poza serwerem",
-  "landing.acessoLivre": "Darmowy dostęp",
+  "landing.acessoLivre": "Darmowe demo",
   "landing.manchetesRankingMundialELideresEm": "Wiadomości, ranking światowy i liderzy w pięciu statystykach.",
   "landing.seusMaioresLancesEmReplay3d": "Twoje najlepsze akcje w powtórkach 3D, graffiti i naklejki.",
   "landing.credencialClubeFavoritoTemaETrofeus": "Identyfikator, ulubiony klub, motyw i trofea.",

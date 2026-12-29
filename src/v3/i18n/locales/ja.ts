@@ -258,7 +258,7 @@ const catalog: Catalog = {
   "landing.escolhaSeuModo": "モードを選択",
   "landing.03SavesIndependentes": "03 / 独立セーブ",
   "landing.foraDoServidor": "サーバー外",
-  "landing.acessoLivre": "自由アクセス",
+  "landing.acessoLivre": "無料デモ",
   "landing.manchetesRankingMundialELideresEm": "見出し、世界ランキング、5つの指標のリーダー。",
   "landing.seusMaioresLancesEmReplay3d": "ベストプレーを3Dリプレイ、グラフィティ、ステッカーで。",
   "landing.credencialClubeFavoritoTemaETrofeus": "クレデンシャル、推しクラブ、テーマ、トロフィー。",

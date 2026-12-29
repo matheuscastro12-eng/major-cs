@@ -258,7 +258,7 @@ const catalog: Catalog = {
   "landing.escolhaSeuModo": "Wähle deinen Modus",
   "landing.03SavesIndependentes": "03 / Getrennte Spielstände",
   "landing.foraDoServidor": "Abseits des Servers",
-  "landing.acessoLivre": "Freier Zugang",
+  "landing.acessoLivre": "Kostenlose Demo",
   "landing.manchetesRankingMundialELideresEm": "Schlagzeilen, Weltrangliste und die Besten in fünf Werten.",
   "landing.seusMaioresLancesEmReplay3d": "Deine besten Plays als 3D-Replay, Graffitis und Sticker.",
   "landing.credencialClubeFavoritoTemaETrofeus": "Akkreditierung, Lieblingsklub, Theme und Trophäen.",

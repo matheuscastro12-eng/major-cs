@@ -258,7 +258,7 @@ const catalog: Catalog = {
   "landing.escolhaSeuModo": "Выбери режим",
   "landing.03SavesIndependentes": "03 / Независимые сейвы",
   "landing.foraDoServidor": "Вне сервера",
-  "landing.acessoLivre": "Свободный доступ",
+  "landing.acessoLivre": "Бесплатное демо",
   "landing.manchetesRankingMundialELideresEm": "Заголовки, мировой рейтинг и лидеры по пяти метрикам.",
   "landing.seusMaioresLancesEmReplay3d": "Твои лучшие моменты в 3D-повторе, граффити и стикеры.",
   "landing.credencialClubeFavoritoTemaETrofeus": "Аккредитация, любимый клуб, тема и трофеи.",
