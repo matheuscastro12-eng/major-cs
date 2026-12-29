@@ -43,7 +43,7 @@ O técnico treina um jogador do elenco para jogar em outra função. Vale só na
 | Só obrigado | Moral −8, relação −6 |
 | Recusa | Não começa. Muda se a relação ou a situação mudar |
 
-**Quem não pode:** emprestado, quem está de saída, quem está em plano de evolução, quem trocou há menos de 12 semanas e o AWP com promessa ativa de ser o AWP titular (a promessa precisa ser cumprida antes).
+**Quem não pode:** emprestado, quem está de saída, quem está em plano de evolução, quem terminou um treino de função há menos de 12 semanas, com ou sem sucesso e o AWP com promessa ativa de ser o AWP titular (a promessa precisa ser cumprida antes).
 
 ## Onde aparece
 
