@@ -113,15 +113,17 @@ const SAME: Partial<Record<Locale, RegExp>> = {
 };
 /** Palavra que só o português tem entre estes idiomas: se aparece, uma frase foi traduzida pela metade. */
 const LEFTOVER = /(?<![\p{L}])(para|pelo|pela|contra|não|você|uma|dos|com|foi|mais|sem|quem|seu|sua|time|jogo|bomba)(?![\p{L}])/iu;
+/** Palavras do próprio idioma que se escrevem como em português: "bomba" nos dois, e "para" é dinheiro em turco. */
+const OWN: Partial<Record<Locale, RegExp>> = { pl: /(?<!\p{L})bomba(?!\p{L})/giu, tr: /(?<!\p{L})(bomba|para)(?!\p{L})/giu };
 
 describe('textos do Solo', () => {
   const before = getLocale();
   afterAll(() => setLocale(before));
   const texts = [...new Set([...tableTexts(), ...momentTexts()])].filter((x) => !NAMES.includes(x));
 
-  it.each(['en', 'es', 'fr', 'de', 'ru', 'zh-CN', 'ja', 'kk'] as Locale[])('%s: nada fica em português', async (code) => {
+  it.each(['en', 'es', 'fr', 'de', 'ru', 'zh-CN', 'ja', 'kk', 'pl', 'tr'] as Locale[])('%s: nada fica em português', async (code) => {
     await setLocale(code);
     expect(texts.filter((x) => td(x) === x && !SAME[code]?.test(x))).toEqual([]);
-    if (code !== 'es' && code !== 'fr' && code !== 'en') expect(texts.map((x) => td(x)).filter((x) => LEFTOVER.test(x))).toEqual([]);
+    if (code !== 'es' && code !== 'fr' && code !== 'en') expect(texts.map((x) => td(x)).filter((x) => LEFTOVER.test(OWN[code] ? x.replace(OWN[code], '') : x))).toEqual([]);
   });
 });

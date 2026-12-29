@@ -1,4 +1,4 @@
-// Textos da escape room, nos dez idiomas.
+// Textos da escape room, em todos os idiomas.
 const ptBR = {
   "offgame.escape.title": "Escape room",
   "offgame.escape.how": "Três trancas em um minuto.",
@@ -149,5 +149,22 @@ export default {
     "Бұл дөңгелек", "Бұл шаршы", "Бұл үшбұрыш", "Бұл ромб", "Іші бос", "Толық боялған", "Жолақ-жолақ", "Ортасында нүкте бар", "Ортасында сызық бар", "Ортасында айқыш бар", "Кешір, қате айттым!",
     "Сендер шықтыңдар", "Есіктер: {n}/{total}", "Қалған уақыт", "Қателер", "Көмек", "{n} с", "Соңғы есік {n} с қалғанда ашылды. {nick} әлі тойлап жүр.", "Қатесіз шықтыңдар, {n} с артылды. Бәрі айтты, бәрі тыңдады.",
     "{nick} соңғы шығар жолды тапты, {n} с артылды.", "Ашылған есіктер: {n}. {nick} қайтар жолда шешімін түсіндірумен болды.", "Ешкім орнынан жылжымады. Бәрі бірден сөйледі.",
+  ),
+  pl: same(
+    "Escape room", "Trzy zamki w minutę.", "Drużyna widzi to, czego Ty nie widzisz, i wykrzykuje wskazówki. Ty otwierasz zamek.", "Każdy błąd kosztuje {error} s. Prośba o pomoc kosztuje {hint} s.", "Wejdź do pokoju", "Wróć z drużyną",
+    "Czas", "Drzwi {n} z {total}", "Dwa wyjścia. Które?", "{nick} Cię woła", "Poproś o pomoc", "Otwarte!", "Czas minął", "Kable", "Przetnij kable w dobrej kolejności.", "Sejf", "Znajdź trzy cyfry i otwórz go.", "Otwórz sejf", "Zwiększ {n}",
+    "Zmniejsz {n}", "Światła", "Włącz wszystkie. Każdy przycisk przełącza też sąsiednie.", "Światło {n}, włączone", "Światło {n}, wyłączone", "Obwód", "Obracaj elementy i doprowadź prąd do drzwi.", "Element {n}", "Znaki",
+    "Wysłuchaj całej trójki i dotknij właściwego znaku. Rundy: {n}.", "czerwony", "niebieski", "żółty", "zielony", "biały", "fioletowy", "Najpierw {a}, potem {b}", "Zacznij od: {a}", "Na koniec zostaw: {a}", "Na początek nie {a}",
+    "To koło", "To kwadrat", "To trójkąt", "To romb", "Pusty w środku", "Wypełniony", "W paski", "Z kropką w środku", "Z kreską w środku", "Z X w środku", "Mój błąd, zły call!", "Udało się wyjść", "Drzwi: {n} z {total}", "Zapas czasu",
+    "Błędy", "Wskazówki", "{n} s", "Ostatnie drzwi otworzyły się, gdy na zegarze zostało {n} s. {nick} nadal świętuje.", "Wyjście bez błędu i z zapasem {n} s. Każdy mówił i każdy słuchał.",
+    "{nick} znalazł ostatnie wyjście z zapasem {n} s.", "Otwarte drzwi: {n}. {nick} przez całą drogę powrotną tłumaczył rozwiązanie.", "Nikt nic nie zdziałał. Wszyscy mówili naraz.",
+  ),
+  tr: same(
+    "Kaçış odası", "Bir dakikada üç kilit.", "Takım senin göremediğini görür ve ipuçlarını bağırır. Kilidi sen açarsın.", "Her hata {error} sn kaybettirir. Yardım istemek {hint} sn kaybettirir.", "Odaya gir", "Takımla geri dön", "Süre",
+    "Kapı {n}/{total}", "İki çıkış var. Hangisi?", "{nick} seni çağırıyor", "Yardım iste", "Açıldı!", "Süre doldu", "Kablolar", "Kabloları doğru sırayla kes.", "Kasa", "Üç rakamı bul ve kasayı aç.", "Kasayı aç", "Artır: {n}", "Azalt: {n}",
+    "Işıklar", "Hepsini yak. Her düğme komşularını da değiştirir.", "Işık {n}, açık", "Işık {n}, kapalı", "Devre", "Parçaları çevir ve elektriği kapıya ulaştır.", "Parça {n}", "İşaretler", "Üçünü de dinle ve doğru işarete dokun. {n} tur.",
+    "kırmızı", "mavi", "sarı", "yeşil", "beyaz", "mor", "Önce {a}, sonra {b}", "Önce şu: {a}", "Sona bırak: {a}", "İlk olarak {a} değil", "Bir daire", "Bir kare", "Bir üçgen", "Bir eşkenar dörtgen", "İçi boş", "İçi dolu", "Çizgili",
+    "Ortasında nokta var", "Ortasında çizgi var", "Ortasında X var", "Benim hatam, yanlış çağrı!", "Çıktınız", "{n}/{total} kapı", "Artan süre", "Hatalar", "İpuçları", "{n} sn", "Son kapı {n} sn kala açıldı. {nick} hâlâ kutluyor.",
+    "Hatasız ve {n} sn artarak çıktınız. Herkes konuştu, herkes dinledi.", "{nick} son çıkışı {n} sn kala buldu.", "Açılan kapılar: {n}. {nick} dönüş yolu boyunca cevabı anlattı.", "Kimse bir yere varamadı. Hepsi aynı anda konuşuyordu.",
   ),
 };

@@ -36,11 +36,13 @@ export const linesOf = (a: HltvArticle): string[] => {
 const SAME: Partial<Record<Locale, string[]>> = { es: ['Otávio Prado, agente', 'Página 1.'] };
 /** Palavra que só o português tem entre estes idiomas: se aparece, uma frase foi traduzida pela metade. */
 const LEFTOVER = /(?<![\p{L}])(para|pelo|pela|contra|não|você|uma|dos|com|foi|mais|sem|meses|quem|seu|torcida|jogos?|camisas?|taças?)(?![\p{L}])/iu;
+/** Em turco, "para" é dinheiro. */
+const leftover = (text: string, code: Locale): boolean => LEFTOVER.test(code === 'tr' ? text.replace(/(?<!\p{L})para(?!\p{L})/giu, '') : text);
 /** O que o idioma de agora deixou em português, inteiro ou pela metade. */
 export const untranslated = (texts: Iterable<string>, code: Locale): string[] => [...new Set(texts)].filter((x) => {
   const said = td(x);
-  return (said === x && !SAME[code]?.includes(x)) || (code !== 'es' && code !== 'fr' && LEFTOVER.test(said));
+  return (said === x && !SAME[code]?.includes(x)) || (code !== 'es' && code !== 'fr' && leftover(said, code));
 });
 /** Das notícias que guardam o fato: frase que faltou, nome que ficou entre chaves, ponto dobrado ou palavra em português. */
 export const unsaid = (articles: Iterable<HltvArticle>, code: Locale): string[] => [...articles].filter((a) => a.tale).flatMap(linesOf)
-  .filter((x) => !x.trim() || /[{}]|^ | $| {2}|(?<!\.)\.\.(?!\.)/.test(x) || (!['pt-BR', 'pt-PT', 'es', 'fr'].includes(code) && LEFTOVER.test(x)));
+  .filter((x) => !x.trim() || /[{}]|^ | $| {2}|(?<!\.)\.\.(?!\.)/.test(x) || (!['pt-BR', 'pt-PT', 'es', 'fr'].includes(code) && leftover(x, code)));

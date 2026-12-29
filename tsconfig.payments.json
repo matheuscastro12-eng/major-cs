@@ -69,6 +69,7 @@
     "server/liveops.test.ts",
     "server/payments.ts",
     "server/payments.test.ts",
+    "server/paypal-checkout.test.ts",
     "server/ultimate-economy.ts",
     "server/ultimate-economy.mock.ts",
     "server/ultimate-catalog.snapshot.ts",

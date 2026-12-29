@@ -91,9 +91,9 @@ describe('idioma', () => {
     const l = create(setup('a', []));
     expect(score(l, { mode: 'all', linked: 0, answers: [] }).score).toBeCloseTo(0.35, 5);
   });
-  it('os dez idiomas têm as mesmas chaves e marcadores', () => {
+  it('os doze idiomas têm as mesmas chaves e marcadores', () => {
     const holes = (t: string) => [...new Set(t.match(/\{\w+\}/g))].sort().join(), base = TEXT['pt-BR'] as Record<string, string>;
-    expect(Object.keys(TEXT)).toHaveLength(10);
+    expect(Object.keys(TEXT)).toHaveLength(12);
     for (const w of WORDS) expect(base).toHaveProperty([`offgame.idioma.w.${w}`]);
     for (const list of Object.values(TEXT) as Record<string, string>[]) {
       expect(Object.keys(list)).toEqual(Object.keys(base));

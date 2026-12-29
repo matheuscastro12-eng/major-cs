@@ -11,7 +11,7 @@ export type ScrimText = Wide<typeof pt>;
 
 export const SCRIM_FILES: Record<Locale, () => Promise<{ default: ScrimText }>> = {
   "pt-BR": () => import("./pt-BR"), "pt-PT": () => import("./pt-PT"), en: () => import("./en"), es: () => import("./es"), fr: () => import("./fr"),
-  de: () => import("./de"), ru: () => import("./ru"), "zh-CN": () => import("./zh-CN"), ja: () => import("./ja"), kk: () => import("./kk"),
+  de: () => import("./de"), ru: () => import("./ru"), "zh-CN": () => import("./zh-CN"), ja: () => import("./ja"), kk: () => import("./kk"), pl: () => import("./pl"), tr: () => import("./tr"),
 };
 const loaded: Partial<Record<Locale, ScrimText>> = {};
 /** Baixa um idioma antes de desenhar: é o que o teste usa. */

@@ -9,7 +9,7 @@
 // - cancelar vale até o fim do mês já pago.
 import type { NeonQueryFunction } from '@neondatabase/serverless';
 import type Stripe from 'stripe';
-import { checkoutBase, cleanEnv, stripeBrlPresentation } from './payments.js';
+import { checkoutBase, cleanEnv, createCheckoutSession, stripeBrlPresentation } from './payments.js';
 import { recordPurchase } from './purchase-event.js';
 
 export const SUPPORTER_PRICE_CENTS = 990; // R$ 9,90 por mês
@@ -147,7 +147,7 @@ async function checkout(sql: Sql, stripe: Stripe, email: string, origin: unknown
     customer = String(row.customer_id);
   }
   const base = checkoutBase(origin), metadata = { kind: SUPPORTER_KIND }, { adaptive_pricing, locale: language } = stripeBrlPresentation(locale);
-  const session = await stripe.checkout.sessions.create({
+  const session = await createCheckoutSession(stripe, {
     // payment_intent_data não existe em assinatura: vão só a moeda sem conversão e o idioma
     adaptive_pricing, locale: language,
     mode: 'subscription',

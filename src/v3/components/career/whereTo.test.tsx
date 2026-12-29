@@ -44,7 +44,7 @@ describe("quem muda de página diz para onde", () => {
     }
   });
 
-  it("o texto que leva a outra página traz o nome que ela tem no menu, nas dez línguas", () => {
+  it("o texto que leva a outra página traz o nome que ela tem no menu, nas doze línguas", () => {
     const TO: [page: TranslationKey, texts: TranslationKey[]][] = [
       ["career.taticaETreino", ["fm.choice.veto", "inbox.prepararNaTatica", "inbox.planejarTreino", "fm.overview.prepareMap", "fm.match.finishVeto", "fm.pre.board"]],
       ["career.elenco", ["fm.overview.vacancy"]],

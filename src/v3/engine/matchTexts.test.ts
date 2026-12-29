@@ -67,7 +67,7 @@ it('toda fala da partida tem par nos outros idiomas', async () => {
   // As falas do plano e as da cabeça deles saíram mesmo.
   for (const said of ['Pegou!', 'Não pegou.', 'jogada escondida', 'eles são outro time', 'pediram tempo', 'brigando', 'azarão'])
     expect([said, texts.some((x) => x.includes(said))]).toEqual([said, true]);
-  for (const l of ['en', 'de', 'ru', 'ja'] as const) {
+  for (const l of ['en', 'de', 'ru', 'ja', 'pl', 'tr'] as const) {
     await setLocale(l);
     expect(texts.filter((x) => td(x) === x), l).toEqual([]);
   }

@@ -60,8 +60,8 @@ describe('o catálogo de jogadas', () => {
     expect(hold.men.AWP).toEqual([AWP_POST[mapId]]);
   });
 
-  it('cada jogada tem nome nos dez idiomas, e no mesmo mapa nenhum se repete', () => {
-    expect(Object.keys(catalogs)).toHaveLength(10);
+  it('cada jogada tem nome nos doze idiomas, e no mesmo mapa nenhum se repete', () => {
+    expect(Object.keys(catalogs)).toHaveLength(12);
     for (const [file, texts] of Object.entries(catalogs)) {
       for (const mapId of MAP_IDS) {
         const names = MAP_PLAYS[mapId].map((p) => texts[playName(p.id)]);

@@ -37,7 +37,7 @@ describe("números e textos da carreira", () => {
     }
   });
 
-  it("as cartas, as notícias e o caixa das primeiras semanas saem inteiros nos outros oito idiomas", () => {
+  it("as cartas, as notícias e o caixa das primeiras semanas saem inteiros nos outros idiomas", () => {
     const weeks = [1, 2, 3, 4].reduce((all) => [...all, advance(all.at(-1)!)], [career()]);
     const told = [...new Set(weeks.flatMap((s) => [
       ...s.inbox.flatMap((m) => [m.subject, m.body]), ...s.news.flatMap((n) => [n.title, n.body]), ...s.finances.ledger.map((l) => l.label),
@@ -48,7 +48,8 @@ describe("números e textos da carreira", () => {
     });
     // Frase que nenhum catálogo conhece volta igual em todos eles.
     expect(told.filter((x, i) => abroad.every((lang) => lang[i] === x))).toEqual([]);
-    // E uma palavra só nossa no meio de outro idioma é frase traduzida pela metade.
-    expect(abroad.flat().filter((x) => /(?<!\p{L})(?:não|uma|nosso|nossa|são|seu|sua|com|sem|em|na|clube|jogador|treino|quem|ainda)(?!\p{L})/u.test(x))).toEqual([]);
+    // E uma palavra só nossa no meio de outro idioma é frase traduzida pela metade. "Na" também é preposição do polonês.
+    const heard = LOCALES.filter((l) => !l.code.startsWith("pt")).flatMap((l, i) => (l.code === "pl" ? abroad[i].map((x) => x.replace(/(?<!\p{L})na(?!\p{L})/gu, "")) : abroad[i]));
+    expect(heard.filter((x) => /(?<!\p{L})(?:não|uma|nosso|nossa|são|seu|sua|com|sem|em|na|clube|jogador|treino|quem|ainda)(?!\p{L})/u.test(x))).toEqual([]);
   });
 });
