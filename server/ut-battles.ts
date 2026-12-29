@@ -3,10 +3,12 @@
 // Nível de autoridade:
 // - Simulação rápida: TOTAL. Quinteto, adversário e dificuldade saem do Postgres, a semente é sorteada aqui, a engine roda aqui e
 //   o cliente só escolhe adversário, dificuldade e mapa. A resposta só sai depois de gravada.
-// - Partida assistida: PARCIAL. O navegador joga a partida e manda o resumo round a round. O servidor confere se ele é possível
-//   (src/v3/engine/ut/battleReport.ts), com sessão de uso único, tempo mínimo proporcional aos rounds, quinteto, mapa e
-//   dificuldade travados na abertura e teto diário. Ainda depende do cliente: quem ganhou cada round e as estatísticas dentro
-//   desses limites. Fechar isso exige refazer a partida com as ordens da pessoa num processo dedicado.
+// - Partida assistida: PARCIAL, com limite estatístico. O navegador joga a partida e manda o resumo round a round. O servidor
+//   confere se ele é possível (src/v3/engine/ut/battleReport.ts), com sessão de uso único, tempo mínimo proporcional aos rounds,
+//   quinteto, mapa e dificuldade travados na abertura e teto diário. Também calcula a chance real do confronto na abertura e
+//   audita a sequência da conta contra o teto de quem joga perfeito (src/v3/engine/ut/battleAudit.ts): passou dele, a conta só
+//   volta a abrir partida assistida depois de jogar simulações rápidas.
+//   Ainda depende do cliente: quem ganhou esta partida. Um resultado inventado passa enquanto a sequência couber no teto.
 import { randomUUID } from 'node:crypto';
 import { PLAYER_ROLES } from '../src/v3/data/realTeams.ts';
 import { MAP_IDS } from '../src/v3/data/maps.ts';
@@ -14,21 +16,23 @@ import type { LiveMatchState, MapId } from '../src/v3/types.ts';
 import { roundsToWin } from '../src/v3/engine/overtime.ts';
 import { reportProblem } from '../src/v3/engine/ut/battleReport.ts';
 import type { BattleReport } from '../src/v3/engine/ut/battleReport.ts';
+import { auditQuick, auditWatched } from '../src/v3/engine/ut/battleAudit.ts';
+import type { BattleAudit } from '../src/v3/engine/ut/battleAudit.ts';
 import { recordEvoMatchProgress } from '../src/v3/engine/ut/cardEvo.ts';
 import type { EvoUpgrade } from '../src/v3/engine/ut/cardEvo.ts';
 import { addPairGames } from '../src/v3/engine/ut/chemistry.ts';
-import { getActiveSquad } from '../src/v3/engine/ut/club.ts';
+import { chemistryContext, getActiveSquad } from '../src/v3/engine/ut/club.ts';
 import {
-  addSquadBattlePoints, createFeaturedMatch, enterBattles, enterBattlesWeek, FEATURED_DIFFICULTIES, featuredPay, featuredPoints, getFeaturedSquads, getSquadBattlesWeek,
+  addSquadBattlePoints, createFeaturedMatch, enterBattles, enterBattlesWeek, FEATURED_DIFFICULTIES, featuredPay, featuredPoints, featuredRival, getFeaturedSquads, getSquadBattlesWeek,
 } from '../src/v3/engine/ut/featuredBattles.ts';
-import { benchOf, runUtMatch } from '../src/v3/engine/ut/matchFlow.ts';
+import { benchOf, runUtMatch, utChance } from '../src/v3/engine/ut/matchFlow.ts';
 import { recordObjectiveMatch } from '../src/v3/engine/ut/objectives.ts';
 import { linesOfMatch, momentOf } from '../src/v3/engine/ut/performance.ts';
 import type { UtMatchLine, UtMoment } from '../src/v3/engine/ut/performance.ts';
 import { addSeasonPassXp } from '../src/v3/engine/ut/seasonPass.ts';
 import { totwBattle, weekOf } from '../src/v3/engine/ut/totw.ts';
 import type { UtMatchRecord, UtState } from '../src/v3/engine/ut/types.ts';
-import { createSquadBattleMatch, refreshSquadBattles, SQUAD_BATTLE_LEVELS, squadBattleCoins } from '../src/v3/engine/ut/utEngine.ts';
+import { battleRival, createSquadBattleMatch, refreshSquadBattles, SQUAD_BATTLE_LEVELS, squadBattleCoins } from '../src/v3/engine/ut/utEngine.ts';
 import { getOpponentScore, getUserScore } from '../src/v3/engine/liveMatch.ts';
 
 /** Partidas pagas por dia, assistidas e simuladas juntas. */
@@ -53,6 +57,8 @@ export interface SbSession {
   startedAt: number;
   /** Os cinco titulares na abertura. */
   squad?: string[];
+  /** Chance de vitória deste confronto, 0..1, calculada aqui na abertura. */
+  chance?: number | null;
 }
 
 export interface SbDailyCount { day: string; count: number; lastAt: number }
@@ -62,7 +68,7 @@ export interface SbResult { record: UtMatchRecord; lines: UtMatchLine[]; upgrade
 export interface SbReceipt extends SbResult { key: string }
 
 /** O que o Squad Battles guarda em economy_state. */
-export interface SbLedger { sbDailyCount?: SbDailyCount; activeSbSession?: SbSession | null; sbReceipts?: SbReceipt[] }
+export interface SbLedger { sbDailyCount?: SbDailyCount; activeSbSession?: SbSession | null; sbReceipts?: SbReceipt[]; sbAudit?: BattleAudit }
 
 interface Refusal { ok: false; code: string; message: string; retryInMs?: number }
 interface Paid { ok: true; state: UtState; message: string; coinsAwarded: number; result: SbResult; ledger: SbLedger }
@@ -105,20 +111,30 @@ function findBattle(state: UtState, payload: Record<string, unknown>, now: numbe
   return { ok: true, mapId, battle: { battleId, isFeatured: false, isTotw: false, difficulty: listed.difficulty } };
 }
 
+/** A chance do quinteto contra este adversário, com a mesma conta que a tela mostra antes do clique. */
+function battleChance(state: UtState, { battleId, isFeatured, isTotw, difficulty }: Battle, mapId: MapId, now: number): number | null {
+  const featured = isFeatured ? getFeaturedSquads(state, now).find((f) => f.id === battleId) : undefined;
+  const listed = isTotw ? totwBattle(battleId.slice(5)) : state.squadBattles.find((b) => b.id === battleId);
+  const rival = featured ? featuredRival(featured, FEATURED_DIFFICULTIES.find((d) => d.id === difficulty)!.level) : listed && battleRival(listed);
+  return rival ? utChance({ mapId, squad: getActiveSquad(state), context: chemistryContext(state), rival, now }) : null;
+}
+
 /** Abre a sessão de uma partida assistida. Pedir de novo a mesma partida devolve a sessão que já está aberta. */
 export function startBattleSession(state: UtState, ledger: SbLedger, payload: Record<string, unknown>, now: number): { ok: true; session: SbSession } | Refusal {
   const found = overCap(ledger, now) ?? findBattle(state, payload, now);
   if (!found.ok) return found;
+  const left = ledger.sbAudit?.left;
+  if (left) return refuse('SB_REVIEW', `Suas vitórias assistidas passaram do que seus elencos costumam conseguir. Jogue ${left} ${left > 1 ? 'simulações rápidas' : 'simulação rápida'} para voltar a assistir.`);
   const squad = activeIds(state);
   if (squad.length !== 5) return refuse('BAD_SQUAD', 'Complete o quinteto com 5 cartas.');
   const { battle, mapId } = found, open = ledger.activeSbSession;
   const same = open && now - open.startedAt < SB_SESSION_MS && open.battleId === battle.battleId && open.isFeatured === battle.isFeatured && open.difficulty === battle.difficulty
     && open.mapId === mapId && open.squad?.join() === squad.join();
-  return { ok: true, session: same ? open : { ...battle, mapId, token: randomUUID(), startedAt: now, squad } };
+  return { ok: true, session: same ? open : { ...battle, mapId, token: randomUUID(), startedAt: now, squad, chance: battleChance(state, battle, mapId, now) } };
 }
 
-/** Paga uma partida uma vez: moedas, liga, EVO, objetivos, passe e entrosamento. A mesma conta para a assistida e a simulada. */
-function pay(
+/** Paga uma partida uma vez: moedas, liga, EVO, objetivos, passe e entrosamento. A mesma conta para a assistida, a simulada e a simulação de economia. */
+export function pay(
   state: UtState, ledger: SbLedger, key: string, { battleId, isFeatured, isTotw, difficulty }: Battle,
   out: { id: string; mapId: MapId; scoreUser: number; scoreOpponent: number; lines: UtMatchLine[]; moment?: UtMoment | null; bench?: UtMatchRecord['bench'] },
   now: number, rotationAt = now,
@@ -217,7 +233,13 @@ export function recordWatchedBattle(state: UtState, ledger: SbLedger, payload: R
   // Partida que atravessou a virada da semana vale na rotação em que começou.
   const paid = pay(state, ledger, sessionKey(token), session, { id: `sb-${token}`, mapId: session.mapId as MapId, scoreUser, scoreOpponent, lines }, now, session.startedAt);
   if (!paid.ok) return paid;
-  return { ...paid, ledger: { ...paid.ledger, sbDailyCount: { ...paid.ledger.sbDailyCount!, lastAt: now }, activeSbSession: null } };
+  return {
+    ...paid,
+    ledger: {
+      ...paid.ledger, sbDailyCount: { ...paid.ledger.sbDailyCount!, lastAt: now }, activeSbSession: null,
+      sbAudit: auditWatched(ledger.sbAudit, session.chance, scoreUser > scoreOpponent),
+    },
+  };
 }
 
 /**
@@ -236,7 +258,8 @@ export async function quickBattle(state: UtState, ledger: SbLedger, key: string,
   // Só esta ação lê as fichas dos mapas do disco: se elas faltarem no deploy, o resto do clube continua de pé.
   const { MAP_METAS } = await import('./ut-maps.ts');
   const played = runUtMatch(match, MAP_METAS.get(mapId)!);
-  return pay(state, ledger, key, battle, {
+  const paid = pay(state, ledger, key, battle, {
     id: played.id, mapId, scoreUser: getUserScore(played), scoreOpponent: getOpponentScore(played), lines: linesOfMatch(played), moment: momentOf(played), ...benchOf(played),
   }, now);
+  return paid.ok && ledger.sbAudit ? { ...paid, ledger: { ...paid.ledger, sbAudit: auditQuick(ledger.sbAudit) } } : paid;
 }

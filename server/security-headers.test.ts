@@ -62,6 +62,7 @@ test('vercel.json: CSP ainda em Report-Only, estrita e com report-uri', () => {
   assert.ok((dirs.get('font-src') ?? []).includes('https://fonts.gstatic.com'));
   assert.ok((dirs.get('connect-src') ?? []).includes('blob:'), 'as texturas dos modelos 3D são lidas de blob:');
   assert.ok((dirs.get('connect-src') ?? []).includes('wss:'), 'o servidor do PvP mora em outro endereço');
+  assert.ok((dirs.get('connect-src') ?? []).includes('https://online.roadtomajor.com.br'), 'o servidor do online atende por https (docs/ONLINE-HOSPEDAGEM.md)');
   assert.ok((dirs.get('connect-src') ?? []).includes(R2_URL), 'mapas, modelos e sons vêm do R2');
   assert.ok((dirs.get('connect-src') ?? []).includes('https://pub-3ab0edd673bf468d9c1d5202f725669d.r2.dev'), 'o r2.dev do mesmo bucket segue liberado como alternativa');
   assert.ok((dirs.get('img-src') ?? []).includes('https:'), 'fotos dos jogadores vêm do bo3.gg');

@@ -63,7 +63,7 @@ export {
   averageOverall, computeUtChemistry, getUtTemplate, isIcon, MAX_CHEMISTRY, UT_CARD_CATALOG, UT_ICON_CATALOG, UT_MAJOR_MVP_CATALOG, UT_RARITIES, utMarketValue,
 } from './cards.ts';
 export {
-  AUCTION_TAX, auctionPriceRange, buyNowAuction, buyNowListing, getMarketListings, inAuction, listCardForAuction, listCardOnAuction, MAX_USER_LISTINGS, minNextBid,
+  AUCTION_TAX, auctionPriceRange, buyNowAuction, buyNowListing, getMarketListings, HOUSE_PAYS, inAuction, listCardForAuction, listCardOnAuction, MAX_USER_LISTINGS, minNextBid,
   filterMarketListings, MAX_WATCHLIST, placeAuctionBid, placeMarketBid, priceHistory, priceTrend, priceVerdict, SEAL_VALUE, toggleWatchlist, watchlistRows, resolveExpiredAuctions, tickAuctionMarket,
 } from './market.ts';
 export { evaluateSbc, getUtPack, isEvolving, openUtPack, packChanceOf, UT_PACK_CATALOG, UT_SBC_CATALOG } from './store.ts';
@@ -364,10 +364,10 @@ export interface SquadBattleLevel {
 }
 
 export const SQUAD_BATTLE_LEVELS: SquadBattleLevel[] = [
-  { difficulty: 'AMADOR', label: 'Amador', gap: -4, coins: 1_600, points: 5, multiplier: 1 },
-  { difficulty: 'PRO', label: 'Pro', gap: 0, coins: 2_800, points: 9, multiplier: 1.6 },
-  { difficulty: 'LENDARIO', label: 'Lendário', gap: 4, coins: 4_600, points: 15, multiplier: 2.4 },
-  { difficulty: 'ULTIMATE', label: 'Ultimate', gap: 8, coins: 7_500, points: 22, multiplier: 3.2 },
+  { difficulty: 'AMADOR', label: 'Amador', gap: -4, coins: 900, points: 5, multiplier: 1 },
+  { difficulty: 'PRO', label: 'Pro', gap: 0, coins: 1_300, points: 9, multiplier: 1.6 },
+  { difficulty: 'LENDARIO', label: 'Lendário', gap: 4, coins: 1_800, points: 15, multiplier: 2.4 },
+  { difficulty: 'ULTIMATE', label: 'Ultimate', gap: 8, coins: 2_400, points: 22, multiplier: 3.2 },
 ];
 
 const battleLevel = (state: UtState) => clamp(averageOverall(getActiveSquad(state)) || 73, 70, 94);

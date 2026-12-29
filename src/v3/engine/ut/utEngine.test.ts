@@ -167,7 +167,7 @@ describe('packs', () => {
       expect(value / n).toBeGreaterThan(pack.price * 0.4);
     }
     expect(UT_PACK_CATALOG.map((p) => p.price)).toEqual([7_500, 25_000, 65_000, 95_000]);
-    expect(packChanceOf(getUtPack('LENDAS_BR')!, 'LENDA')).toBeCloseTo(1 - 0.88 ** 3, 10);
+    expect(packChanceOf(getUtPack('LENDAS_BR')!, 'LENDA')).toBeCloseTo(1 - 0.93 ** 3, 10);
   });
 
   it('cobra, entrega cartas novas e repete com a mesma seed', () => {

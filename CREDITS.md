@@ -93,7 +93,9 @@ O crédito das fotos e dos escudos aparece no pé da entrada do jogo.
 
 **Não são assets abertos.** Os arquivos ficam em `public/players/`:
 
-- `webp-*.webp` e `bo3-*.webp`: retratos do [bo3.gg](https://bo3.gg);
+- `webp-*.webp` e `bo3-*.webp`: retratos do [bo3.gg](https://bo3.gg). Entraram em 29/12/2026, sem alteração do arquivo original:
+  - `bo3-proshow.webp`: [proSHOW](https://bo3.gg/players/proshow) (Rodrigo Guluzian), com a camisa de um clube anterior;
+  - `bo3-desh.webp`: [desh](https://bo3.gg/players/desh) (Emerson Henrique);
 - `drv-*.webp` (340) e `public/staff/*.webp` (32): retratos de estúdio das duas pastas de imagens de 26/12/2026, só reduzidos. Não há
   registro do autor de cada foto nem licença declarada;
 - `csm-*.webp`: 26 retratos de estúdio que já estavam no jogo em produção (`public/cards/csm/players`), da arte que o autor do

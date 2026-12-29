@@ -213,6 +213,41 @@ describe('partida assistida', () => {
     expect((await load()).economyState.featuredBattles?.points).toBe(featuredPoints(false, 9, 13, 3.2));
   }, LIMIT);
 
+  it('a abertura calcula a chance do confronto, e a marca da conta sobe com vitória improvável', async () => {
+    const ref = await watch({ battleId: featuredIds()[0], isFeatured: true, difficulty: 'MAJOR' });
+    const { chance } = (await load()).economyState.activeSbSession!;
+    expect(chance).toBeGreaterThan(0);
+    expect(chance).toBeLessThan(0.15);
+    expect(code(await act('sb-record-match', { ...ref, ...report(13, 9) }, NOW + 60_000))).toBe('OK');
+    expect((await load()).economyState.sbAudit!.mark).toBeGreaterThan(1.5);
+  }, LIMIT);
+
+  it('vitórias inventadas em sequência fecham a partida assistida, e simulações do servidor a devolvem', async () => {
+    let at = NOW, forged = 0;
+    // Só vence, sempre contra o nível mais alto, trocando de adversário e de dia para escapar do teto diário.
+    for (;; forged++) {
+      at += forged % 10 ? 120_000 : DAY;
+      await act('sb-refresh-battles', {}, at);
+      const { featuredBattles } = (await load()).economyState, battleId = featuredBattles!.squadIds.find((id) => !featuredBattles!.played[id])!;
+      const opened = await act('sb-start-match', { battleId, isFeatured: true, difficulty: 'MAJOR', mapId: 'de_nuke' }, at);
+      if (!opened.ok) {
+        expect(opened.code).toBe('SB_REVIEW');
+        break;
+      }
+      const ref = { battleId, isFeatured: true, difficulty: 'MAJOR', sessionToken: opened.sessionToken };
+      // O registro que fecha a sequência ainda paga: a recusa vem antes da próxima partida, e nunca depois de jogada.
+      expect(code(await act('sb-record-match', { ...ref, ...report(13, 9) }, at + 60_000))).toBe('OK');
+      expect(code(await act('sb-record-match', { ...ref, ...report(13, 9) }, at + 61_000))).toBe('OK');
+    }
+    expect(forged).toBeLessThanOrEqual(20);
+    const { left } = (await load()).economyState.sbAudit!;
+    for (let i = 0; i < left!; i++) {
+      expect(code(await quick((await load()).economyState.squadBattles!.find((b) => !b.result)!.id, undefined, { isFeatured: false }, at + 1000 * i))).toBe('OK');
+    }
+    const free = (await load()).economyState.squadBattles!.find((b) => !b.result)!;
+    expect(code(await act('sb-start-match', { battleId: free.id, mapId: 'de_nuke' }, at + 60_000))).toBe('OK');
+  }, LIMIT);
+
   it('partida que atravessa a virada da semana ainda paga', async () => {
     const sunday = Date.parse('2026-12-27T23:50:00Z'), monday = sunday + 20 * 60_000, totw = totwBattle(weekOf(sunday)).id;
     expect(weekOf(monday)).not.toBe(weekOf(sunday));

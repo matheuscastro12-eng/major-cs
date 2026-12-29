@@ -218,7 +218,7 @@ export const featuredPoints = (won: boolean, scoreUser: number, scoreOpponent: n
   Math.round((won ? 1_000 + (scoreUser - scoreOpponent) * 40 : 200 + scoreUser * 20) * multiplier);
 
 /** O que a vitória paga: moedas, e pontos na liga na conta de um 13 a 7. */
-export const featuredPay = (multiplier: number) => ({ coins: Math.round(1_500 * multiplier), points: featuredPoints(true, 13, 7, multiplier) });
+export const featuredPay = (multiplier: number) => ({ coins: Math.round(900 * multiplier), points: featuredPoints(true, 13, 7, multiplier) });
 
 export function finishFeaturedMatch(state: UtState, match: LiveMatchState, now = Date.now()): UtMatchResult {
   // A partida pode ter começado antes da virada da semana: vale a semana do save.

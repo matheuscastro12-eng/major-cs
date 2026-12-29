@@ -1,0 +1,7 @@
+# HTTPS automático na frente do servidor. Trocar o cabeçalho aqui, e não somar, impede o cliente de inventar o próprio IP.
+{$UT_HOST:online.roadtomajor.com.br} {
+	encode gzip
+	reverse_proxy {$UT_UPSTREAM:127.0.0.1:8787} {
+		header_up X-Forwarded-For {remote_host}
+	}
+}

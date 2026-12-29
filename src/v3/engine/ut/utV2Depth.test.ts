@@ -82,7 +82,7 @@ describe('Squad Battles', () => {
     const s = club();
     const [first, second] = s.squadBattles;
     const hard = U.setSquadBattleDifficulty(s, first.id, 'ULTIMATE').state;
-    expect(hard.squadBattles[0]).toMatchObject({ id: first.id, clubName: first.clubName, difficulty: 'ULTIMATE', rewardCoins: 7_500 });
+    expect(hard.squadBattles[0]).toMatchObject({ id: first.id, clubName: first.clubName, difficulty: 'ULTIMATE', rewardCoins: 2_400 });
     expect(hard.squadBattles[0].avgOverall).toBeGreaterThan(first.avgOverall);
     expect(hard.squadBattles[1]).toBe(second);
     expect(U.setSquadBattleDifficulty(s, null, 'PRO').state.squadBattles.every((b) => b.difficulty === 'PRO')).toBe(true);

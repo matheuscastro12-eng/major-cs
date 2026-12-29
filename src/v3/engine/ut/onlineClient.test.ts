@@ -1,7 +1,7 @@
 // O que o cliente do PvP mostra, e quando: a rede entrega como quer, a tela recebe tudo na ordem e no compasso do round.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LiveMatchState, LiveUnit } from '../../types.ts';
-import { createUtOnlineClient } from './onlineClient.ts';
+import { createUtOnlineClient, isWsUrl } from './onlineClient.ts';
 import type { OnlineCallbacks } from './onlineClient.ts';
 import { PACKET_MS, ROOM_MS } from './pacer.ts';
 import { PROTOCOL } from './protocol.ts';
@@ -53,6 +53,10 @@ const JOINED = { type: 'ROOM_JOINED', protocol: PROTOCOL, roomCode: 'ABCDEF', to
 /** Um pedaço de 0,4 s de jogo a 2x, e quanto depois de chegar o primeiro estado aparece: um pedaço e a folga da tela. */
 const SPAN = PACKET_MS;
 const FIRST = PACKET_MS + ROOM_MS;
+
+it('só um endereço ws(s) é o servidor de WebSocket: http(s) é o online por perguntas', () => {
+  expect(['wss://a.exemplo', 'ws://localhost:1', 'https://a.exemplo/api/ut-online', '/api/ut-online', null].map(isWsUrl)).toEqual([true, true, false, false, false]);
+});
 
 describe('a tela do PvP', () => {
   let log: [what: string, at: number, info?: unknown][] = [];

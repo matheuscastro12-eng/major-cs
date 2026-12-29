@@ -158,14 +158,33 @@ export interface CreateOnlineOptions {
   enforceWeekendWindow?: boolean;
   /** Em produção (api/ut-online.ts), exige conta autenticada + clube autoritativo nas filas ranqueadas. */
   requireAuthForRanked?: boolean;
+  /** Teto de salas abertas ao mesmo tempo. */
+  maxRooms?: number;
+  /** Servidor ligado o tempo todo (scripts/ut-online-server.ts): salas e fila moram neste processo, e o banco só vê conta e resultado. */
+  memory?: OnlineMemory;
 }
 
-export function createOnline({ sql, options: custom, clock, enforceWeekendWindow = true, requireAuthForRanked = false }: CreateOnlineOptions) {
+/** Como este processo divide as salas com os outros. Sozinho, não precisa de nada. */
+export interface OnlineMemory {
+  /** A sala deste código é daqui? */
+  owns?: (code: string) => boolean;
+  /** Entrega uma sala pareada aqui ao processo que é dono do código. */
+  hand?: (code: string, state: string) => Promise<void>;
+}
+/** Um lugar na fila guardada na memória. */
+interface Waiting { conn: string; club: VerifiedClub; delta: boolean; heard: number; queueMode: UtQueueMode; email: string | null; matchForm: number; since: number; seen: number; room: string | null; pairing?: boolean }
+/** Sala encerrada continua respondendo por este tempo a quem ainda não leu o fim. */
+const CLOSED_KEPT_MS = 60_000;
+
+export function createOnline({ sql, options: custom, clock, enforceWeekendWindow = true, requireAuthForRanked = false, maxRooms = MAX_ROOMS, memory }: CreateOnlineOptions) {
   const options: RoomOptions = { ...ROOM_DEFAULTS, ...custom };
   /** Uma instância quente não desempacota a mesma sala duas vezes quando a versão não mudou. */
   const cache = new Map<string, { version: number; table: Table }>();
   /** Pedidos para a mesma sala nesta instância esperam em fila, para não brigarem no banco. */
   const busy = new Map<string, Promise<unknown>>();
+  const shelf = new Map<string, Table>();
+  const line = new Map<string, Waiting>();
+  const time = (): number => clock?.() ?? Date.now();
   let lastRoomCleanupAt = 0;
   let lastQueueCleanupAt = 0;
 
@@ -223,6 +242,10 @@ export function createOnline({ sql, options: custom, clock, enforceWeekendWindow
         { email: s0.email ?? null, score: s0.result.scoreYou, won: s0.result.won, eloDelta: s0.result.eloDelta, coins: s0.result.coins, points: s0.result.points },
         { email: s1.email ?? null, score: s1.result.scoreYou, won: s1.result.won, eloDelta: s1.result.eloDelta, coins: s1.result.coins, points: s1.result.points },
       ],
+    }).catch((error: unknown) => {
+      // Banco fora por um instante: na memória a sala continua viva, e a próxima pergunta tenta gravar de novo.
+      room.recorded = false;
+      throw error;
     });
     for (let i = 0; i < 2; i++) {
       const upd = updates[i];
@@ -240,6 +263,7 @@ export function createOnline({ sql, options: custom, clock, enforceWeekendWindow
 
   /** Lê a sala, deixa act mexer nela e grava. Se outra instância gravou antes, tudo recomeça da versão nova. */
   const withRoom = <T>(code: string, act: (table: Table, now: number) => Promise<{ save: boolean; value: T }> | { save: boolean; value: T }): Promise<T> => inLine(code, async () => {
+    if (memory) return (await act(shelf.get(code) ?? refuse('ROOM_NOT_FOUND', NO_ROOM), time())).value;
     for (let tries = 0; tries < MAX_TRIES; tries++) {
       const known = cache.get(code);
       const [row] = await sql`
@@ -334,8 +358,29 @@ export function createOnline({ sql, options: custom, clock, enforceWeekendWindow
     return box;
   }
 
+  /** Tira da memória as salas acabadas, as abandonadas e quem largou a fila. */
+  function sweep(): void {
+    const now = time();
+    if (now - lastRoomCleanupAt < CLEANUP_EVERY_MS) return;
+    lastRoomCleanupAt = now;
+    for (const [code, { room, clockAt }] of shelf) if (now - clockAt > (room.closed ? CLOSED_KEPT_MS : DEAD_MS)) shelf.delete(code);
+    for (const [conn, { seen }] of line) if (now - seen > 120_000) line.delete(conn);
+  }
+
   /** Abre uma sala nova com quem fill sentar nela. Limpeza periódica no máximo 1x/30s para economizar Postgres. */
-  async function open(fill: (table: Table, now: number) => void): Promise<string> {
+  async function open(fill: (table: Table, now: number) => void, anywhere = false): Promise<string> {
+    if (memory) {
+      sweep();
+      if (shelf.size >= maxRooms) refuse('SERVER_FULL', 'Servidor cheio. Tente de novo em instantes.');
+      const mine = memory.owns ?? (() => true);
+      let code: string;
+      do code = roomCode(randomInt); while (shelf.has(code) || (!anywhere && !mine(code)));
+      const at = time(), table: Table = { room: new Room(code, options), clockAt: at, mail: new Map() };
+      fill(table, at);
+      if (mine(code)) shelf.set(code, table);
+      else await memory.hand!(code, packTable(table));
+      return code;
+    }
     const wall = Date.now();
     const shouldClean = wall - lastRoomCleanupAt >= CLEANUP_EVERY_MS;
     if (shouldClean) lastRoomCleanupAt = wall;
@@ -347,7 +392,7 @@ export function createOnline({ sql, options: custom, clock, enforceWeekendWindow
       : await sql`
           SELECT (extract(epoch FROM clock_timestamp()) * 1000)::float8 AS now,
                  (SELECT count(*) FROM rtm_ult_rooms WHERE updated_at > now() - interval '1 minute')::int AS rooms`;
-    if (Number(rooms) >= MAX_ROOMS) refuse('SERVER_FULL', 'Servidor cheio. Tente de novo em instantes.');
+    if (Number(rooms) >= maxRooms) refuse('SERVER_FULL', 'Servidor cheio. Tente de novo em instantes.');
     for (;;) {
       const code = roomCode(randomInt), at = clock?.() ?? Number(now);
       const table: Table = { room: new Room(code, options), clockAt: at, mail: new Map() };
@@ -378,7 +423,7 @@ export function createOnline({ sql, options: custom, clock, enforceWeekendWindow
     if (!resolved.ok) return refuse(resolved.code, resolved.message);
     const { club, email, matchForm } = resolved;
 
-    const rate = await rateLimitHit(sql, [{ key: `ut-online:ip:${ip}`, ...ENTRY_RATE }]);
+    const rate = await rateLimitHit(memory ? null : sql, [{ key: `ut-online:ip:${ip}`, ...ENTRY_RATE }]);
     if (rate.limited) refuse('RATE_LIMIT', 'Muitas entradas seguidas. Espere um minuto.');
     const { conn } = request, delta = message.delta === true;
     if (message.type === 'JOIN_QUEUE') return joinQueue(club, delta, n, conn, queueMode, email, matchForm);
@@ -437,6 +482,12 @@ export function createOnline({ sql, options: custom, clock, enforceWeekendWindow
     email: string | null,
     matchForm: number,
   ): Promise<OnlineReply> {
+    if (memory) {
+      const now = time();
+      sweep();
+      line.set(conn, { conn, club: verifiedClub, delta, heard, queueMode, email, matchForm, since: now, seen: now, room: null });
+      return { heard, out: [[1, { type: 'QUEUED', position: 1 }]], pollMs: 1100 };
+    }
     const { profile, squad, coachId } = verifiedClub;
     const { clubName, clubTag, elo, division } = profile;
     const envelope: QueuedEnvelope = {
@@ -501,8 +552,62 @@ export function createOnline({ sql, options: custom, clock, enforceWeekendWindow
     };
   }
 
+  type Queued = Pick<Waiting, 'conn' | 'club' | 'delta' | 'heard' | 'queueMode' | 'email' | 'matchForm'> & { waited: number };
+  /** O melhor adversário da mesma fila que já pode jogar com este. */
+  function matchFor(mine: Queued, others: Queued[]): Queued | undefined {
+    const gap = (q: Queued) => (mine.queueMode === 'rivals' ? eloGap(mine.club.profile, q.club.profile) : Math.abs(mine.matchForm - q.matchForm));
+    return others.filter((q) => {
+      if (!q.club || q.queueMode !== mine.queueMode) return false;
+      // Evita parear a mesma conta contra ela mesma em duas abas.
+      if (mine.email && q.email && mine.email === q.email) return false;
+      const waited = Math.max(mine.waited, q.waited);
+      if (mine.queueMode === 'weekend') return canMeetWeekend(mine.matchForm, q.matchForm, waited);
+      if (mine.queueMode === 'draft') return canMeetDraft(mine.matchForm, q.matchForm, waited);
+      return canMeet(mine.club.profile, q.club.profile, waited);
+    }).sort((a, b) => gap(a) - gap(b))[0];
+  }
+  /** A sala dos dois. O correio dela continua a contagem de quem já ouviu a fila. */
+  const pairUp = (mine: Queued, rival: Queued) => (table: Table, now: number): void => {
+    // A fila é a única ranked.
+    table.room.friendly = false;
+    table.room.queueMode = mine.queueMode;
+    for (const q of [mine, rival]) sit(table, q.conn, now, q.heard, q.club, q.delta, q.email).next = 10;
+    table.room.start();
+  };
+
+  /** A mesma espera, com a fila na memória. */
+  async function waitHere(request: OnlineRequest): Promise<OnlineReply> {
+    const { conn, send, bye } = request, heard = send.at(-1)?.[0] ?? 0, me = line.get(conn), now = time();
+    if (bye || send.some(([, m]) => m.type === 'LEAVE_QUEUE')) {
+      line.delete(conn);
+      return { heard, out: [[2, { type: 'QUEUE_LEFT' }]], closed: true };
+    }
+    if (!me) return { heard, out: [], closed: true };
+    // A sala pode ser de outro processo: a próxima pergunta já vai com o código dela.
+    const go = (code: string): Promise<OnlineReply> | OnlineReply => (shelf.has(code) ? visit(code, { ...request, send: [], ack: 0 }) : { heard, out: [], room: code, pollMs: 400 });
+    me.seen = now;
+    if (me.room) return go(me.room);
+    if (now - me.since >= QUEUE_TIMEOUT_MS) {
+      line.delete(conn);
+      return { heard, out: [[2, { type: 'QUEUE_TIMEOUT' }]], closed: true };
+    }
+    const here = (q: Waiting): Queued => ({ ...q, waited: now - q.since });
+    const found = matchFor(here(me), [...line.values()].filter((q) => q !== me && !q.room && !q.pairing && now - q.seen < QUEUE_AWAY_SEC * 1000).map(here));
+    const rival = found && line.get(found.conn);
+    if (!rival || me.pairing) return { heard, out: [], pollMs: 1100 };
+    // Enquanto a sala vai para o processo dela, nenhum dos dois é pareado de novo.
+    me.pairing = rival.pairing = true;
+    try {
+      me.room = rival.room = await open(pairUp(here(me), here(rival)), true);
+    } finally {
+      me.pairing = rival.pairing = false;
+    }
+    return go(me.room);
+  }
+
   /** Quem está na fila pergunta, e é a pergunta que procura o par. */
   async function wait(request: OnlineRequest): Promise<OnlineReply> {
+    if (memory) return waitHere(request);
     const { conn } = request;
     if (request.bye || request.send.some(([, m]) => m.type === 'LEAVE_QUEUE')) {
       await sql`DELETE FROM rtm_ult_queue WHERE conn = ${conn}`;
@@ -543,35 +648,10 @@ export function createOnline({ sql, options: custom, clock, enforceWeekendWindow
          ORDER BY since LIMIT 60`;
     }
 
-    const candidates = others
-      .map(decodeQueued)
-      .filter((q) => {
-        if (!q.club || q.queueMode !== mine.queueMode) return false;
-        // Evita parear a mesma conta contra ela mesma em duas abas.
-        if (mine.email && q.email && mine.email === q.email) return false;
-        const waited = Math.max(mine.waited, q.waited);
-        if (mine.queueMode === 'weekend') return canMeetWeekend(mine.matchForm, q.matchForm, waited);
-        if (mine.queueMode === 'draft') return canMeetDraft(mine.matchForm, q.matchForm, waited);
-        return canMeet(mine.club.profile, q.club.profile, waited);
-      })
-      .sort((a, b) => {
-        if (mine.queueMode === 'weekend' || mine.queueMode === 'draft') {
-          return Math.abs(mine.matchForm - a.matchForm) - Math.abs(mine.matchForm - b.matchForm);
-        }
-        return eloGap(mine.club.profile, a.club.profile) - eloGap(mine.club.profile, b.club.profile);
-      });
-
-    const [rival] = candidates;
+    const rival = matchFor(mine, others.map(decodeQueued));
     if (!rival) return { heard, out: [], pollMs: 1100 };
     // A sala nasce antes de alguém ser levado a ela. Se um dos dois já foi pareado por outro pedido, ela não serve para nada.
-    const code = await open((table, now) => {
-      // A fila é a única ranked.
-      table.room.friendly = false;
-      table.room.queueMode = mine.queueMode;
-      // O correio da sala continua a contagem de quem já ouviu a fila.
-      for (const q of [mine, rival]) sit(table, q.conn, now, q.heard, q.club, q.delta, q.email).next = 10;
-      table.room.start();
-    });
+    const code = await open(pairUp(mine, rival));
     const pair = [conn, rival.conn];
     const taken = await sql`
       WITH pair AS (SELECT conn FROM rtm_ult_queue WHERE conn = ANY(${pair}::text[]) AND room_code IS NULL ORDER BY conn FOR UPDATE)
@@ -599,5 +679,12 @@ export function createOnline({ sql, options: custom, clock, enforceWeekendWindow
       throw error;
     }
   }
-  return { ask };
+  return {
+    ask,
+    /** Só com as salas na memória: recebe uma sala pareada em outro processo. */
+    adopt: (code: string, state: string): void => void shelf.set(code, unpackTable(state, options)),
+    counts: () => ({ rooms: [...shelf.values()].filter(({ room }) => !room.closed).length, playing: [...shelf.values()].filter(({ room }) => room.playing).length, queue: [...line.values()].filter((q) => !q.room).length }),
+    /** Desligando: avisa quem está jogando. Partida interrompida não conta para ninguém. */
+    closeAll: (): void => { for (const { room } of shelf.values()) room.close(); },
+  };
 }

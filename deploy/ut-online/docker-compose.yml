@@ -1,0 +1,30 @@
+# Online do Road to Ultimate com HTTPS automático. Na raiz do repositório:
+#   docker compose -f deploy/ut-online/docker-compose.yml up -d --build
+# O DATABASE_URL vem de deploy/ut-online/.env, que nunca entra no repositório.
+services:
+  online:
+    build:
+      context: ../..
+      dockerfile: deploy/ut-online/Dockerfile
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 10s
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-}
+      UT_WORKERS: ${UT_WORKERS:-2}
+      UT_MAX_ROOMS: ${UT_MAX_ROOMS:-100}
+      UT_ORIGINS: ${UT_ORIGINS:-https://roadtomajor.com.br,https://www.roadtomajor.com.br}
+      UT_TRUST_PROXY: "1"
+    expose: ["8787"]
+    logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on: { online: { condition: service_healthy } }
+    ports: ["80:80", "443:443"]
+    environment:
+      UT_HOST: ${UT_HOST:-online.roadtomajor.com.br}
+      UT_UPSTREAM: online:8787
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "caddy_data:/data"]
+volumes:
+  caddy_data:

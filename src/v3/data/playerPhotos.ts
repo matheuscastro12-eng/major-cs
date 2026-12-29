@@ -5,7 +5,7 @@ import liquipediaLocal from "./liquipediaLocal.ts";
 import focus from "./photoFocus.json" with { type: "json" };
 
 /** Recortes do bo3.gg guardados pelo nick: não têm endereço em bo3-photos.json, ou o endereço de lá já não responde. */
-const bo3Local = byNick("bo3", "ax1le destiny freq gbb lash nafany pepe tomate xureba");
+const bo3Local = byNick("bo3", "ax1le desh destiny freq gbb lash nafany pepe proshow tomate xureba");
 /** Fotos de evento do Wikimedia Commons, com licença livre (autores em CREDITS.md). */
 const commonsLocal = byNick("cc", "adren dev1ce stewie2k");
 const cached = new Set(

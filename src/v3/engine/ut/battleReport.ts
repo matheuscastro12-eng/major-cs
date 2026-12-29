@@ -4,8 +4,9 @@
 // refaz (com o mundo 3D são 4 a 6 s de processador e 300 a 465 MB por partida). O que ele garante é que o resumo descreve uma
 // partida que as regras permitem: rounds em ordem, lado certo em cada um, motivo que combina com quem venceu, mapa que só
 // acaba no último, prorrogação, metades sem eco, baixas e estatísticas que fecham com os rounds, e tempo de sobra para ela
-// ter acontecido. Um resumo inventado, mas perfeitamente coerente, ainda passa; o que ele rende é limitado pela sessão de
-// uso único, por um resultado por adversário e pelo teto diário (server/ut-battles.ts).
+// ter acontecido. Um resumo inventado, mas perfeitamente coerente, passa por esta conferência, e quem o alcança é a sequência:
+// battleAudit.ts compara as vitórias da conta com a chance que o servidor calculou em cada abertura. O que uma partida rende
+// segue limitado pela sessão de uso único, por um resultado por adversário e pelo teto diário (server/ut-battles.ts).
 // A simulação rápida não usa nada disto: ela roda inteira no servidor.
 import type { LiveMatchState, RoundEndReason, Side } from '../../types.ts';
 import { isMapOver, opensHalf, swapsBy } from '../overtime.ts';

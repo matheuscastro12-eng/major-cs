@@ -153,7 +153,20 @@ function Game() {
     battleSquad = battleAt && u ? U.getActiveSquad(u).map((c) => c.id).join(",") : "";
   useEffect(() => {
     const battle = battleAt && squadBattleOf(battleAt);
-    if (battle && battleMap && isUtAuthenticated()) void syncUtClubStartSquadBattle({ ...battle, mapId: battleMap, activeSquad: battleSquad.split(",") });
+    if (!battle || !battleMap || !isUtAuthenticated()) return;
+    void syncUtClubStartSquadBattle({ ...battle, mapId: battleMap, activeSquad: battleSquad.split(",") }).then((res) => {
+      // Conta em revisão não assiste: melhor dizer antes da partida do que recusar o resultado depois dela.
+      if (!res || res.ok || res.code !== "SB_REVIEW") return;
+      const { error } = res;
+      go(utHome(battleAt!), () => {
+        ut((cur) => {
+          if (cur?.liveMatch?.id !== battleAt) return cur;
+          const state = { ...cur, liveMatch: null };
+          utDone({ before: cur, result: { state, ok: false, message: error, record: null, upgrades: [] } });
+          return state;
+        });
+      });
+    });
   }, [battleAt, battleMap, battleSquad]);
   // De onde a pessoa foi entrar na conta: é para lá que ela volta.
   const carded = useCard((c) => c.from),

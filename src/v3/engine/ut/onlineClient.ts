@@ -127,8 +127,10 @@ const configuredUrl = (): string | null => {
   const url: unknown = import.meta.env?.VITE_UT_SERVER_URL;
   return typeof url === 'string' && url ? url : null;
 };
+/** A Arena assíncrona só existe no servidor de WebSocket. Um endereço http(s) é o online por perguntas (docs/ONLINE-HOSPEDAGEM.md). */
+export const isWsUrl = (url: string | null): boolean => url !== null && /^wss?:/i.test(url);
 /** Onde a partida ao vivo é jogada: o servidor próprio, se houver um configurado, ou a função do próprio site. */
-export const hasUtWsServer = (): boolean => configuredUrl() !== null;
+export const hasUtWsServer = (): boolean => isWsUrl(configuredUrl());
 export const utServerUrl = (): string => configuredUrl() ?? '/api/ut-online';
 export function defaultUtServerUrl(): string {
   const configured = configuredUrl();

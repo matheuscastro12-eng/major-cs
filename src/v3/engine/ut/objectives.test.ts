@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { dropBrokenFields } from './hydrate.ts';
 import { recordMatch } from './club.ts';
 import * as U from './utEngine.ts';
@@ -15,6 +15,10 @@ import kk from '../../i18n/locales/kk.ts';
 
 const DAY_1 = Date.UTC(2026, 11, 28, 14, 0, 0);
 const DAY_2 = Date.UTC(2026, 11, 29, 14, 0, 0);
+
+// Trocar o técnico ou o quinteto conta no dia do relógio: sem fixá-lo, os objetivos do dia só batiam em 28/12/2026.
+beforeEach(() => { vi.useFakeTimers({ now: DAY_1, toFake: ['Date'] }); });
+afterEach(() => { vi.useRealTimers(); });
 const NEXT_WEEK = Date.UTC(2027, 0, 5, 14, 0, 0);
 
 const newClub = (seed = 11) => U.createUtState({ clubName: 'Brasa', clubTag: 'BRS', seed });

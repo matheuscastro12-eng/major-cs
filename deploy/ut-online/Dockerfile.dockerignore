@@ -1,0 +1,17 @@
+*
+!deploy/ut-online/package.json
+!server/**
+!src/**
+!scripts/ut-online-server.ts
+!public/maps3d/de_*_meta.json
+!public/maps3d/de_*_engine.bin
+!public/maps3d/de_ancient.bin
+!public/maps3d/de_anubis.bin
+!public/maps3d/de_dust2.bin
+!public/maps3d/de_inferno.bin
+!public/maps3d/de_mirage.bin
+!public/maps3d/de_nuke.bin
+!public/maps3d/de_train.bin
+**/*.test.ts
+**/*.test.tsx
+**/*.testkit.ts

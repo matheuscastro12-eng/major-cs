@@ -270,6 +270,7 @@ export function utStateToClubPatch(
     sbDailyCount: prevEco.sbDailyCount,
     activeSbSession: prevEco.activeSbSession,
     sbReceipts: prevEco.sbReceipts,
+    sbAudit: prevEco.sbAudit,
     ...extra?.ledger,
   };
 

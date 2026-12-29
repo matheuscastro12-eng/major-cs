@@ -273,6 +273,18 @@ export function eloDelta(mine: number, theirs: number, won: boolean): number {
   return won ? Math.max(1, delta) : Math.min(-1, delta);
 }
 
+/** Vitória numa partida ranked jogada até o fim. */
+export const ONLINE_WIN_COINS = 2_500;
+
+/**
+ * Moedas de uma partida ranked. Perder jogando paga por round vencido, e desistir não paga nada. Se o rival desistiu, a vitória
+ * paga pelos rounds jogados, até o prêmio inteiro em 13: sair no veto não pode virar uma conta alimentando outra.
+ */
+export function onlineCoins(won: boolean, forfeit: boolean, scoreYou: number, scoreOpponent: number): number {
+  if (!won) return forfeit ? 0 : 600 + scoreYou * 70;
+  return forfeit ? Math.round((ONLINE_WIN_COINS * Math.min(1, (scoreYou + scoreOpponent) / 13)) / 10) * 10 : ONLINE_WIN_COINS;
+}
+
 /** Resultado para quem é o USER de view. forfeit: alguém abandonou, e o placar é o do momento. */
 export function buildOnlineResult(
   matchId: string,
@@ -285,7 +297,7 @@ export function buildOnlineResult(
   friendly = false,
   queueMode: UtQueueMode = 'rivals',
 ): OnlineMatchResult {
-  const scoreYou = view ? getUserScore(view) : 0;
+  const scoreYou = view ? getUserScore(view) : 0, scoreOpponent = view ? getOpponentScore(view) : 0;
   const unranked = practice || friendly;
   const isRivals = !unranked && queueMode === 'rivals';
   return {
@@ -294,15 +306,15 @@ export function buildOnlineResult(
     forfeit,
     mapId: view?.mapId ?? null,
     scoreYou,
-    scoreOpponent: view ? getOpponentScore(view) : 0,
+    scoreOpponent,
     opponent,
     eloDelta: isRivals ? eloDelta(me.elo, opponent.elo, won) : 0,
     ...(practice && { practice: true }),
     ...(friendly && { friendly: true }),
     ranked: !unranked,
     ...(!unranked && { queueMode }),
-    // Desistir não paga nada; perder jogando paga por round vencido. Amistoso e treino não pagam moedas.
-    coins: unranked ? 0 : won ? 3500 : forfeit ? 0 : 900 + scoreYou * 90,
+    // Amistoso e treino não pagam moedas.
+    coins: unranked ? 0 : onlineCoins(won, forfeit, scoreYou, scoreOpponent),
     points: isRivals ? (won ? 30 : -12) : 0,
     summary: view && !forfeit ? computeHltvPostMatchSummary(view) : null,
     // O registro do round fica no servidor: a tela já o recebeu ao vivo.

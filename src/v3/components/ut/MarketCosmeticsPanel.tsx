@@ -371,11 +371,12 @@ function Watchlist({ s, run, onSync }: { s: U.UtState; run: Run; onSync?: (club:
 function SellForm({ s, run, c, onSync }: { s: U.UtState; run: Run; c: U.UtCard; onSync?: (club: ServerClubSnapshot) => void }) {
   const { t } = useI18n(),
     { min, max } = U.auctionPriceRange(c),
-    history = U.priceHistory(s, c),
+    // Na venda, o gráfico e o aviso de preço falam do que os compradores pagam, e não do preço de compra.
+    history = U.priceHistory(s, c).filter((p) => p.label.startsWith("D-")).map((p) => ({ ...p, price: Math.round((p.price * U.HOUSE_PAYS) / 50) * 50 })),
     seals = U.sealsOf(c).length,
     { average } = U.priceTrend(history),
     [buy, setBuy] = useState(
-      Math.min(max, Math.max(min + 1, average || max)),
+      Math.min(max, Math.max(min + 50, Math.round(average / 50) * 50 || max)),
     ),
     [start, setStart] = useState(min);
   return (

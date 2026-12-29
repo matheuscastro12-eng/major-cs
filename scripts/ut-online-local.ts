@@ -6,6 +6,7 @@
 // dele fala com o PGlite deste processo, e o endereço abaixo não existe.
 import { existsSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+import type { IncomingHttpHeaders } from 'node:http';
 import { registerHooks } from 'node:module';
 import type { AddressInfo } from 'node:net';
 import { fileURLToPath } from 'node:url';
@@ -32,7 +33,10 @@ const MAX_BODY = 64 * 1024;
 
 const { db, close } = await openDb();
 for (const name of MIGRATIONS) await db.exec(readFileSync(new URL(`./migrations/${name}.sql`, import.meta.url), 'utf8'));
-const { ask } = createOnline({ sql: neon('postgresql://local:local@local.neon.tech/local') as unknown as Parameters<typeof createOnline>[0]['sql'] });
+const { ask } = createOnline({
+  sql: neon('postgresql://local:local@local.neon.tech/local') as unknown as Parameters<typeof createOnline>[0]['sql'],
+  ...(process.env.UT_MAX_ROOMS && { maxRooms: Number(process.env.UT_MAX_ROOMS) }),
+});
 const startedAt = Date.now();
 
 async function health() {
@@ -42,7 +46,10 @@ async function health() {
   return { ok: true, storage: 'PGLITE', ...counts, uptimeSec: Math.round((Date.now() - startedAt) / 1000), rssMb: Math.round(process.memoryUsage().rss / 2 ** 20) };
 }
 
-async function answer(req: AsyncIterable<Buffer> & { method?: string; url?: string }): Promise<{ status: number; reply: unknown }> {
+/** Atrás de um proxy (e no teste de carga), cada jogador tem o IP que ele informa. */
+const ipOf = (headers: IncomingHttpHeaders): string => (process.env.UT_TRUST_PROXY === '1' && String(headers['x-forwarded-for'] ?? '').split(',').at(-1)!.trim()) || 'local';
+
+async function answer(req: AsyncIterable<Buffer> & { method?: string; url?: string; headers: IncomingHttpHeaders }): Promise<{ status: number; reply: unknown }> {
   const path = req.url?.split('?')[0];
   if (path === '/health') return req.method === 'GET' ? { status: 200, reply: await health() } : { status: 405, reply: { error: 'method not allowed' } };
   if (path !== '/api/ut-online') return { status: 404, reply: { error: 'not found' } };
@@ -60,7 +67,7 @@ async function answer(req: AsyncIterable<Buffer> & { method?: string; url?: stri
   } catch {
     return { status: 400, reply: { error: 'invalid json' } };
   }
-  return ask(body, 'local');
+  return ask(body, ipOf(req.headers));
 }
 
 const server = createServer(async (req, res) => {
