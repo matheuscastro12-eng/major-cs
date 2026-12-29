@@ -97,6 +97,8 @@ export interface SceneProps {
   onClimax?: () => void;
   /** Silhueta dos jogadores através da parede. */
   xray?: boolean;
+  /** O X-Ray mostra também os adversários. Sem isto, só o próprio time. */
+  xrayRivals?: boolean;
   /** Foto do jogador para o cartão ao lado do boneco. Sem foto, entra a inicial. */
   photoOf?: (nick: string) => string | undefined;
   /** Ordem da última chamada, por índice do jogador, para o cartão dele. */
@@ -1017,7 +1019,7 @@ export async function createMatchScene(
   }
 
   function syncActors(m: LiveMatchState, dt: number, aerial: boolean, hidePov: boolean): void {
-    const xray = getProps().xray ?? false;
+    const { xray = false, xrayRivals = false } = getProps();
     // O olho do ator observado: a câmera ainda não andou neste quadro.
     const lens = hidePov && actors[povIndex] ? eyeOf(povIndex) : null;
     // Em 2x ou 4x a passada acelera junto: o tempo do corpo é o do registro.
@@ -1049,8 +1051,8 @@ export async function createMatchScene(
         if (arriving) for (let t = 0; t < FALLEN_SECONDS; t += 0.05) a.rig.update(0.05, 0, a.pitch, false);
       }
       a.alive = unit.alive;
-      // Através da parede só se vê o próprio time. No replay o round já acabou, e valem os dez.
-      a.rig.setXray(xray && unit.alive && (i < 5 || clip !== null) && !(hidePov && i === povIndex));
+      // Através da parede só se vê o próprio time, a não ser que a pessoa peça os dois. No replay o round já acabou, e valem os dez.
+      a.rig.setXray(xray && unit.alive && (i < 5 || xrayRivals || clip !== null) && !(hidePov && i === povIndex));
       // Passo de lado também mexe as pernas, mesmo sem avançar no corredor.
       const pace = onTape ? a.pace : Math.max(a.pace, Math.abs(a.strafe) * RUN_SPEED);
       a.owed += lived;
@@ -1730,7 +1732,7 @@ export async function createMatchScene(
   }
 
   /** De cima, todos os nomes e os bombsites. De perto, nome e vida de quem o X-Ray mostra; sem ele, só na câmera de canto. */
-  function syncLabels(above: boolean, xray: boolean): void {
+  function syncLabels(above: boolean, xray: boolean, rivals: boolean): void {
     const on = above || xray || cinematic;
     overlay.style.display = on ? '' : 'none';
     if (!on) return;
@@ -1747,11 +1749,11 @@ export async function createMatchScene(
       let y = ((1 - p.y) * height) / 2;
       const own = firstPerson && player && anchor === actors[povIndex].at;
       const inside = visible() && (player || above) && !own && Math.abs(p.z) < 1 && x > 30 && x < width - 30 && y > 20 && y < height;
-      if (inside && beside && label.rival && !clip && ++label.due >= SIGHT_FRAMES) {
+      if (inside && beside && label.rival && !clip && !rivals && ++label.due >= SIGHT_FRAMES) {
         label.due = 0;
         label.clear = !wallBetween(camera.position, head.copy(anchor).setY(anchor.y + (1.6 - crouch * CROUCH_DROP_M) * metre));
       }
-      const show = inside && (!beside || !label.rival || clip !== null || label.clear);
+      const show = inside && (!beside || !label.rival || rivals || clip !== null || label.clear);
       el.style.display = show ? '' : 'none';
       if (!show) continue;
       if (!beside) {
@@ -2063,7 +2065,7 @@ export async function createMatchScene(
       canvas.toBlob(photo, 'image/png');
       photo = null;
     }
-    syncLabels(aerialView && blend > 0.6, props.xray ?? false);
+    syncLabels(aerialView && blend > 0.6, props.xray ?? false, (props.xray && props.xrayRivals) ?? false);
 
     if (clip && clipTime > clip.frames[clip.frames.length - 1].t + REPLAY_TAIL_SECONDS) props.onReplayEnd?.();
     if (released) void askStickers(1)();

@@ -658,6 +658,7 @@
 }
 @media (max-width: 1240px) {
   .gotv-bar :is(.gotv-wide, .gotv-screen, hr),
+  .gotv-bar .gotv-xray-who,
   .gotv-menu summary span { display: none; }
   .gotv-bar :is(.gotv-slim, .gotv-screen-menu),
   .gotv-menu summary svg { display: grid; }
