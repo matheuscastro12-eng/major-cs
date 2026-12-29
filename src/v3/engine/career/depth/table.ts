@@ -1,5 +1,5 @@
 // A mesa de negociação: três propostas por lado, o preço e mais uma coisa de cada vez. O outro lado tem limite, jeito, paciência e memória.
-import { FREE_AGENT_CLUB_ID, marketSalaryK } from '../../../data/realTeams.ts';
+import { FREE_AGENT_CLUB_ID, marketSalaryK, worthK } from '../../../data/realTeams.ts';
 import type { RealClub, RealPlayer } from '../../../data/realTeams.ts';
 import { clamp, formatMoneyK } from '../../career.ts';
 import { isStar } from '../../hltv/tale.ts';
@@ -79,7 +79,7 @@ function clubWorth(state: FmCareerState, player: RealPlayer, terms: ClubTerms, t
   return {
     cashK: terms.cashK, laterK: terms.laterK * weight.laterK, swapId: swap ? saleValueK(state, swap) * 0.85 * weight.swapId * fits : 0,
     goalBonusK: terms.goalBonusK * majorChance(state) * weight.goalBonusK,
-    sellOnPct: (terms.sellOnPct / 100) * player.buyoutK * resaleShareOf(player.age) * weight.sellOnPct,
+    sellOnPct: (terms.sellOnPct / 100) * worthK(player) * resaleShareOf(player.age) * weight.sellOnPct,
   };
 }
 

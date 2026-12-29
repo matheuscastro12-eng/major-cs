@@ -489,6 +489,7 @@ export interface FmQuickMatch {
   mvpId: string;
   /** Um caractere por round, U para o clube e O para o adversário. */
   rounds: string;
+  start?: 'CT';
   /** Só na partida ao vivo: como cada round acabou, na mesma ordem. */
   reasons?: RoundEndReason[];
   lines: (HltvStatLine & { nick: string; mine: boolean })[];
@@ -496,7 +497,7 @@ export interface FmQuickMatch {
   /** Só na vitória de zebra: quanto a diretoria e a torcida subiram, e quanto cresceu a vontade de quem o mercado quer. */
   spoils?: { board: number; fans: number; will: number };
   /** Série: um por mapa, na ordem. `rounds` acima é o do último. */
-  maps?: (Pick<FmMapResult, 'mapId' | 'rounds' | 'reasons'> & { /** Relatório de save antigo não tem. */ lines?: FmQuickMatch['lines'] })[];
+  maps?: (Pick<FmMapResult, 'mapId' | 'rounds' | 'start' | 'reasons'> & { /** Relatório de save antigo não tem. */ lines?: FmQuickMatch['lines'] })[];
 }
 
 /** O lance que fica de uma partida, com dono: o clutch, o ace ou o melhor em campo na vitória. */
@@ -785,6 +786,8 @@ export interface FmMapResult {
   playedLive: boolean;
   /** "UOUU…": quem venceu cada round. */
   rounds: string;
+  /** O clube começou de CT. Sem ele, de TR: é também o caso de todo mapa gravado antes do sorteio de lado. */
+  start?: 'CT';
   reasons?: RoundEndReason[];
   tallies?: TopicTallies;
   /** O que cada preparo rendeu neste mapa. Só na série em andamento: o registro guarda a soma. */

@@ -33,7 +33,7 @@ type Report = Match & { report: F.FmQuickMatch };
 type Round = ReturnType<typeof F.quickRounds>[number];
 
 /** Cada coluna mostra o placar após o round. Só o ponto conquistado recebe a cor do lado. */
-function Timeline({ rounds, tags }: { rounds: Round[]; tags: string[] }) {
+function Timeline({ rounds, start, tags }: { rounds: Round[]; start?: "CT"; tags: string[] }) {
   const { t } = useI18n();
   // Tempo normal em duas metades; cada prorrogação, em duas de três.
   const extra = Math.ceil(Math.max(0, rounds.length - F.REGULATION_ROUNDS) / (F.OVERTIME_HALF * 2)) * 2,
@@ -45,7 +45,7 @@ function Timeline({ rounds, tags }: { rounds: Round[]; tags: string[] }) {
         <div className="fm-half" key={half}>
           <div>
             <small>{half % 2 ? t("fm.sim.swap") : half ? t("live.overtime") : "#"}</small>
-            {F.quickSides(from + 1).map((side, i) => <b key={side} data-side={side}>{tags[i]} <em>{side}</em></b>)}
+            {F.quickSides(from + 1, start).map((side, i) => <b key={side} data-side={side}>{tags[i]} <em>{side}</em></b>)}
           </div>
           {Array.from({ length: size }, (_, i) => {
             const index = from + i, r = rounds[index],
@@ -212,7 +212,7 @@ const scoreOfMap = (m: F.FmMatchRecord, i: number): [number, number] | undefined
 export default function FmQuickMatch({ s, m, report, close }: Report & { close?: () => void }) {
   const { t } = useI18n();
   // Mapa a mapa, na ordem em que a série foi jogada. O relógio passa por todos eles.
-  const maps = report.maps ?? [{ mapId: m.mapId, rounds: report.rounds, reasons: report.reasons }],
+  const maps = report.maps ?? [{ mapId: m.mapId, rounds: report.rounds, start: report.start, reasons: report.reasons }],
     ends = maps.map((_, i) => maps.slice(0, i + 1).reduce((sum, x) => sum + x.rounds.length, 0)),
     total = ends[ends.length - 1],
     // O que já foi jogado ao vivo não passa de novo: o relógio começa no primeiro mapa do assistente.
@@ -311,7 +311,7 @@ export default function FmQuickMatch({ s, m, report, close }: Report & { close?:
         {done && <MatchCauses tallies={m.tallies ?? null} won={m.result === "V"} />}
         {done && m.work && <WorkVerdict work={m.work} />}
         <small>{t(map.reasons ? "finale.rounds" : "fm.sim.timeline")}</small>
-        <Timeline rounds={rounds} tags={tags} />
+        <Timeline rounds={rounds} start={map.start} tags={tags} />
         {done && <MatchEffects s={s} m={m} report={report} />}
         {!done && <Usual s={s} m={m} report={report} />}
       </div>

@@ -1,5 +1,5 @@
 // Mercado estilo manager: testes, empréstimo da base, contratos com cláusulas e disputa de propostas.
-import { FREE_AGENT_CLUB_ID, marketBuyoutK } from '../../../data/realTeams.ts';
+import { FREE_AGENT_CLUB_ID, marketBuyoutK, worthK } from '../../../data/realTeams.ts';
 import type { RealClub, RealPlayer } from '../../../data/realTeams.ts';
 import { clamp, formatMoneyK } from '../../career.ts';
 import { coverAcademy, openAcademies, setKid } from '../academy/desk.ts';
@@ -45,7 +45,7 @@ export const getPlayerClauses = (state: FmCareerState, playerId: string): Contra
  */
 export function clauseValueK(player: RealPlayer, salaryK: number, clauses: ContractClauses): number {
   const { releaseClauseK: release } = clauses;
-  const door = release > 0 ? clamp(1.5 - release / Math.max(1, player.buyoutK || salaryK * 24), 0, 1) * salaryK * 0.12 : 0;
+  const door = release > 0 ? clamp(1.5 - release / Math.max(1, worthK(player) || salaryK * 24), 0, 1) * salaryK * 0.12 : 0;
   const value = clauses.majorBonusK * 0.05 + salaryK * (clauses.prizeSharePct / 100) * 0.8 + door
     - salaryK * (clauses.benchSalaryCutPct / 100) * (player.isStarter ? 0.2 : 0.7);
   return Math.round(clamp(value, -salaryK * 0.35, salaryK * 0.35));
@@ -376,7 +376,7 @@ export function checkReleaseClauses(state: FmCareerState): FmCareerState {
   const rng = rngFor(state, 'multas');
   for (const player of getUserClub(state).players) {
     const { releaseClauseK } = getPlayerClauses(state, player.id);
-    if (!releaseClauseK || player.loan || releaseClauseK > Math.min(player.buyoutK * 1.3, saleCapK(state, player)) || rng() >= RELEASE_CHANCE || heldByMajor(state, player)) continue;
+    if (!releaseClauseK || player.loan || releaseClauseK > Math.min(worthK(player) * 1.3, saleCapK(state, player)) || rng() >= RELEASE_CHANCE || heldByMajor(state, player)) continue;
     const [buyer] = interestedClubs(state, state.userClubId, player, releaseClauseK, 1, CLOSING_DAY);
     if (!buyer) continue;
     return pushInbox(tellSale(state, shiftChemistry(moveToRival(state, player, buyer.id, releaseClauseK), -4, 'SAIDA', player.nick), player, buyer, releaseClauseK, 'MULTA'), {

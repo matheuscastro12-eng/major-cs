@@ -28,7 +28,7 @@ export function fmWeek(s: F.FmCareerState) {
     played = F.hasPlayedThisWeek(s),
     live = s.liveMatch,
     lastThisWeek = context.record ?? undefined,
-    vetoStarted = s.veto.steps.length > 0,
+    vetoStarted = s.veto.steps.some((x) => x.by === "TR"),
     // Mapas já jogados do confronto aberto.
     series = F.openSeries(s),
     mapId: MapId =

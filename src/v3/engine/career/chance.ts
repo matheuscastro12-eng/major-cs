@@ -9,7 +9,7 @@ import { conditionStrengthGap, hasStudied } from './depth/index.ts';
 import { winsNeeded } from './formats.ts';
 import { livingMoraleShift, livingSkillBonus } from './living.ts';
 import { PP_STRENGTH, prepStrength, STYLE_HOLD, styleCards } from './prepCards.ts';
-import { rivalMood } from './rivalForm.ts';
+import { huntOf, rivalMood } from './rivalForm.ts';
 import { mean, raceChance, teamRatingParts, winProbability } from './shared.ts';
 import type { FmBestOf, FmCareerState } from './types.ts';
 import { drawnStrength, expectedVeto, paperParts, planStrength, UNDERDOG } from './upset.ts';
@@ -17,10 +17,10 @@ import { drawnStrength, expectedVeto, paperParts, planStrength, UNDERDOG } from 
 /**
  * SQUAD: os cinco de cada lado e o patch. MAP: domínio do mapa. MOOD: moral, entrosamento e pressão de fora, menos o que eles têm.
  * BODY: cansaço, condição, idioma e palco. STAFF: comissão. PREP: as fichas da semana. STYLE: o ritmo contra o jeito deles.
- * PLAN: o plano para ganhar do favorito.
+ * PLAN: o plano para ganhar do favorito. HUNT: o quanto o circuito estuda um time que só ganha.
  */
-export type ChancePart = 'SQUAD' | 'MAP' | 'MOOD' | 'BODY' | 'STAFF' | 'PREP' | 'STYLE' | 'PLAN';
-const CHANCE_PARTS: readonly ChancePart[] = ['SQUAD', 'MAP', 'MOOD', 'BODY', 'STAFF', 'PREP', 'STYLE', 'PLAN'];
+export type ChancePart = 'SQUAD' | 'MAP' | 'MOOD' | 'BODY' | 'STAFF' | 'PREP' | 'STYLE' | 'PLAN' | 'HUNT';
+const CHANCE_PARTS: readonly ChancePart[] = ['SQUAD', 'MAP', 'MOOD', 'BODY', 'STAFF', 'PREP', 'STYLE', 'PLAN', 'HUNT'];
 
 export interface MatchChance {
   /** 0..1. */
@@ -42,6 +42,7 @@ export function strengthParts(state: FmCareerState, opponent: RealClub, map: Map
     PREP: prepStrength(state, opponent, map, false, known),
     STYLE: known ? styleCards(state, opponent, map).reduce((sum, c) => sum + averagePp(c), 0) * STYLE_HOLD * PP_STRENGTH : 0,
     PLAN: 0,
+    HUNT: -huntOf(state, map).strength,
   };
   return { ...parts, PLAN: planStrength(state, opponent, map, known, sumParts(parts)) };
 }

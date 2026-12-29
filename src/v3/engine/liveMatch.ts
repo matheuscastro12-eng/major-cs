@@ -3190,11 +3190,13 @@ export interface LineupMatchSetup {
   mapId: MapId;
   opponent: ClubInfo;
   stageLabel: string;
-  /** Cinco de cada lado. O usuário começa de TR. */
+  /** Cinco de cada lado. */
   user: LineupUnit[];
   rival: LineupUnit[];
   userMorale: number;
   startRound?: 1 | 14;
+  /** O usuário começa de CT. Sem ele, de TR. Só vale do round 1. */
+  start?: 'CT';
   seed?: number;
   venueContext?: VenueContext;
   antiStrat?: { label: string; bonus: number };
@@ -3276,14 +3278,16 @@ export function createLiveMatchFromLineups(setup: LineupMatchSetup): LiveMatchSt
     ...(u.playStyles?.length ? { playStyles: u.playStyles } : {}),
     ...(u.attributes ? { attributes: u.attributes } : {}),
   });
+  const start = midRound ? undefined : setup.start;
+  const [ourSide, theirSide]: Side[] = start ? ['CT', 'TR'] : ['TR', 'CT'];
   const units: LiveUnit[] = [
-    ...[...setup.user].sort(byRole).map((u) => unit(u, 'TR')),
-    ...[...setup.rival].sort(byRole).map((u) => unit(u, 'CT')),
+    ...[...setup.user].sort(byRole).map((u) => unit(u, ourSide)),
+    ...[...setup.rival].sort(byRole).map((u) => unit(u, theirSide)),
   ];
 
   // Forma do dia num sorteio à parte. A soma do time é zero: quem está mal é compensado por quem está bem.
   const formRng = makeRng(seed ^ 0x5f0a);
-  for (const side of ['TR', 'CT'] as const) {
+  for (const side of [ourSide, theirSide]) {
     const team = units.filter((u) => u.side === side);
     const rolls = team.map((u) => (formRng() + formRng() - 1) * formSwing(u.attributes));
     const mean = rolls.reduce((a, b) => a + b, 0) / team.length;
@@ -3293,7 +3297,7 @@ export function createLiveMatchFromLineups(setup: LineupMatchSetup): LiveMatchSt
   const plan = MAP_TACTICAL_PLANS[map][0];
   const m: LiveMatchState = {
     id, mapId: map, opponent, stageLabel: setup.stageLabel,
-    round: midRound ? 14 : 1, scoreTR: midRound ? 7 : 0, scoreCT: midRound ? 6 : 0, userSide: 'TR',
+    round: midRound ? 14 : 1, scoreTR: midRound ? 7 : 0, scoreCT: midRound ? 6 : 0, userSide: ourSide, ...(start && { start }),
     roundClockSec: ROUND_SECONDS, c4State: 'carried', c4TimerSec: C4_SECONDS,
     paused: false, speed: 1, cameraMode: 'tactical',
     activePlanId: null, activeCalloutLabel: null, tacticalBonus: 0,

@@ -3,7 +3,7 @@ import { formatDate, t, td } from "../../../i18n";
 import type { TranslationKey } from "../../../i18n";
 import * as F from "../../../engine/career/fmCareer";
 import type { BenchReason } from "../../../data/marketNow";
-import { marketBuyoutK } from "../../../data/realTeams";
+import { marketBuyoutK, worthK } from "../../../data/realTeams";
 import type { RealPlayer } from "../../../data/realTeams";
 import { decimal, weekOf } from "../fmWeek";
 import { nickOf, opensText, untilText } from "../fmText";
@@ -199,9 +199,9 @@ export function leverDefault(s: F.FmCareerState, table: F.NegotiationTable, play
   const user = F.getUserClub(s);
   switch (lever) {
     case "laterK":
-      return Math.max(3, Math.min(snap(player.buyoutK * 0.25, 5), table.kind === "VENDA" ? Infinity : F.creditLeftK(s)));
+      return Math.max(3, Math.min(snap(worthK(player) * 0.25, 5), table.kind === "VENDA" ? Infinity : F.creditLeftK(s)));
     case "goalBonusK":
-      return Math.max(10, Math.min(500, snap(player.buyoutK * 0.2, 10)));
+      return Math.max(10, Math.min(500, snap(worthK(player) * 0.2, 10)));
     case "sellOnPct":
       return 10;
     case "swapId":
@@ -211,7 +211,7 @@ export function leverDefault(s: F.FmCareerState, table: F.NegotiationTable, play
     case "releaseClauseK": {
       // Quem está livre ainda não tem valor de mercado: vale o do contrato que está na mesa.
       const { salaryK, months } = draft as F.PlayerTerms;
-      return Math.max(5, snap((player.buyoutK || marketBuyoutK(player.overall, player.overall, months, salaryK)) * 1.5, 5));
+      return Math.max(5, snap((worthK(player) || marketBuyoutK(player.overall, player.overall, months, salaryK)) * 1.5, 5));
     }
     case "promise":
       return F.promiseOptions(s, player)[0] ?? "";

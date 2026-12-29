@@ -5,6 +5,7 @@ import { MAP_IDS } from "../data/maps";
 import { currentVetoAction } from "../engine/career";
 import { MAP_THEMES } from "../engine/render3d/mapThemes";
 import type { SiteMarks, VetoScene } from "../engine/render3d/vetoScene";
+import { rivalOpened } from "../engine/mapVeto";
 import type { VetoSide } from "../engine/mapVeto";
 import { getClubById } from "../data/realTeams";
 import type { RealClub } from "../data/realTeams";
@@ -81,7 +82,8 @@ export default function VetoStage({ veto: v, tip: advice, onStep, onAssist, us: 
     siteB = useRef<HTMLSpanElement>(null),
     scene = useRef<VetoScene | null>(null),
     // O motor responde na hora; a tela mostra um passo de cada vez.
-    [seen, reveal] = useState(v.steps.length),
+    // O rival que abriu a mesa mostra o passo dele quando a pessoa chega.
+    [seen, reveal] = useState(() => (v.steps.length === 1 && rivalOpened(v) ? 0 : v.steps.length)),
     /** Com o assistente, a tela passa os mapas em revista ou vai direto ao fim. */
     [assisted, assist] = useState<"review" | "end" | null>(null),
     shown = assisted === "end" ? v.steps.length : seen,
@@ -314,6 +316,8 @@ export default function VetoStage({ veto: v, tip: advice, onStep, onAssist, us: 
     turn = done ? "none" : (waiting?.by ?? (theirs ? "CT" : "TR")),
     note = !rated || done || assisted || waiting?.by === "SYS"
       ? null
+      : !shown
+        ? t("fm.veto.coin", { tag: rivalOpened(v) ? o.tag : mineSide.tag })
       : waiting || !lastBan
         ? tip && `${t("fm.veto.tip")}: ${mapName(tip)}`
         : t("fm.veto.took", { tag: o.tag, map: mapName(lastBan.mapId), mine: mineSide.tag, a: mineSide.mapWinrates![lastBan.mapId], b: o.mapWinrates![lastBan.mapId] });

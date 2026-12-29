@@ -1,7 +1,7 @@
 // Contratos, transferências, comissão e base.
 import { academySize } from './academy/desk.ts';
 import { MAX_ACADEMY, noteGrad } from './academy/trade.ts';
-import { ACADEMY_PROSPECTS_POOL, marketBuyoutK, marketSalaryK } from '../../data/realTeams.ts';
+import { ACADEMY_PROSPECTS_POOL, marketBuyoutK, marketSalaryK, worthK } from '../../data/realTeams.ts';
 import type { RealClub, RealPlayer, RegionId } from '../../data/realTeams.ts';
 import { clamp, formatMoneyK } from '../career.ts';
 import {
@@ -130,11 +130,12 @@ export function signFreeAgent(state: FmCareerState, freeAgentId: string, salaryK
 /** Quanto o clube dono pede. Titular, clube forte e contrato longo encarecem. */
 export function transferAskK(club: RealClub, player: RealPlayer): number {
   const factor = (player.isStarter ? 1.15 : 0.9) * (club.tier === 1 ? 1.1 : 1) * (player.contractMonths <= 6 ? 0.7 : 1);
-  return Math.max(5, Math.round(player.buyoutK * factor));
+  return Math.max(5, Math.round(worthK(player) * factor));
 }
 
-export const loanFeeK = (player: RealPlayer) => Math.max(3, Math.round(player.buyoutK * 0.15));
-export const swapValueK = (player: RealPlayer) => Math.round(player.buyoutK * 0.85);
+export const loanFeeK = (player: RealPlayer) => Math.max(3, Math.round(worthK(player) * 0.15));
+/** Contrato no fim vale menos na troca, como na venda. */
+export const swapValueK = (player: RealPlayer) => Math.round(worthK(player) * 0.85 * (player.contractMonths <= 6 ? 0.7 : 1));
 
 /** Motivo que impede a compra antes de falar de preço. null = pode conversar. */
 export function transferBlocker(state: FmCareerState, seller: RealClub, player: RealPlayer, rosterFull = getUserClub(state).players.length >= MAX_ROSTER): string | null {

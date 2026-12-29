@@ -89,6 +89,8 @@ export interface HltvReport {
   mvpId: string;
   /** Vencedor de cada round, em partida de um mapa. A série guarda os seus no histórico. */
   rounds?: string;
+  /** O clube começou esse mapa de CT. */
+  start?: 'CT';
   lines: HltvReportLine[];
   /** Série: a tabela de cada mapa, na ordem. */
   maps?: HltvReportLine[][];

@@ -280,7 +280,7 @@ const byFeat = (a: FmStar, b: FmStar) => greatness(b) - greatness(a);
 export function reportOf(m: FmQuickMatch): HltvReport {
   const rounds = (m.maps ?? [m]).reduce((sum, x) => sum + x.rounds.length, 0);
   return {
-    matchId: m.matchId, mvpId: m.mvpId, ...(!m.maps && { rounds: m.rounds }),
+    matchId: m.matchId, mvpId: m.mvpId, ...(!m.maps && { rounds: m.rounds, ...(m.start && { start: m.start }) }),
     lines: withKills(m.lines, (l) => l.mine, rounds).map((l) => reportLine(l, l.mine)),
     ...(m.maps?.every((x) => x.lines) && {
       maps: m.maps.map((x) => withKills(x.lines!, (l) => l.mine, x.rounds.length).map((l) => reportLine(l, l.mine))),

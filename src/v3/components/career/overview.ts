@@ -53,7 +53,7 @@ export function suggestionFor(s: F.FmCareerState, fatigue: number): Suggestion {
   if (phase === "FREE" || phase === "PAUSE") return "PAUSE";
   // Contra o favorito nada rende mais que um plano, e a cada dia ele rende menos.
   if (F.upsetView(s)?.chosen === null) return "UPSET";
-  if (s.veto.steps.length > 0 && !s.veto.completed) return "VETO";
+  if (s.veto.steps.some((x) => x.by === "TR") && !s.veto.completed) return "VETO";
   return F.canStudyRival(s) ? "STUDY" : "TRAIN";
 }
 

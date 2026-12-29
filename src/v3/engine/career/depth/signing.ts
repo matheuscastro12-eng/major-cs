@@ -1,5 +1,5 @@
 // Depois do aperto de mão: a assinatura, o que ela mexe no time, a estreia, o veredito e a conta que fica.
-import { FREE_AGENT_CLUB_ID, marketBuyoutK } from '../../../data/realTeams.ts';
+import { FREE_AGENT_CLUB_ID, marketBuyoutK, worthK } from '../../../data/realTeams.ts';
 import type { RealPlayer } from '../../../data/realTeams.ts';
 import { clamp, decimalText, formatMoneyK } from '../../career.ts';
 import { shiftFans } from '../../hltv/hltvEngine.ts';
@@ -269,7 +269,7 @@ export function trackArrivals(state: FmCareerState): FmCareerState {
     next = updateUserPlayers(shiftBoard({ ...next, hltv: shiftFans(next.hltv, fans) }, board), (p) => (p.id === player.id ? { ...p, morale: clamp(p.morale + morale, 0, 100) } : p));
     next = pushInbox(next, {
       from: 'DIRETORIA', senderName: 'Conselho do clube', playerId: player.id, subject: VERDICT_SUBJECT[verdict](player.nick), link: 'ELENCO', choices: [],
-      body: `Desde que chegou: ${since.won} vitórias em ${since.total}, rating ${decimalText(since.ratingSum / since.total)}.${arrival.before.total ? ` Antes, ${arrival.before.won} em ${arrival.before.total}.` : ''} Custou ${formatMoneyK(arrival.costK)}, hoje vale ${formatMoneyK(player.buyoutK)}.`,
+      body: `Desde que chegou: ${since.won} vitórias em ${since.total}, rating ${decimalText(since.ratingSum / since.total)}.${arrival.before.total ? ` Antes, ${arrival.before.won} em ${arrival.before.total}.` : ''} Custou ${formatMoneyK(arrival.costK)}, hoje vale ${formatMoneyK(worthK(player))}.`,
     });
   }
   return next;

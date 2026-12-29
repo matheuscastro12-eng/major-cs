@@ -151,9 +151,16 @@ const RECOIL: Record<SprayWeapon, { bullets: number; path: [number, number][] }>
   'M4A1-S': { bullets: 20, path: [[0, 0], [0.01, 0.09], [0.03, 0.18], [-0.06, 0.24], [-0.08, 0.27], [0.05, 0.29]] },
 };
 
+/** Quanto o desenho do coice foge do de sempre, de ponta a ponta. */
+const SPRAY_DRIFT = 0.2;
+/** Um pente só não vira o round sozinho. */
+export const SPRAY_KILLS = 2;
+
 export function createSprayChallenge(setup: MinigameSetup, weapon: SprayWeapon = 'AK-47'): SprayChallenge {
   const rng = rngOf(setup, `spray-${weapon}`);
-  const { bullets, path } = RECOIL[weapon];
+  const { bullets, path: usual } = RECOIL[weapon];
+  // Cada spray sai um pouco diferente do outro da mesma arma: o desenho se lê na hora, não se decora.
+  const path = usual.map(([side, up], i): [number, number] => (i < 2 ? [side, up] : [side + (rng() - 0.5) * SPRAY_DRIFT, up + (rng() - 0.5) * SPRAY_DRIFT * 0.3]));
   const durationMs = weapon === 'M4A1-S' ? 3200 : 3800;
   // Espelhar o lado impede decorar o gesto sem olhar.
   const side = rng() < 0.5 ? -1 : 1;
@@ -164,7 +171,7 @@ export function createSprayChallenge(setup: MinigameSetup, weapon: SprayWeapon =
     const mix = (axis: 0 | 1) => path[k][axis] + (path[k + 1][axis] - path[k][axis]) * (at - k);
     return { x: originX - side * mix(0), y: 0.3 + mix(1), atMs: Math.round((i / (bullets - 1)) * durationMs) };
   });
-  return { kind: 'SPRAY', weapon, durationMs, guide, tolerance: 0.075 * touchScale(setup.pointer) * easeOf(setup) };
+  return { kind: 'SPRAY', weapon, durationMs, guide, tolerance: 0.066 * touchScale(setup.pointer) * easeOf(setup) };
 }
 
 export interface SprayResult extends MinigameResult {
@@ -203,9 +210,9 @@ export function scoreSpray(challenge: SprayChallenge, path: SprayPoint[], aspect
     return sum + clamp(2 - miss / tolerance, 0, 1);
   }, 0);
   const adherencePct = Math.round((100 * total) / guide.length);
-  const grade: SprayGrade = adherencePct >= 88 ? 'LASER' : adherencePct >= 65 ? 'CONTROLADO' : adherencePct >= 40 ? 'ABERTO' : 'PERDIDO';
-  const kills = { LASER: 3, CONTROLADO: 2, ABERTO: 1, PERDIDO: 0 }[grade];
-  return { kind: 'SPRAY', grade, adherencePct, quality: Math.round(adherencePct) / 100, kills, success: kills >= 2, feat: null };
+  const grade: SprayGrade = adherencePct >= 85 ? 'LASER' : adherencePct >= 65 ? 'CONTROLADO' : adherencePct >= 40 ? 'ABERTO' : 'PERDIDO';
+  const kills = { LASER: SPRAY_KILLS, CONTROLADO: 1, ABERTO: 0, PERDIDO: 0 }[grade];
+  return { kind: 'SPRAY', grade, adherencePct, quality: Math.round(adherencePct) / 100, kills, success: kills > 0, feat: null };
 }
 
 // ─── Pop-flash e defuse ninja ────────────────────────────────────────────────

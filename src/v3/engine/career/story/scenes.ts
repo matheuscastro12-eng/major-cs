@@ -1,3 +1,4 @@
+import { worthK } from '../../../data/realTeams.ts';
 // O roteiro das histórias, como dado: cada cena, o que o técnico pode dizer, o que isso faz e o que volta depois.
 // Nenhum texto mora aqui. As chaves são story.<história>.<cena>.<escolha> e story.<história>.fim.<final>.
 import type { RealPlayer } from '../../../data/realTeams.ts';
@@ -174,7 +175,7 @@ const RENEWAL_MONTHS = 24;
 /** Quem liga com proposta na mesa, e por quanto. Com multa no contrato, ninguém oferece o valor dela: pagaria e levaria. */
 function caller({ state, self }: Cast) {
   const { releaseClauseK } = getPlayerClauses(state, self!.id);
-  const priceK = Math.max(1, Math.min(Math.round(self!.buyoutK * 0.85), releaseClauseK ? releaseClauseK - 1 : Infinity));
+  const priceK = Math.max(1, Math.min(Math.round(worthK(self!) * 0.85), releaseClauseK ? releaseClauseK - 1 : Infinity));
   const [club] = interestedClubs(state, state.userClubId, self!, priceK, 1);
   return club && { club, priceK };
 }
