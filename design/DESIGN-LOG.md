@@ -135,3 +135,12 @@
 - Compra: botões, prazo de reembolso e só depois o texto legal. O selo passa a dizer o preço.
 - Revisão: 1440×900 e 390×844 em Entrar, compra, volta do cartão, os dois 409, janela no 1º e no 4º, Visão Geral e trava, no build de produção. Sem rolagem lateral em Entrar, compra e trava, onde foi medida, e sem erro no console.
 - Não testado: cobrança real no Stripe e no Woovi, celular e leitor de tela reais, tema claro. `/unslop` não foi rodado: a linguagem visual não mudou.
+
+## 29/12/2026: economia de temporada do Ultimate (modo autônomo)
+- Pedido do Matheus: mostrar quantos packs ainda se abrem no dia, com texto claro no teto, e abrir os gastos de fim de jogo.
+- Composição mantida, sem cor, fonte ou componente novo: `Bar`, `Tag`, `Foil`, `utv2-reward`, `cards` e `action`. Não houve direções nem mockups.
+- Loja: a conta do dia fica logo abaixo do topo, em todas as abas. No teto, todo botão de pack diz "Volte amanhã". Estoque lista o que está a caminho, com a data.
+- DMEs: a Mesa dos Campeões vem primeiro para quem já pode fazê-la e fica no fim da página para quem ainda não pode.
+- Cosméticos: a Coleção Prestígio fica numa prateleira própria, depois dos outros.
+- Revisão: 1440 e 390 px em Loja, Promoção, Estoque, DMEs aberto e fechado, EVO, Cosméticos, Casa e Passe, mais Estoque em alemão. Sem rolagem lateral e sem erro no console. Abrir pack até o teto, entregar o DME e resgatar objetivo foram feitos com clique.
+- Não testado: aparelho e leitor de tela reais, tema claro. `/unslop` não foi rodado: a linguagem visual não mudou. As traduções dos 11 idiomas não passaram por falante nativo.

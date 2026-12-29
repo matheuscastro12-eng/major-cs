@@ -1,10 +1,57 @@
 # Economia do Road to Ultimate
 
+> **Desde 29/12/2026 vale a economia de temporada**, descrita logo abaixo. O resto do documento conta o ajuste anterior, e os números dele estão superados onde as duas partes divergem.
+
+## Economia de temporada (29/12/2026)
+
+Decisão do Matheus: a nota 90 leva semanas, e não dias, e quem joga muito tem onde gastar. A Carreira não usa nenhum destes números, o Passe Premium não mudou e não há compra com dinheiro real.
+
+| Número | Antes | Agora | Onde |
+| --- | --- | --- | --- |
+| Moedas iniciais | 85.000 | 25.000 | `STARTING_COINS` |
+| Packs (Bronze, Ouro RMR, Major Foil, Lendas BR) | 7.500 / 25.000 / 65.000 / 95.000 | 9.400 / 31.250 / 81.250 / 118.750 | `store.ts` |
+| Pack da Seleção | 40.000 | 50.000 | `TOTW_PACK` |
+| Compradores do leilão pagam | 50% da tabela | 45% | `HOUSE_PAYS` |
+| Peso de cada ponto de nota no sorteio | 1,22 | 1,40 | `PULL` |
+| Estoque do mercado por raridade | 52 / 28 / 13 / 5,5 / 1,5 | 72 / 19 / 6,5 / 2 / 0,5 | `market.ts` |
+| Squad Battles por vitória | 900 / 1.300 / 1.800 / 2.400 | 750 / 1.100 / 1.550 / 2.050 | `SQUAD_BATTLE_LEVELS` |
+| Elencos em destaque, base | 900 | 765 | `featuredPay` |
+
+O preço de tabela da elite (+21% por ponto acima de 82) não mudou.
+
+### O começo do clube
+
+Tudo sai de `src/v3/engine/ut/pacing.ts`. A idade conta em dias UTC desde a criação, no relógio do servidor.
+
+| Dia do clube | Packs por dia | Pack ganho chega | Carta de prêmio chega | Peso da nota | Chance de MVP EVENTO para cima | Elite no mercado |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 a 7 | 2 | 1 a cada 2 dias | a partir do dia 10 | 1,80 | 35% da normal | muito rara (1,70) |
+| 8 a 14 | 2 | 1 a cada 2 dias | 1 por semana | 1,65 | 45% | rara (1,60) |
+| 15 a 21 | 3 | 1 por dia | 1 por semana | 1,50 | 70% | menos comum (1,30) |
+| 22 a 42 | 5 | na hora | 1 por semana | 1,40 | normal | 1,15 |
+| 43 em diante | 5 | na hora | na hora | 1,40 | normal | 1,15 |
+
+- **O teto do dia** conta pack ganho, guardado, comprado, da oferta e da Seleção. O servidor recusa com `PACK_LIMIT`, sem cobrar. Cápsula não conta.
+- **Nada se perde na fila.** O que falta chegar aparece com data em Loja, Estoque.
+- **As chances da loja** saem do mesmo pack que vai a sorteio (`packNow`), na fase do dia.
+- **Clube de antes da regra** não tem data de criação (`packPace.founded`): fica com moedas, cartas e packs guardados, recebe tudo na hora, tem as chances normais e só respeita o teto de 5 por dia.
+- O estado mora em `economy_state.packPace`, sem migration.
+
+### Gastos de fim de jogo
+
+- **Mesa dos Campeões:** com o quinteto em 87 ou mais, 30.000 moedas e duas reservas 86+ (nunca melhores que o titular da função) rendem um Pack Major Foil. Três por semana.
+- **Segundo Auge:** EVO de 20.000 moedas para cartas de 85 a 91, +2 de nota em duas etapas. Não aceita Ticket EVO.
+- **Coleção Prestígio:** 12 cosméticos de 60 a 100 mil moedas, só visuais.
+
+A simulação de 60 dias usa as mesmas funções e está em `server/ut-economy-sim.testkit.ts`.
+
 Simulação de **1.040 clubes por 8 semanas**, antes e depois do ajuste, com as funções reais do jogo e do servidor (packs, mercado, Squad Battles, Rivals, Weekend Major, Draft, objetivos, passe, DME, EVO). Só o placar é sorteado, pela chance que a tela mostra. A Carreira não usa nenhum destes números.
 
 Para repetir (uns 8 minutos): `npm run ut-economia -- --jogadores 1040 --semanas 8 --processos 5`. O código está em `server/ut-economy-sim.testkit.ts`, e o teste automático, em `server/ut-economy-sim.test.ts`.
 
 **Não há dinheiro real no Ultimate:** o Passe Premium custa moedas do jogo. Por isso a comparação é por tempo de jogo, e não entre grátis e pago.
+
+# O ajuste anterior
 
 ## Perfis
 
