@@ -8,8 +8,8 @@
 //   servidor refaz a partida inteira com a mesma engine (src/v3/engine/matchReplay.ts). Vale o placar que sair daqui: o que o navegador
 //   diz que aconteceu não paga nada. A engine só usa contas que dão o mesmo número em todo navegador (src/v3/engine/exact.ts).
 //   A conferência anda em partes de menos de um segundo, uma por pedido, e o meio dela fica guardado na sessão.
-//   Ainda depende do cliente: a nota do mini-game do clutch (até quatro por mapa) e quem decide, se a pessoa ou um programa. Por
-//   isso a sequência da conta continua auditada contra o teto de quem joga perfeito (src/v3/engine/ut/battleAudit.ts).
+//   O mini-game do clutch também: o navegador manda o gesto, e a nota é calculada aqui.
+//   Ainda depende do cliente quem decide e quem faz o gesto, se a pessoa ou um programa. Por isso a sequência da conta continua auditada contra o teto de quem joga perfeito (src/v3/engine/ut/battleAudit.ts).
 import { createHash, randomUUID } from 'node:crypto';
 import { deserialize, serialize } from 'node:v8';
 import { gunzipSync, gzipSync } from 'node:zlib';
@@ -18,6 +18,7 @@ import { MAP_IDS } from '../src/v3/data/maps.ts';
 import type { LiveMatchState, MapId } from '../src/v3/types.ts';
 import { readProof, replayMatch } from '../src/v3/engine/matchReplay.ts';
 import type { Replay } from '../src/v3/engine/matchReplay.ts';
+import { playMs } from '../src/v3/engine/minigames/matchMinigames.ts';
 import { ENGINE_REV } from '../src/v3/engine/proof.ts';
 import { auditQuick, auditWatched } from '../src/v3/engine/ut/battleAudit.ts';
 import type { BattleAudit } from '../src/v3/engine/ut/battleAudit.ts';
@@ -270,7 +271,9 @@ export async function recordWatchedBattle(state: UtState, ledger: SbLedger, payl
   const seal = createHash('sha256').update(JSON.stringify(proof)).digest('hex');
   if (session.checking && session.checking !== seal) return refuse('BAD_PROOF', 'As decisões desta partida já estão em conferência e não podem mudar.');
 
-  const early = session.startedAt + Math.max(SB_MIN_MATCH_MS, proof.steps * SB_MIN_STEP_MS) - now;
+  // A partida para enquanto o mini-game está aberto: o tempo dos gestos se soma ao dos passos.
+  const gestures = proof.moves.reduce((ms, move) => ms + (move[1] === 'game' ? playMs(move[4]) : 0), 0);
+  const early = session.startedAt + Math.max(SB_MIN_MATCH_MS, proof.steps * SB_MIN_STEP_MS + gestures) - now;
   if (early > 0) return refuse('SB_TOO_FAST', 'Tempo mínimo de partida não atingido para validar Squad Battles.', early);
   const resting = (ledger.sbDailyCount?.lastAt ?? 0) + SB_COOLDOWN_MS - now;
   if (resting > 0) return refuse('SB_COOLDOWN', 'Aguarde alguns segundos antes de registrar outra partida de Squad Battles.', resting);

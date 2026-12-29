@@ -6,7 +6,12 @@ import { describe, expect, it } from 'vitest';
 import { makeRng } from '../../engine/rng.ts';
 import * as exact from './exact.ts';
 import { applyGuide, applyLiveQuickCall, applyTacticalTimeout, pausesLeft } from './liveMatch.ts';
-import { applyMinigameResult, clutchOffer, createFlickChallenge, createHoldChallenge, createSprayChallenge, resultFrom, scoreFlick, scoreHold, scoreSpray } from './minigames/matchMinigames.ts';
+import {
+  applyMinigameResult, clutchOffer, createClutchChallenge, createFlickChallenge, createHoldChallenge, createSprayChallenge, flickMarks, holdMarks, scoreFlick, scoreHold, scorePlay,
+  scoreSpray, sprayMarks,
+} from './minigames/matchMinigames.ts';
+import type { MinigamePlay, PointerKind } from './minigames/matchMinigames.ts';
+import { readProof } from './matchReplay.ts';
 import { reopened } from './proof.ts';
 import { createSquadBattleMatch, createUtState } from './ut/utEngine.ts';
 import type { LiveMatchState } from '../types.ts';
@@ -83,37 +88,85 @@ describe('registro das decisões', () => {
     expect(applyTacticalTimeout(spent, 'mirage-default')).toBe(spent);
   });
 
-  it('o mini-game só entra no clutch oferecido, uma vez, e com os abates que a nota vale', () => {
-    const base = start(), hero = base.units[0], foes = base.units.slice(5);
+  /** Um clutch de AK na mão da pessoa. */
+  const clutch = (over: Partial<LiveMatchState['units'][number]> = {}) => {
+    const base = start(), hero = base.units[0];
     const m: LiveMatchState = {
-      ...base, clutch: { unitId: hero.id, against: 5 }, units: base.units.map((u, i) => (i === 0 ? { ...u, weapon: 'AK-47' } : i < 5 ? { ...u, alive: false, hp: 0 } : u)),
+      ...base, clutch: { unitId: hero.id, against: 5 }, units: base.units.map((u, i) => (i === 0 ? { ...u, weapon: 'AK-47', ...over } : i < 5 ? { ...u, alive: false, hp: 0 } : u)),
     };
+    return { base, m, hero, foes: base.units.slice(5) };
+  };
+  const perfect = (m: LiveMatchState): MinigamePlay => {
+    const game = createClutchChallenge(m, clutchOffer(m)!, 'mouse')!;
+    return { pointer: 'mouse', aspect: 1, marks: game.kind === 'SPRAY' ? sprayMarks(game, game.guide) : game.kind === 'FLICK' ? flickMarks({ ...game.target, atMs: game.ringMs }) : holdMarks(0, game.holdMs) };
+  };
+
+  it('o mini-game só entra no clutch oferecido, uma vez, e com a nota do gesto', () => {
+    const { base, m, hero, foes } = clutch(), play = perfect(m);
     expect(clutchOffer(m)).toEqual({ unitId: hero.id, kind: 'SPRAY' });
-    const forged = { kind: 'SPRAY', grade: 'LASER', quality: 1, kills: 5, success: true, feat: 'NOSCOPE' } as const, next = applyMinigameResult(m, hero.id, forged);
+    const forged = { kind: 'SPRAY', grade: 'LASER', quality: 1, kills: 5, success: true, feat: 'NOSCOPE', play } as const, next = applyMinigameResult(m, hero.id, forged);
     expect(next.units.slice(5).filter((u) => !u.alive)).toHaveLength(2);
     expect(next.feats).toBeUndefined();
-    expect(next.proof!.moves).toEqual([[0, 'game', 'LASER', 1]]);
+    expect(next.proof!.moves).toEqual([[0, 'game', 'mouse', 1, play.marks]]);
     expect(applyMinigameResult(next, hero.id, forged)).toBe(next);
     expect(applyMinigameResult(m, foes[0].id, forged)).toBe(m);
     expect(applyMinigameResult(base, hero.id, forged)).toBe(base);
-    expect(applyMinigameResult(m, hero.id, { ...forged, quality: 0.2 })).toBe(m);
   });
 
-  it('toda nota que os mini-games dão volta igual do registro', () => {
+  it('nota inventada não vale: sem gesto nada entra, e com um gesto ruim vale o gesto', () => {
+    const { m, hero } = clutch(), claim = { kind: 'SPRAY', grade: 'LASER', quality: 1, kills: 2, success: true, feat: null } as const;
+    expect(applyMinigameResult(m, hero.id, claim)).toBe(m);
+    const still = applyMinigameResult(m, hero.id, { ...claim, play: { pointer: 'mouse', aspect: 1, marks: Array<number>(62).fill(0.5) } });
+    expect(still.units.slice(5).every((u) => u.alive)).toBe(true);
+    // Gesto de outro mini-game, ou com balas a mais.
+    for (const marks of [[1, 2, 3], Array<number>(64).fill(0.5)]) expect(applyMinigameResult(m, hero.id, { ...claim, play: { pointer: 'mouse', aspect: 1, marks } })).toBe(m);
+    // O gesto perfeito de outro round erra este: o desenho é sorteado por partida, round e jogador.
+    const other = perfect({ ...m, id: 'outra', round: 9 });
+    expect(scorePlay(createClutchChallenge(m, clutchOffer(m)!, 'mouse')!, other)!.quality).toBeLessThan(1);
+  });
+
+  it('o desafio que o servidor remonta é o da tela, também depois de voltar do save com o clutch aberto', () => {
+    for (const weapon of ['AK-47', 'AWP', 'M4A1-S'] as const) {
+      const { m } = clutch({ weapon, hp: 37 }), back = reopened({ ...(JSON.parse(JSON.stringify(m)) as LiveMatchState), proof: { token: 't', steps: 40, moves: [] } });
+      for (const pointer of ['touch', 'mouse'] as const) expect(createClutchChallenge(back, clutchOffer(back)!, pointer)).toEqual(createClutchChallenge(m, clutchOffer(m)!, pointer));
+    }
+  });
+
+  it('quem joga limpo recebe a mesma nota de antes, e ela sobrevive à viagem até o servidor', () => {
     const rng = makeRng(5);
+    let same = 0, all = 0;
     for (let i = 0; i < 600; i++) {
-      const setup = { seed: `s${i}`, pointer: i % 2 ? 'touch' : 'mouse', skill: 50 + rng() * 45, intensity: rng() } as const;
-      const flick = createFlickChallenge(setup), spray = createSprayChallenge(setup), hold = createHoldChallenge(setup, i % 3 ? 'DEFUSE_NINJA' : 'POP_FLASH');
-      const wide = rng() * 0.2, off = rng() * 0.3;
-      for (const r of [
-        scoreFlick(flick, i % 7 ? { x: flick.target.x + wide - 0.1, y: flick.target.y, atMs: flick.ringMs + (rng() - 0.5) * 700 } : null),
-        scoreSpray(spray, spray.guide.map((p) => ({ ...p, x: p.x + (rng() - 0.5) * off, y: p.y + (rng() - 0.5) * off }))),
-        scoreHold(hold, 0, i % 5 ? hold.holdMs + (rng() - 0.5) * 1600 : null),
-      ]) {
-        const { kind, grade, quality, kills, success, feat } = r;
-        expect(resultFrom(kind, grade, quality)).toEqual({ kind, grade, quality, kills, success, feat });
+      const pointer: PointerKind = i % 2 ? 'touch' : 'mouse', aspect = Math.round((0.46 + rng() * 1.6) * 10_000) / 10_000;
+      const setup = { seed: `s${i}`, pointer, skill: 50 + rng() * 45, intensity: rng() } as const;
+      const flick = createFlickChallenge(setup), spray = createSprayChallenge(setup, i % 3 ? 'AK-47' : 'M4A1-S'), hold = createHoldChallenge(setup, i % 3 ? 'DEFUSE_NINJA' : 'POP_FLASH');
+      const tap = i % 7 ? { x: flick.target.x + rng() * 0.2 - 0.1, y: flick.target.y, atMs: flick.ringMs + (rng() - 0.5) * 700 } : null;
+      // O dedo a 240 quadros por segundo, solto antes do fim em parte das vezes.
+      const off = rng() * 0.2, wave = rng() * 9, end = spray.durationMs * (i % 4 ? 1 : rng());
+      const path = Array.from({ length: Math.ceil(end / 4.17) }, (_, k) => {
+        const atMs = k * 4.17, g = spray.guide.findLast((p) => p.atMs <= atMs)!;
+        return { x: g.x + Math.sin(wave + k / 40) * off, y: g.y + Math.cos(wave + k / 55) * off, atMs };
+      });
+      const pressed = 40 + rng() * 300, released = i % 5 ? pressed + hold.holdMs + (rng() - 0.5) * 1600 : null;
+      for (const [game, before, marks] of [
+        [flick, scoreFlick(flick, tap, aspect), flickMarks(tap)], [spray, scoreSpray(spray, path, aspect), sprayMarks(spray, path)], [hold, scoreHold(hold, pressed, released), holdMarks(pressed, released)],
+      ] as const) {
+        const play = { pointer, aspect, marks }, shown = scorePlay(game, play)!;
+        const read = readProof(JSON.parse(JSON.stringify({ steps: 1, moves: [[0, 'game', pointer, aspect, marks]] })))!.moves[0];
+        expect(scorePlay(game, { pointer, aspect, marks: read[4] as number[] })).toEqual(shown);
+        all++;
+        if (shown.grade === before.grade) same++;
+        if (game.kind === 'SPRAY') expect(Math.round(100 * Math.abs(shown.quality - before.quality))).toBeLessThanOrEqual(1);
       }
     }
+    // Arredondar para 1 ms e 1/10.000 da tela só pode virar a nota de quem estava em cima da linha.
+    expect(all - same).toBeLessThanOrEqual(all * 0.005);
+  });
+
+  it('registro de mini-game malformado, ou mais deles do que a partida oferece, não é lido', () => {
+    const read = (...moves: unknown[]) => readProof({ steps: 9, moves });
+    expect(read([0, 'game', 'mouse', 1, []])).not.toBeNull();
+    for (const bad of [['LASER', 1], ['caneta', 1, []], ['mouse', 0, []], ['mouse', 1, 'x'], ['mouse', 1, [null]], ['mouse', 1, [1e9]], ['mouse', 1, Array<number>(63).fill(0)]]) expect(read([0, 'game', ...bad])).toBeNull();
+    expect(read(...Array.from({ length: 5 }, () => [0, 'game', 'mouse', 1, []]))).toBeNull();
   });
 
   it('voltar do save entra uma vez por passo', () => {

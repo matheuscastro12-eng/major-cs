@@ -8,7 +8,7 @@ import type { CoachOrder } from './coach.ts';
  * Versão da simulação. Navegador e servidor só combinam o placar rodando a mesma: suba um quando `proof.test.ts` avisar que a
  * partida de referência mudou. Sessão aberta na versão antiga não paga nem gasta o adversário.
  */
-export const ENGINE_REV = 1;
+export const ENGINE_REV = 2;
 
 export type MatchMove =
   | ['call', LiveQuickCall, 'A' | 'B' | null]
@@ -16,8 +16,8 @@ export type MatchMove =
   | ['order', CoachOrder]
   | ['bench', CoachChoice, 'TECNICO' | 'ASSISTENTE']
   | ['guide', string, GuideDuty]
-  /** Mini-game do clutch: nota e qualidade. O que elas valem em campo quem calcula é a engine. */
-  | ['game', string, number]
+  /** Mini-game do clutch: o gesto (MinigamePlay). A nota e o que ela vale em campo quem calcula é a engine. */
+  | ['game', 'touch' | 'mouse', number, number[]]
   /** Deixou o clutch com o time. */
   | ['skip']
   /** O mundo 3D do mapa chegou, ou faltou, e a simulação trocou de modo. */

@@ -4,14 +4,21 @@ import { makeRng, pick } from '../src/engine/rng.ts';
 import { MAP_TACTICAL_PLANS } from '../src/v3/data/maps.ts';
 import { COACH_CHOICES } from '../src/v3/engine/coach.ts';
 import { answerCoachDecision, applyCoachOrder, applyGuide, applyLiveQuickCall, applyTacticalTimeout, getOpponentScore, getUserScore, tickLiveMatch } from '../src/v3/engine/liveMatch.ts';
-import { applyMinigameResult, closeClutchOffer, clutchOffer, resultFrom } from '../src/v3/engine/minigames/matchMinigames.ts';
-import type { MinigameKind, MinigameResult } from '../src/v3/engine/minigames/matchMinigames.ts';
+import { applyMinigameResult, closeClutchOffer, clutchOffer, createClutchChallenge, flickMarks, holdMarks, scorePlay, sprayMarks } from '../src/v3/engine/minigames/matchMinigames.ts';
+import type { MinigameResult, PointerKind } from '../src/v3/engine/minigames/matchMinigames.ts';
 import { reopened } from '../src/v3/engine/proof.ts';
 import { answerMoment, askOpen, openMoment } from '../src/v3/engine/roundDecision.ts';
 import type { CoachChoice, LiveMatchState, MapId, MapMeta } from '../src/v3/types.ts';
 import { MAP_METAS } from './ut-maps.ts';
 
-const FAIR = { FLICK: ['ACERTO', 0.75], SPRAY: ['CONTROLADO', 0.7], POP_FLASH: ['CEDO', 0.31], DEFUSE_NINJA: ['BOM', 0.75] } as Record<MinigameKind, [MinigameResult['grade'], number]>;
+/** O gesto de uma pessoa neste clutch, com a mão que treme, e a nota que a tela mostra. */
+export function humanPlay(m: LiveMatchState, rng: () => number, pointer: PointerKind = rng() < 0.5 ? 'touch' : 'mouse'): MinigameResult {
+  const game = createClutchChallenge(m, clutchOffer(m)!, pointer)!, shake = (size: number) => (rng() - 0.5) * size;
+  const marks = game.kind === 'FLICK' ? flickMarks({ x: game.target.x + shake(0.15), y: game.target.y + shake(0.15), atMs: game.ringMs + shake(400) })
+    : game.kind === 'SPRAY' ? sprayMarks(game, game.guide.map((p) => ({ x: p.x + shake(0.12), y: p.y + shake(0.12), atMs: p.atMs })))
+      : holdMarks(80 + rng() * 300, 380 + game.holdMs + shake(700));
+  return scorePlay(game, { pointer, aspect: 0.46 + rng(), marks })!;
+}
 
 /** Joga até o fim. Sem `busy`, só assiste. Sem `staged`, na simulação sem o mundo 3D, que custa dez vezes menos. */
 export function playWatched(start: LiveMatchState, { busy = false, seed = 1, staged }: { busy?: boolean; seed?: number; staged?: MapMeta } = {}): LiveMatchState {
@@ -23,7 +30,7 @@ export function playWatched(start: LiveMatchState, { busy = false, seed = 1, sta
     if (askOpen(m) && chance(0.2)) m = answerMoment(m, rng() < 0.5 ? 0 : 1);
     if (m.coach?.pending) m = answerCoachDecision(m, pick<CoachChoice>(rng, COACH_CHOICES[m.coach.pending.kind].options.map(([choice]) => choice)));
     const offer = clutchOffer(m);
-    if (offer) m = chance(0.6) ? applyMinigameResult(m, offer.unitId, resultFrom(offer.kind, ...FAIR[offer.kind])!) : closeClutchOffer(m);
+    if (offer) m = chance(0.6) ? applyMinigameResult(m, offer.unitId, humanPlay(m, rng)) : closeClutchOffer(m);
     if (chance(0.01)) m = applyLiveQuickCall(m, m.userSide, pick(rng, ['ROTACIONAR', 'FAKE', 'SEGURAR_BOMB', 'CONTATO', 'EXECUTAR', 'CRUZADO'] as const), pick(rng, ['A', 'B'] as const));
     if (chance(0.01)) m = applyGuide(m, pick(rng, m.units).id, pick(rng, ['AVANCA', 'SEGURA', 'APOIA'] as const));
     if (chance(0.002)) m = applyTacticalTimeout(m, pick(rng, MAP_TACTICAL_PLANS[m.mapId]).id);

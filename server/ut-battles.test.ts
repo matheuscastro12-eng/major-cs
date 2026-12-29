@@ -7,6 +7,7 @@ import { promisify } from 'node:util';
 import { neon } from '@neondatabase/serverless';
 import type { PGlite } from '@electric-sql/pglite';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { playMs } from '../src/v3/engine/minigames/matchMinigames.ts';
 import { ENGINE_REV } from '../src/v3/engine/proof.ts';
 import { SUSPICION_LIMIT } from '../src/v3/engine/ut/battleAudit.ts';
 import { hydrateUtStateFromServer } from '../src/v3/engine/ut/clubSync.ts';
@@ -203,7 +204,7 @@ describe('partida assistida', () => {
     }
     // Mudou? A engine 3D joga outra partida: suba ENGINE_REV (src/v3/engine/proof.ts) e troque os números. Sem isso, quem abriu a
     // partida antes do deploy a perderia no placar refeito.
-    expect({ rev: ENGINE_REV, reference }).toEqual({ rev: 1, reference: [13, 5, 18480, 4019709203] });
+    expect({ rev: ENGINE_REV, reference }).toEqual({ rev: 2, reference: [13, 5, 18480, 4019709203] });
   }, LIMIT);
 
   it('partidas legítimas sem o mundo 3D também fecham, em vários mapas e jeitos de jogar', async () => {
@@ -235,7 +236,7 @@ describe('partida assistida', () => {
 
   it('abates de mini-game, chamada fora de hora e decisão que ninguém ofereceu não entram na conta', async () => {
     const battleId = featuredIds()[0], start = await watch({ battleId, ...FEATURED }), clean = claimOf(playWatched(start));
-    const forged = [[5, 'game', 'LASER', 1], [6, 'game', 'HEADSHOT_PERFEITO', 1], [7, 'bench', 'TUDO_OU_NADA', 'TECNICO']];
+    const forged = [[5, 'game', 'mouse', 1, []], [6, 'game', 'touch', 1, [0.5, 0.5, 2000]], [7, 'bench', 'TUDO_OU_NADA', 'TECNICO']];
     const res = await send({ battleId, ...clean, proof: { ...clean.proof, moves: [...clean.proof.moves.filter((x) => x[0] === 0), ...forged, ...clean.proof.moves.filter((x) => Number(x[0]) > 7)] } });
     expect(res.ok && res.battle!.record).toMatchObject({ scoreUser: clean.scoreUser, scoreOpponent: clean.scoreOpponent });
     expect((await load()).economyState.sbDrift?.count).toBe(1);
@@ -245,7 +246,7 @@ describe('partida assistida', () => {
     const battleId = featuredIds()[0], claim = claimOf(playWatched(await watch({ battleId, ...FEATURED }))), { proof } = claim;
     const bad: unknown[] = [undefined, null, 'x', { steps: -1, moves: [] }, { steps: 1e9, moves: [] }, { steps: 10, moves: [[11, 'skip']] }, { steps: 10, moves: [[5, 'skip'], [4, 'skip']] },
       { ...proof, moves: [[0, 'call', 'GANHAR', 'A']] }, { ...proof, moves: [[0, 'order', { style: 'DEUS' }]] }, { ...proof, moves: [[0, 'order', { __proto__: null, userMorale: 100 }]] },
-      { ...proof, moves: [[0, 'kill', 'r1']] }, { ...proof, moves: Array.from({ length: 2_001 }, () => [0, 'skip']) }];
+      { ...proof, moves: [[0, 'game', 'LASER', 1]] }, { ...proof, moves: [[0, 'kill', 'r1']] }, { ...proof, moves: Array.from({ length: 2_001 }, () => [0, 'skip']) }];
     for (const x of bad) expect(code(await send({ battleId, ...claim, proof: x }))).toBe('BAD_PROOF');
     expect((await load()).coins).toBe(club.coins);
     expect(code(await send({ battleId, ...claim }))).toBe('OK');
@@ -321,6 +322,25 @@ describe('partida assistida', () => {
     const battleId = featuredIds()[0], claim = claimOf(playWatched(await watch({ battleId, ...FEATURED }))), least = Math.max(10_000, claim.proof.steps);
     expect(await act('sb-record-match', { battleId, ...claim }, NOW + 1_000)).toMatchObject({ ok: false, code: 'SB_TOO_FAST', retryInMs: least - 1_000 });
     expect(code(await send({ battleId, ...claim }, NOW + least))).toBe('OK');
+  }, LIMIT);
+
+  it('quem joga o mini-game limpo recebe o placar da tela, e o tempo do gesto entra no mínimo', async () => {
+    // Uma partida em que a pessoa jogou algum clutch.
+    const battles = club.economyState.squadBattles!;
+    let found = false;
+    for (const [i, battle] of battles.entries()) {
+      const at = NOW + i * 200_000, m = playWatched(await watch({ battleId: battle.id }, at), { busy: true, seed: i + 21 }), claim = claimOf(m);
+      const games = claim.proof.moves.filter((x) => x[1] === 'game');
+      if (!games.length) continue;
+      found = true;
+      const gestures = games.reduce((ms, x) => ms + playMs(x[4] as number[]), 0), least = Math.max(10_000, claim.proof.steps + gestures);
+      expect(await act('sb-record-match', { battleId: battle.id, ...claim }, at + 1_000)).toMatchObject({ code: 'SB_TOO_FAST', retryInMs: least - 1_000 });
+      const res = await send({ battleId: battle.id, ...claim }, at + Math.max(least, 90_000));
+      expect(res.ok && res.battle!.record).toMatchObject({ scoreUser: claim.scoreUser, scoreOpponent: claim.scoreOpponent });
+      expect((await load()).economyState.sbDrift).toBeUndefined();
+      break;
+    }
+    expect(found).toBe(true);
   }, LIMIT);
 
   it('paga o que a tela promete, pela dificuldade da abertura: subir depois não aumenta o prêmio', async () => {

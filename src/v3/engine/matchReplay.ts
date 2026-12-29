@@ -5,8 +5,7 @@ import { CALL_BOOK, QUICK_FOUR } from './callBook.ts';
 import { COACH_ECONOMIES, TEAM_STYLES } from './coach.ts';
 import type { CoachOrder } from './coach.ts';
 import { answerCoachDecision, applyCoachOrder, applyGuide, applyLiveQuickCall, applyTacticalTimeout, walkSteps } from './liveMatch.ts';
-import { applyMinigameResult, closeClutchOffer, clutchOffer, resultFrom } from './minigames/matchMinigames.ts';
-import type { MinigameResult } from './minigames/matchMinigames.ts';
+import { applyMinigameResult, closeClutchOffer, clutchOffer, createClutchChallenge, MAX_CLUTCH_OFFERS, scorePlay } from './minigames/matchMinigames.ts';
 import { isBuy, reopened } from './proof.ts';
 import type { MatchMove, MatchProof } from './proof.ts';
 
@@ -19,6 +18,10 @@ const DUTIES: readonly string[] = ['SEGURA', 'AVANCA', 'APOIA'];
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isText = (v: unknown): v is string => typeof v === 'string' && v.length <= 80;
 
+/** Um spray de 30 balas, com o começo. */
+const MAX_MARKS = 62;
+const isMark = (v: unknown): v is number => typeof v === 'number' && Math.abs(v) <= 1e6;
+
 /** Só a chave que vale, com um valor que existe. */
 function orderOf(order: unknown): CoachOrder | null {
   if (!isObject(order) || Object.keys(order).length !== 1) return null;
@@ -30,13 +33,13 @@ function orderOf(order: unknown): CoachOrder | null {
 }
 
 /** Lê a decisão que chegou de fora. null se ela não tem a forma certa. */
-function moveOf([kind, a, b]: unknown[]): MatchMove | null {
+function moveOf([kind, a, b, c]: unknown[]): MatchMove | null {
   if (kind === 'call') return CALLS.includes(a as string) && (b === 'A' || b === 'B' || b === null) ? ['call', a as LiveQuickCall, b] : null;
   if (kind === 'plan') return isText(a) ? ['plan', a] : null;
   if (kind === 'order') { const order = orderOf(a); return order && ['order', order]; }
   if (kind === 'bench') return isText(a) && (b === 'TECNICO' || b === 'ASSISTENTE') ? ['bench', a as CoachChoice, b] : null;
   if (kind === 'guide') return isText(a) && DUTIES.includes(b as string) ? ['guide', a, b as GuideDuty] : null;
-  if (kind === 'game') return isText(a) && typeof b === 'number' && Number.isFinite(b) ? ['game', a, b] : null;
+  if (kind === 'game') return (a === 'touch' || a === 'mouse') && isMark(b) && b > 0 && Array.isArray(c) && c.length <= MAX_MARKS && c.every(isMark) ? ['game', a, b, c] : null;
   if (kind === 'stage') return a === 0 || a === 1 ? ['stage', a] : null;
   return kind === 'skip' || kind === 'load' ? [kind] : null;
 }
@@ -46,11 +49,11 @@ export function readProof(raw: unknown): Pick<MatchProof, 'steps' | 'moves'> | n
   if (!isObject(raw) || !Number.isInteger(raw.steps) || Number(raw.steps) < 0 || Number(raw.steps) > MAX_STEPS) return null;
   if (!Array.isArray(raw.moves) || raw.moves.length > MAX_MOVES) return null;
   const moves: MatchProof['moves'] = [];
-  let at = 0;
+  let at = 0, games = 0;
   for (const entry of raw.moves as unknown[]) {
     if (!Array.isArray(entry) || !Number.isInteger(entry[0]) || entry[0] < at || entry[0] > Number(raw.steps)) return null;
     const move = moveOf(entry.slice(1));
-    if (!move) return null;
+    if (!move || (move[0] === 'game' && ++games > MAX_CLUTCH_OFFERS)) return null;
     at = entry[0] as number;
     moves.push([at, ...move]);
   }
@@ -68,7 +71,8 @@ function play(m: LiveMatchState, move: MatchMove): LiveMatchState {
     case 'skip': return closeClutchOffer(m);
     case 'load': return reopened(m);
     case 'game': {
-      const offer = clutchOffer(m), result = offer && resultFrom(offer.kind, move[1] as MinigameResult['grade'], move[2]);
+      const offer = clutchOffer(m), challenge = offer && createClutchChallenge(m, offer, move[1]);
+      const result = challenge && scorePlay(challenge, { pointer: move[1], aspect: move[2], marks: move[3] });
       return offer && result ? applyMinigameResult(m, offer.unitId, result) : m;
     }
     case 'stage': return m;

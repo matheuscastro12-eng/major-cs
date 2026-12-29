@@ -22,6 +22,22 @@ A partida é uma conta: estado inicial + decisões + número de passos. Com as m
 
 Uma vitória inventada, mesmo com placar plausível, vira o placar que aquelas decisões dão. Repetir o envio devolve o mesmo recibo e não paga de novo.
 
+### Mini-game
+
+O navegador não manda mais nota. Ele manda o gesto: onde e quando a pessoa tocou, quanto segurou, ou onde o dedo estava em cada bala do spray. O servidor:
+
+1. confere se o clutch estava aberto naquele passo;
+2. remonta o desafio, que sai do id da partida, do round, do jogador, da vida dele e da C4;
+3. calcula a nota com `scorePlay`, a mesma função e os mesmos números que a tela usou.
+
+Nota inventada não tem onde entrar, e gesto de outro round erra este. Quem joga limpo recebe a nota que viu: a precisão guardada é de 1 ms e 1/10.000 da tela. No teste com 1.800 gestos, no máximo 0,5% podem mudar de faixa em relação à conta antiga, só os que estavam em cima da linha.
+
+**Limites do que um gesto pode fazer:** até 4 mini-games por mapa, um por round, só no clutch oferecido. Um flick vale no máximo 1 abate, um spray 2, a pop-flash 12 pontos na força do round, e o defuse desarma a C4. O teto da sequência da conta já supõe quem acerta todos.
+
+**Tempo:** a partida para enquanto o mini-game está aberto, então a duração dos gestos soma no tempo mínimo antes do registro. Se faltar, o navegador espera e repete. Ninguém perde a partida por isso.
+
+Não há regra contra gesto "bom demais": ela pegaria gente que joga muito bem, e uma ferramenta só precisaria tremer um pouco para passar.
+
 ### O que impedia isso antes, e como foi resolvido
 
 | Problema medido | Solução |
@@ -95,8 +111,8 @@ Esse zero vale para as taxas medidas. A faixa de 35 a 50% é a de menor folga: 4
 
 ## O que ainda depende do cliente
 
-- **Nota do mini-game:** até 4 por mapa. O navegador diz como a pessoa se saiu, e o servidor só confere se a nota existe e se o mini-game estava aberto. O efeito em campo é calculado pelo servidor.
+- **Gesto do mini-game:** a nota é do servidor, mas o gesto vem do navegador. Uma ferramenta que conhece o desafio pode montar um gesto perfeito, ou dizer que jogou no toque, que tem janela maior. O ganho máximo está em "Mini-game", acima.
 - **Partida jogada por ferramenta:** quem extrai a semente pode testar decisões fora do jogo até achar uma sequência vencedora e mandar essa. A partida é válida, só não foi jogada por uma pessoa. A sequência da conta e o teto diário limitam o ganho.
 - **Largar uma partida que vai mal:** dá para abandonar e abrir outra, com sorteio novo, até 24 aberturas por dia.
 
-Fechar os dois primeiros pontos exige esconder o futuro do navegador, ou seja, jogar a partida round a round no servidor, como o `ut-online` faz.
+Fechar esses pontos exige esconder o futuro do navegador, ou seja, jogar a partida round a round no servidor, como o `ut-online` faz.

@@ -96,7 +96,16 @@ export interface MinigameResult {
   success: boolean;
   /** Lance para a história, se foi um. */
   feat: MatchFeat['kind'] | null;
+  /** O gesto que deu esta nota. A partida conferida só lê ele. */
+  play?: MinigamePlay;
 }
+
+/**
+ * O gesto, curto o bastante para ir no registro da partida. marks, em frações da área e em ms:
+ * FLICK [x, y, instante]; pop-flash e defuse [apertou, soltou]; SPRAY [x, y] do começo e depois [x, y] do dedo em cada bala.
+ * Vazio é não ter jogado. Só o apertou é ter segurado até o fim.
+ */
+export interface MinigamePlay { pointer: PointerKind; aspect: number; marks: number[] }
 
 export interface FlickResult extends MinigameResult {
   kind: 'FLICK';
@@ -200,13 +209,18 @@ function fingerAt(drag: SprayPoint[], atMs: number): { x: number; y: number } | 
 export function scoreSpray(challenge: SprayChallenge, path: SprayPoint[], aspect = 1): SprayResult {
   const drag = path.filter((p) => finite(p.x, p.y, p.atMs)).sort((a, b) => a.atMs - b.atMs);
   const ratio = finite(aspect) && aspect > 0 ? aspect : 1;
+  return gradeSpray(challenge, drag[0], drag.length < 2 ? [] : challenge.guide.map((bullet) => fingerAt(drag, bullet.atMs)), ratio);
+}
+
+type Spot = { x: number; y: number };
+/** fingers: onde o dedo estava em cada bala. Faltou, a bala se perdeu. */
+function gradeSpray({ guide, tolerance }: SprayChallenge, from: Spot, fingers: (Spot | null)[], ratio: number): SprayResult {
   const unit = Math.min(ratio, 1);
-  const { guide, tolerance } = challenge;
-  const total = drag.length < 2 ? 0 : guide.reduce((sum, bullet) => {
-    const finger = fingerAt(drag, bullet.atMs);
+  const total = guide.reduce((sum, bullet, i) => {
+    const finger = fingers[i];
     if (!finger) return sum;
-    const dx = (finger.x - drag[0].x - (bullet.x - guide[0].x)) * ratio;
-    const dy = finger.y - drag[0].y - (bullet.y - guide[0].y);
+    const dx = (finger.x - from.x - (bullet.x - guide[0].x)) * ratio;
+    const dy = finger.y - from.y - (bullet.y - guide[0].y);
     const miss = exact.hypot(dx, dy) / unit;
     // Dentro da folga a bala conta inteira; até o dobro dela, em parte.
     return sum + clamp(2 - miss / tolerance, 0, 1);
@@ -272,6 +286,45 @@ export function scoreHold(challenge: HoldChallenge, pressedAtMs: number, release
   };
 }
 
+// ─── O gesto no registro ─────────────────────────────────────────────────────
+
+/** Folga da tela entre o toque em Começar e o relógio do flick, da pop-flash e do defuse. */
+export const MINIGAME_LEAD_MS = 700;
+const short = (v: number) => Math.round(v * 10_000) / 10_000;
+
+export const flickMarks = (tap: FlickTap | null): number[] => (tap && finite(tap.x, tap.y, tap.atMs) ? [short(tap.x), short(tap.y), Math.round(tap.atMs)] : []);
+export const holdMarks = (pressedAtMs: number | null, releasedAtMs: number | null): number[] => [pressedAtMs, releasedAtMs].filter((at) => at !== null).map(Math.round);
+/** Um ponto por bala basta: é só onde a nota olha. Soltou, as balas seguintes não entram. */
+export function sprayMarks({ guide }: SprayChallenge, path: SprayPoint[]): number[] {
+  const drag = path.filter((p) => finite(p.x, p.y, p.atMs)).sort((a, b) => a.atMs - b.atMs);
+  if (drag.length < 2) return [];
+  const marks = [drag[0].x, drag[0].y];
+  for (const bullet of guide) {
+    const finger = fingerAt(drag, bullet.atMs);
+    if (!finger) break;
+    marks.push(finger.x, finger.y);
+  }
+  return marks.map(short);
+}
+
+/** A nota de um gesto. A tela e o servidor chamam esta mesma conta com os mesmos números. null se o gesto não é deste mini-game. */
+export function scorePlay(challenge: FlickChallenge | SprayChallenge | HoldChallenge, play: MinigamePlay): MinigameResult | null {
+  const { marks } = play, n = marks.length, aspect = finite(play.aspect) && play.aspect > 0 ? play.aspect : 1;
+  if (challenge.kind === 'FLICK') {
+    return n === 0 || n === 3 ? { ...scoreFlick(challenge, n ? { x: marks[0], y: marks[1], atMs: marks[2] } : null, aspect), play } : null;
+  }
+  if (challenge.kind === 'SPRAY') {
+    if (n % 2 || n > 2 + 2 * challenge.guide.length) return null;
+    const spots = Array.from({ length: n / 2 }, (_, i): Spot => ({ x: marks[2 * i], y: marks[2 * i + 1] }));
+    return { ...gradeSpray(challenge, spots[0], spots.slice(1), aspect), play };
+  }
+  return n <= 2 ? { ...scoreHold(challenge, marks[0] ?? challenge.durationMs, marks[1] ?? null), play } : null;
+}
+
+/** O mínimo de relógio que este gesto levou, com a partida parada. Uma bala de spray sai a cada 130 ms ou mais. */
+export const playMs = (marks: number[]): number =>
+  (marks.length > 3 ? (marks.length / 2 - 2) * 100 : marks.length ? MINIGAME_LEAD_MS + Math.max(0, marks[marks.length - 1]) : 0);
+
 // ─── Na partida ──────────────────────────────────────────────────────────────
 
 /** Mini-game que combina com o que o jogador tem na mão e com a C4. */
@@ -302,23 +355,10 @@ export const recordFeat = (match: LiveMatchState, unitId: string, kind: MatchFea
  */
 export function applyMinigameResult(match: LiveMatchState, unitId: string, result: MinigameResult): LiveMatchState {
   if (!match.proof) return playResult(match, unitId, result);
-  // Partida conferida: só o clutch oferecido agora, uma vez, e com o que a nota vale. O resto do resultado não é lido.
-  const offer = clutchOffer(match), fair = offer?.unitId === unitId ? resultFrom(offer.kind, result.grade, result.quality) : null;
-  return fair ? noted(match, closeClutchOffer({ ...playResult(match, unitId, fair), proof: undefined }), 'game', fair.grade, fair.quality) : match;
-}
-
-const GRADES: Record<MinigameKind, Partial<Record<MinigameResult['grade'], readonly [low: number, high: number, kills: number]>>> = {
-  FLICK: { HEADSHOT_PERFEITO: [1, 1, 1], ACERTO: [0.75, 0.75, 1], RASPANDO: [0.35, 0.35, 0], ERRO: [0, 0, 0] },
-  SPRAY: { LASER: [0.85, 1, SPRAY_KILLS], CONTROLADO: [0.65, 0.84, 1], ABERTO: [0.4, 0.64, 0], PERDIDO: [0, 0.39, 0] },
-  POP_FLASH: { PERFEITO: [1, 1, 0], BOM: [0.75, 0.75, 0], CEDO: [0, 0.45, 0], TARDE: [0, 0.45, 0] },
-  DEFUSE_NINJA: { PERFEITO: [1, 1, 0], BOM: [0.75, 0.75, 0], CEDO: [0, 0.45, 0], TARDE: [0, 0.45, 0] },
-};
-/** O resultado inteiro a partir da nota, como as contas acima dariam. null se a nota não existe neste mini-game. */
-export function resultFrom(kind: MinigameKind, grade: MinigameResult['grade'], quality: number): MinigameResult | null {
-  const known = Object.hasOwn(GRADES[kind], grade) ? GRADES[kind][grade] : undefined;
-  if (!known || !(quality >= known[0] && quality <= known[1]) || Math.round(quality * 100) / 100 !== quality) return null;
-  const success = quality >= 0.65;
-  return { kind, grade, quality, kills: known[2], success, feat: kind === 'DEFUSE_NINJA' && success ? 'DEFUSE_NINJA' : null };
+  // Partida conferida: só o clutch oferecido agora, uma vez, e com a nota que o gesto dá aqui. O resto do resultado não é lido.
+  const offer = clutchOffer(match), { play } = result;
+  const challenge = play && offer?.unitId === unitId ? createClutchChallenge(match, offer, play.pointer) : null, fair = challenge && scorePlay(challenge, play!);
+  return fair ? noted(match, closeClutchOffer({ ...playResult(match, unitId, fair), proof: undefined }), 'game', play!.pointer, play!.aspect, play!.marks) : match;
 }
 
 function playResult(match: LiveMatchState, unitId: string, result: MinigameResult): LiveMatchState {
