@@ -35,7 +35,7 @@ describe('o preparo vale o mesmo ao vivo e no jogo do assistente', () => {
     const cards = F.careerPrep(s, rival, map).filter((c) => Math.abs(averagePp(c)) > 0);
     const seen = new Map<string, number>();
     const N = 200;
-    for (let i = 0; i < N; i++) for (const r of delegatedReceipts(s, rival, map, ROUNDS, `jogo-${i}`)) {
+    for (let i = 0; i < N; i++) for (const r of delegatedReceipts(s, rival, map, { rounds: ROUNDS }, `jogo-${i}`)) {
       expect(r.won).toBeLessThanOrEqual(r.total);
       expect(r.total).toBeLessThanOrEqual(ROUNDS.length);
       seen.set(r.id, (seen.get(r.id) ?? 0) + r.total / ROUNDS.length / N);
@@ -52,7 +52,7 @@ describe('o preparo vale o mesmo ao vivo e no jogo do assistente', () => {
     const map = s.veto.pickedMaps[0];
     const rate = (id: string) => {
       let [won, total] = [0, 0];
-      for (let i = 0; i < 300; i++) for (const r of delegatedReceipts(s, rival, map, ROUNDS, `${id}-${i}`)) if (r.id === 'answer') [won, total] = [won + r.won, total + r.total];
+      for (let i = 0; i < 300; i++) for (const r of delegatedReceipts(s, rival, map, { rounds: ROUNDS }, `${id}-${i}`)) if (r.id === 'answer') [won, total] = [won + r.won, total + r.total];
       return won / total;
     };
     const answer = F.chosenAnswer(s, rival, map)!.card;

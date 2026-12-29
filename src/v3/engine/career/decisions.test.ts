@@ -9,10 +9,10 @@ const offer = (s: FmCareerState) => F.openSaleOffer(s, { playerId: 'furia-trovz'
 const kinds = (s: FmCareerState) => F.getAdvanceStops(s).map((x) => x.kind);
 const wednesday = () => step(quiet(career()), 2);
 
-/** A demo da partida vem por último na fila do domingo e tem teste próprio (review.test.ts): aqui ela é deixada como está. */
+/** A demo da partida, ou o resumo da semana quando não há o que rever, vem por último na fila do domingo e tem teste próprio (review.test.ts): aqui ela é deixada como está. */
 const afterReview = (s: FmCareerState) => {
   const last = F.getAdvanceStops(s).at(-1);
-  return last?.kind === 'REVIEW' ? F.resolveDecision(s, last.id, 'SKIP').state : s;
+  return last?.kind === 'REVIEW' || last?.kind === 'WEEK' ? F.resolveDecision(s, last.id, 'SKIP').state : s;
 };
 
 describe('fila de decisões', () => {

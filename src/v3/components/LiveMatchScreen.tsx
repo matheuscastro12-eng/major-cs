@@ -63,7 +63,7 @@ import { openReport } from "./report/trouble";
 import SceneNote, { LightNote } from "./SceneNote";
 import { useScene3d } from "./useScene3d";
 import { useFlatAsked, useMatchOpen } from "./useMatchLoad";
-import { noteHeavy, readEncore, readGraphics, readMoments, readReel, saveEncore, saveGraphics, saveMoments, saveReel, saveScreen, sceneQuality, screenOf } from "./viewPrefs";
+import { noteHeavy, readEncore, readGraphics, readMoments, readReel, readXray, saveEncore, saveGraphics, saveMoments, saveReel, saveScreen, saveXray, sceneQuality, screenOf, type Xray } from "./viewPrefs";
 import type { Graphics, MatchScreen } from "./viewPrefs";
 import type { ClubBadge } from "../engine/render3d/clubKit";
 import { MatchViewport3D } from "./MatchViewport3D";
@@ -114,6 +114,8 @@ const PICK_AFTER = 0.4;
 const OWN_PLAY_SEC = 6;
 /** Quem sobrou sozinho fica na tela antes de o mini-game abrir. */
 const BRACE_MS = 1700;
+/** Quem aparece através da parede. O padrão mostra só o próprio time. */
+const XRAYS = [["OFF", "live.xray.off"], ["TEAM", "live.xray.team"], ["ALL", "live.xray.all"]] as const;
 const GRAPHICS = [
   ["AUTO", tk("live.graphics.auto")],
   ["HIGH", tk("live.graphics.high")],
@@ -231,7 +233,7 @@ export default function Live({
     // A partida abre na transmissão: o observador automático corta para onde está a trocação.
     [view, look] = useState<B.CameraView>("BROADCAST"),
     [director, setDirector] = useState<DirectorSnapshot | null>(null),
-    [xray, setXray] = useState(true),
+    [xrayPick, setXray] = useState(readXray),
     [replay, play] = useState<HighlightClip | null>(null),
     [recording, record] = useState(false),
     [notice, tell] = useState(""),
@@ -578,6 +580,15 @@ export default function Live({
     setEncores(on);
     saveEncore(on);
   }
+  // Contra gente ninguém vê o outro time pela parede.
+  const xrays = XRAYS.filter(([k]) => !online || k !== "ALL");
+  const xray: Xray = online && xrayPick === "ALL" ? "TEAM" : xrayPick,
+    xrayText = `X-Ray: ${t(XRAYS.find(([k]) => k === xray)![1])}`;
+  function pickXray(next: Xray) {
+    setXray(next);
+    saveXray(next);
+    tell(`X-Ray: ${t(XRAYS.find(([k]) => k === next)![1])}`);
+  }
   function pickAsks(on: boolean) {
     setAsks(on);
     saveMoments(on);
@@ -818,6 +829,7 @@ export default function Live({
     order: (o: CoachOrder) => set((x) => E.applyCoachOrder(x, o)),
     screenTo: pickScreen,
     graphicsTo: pickGraphics,
+    xrayNext: () => pickXray(nextOf(xrays.map(([k]) => k), xray)),
     tactic: () => (online ? online.client.requestTimeout() : timeouts > 0 && board(true)),
     pick: (id: string | null) => {
       audio.playRadio();
@@ -908,8 +920,7 @@ export default function Live({
     const onKey = (e: KeyboardEvent) => {
       const letter = e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && !(e.target instanceof HTMLElement && e.target.closest("input,select,textarea")) ? e.key.toUpperCase() : "";
       if (letter === "X" && !document.querySelector("dialog[open]")) {
-        setXray((v) => !v);
-        return;
+        return act.current.xrayNext();
       }
       if (letter && !document.querySelector("dialog[open]")) {
         if (letter === "N") return act.current.next();
@@ -1049,7 +1060,8 @@ export default function Live({
         onReplayEnd={climax.encore ? () => climax.leave(endReplay) : endReplay}
         climax={climax.lit}
         onClimax={climax.strike}
-        xray={!hero && xray && !climax.encore}
+        xray={!hero && xray !== "OFF" && !climax.encore}
+        xrayRivals={xray === "ALL"}
         hideCrosshair={gaming}
         photoOf={(nick) => playerPhoto(nick, broken)}
         tagOf={(index) => tags[index] ?? undefined}
@@ -1451,11 +1463,12 @@ export default function Live({
           <button
             type="button"
             className="gotv-xray"
-            aria-pressed={xray}
-            title="X-Ray (X)"
-            onClick={() => setXray((v) => !v)}
+            aria-pressed={xray !== "OFF"}
+            aria-label={xrayText}
+            title={`${xrayText} (X)`}
+            onClick={() => act.current.xrayNext()}
           >
-            X-Ray
+            <span>X-Ray<span className="gotv-xray-who">: {xrayText.slice(7)}</span></span>
           </button>
           <hr />
             </>
@@ -1533,6 +1546,10 @@ export default function Live({
               )}
               {screen === "3D" && !replay && (
                 <>
+                  <h3>X-Ray</h3>
+                  {xrays.map(([k, label]) => (
+                    <button key={k} aria-pressed={xray === k} onClick={() => pickXray(k)}>{t(label).replace(/^./u, (c) => c.toUpperCase())}</button>
+                  ))}
                   <h3>{t("live.graphics")}</h3>
                   {GRAPHICS.map(([k, label]) => (
                     <button key={k} aria-pressed={graphics === k} onClick={() => act.current.graphicsTo(k)}>

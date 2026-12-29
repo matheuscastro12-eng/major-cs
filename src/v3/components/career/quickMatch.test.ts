@@ -25,7 +25,7 @@ describe("simulação rápida do Manager", () => {
     expect(report.moraleDelta).toBe(Math.round(fmWeek(next).morale) - Math.round(fmWeek(s).morale));
     expect(report.lines.filter((p) => p.mine)).toHaveLength(5);
     expect(report.lines.filter((p) => !p.mine)).toHaveLength(5);
-    const maps = record.maps ?? [record], played = report.maps ?? [{ mapId: record.mapId, rounds: report.rounds }];
+    const maps = record.maps ?? [record], played = report.maps ?? [{ mapId: record.mapId, rounds: report.rounds, start: report.start }];
     expect(played.map(m => m.mapId)).toEqual(maps.map(m => m.mapId));
     if (bestOf > 1) expect(Math.max(scoreUser, scoreOpponent)).toBe(F.winsNeeded(bestOf));
     // A média da série vezes os mapas é o que cada jogador soma na temporada.
@@ -38,7 +38,7 @@ describe("simulação rápida do Manager", () => {
       const rounds = F.quickRounds(map);
       expect(rounds.at(-1)).toMatchObject({ scoreUser: maps[i].scoreUser, scoreOpponent: maps[i].scoreOpponent });
       expect(rounds.slice(0, -1).every(r => Math.max(r.scoreUser, r.scoreOpponent) < 13)).toBe(true);
-      expect(rounds.map(r => r.userSide)).toEqual(rounds.map((_, n) => n < 12 ? "TR" : "CT"));
+      expect(rounds.map(r => r.userSide)).toEqual(rounds.map((_, n) => (n < 12) === !map.start ? "TR" : "CT"));
       expect(rounds.filter(r => r.pistol).map(r => r.round)).toEqual([1, 13]);
     }
   });
@@ -66,7 +66,7 @@ describe("simulação rápida do Manager", () => {
   });
 
   it("veto pela metade mantém a previsão e não joga antes da confirmação", () => {
-    const s = F.stepFmVeto(saturday(), "de_mirage");
+    const open = saturday(), mine = open.veto.available[0], s = F.stepFmVeto(open, mine);
     const w = fmWeek(s);
     expect(w.vetoPending).toBe(true);
     expect(w.mapConfirmed).toBe(false);
@@ -76,7 +76,7 @@ describe("simulação rápida do Manager", () => {
     // O assistente termina o veto: o banimento feito continua valendo e os mapas saem do que restou.
     const m = save.read().state!.matchHistory[0],
       maps = (m.maps ?? [m]).map((x) => x.mapId);
-    expect(maps).not.toContain("de_mirage");
+    expect(maps).not.toContain(mine);
     expect(new Set(maps).size).toBe(maps.length);
   });
 

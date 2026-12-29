@@ -231,6 +231,8 @@ export function teamRatingParts(state: FmCareerState): Record<'squad' | 'roles' 
 }
 
 export const winProbability = (strengthGap: number) => 1 / (1 + Math.exp(-strengthGap / 6));
+/** Um mapa entre dois outros clubes, só pelo elenco. Medido em 1.089 jogos reais de 2026: a mesma distância decide menos do que na conta da partida do usuário. */
+export const circuitChance = (a: RealClub, b: RealClub) => winProbability((lineupStrength(a) - lineupStrength(b)) * 0.75);
 /** Chance de chegar primeiro a `need` mapas, com a chance de cada mapa da série e os já ganhos e perdidos. */
 export function raceChance(maps: readonly number[], need: number, won = 0, lost = 0): number {
   if (won >= need || lost >= need) return Number(won >= need);

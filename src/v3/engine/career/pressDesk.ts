@@ -152,9 +152,9 @@ export function getFmMatch(state: FmCareerState, id: string): MatchSheet | null 
     });
   }
   const report = state.hltv.reports?.find((r) => r.matchId === record.id) ?? (state.quickMatch?.matchId === record.id ? reportOf(state.quickMatch) : undefined);
-  const maps = record.maps ?? [{ ...record, rounds: report?.rounds ?? '' }];
+  const maps = record.maps ?? [{ ...record, rounds: report?.rounds ?? '', start: report?.start }];
   return matchSheet(match, world, {
-    maps: maps.map((m, i) => ({ mapId: m.mapId, score: [m.scoreUser, m.scoreOpponent], halves: halvesOf(m.rounds ?? ''), ...(report?.maps?.[i] && { lines: report.maps[i] }) })),
+    maps: maps.map((m, i) => ({ mapId: m.mapId, score: [m.scoreUser, m.scoreOpponent], halves: halvesOf(m.rounds ?? '', m.start), ...(report?.maps?.[i] && { lines: report.maps[i] }) })),
     lines: report?.lines ?? [], mvpId: report?.mvpId ?? null, prizeK: record.prizeK, vrsDelta: record.vrsDelta,
   });
 }

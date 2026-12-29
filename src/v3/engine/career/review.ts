@@ -194,7 +194,7 @@ export function planFocus(state: FmCareerState, mapId: MapId): { topic: MatchTop
 const rate = ({ won, total }: TopicTally) => won / total;
 
 /** Os rounds de um mapa sem 3D, coerentes com o placar, o treino da semana e o lado para onde o rival pende. */
-export const imaginedRounds = (state: FmCareerState, mapId: MapId, map: Pick<FmMapResult, 'rounds' | 'reasons' | 'hit'>, id: string) => {
+export const imaginedRounds = (state: FmCareerState, mapId: MapId, map: Pick<FmMapResult, 'rounds' | 'start' | 'reasons' | 'hit'>, id: string) => {
   const rival = state.clubs.find((c) => c.id === state.nextOpponentId);
   const rounds = quickRounds(map);
   const log = imagineFacts(rounds, rngFor(state, `causas-${id}`), planFocus(state, mapId)?.topic, rival && rivalLean(state, rival, mapId).attackA);
@@ -233,7 +233,7 @@ function callPlays(log: ReturnType<typeof imagineFacts>, rounds: ReturnType<type
 }
 
 /** As situações de um mapa: as que aconteceram no 3D ou, sem ele, as que cabem naquela sequência de rounds. */
-export const tallyMap = (state: FmCareerState, mapId: MapId, map: Pick<FmMapResult, 'rounds' | 'reasons' | 'hit'>, id: string, log?: LiveMatchState['roundLog']): TopicTallies | undefined =>
+export const tallyMap = (state: FmCareerState, mapId: MapId, map: Pick<FmMapResult, 'rounds' | 'start' | 'reasons' | 'hit'>, id: string, log?: LiveMatchState['roundLog']): TopicTallies | undefined =>
   tallyRounds(log ?? imaginedRounds(state, mapId, map, id)) ?? undefined;
 
 /**

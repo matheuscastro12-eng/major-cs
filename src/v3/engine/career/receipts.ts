@@ -57,7 +57,7 @@ const paceReceipts = (cards: WeekCard[], rounds: Played[]): FmPrepReceipt[] => c
 /** A conta que a partida 3D devolveu. O ritmo trocado no meio do jogo não é mais o da semana, e fica de fora. */
 export function liveReceipts(state: FmCareerState, opponent: RealClub, match: LiveMatchState, rounds: string): FmPrepReceipt[] {
   const kept = styleCards(state, opponent, match.mapId).filter(({ when }) => match.coach?.plans[when as Side].style === matchPace(state, opponent.id, match.mapId, when as Side));
-  return [...(match.prep ?? []).map((c: WeekCard) => receiptOf({ ...c, pp: ppNow(match, c) }, c.rounds?.length ?? 0, c.won ?? 0)), ...paceReceipts(kept, quickRounds({ rounds }))].sort(byWeight);
+  return [...(match.prep ?? []).map((c: WeekCard) => receiptOf({ ...c, pp: ppNow(match, c) }, c.rounds?.length ?? 0, c.won ?? 0)), ...paceReceipts(kept, quickRounds({ rounds, start: match.start }))].sort(byWeight);
 }
 
 /** O momento da ficha aconteceu neste round? null quando o registro do round não conta isso. */
@@ -82,13 +82,14 @@ const ONE_SIDE: Partial<Record<PrepWhen, Side>> = { EXECUTE: 'TR', FAKE: 'TR', S
 
 /**
  * A conta do jogo do assistente. O que o registro do round não conta sai da frequência do momento, pendendo para os
- * rounds ganhos na medida do que a ficha vale: a mesma vantagem que já entrou na chance da partida. `hit`: a aposta do
+ * rounds ganhos na medida do que a ficha vale: a mesma vantagem que já entrou na chance da partida. `map.hit`: a aposta do
  * jogo sem controle, já sorteada.
  */
-export function delegatedReceipts(state: FmCareerState, opponent: RealClub, mapId: MapId, rounds: string, id: string, hit?: boolean): FmPrepReceipt[] {
-  const quick = quickRounds({ rounds });
+export function delegatedReceipts(state: FmCareerState, opponent: RealClub, mapId: MapId, map: Pick<FmMapResult, 'rounds' | 'start' | 'hit'>, id: string): FmPrepReceipt[] {
+  const { hit } = map;
+  const quick = quickRounds(map);
   const played = quick.map((r, i) => ({ ...r, point: quick[i - 1]?.mapPoint === true }));
-  const log = imaginedRounds(state, mapId, { rounds, hit }, id);
+  const log = imaginedRounds(state, mapId, map, id);
   const rng = rngFor(state, `recibo-${id}`);
   const rate = Math.min(0.8, Math.max(0.2, played.filter((r) => r.mine).length / Math.max(1, played.length)));
   const offBook = bookShare(state, opponent.id) < 1;

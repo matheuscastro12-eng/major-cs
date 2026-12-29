@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fellLately, flatten, lighterUntold, noteFall, noteHeavy, noteTold, readMoments, readScreen, saveMoments, saveScreen, sceneQuality, screenOf } from "./viewPrefs";
+import { fellLately, flatten, lighterUntold, noteFall, noteHeavy, noteTold, readMoments, readScreen, readXray, saveMoments, saveScreen, saveXray, sceneQuality, screenOf } from "./viewPrefs";
 
 const shelf = () => {
   const disk = new Map<string, string>();
@@ -26,6 +26,14 @@ describe("minimapa só nesta partida", () => {
     flatten("m1");
     expect(screenOf("m1")).toBe("3D");
   });
+});
+
+it("X-Ray: começa só com o próprio time, e a escolha fica para a próxima partida", () => {
+  expect(readXray()).toBe("TEAM");
+  for (const pick of ["OFF", "ALL", "TEAM"] as const) {
+    saveXray(pick);
+    expect(readXray()).toBe(pick);
+  }
 });
 
 describe("depois de uma queda de vídeo", () => {

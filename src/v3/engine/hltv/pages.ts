@@ -2,7 +2,7 @@
 import { FREE_AGENTS } from '../../data/realTeams.ts';
 import type { RealClub, RealPlayer } from '../../data/realTeams.ts';
 import type { MapId } from '../../types.ts';
-import { opensHalf, swapsBy } from '../overtime.ts';
+import { opensHalf, quickSides } from '../overtime.ts';
 import { dealtIn, factOf, isNamed, newestFirst, nicksOf, turnOf } from './desk.ts';
 import type { PortalDeal, PortalDesk, PortalMatch } from './desk.ts';
 import { editionOf, sumReport } from './hltvEngine.ts';
@@ -140,11 +140,10 @@ export interface MapSheet {
 }
 
 /** "UOUU…" em metades: doze, doze e, na prorrogação, de três em três. */
-export function halvesOf(rounds: string): MapSheet['halves'] {
+export function halvesOf(rounds: string, start?: 'CT'): MapSheet['halves'] {
   const out: NonNullable<MapSheet['halves']> = [];
   [...rounds].forEach((winner, i) => {
-    // O clube começa de TR em todo mapa.
-    if (i === 0 || opensHalf(i + 1)) out.push({ side: swapsBy(i + 1) % 2 ? 'CT' : 'TR', score: [0, 0] });
+    if (i === 0 || opensHalf(i + 1)) out.push({ side: quickSides(i + 1, start)[0], score: [0, 0] });
     out[out.length - 1].score[winner === 'U' ? 0 : 1]++;
   });
   return out.length ? out : null;
