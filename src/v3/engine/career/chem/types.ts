@@ -4,7 +4,7 @@ import type { OutingId, OutingNight, OutingPlan } from '../offgame/types.ts';
 /** Por que o entrosamento do time andou. */
 export type ChemWhy =
   | 'TREINO' | 'SEM_TREINO' | 'COMISSAO' | 'VITORIA' | 'DERROTA' | 'ATIVIDADE' | 'TRETA' | 'ESTRANHOS' | 'IDIOMA' | 'TROCA' | 'CHEGADA' | 'SAIDA'
-  | 'PALAVRA' | 'CONVERSA' | 'BOOTCAMP' | 'SEDE' | 'FECHADO';
+  | 'PALAVRA' | 'CONVERSA' | 'BOOTCAMP' | 'SEDE' | 'FECHADO' | 'FUNCAO';
 export interface ChemNote {
   absWeek: number;
   why: ChemWhy;

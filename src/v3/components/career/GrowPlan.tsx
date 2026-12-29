@@ -24,7 +24,7 @@ export default function GrowPlan({ s, set, p }: Props) {
     after = F.growResult(p, topic),
     blocker = F.growBlocker(s, p.id, topic),
     slots = F.growSlots(s),
-    others = F.growPlans(s).filter((x) => x.playerId !== p.id),
+    others = [...F.growPlans(s), ...F.rolePlans(s)].filter((x) => x.playerId !== p.id),
     sessions = F.weekBlocks(s).filter((d) => d.block.playerId === p.id).length,
     running = plan?.topic === topic,
     weeks = running ? Math.max(1, Math.ceil((plan.weeks - plan.done) / F.growPace(s, p.id, sessions))) : F.growWeeks(p);
@@ -52,6 +52,7 @@ export default function GrowPlan({ s, set, p }: Props) {
         ? <button {...once(() => set(F.stopGrowPlan(s, p.id)))}>{t("evo.stop")}</button>
         : <button className="action" disabled={!!blocker} {...once(() => { set(F.startGrowPlan(s, p.id, topic)); pick(undefined); })}>{t(plan ? "evo.swap" : "evo.start", { topic: topicName(topic) })}</button>}
       {plan && !running && <p className="fm-note">{t("evo.swapCost")}</p>}
+      {blocker === "ROLE" && <p className="fm-note">{t("funcao.growing")}</p>}
       {blocker === "MAXED" && <p className="fm-note">{t("evo.maxed")}</p>}
       {blocker === "BUSY" && (
         <p className="fm-note">

@@ -303,6 +303,7 @@ export function forgetPlayer(state: FmCareerState, playerId: string): FmCareerSt
     clauses, listed, ...(who && { bonds, former: rememberPlayers(state, [who], getUserClub(state).name) }),
     ...(depth.chem && { chem: { ...depth.chem, plans: depth.chem.plans.map((p) => (p.ids.includes(playerId) ? { ...p, ids: p.ids.filter((id) => id !== playerId) } : p)) } }),
     ...(depth.growPlans && { growPlans: depth.growPlans.filter((p) => p.playerId !== playerId) }),
+    ...(depth.rolePlans && { rolePlans: depth.rolePlans.filter((p) => p.playerId !== playerId) }),
     promises: depth.promises.map((p) => ({
       ...p, ...(p.swapped && { swapped: p.swapped.map(({ day, block }) => ({ day, block: open(block) })) }),
       ...(p.status === 'ATIVA' && p.playerId === playerId && { status: 'CANCELADA' as const, closedAbsWeek: absWeek(state) }),
@@ -321,10 +322,10 @@ export function forgetPlayer(state: FmCareerState, playerId: string): FmCareerSt
 /** Contrato, empréstimo e multa também levam gente embora: na virada da semana, a preparação larga quem não está mais no elenco. */
 export function forgetGone(state: FmCareerState): FmCareerState {
   const mine = new Set(getUserClub(state).players.map((p) => p.id));
-  const { schedule, scrimRoom, growPlans = [], promises, clauses, bonds, playbooks } = getDepth(state);
+  const { schedule, scrimRoom, growPlans = [], rolePlans = [], promises, clauses, bonds, playbooks } = getDepth(state);
   const named = [
     ...[...schedule.blocks, ...(schedule.back ?? []).map((b) => b.block), ...(scrimRoom?.dates ?? []).map((d) => d.before), ...(state.workPlan?.schedule?.blocks ?? [])].map((b) => b.playerId),
-    ...growPlans.map((p) => p.playerId), ...promises.filter((p) => p.status === 'ATIVA').map((p) => p.playerId),
+    ...growPlans.map((p) => p.playerId), ...rolePlans.map((p) => p.playerId), ...promises.filter((p) => p.status === 'ATIVA').map((p) => p.playerId),
     ...Object.keys(clauses), ...Object.keys(bonds).filter((id) => !mine.has(id) && findPlayer(state, id)), ...Object.values(playbooks).flatMap((b) => [b.ctAnchors.A, b.ctAnchors.B]),
   ];
   return [...new Set(named)].reduce<FmCareerState>((s, id) => (id && !mine.has(id) ? forgetPlayer(s, id) : s), state);

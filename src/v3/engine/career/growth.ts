@@ -32,6 +32,8 @@ const LESSONS: Partial<Record<TrainingBlockKind, Lesson>> = {
   SCRIM: { roles: [], own: 0, rest: 0.01 },
   BOOTCAMP: { roles: [], own: 0, rest: 0.02 },
 };
+/** Este treino é dos que ensinam a função? */
+export const teaches = (kind: TrainingBlockKind, role: PlayerRole): boolean => !!LESSONS[kind]?.roles.includes(role);
 /** Contra outro time a scrim ensina mais que a interna. */
 const REAL_SCRIM = 1.5;
 

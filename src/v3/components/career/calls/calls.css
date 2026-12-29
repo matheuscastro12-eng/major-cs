@@ -58,3 +58,16 @@
   .cl-days { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .fm-shell .cl-days button { min-height: 62px; }
 }
+/* Funções: o elenco numa coluna e o escolhido ao lado. No celular o elenco vem antes, em duas colunas: escolher é o primeiro passo. */
+.fm-shell .cl-roles { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); }
+.cl-roles > div { display: grid; align-content: start; gap: 16px; min-width: 0; }
+.fm-shell .cl-roles section { min-width: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; }
+.fm-shell .cl-roles .cl-detail { grid-column: auto; grid-row: auto; }
+@media (max-width: 860px) {
+  .fm-shell .cl-roles { grid-template-columns: minmax(0, 1fr); }
+  .cl-roles .cl-list ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fm-shell .cl-roles .cl-list button { height: 100%; padding-inline: 10px; }
+}
+@media (max-width: 480px) {
+  .fm-shell .cl-roles .fm-role { gap: 0; font-size: 0; }
+}
