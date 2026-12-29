@@ -8,8 +8,7 @@ import * as P from "./engine/profile";
 import * as F from "./engine/career/fmCareer";
 import * as S from "./engine/solo/soloCareer";
 import * as U from "./engine/ut/utEngine";
-import { battleReport } from "./engine/ut/battleReport";
-import { hydrateUtStateFromServer, isUtAuthenticated, squadBattleOf, syncUtClubRecordSquadBattle, syncUtClubStartSquadBattle } from "./engine/ut/clubSync";
+import { hydrateUtStateFromServer, isUtAuthenticated, squadBattleOf, syncUtClubBootstrap, syncUtClubRecordSquadBattle, syncUtClubStartSquadBattle } from "./engine/ut/clubSync";
 import { computeHltvPostMatchSummary } from "./engine/liveMatch";
 import { VENUE_THEMES } from "./data/tournaments";
 import { setMuted } from "./audio/soundEngine";
@@ -38,6 +37,7 @@ import type { SaveUpdate } from "./components/career/managerSave";
 import { portalNameAt } from "./components/portal/portalName";
 import { fmWorld, previewWorld, soloWorld } from "./components/portal/worlds";
 import { cardSticker, utHome } from "./components/ut/adapters";
+import { serverBattle } from "./components/ut/serverAction";
 import { utPageName } from "./components/ut/pages";
 import type { UtDone } from "./components/ut/UtReceipt";
 import type { LiveLife } from "./components/LiveMatchScreen";
@@ -147,17 +147,19 @@ function Game() {
   const match = (
     mode === "carreira" ? f : mode === "solo" ? s : mode === "ut" ? u : null
   )?.liveMatch;
-  // Squad Battles abre a sessão no servidor aqui, no único ponto por onde passa toda partida: Casa, Jogar, lista e Seleção da Semana.
-  const battleAt = mode === "ut" && match && !match.finished ? match.id : null,
+  // Squad Battles com conta joga a partida que o servidor montou, para ele poder refazê-la no fim. O pedido sai daqui, o único ponto
+  // por onde passa toda partida: Casa, Jogar, lista e Seleção da Semana. Até ela chegar, a tela espera no carregamento.
+  const battleAt = mode === "ut" && match && !match.finished && !match.proof && isUtAuthenticated() && squadBattleOf(match.id) ? match.id : null,
     battleMap = match?.mapId,
     battleSquad = battleAt && u ? U.getActiveSquad(u).map((c) => c.id).join(",") : "";
   useEffect(() => {
     const battle = battleAt && squadBattleOf(battleAt);
-    if (!battle || !battleMap || !isUtAuthenticated()) return;
-    void syncUtClubStartSquadBattle({ ...battle, mapId: battleMap, activeSquad: battleSquad.split(",") }).then((res) => {
-      // Conta em revisão não assiste: melhor dizer antes da partida do que recusar o resultado depois dela.
-      if (!res || res.ok || res.code !== "SB_REVIEW") return;
-      const { error } = res;
+    if (!battle || !battleMap) return;
+    void syncUtClubStartSquadBattle({ ...battle, matchId: battleAt!, mapId: battleMap, activeSquad: battleSquad.split(",") }).then((res) => {
+      const served = res.ok ? res.match : null;
+      if (served) return ut((cur) => (cur?.liveMatch?.id === battleAt ? { ...cur, liveMatch: served } : cur));
+      // Sem a partida do servidor o resultado não valeria: melhor dizer antes dela do que depois.
+      const error = res.ok ? res.message ?? "" : res.error;
       go(utHome(battleAt!), () => {
         ut((cur) => {
           if (cur?.liveMatch?.id !== battleAt) return cur;
@@ -336,15 +338,20 @@ function Game() {
         if (done.record && !done.practice)
           record({ ...result, mode: "UT_SQUAD_BATTLE", utDivision: done.state.division });
         if (done.ok && done.record && done.record.mode === "SQUAD_BATTLE" && isUtAuthenticated()) {
-          const battle = squadBattleOf(m.id);
-          if (battle) void syncUtClubRecordSquadBattle({
-            ...battle,
-            scoreUser: done.record.scoreUser,
-            scoreOpponent: done.record.scoreOpponent,
-            mapId: done.record.mapId,
-            report: battleReport(m),
-          }).then((srv) => {
-            if (srv.ok) ut((cur) => (cur ? hydrateUtStateFromServer(cur, srv.club) : cur));
+          const battle = squadBattleOf(m.id), { scoreUser, scoreOpponent, mapId } = done.record;
+          if (battle && m.proof) void syncUtClubRecordSquadBattle({ ...battle, scoreUser, scoreOpponent, mapId, proof: m.proof }).then(async (srv) => {
+            if (srv.ok) {
+              ut((cur) => (cur ? hydrateUtStateFromServer(cur, srv.club) : cur));
+              const paid = srv.battle?.record;
+              // O servidor refez a partida e deu outro placar: o recibo passa a ser o dele.
+              if (paid && (paid.scoreUser !== scoreUser || paid.scoreOpponent !== scoreOpponent)) utDone({ before: u, result: { ...serverBattle(u, srv.club, srv.battle!, srv.message), rechecked: true } });
+              return;
+            }
+            // Sem resposta, ela vai de novo na próxima visita. Recusada, o clube volta ao que o servidor tem.
+            if (srv.unsure || srv.retryInMs) return;
+            const club = await syncUtClubBootstrap(u);
+            if (club) ut((cur) => (cur ? hydrateUtStateFromServer(cur, club) : cur));
+            utDone({ before: u, result: { state: u, ok: false, message: srv.error, record: null, upgrades: [] } });
           });
         }
       });
@@ -450,7 +457,9 @@ function Game() {
           {pill}
         </header>
       )}
-      {tab === "partida" && match ? (
+      {tab === "partida" && match && battleAt ? (
+        <MatchLoading key="sessao" m={match} home="" tag={tag} exit={leaveMatch}>{null}</MatchLoading>
+      ) : tab === "partida" && match ? (
         <MatchLoading
           key={match.id}
           m={match}

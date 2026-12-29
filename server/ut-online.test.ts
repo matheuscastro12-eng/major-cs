@@ -362,7 +362,7 @@ describe('a sala no banco', () => {
 });
 
 describe('fila ranked e amistoso por código', () => {
-  it('a fila ranked cria partida ranked, e a desistência vale pontos', async () => {
+  it('a fila ranked cria partida ranked, e sair no primeiro round custa a quem saiu e não rende a quem ficou', async () => {
     const [one, two] = [instance(), instance()], [a, b] = [new Tab(one), new Tab(two)];
     await Promise.all([a.ask(enter('JOIN_QUEUE', 1)), b.ask(enter('JOIN_QUEUE', 2))]);
     await run([a, b], () => !!a.last('ROOM_JOINED') && !!b.last('ROOM_JOINED'));
@@ -376,8 +376,8 @@ describe('fila ranked e amistoso por código', () => {
     expect(ra.friendly).toBeUndefined();
     expect(rb.friendly).toBeUndefined();
     expect(ra.eloDelta).toBeLessThan(0);
-    expect(rb.eloDelta).toBeGreaterThan(0);
-    expect(rb.points).toBe(30);
+    expect(ra.points).toBe(-12);
+    expect(rb).toMatchObject({ voided: 'EARLY', eloDelta: 0, points: 0 });
   }, LIMIT);
 
   it('criar sala e entrar por código é amistoso: não vale ELO, pontos nem moedas, nem na desistência', async () => {

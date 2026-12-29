@@ -5,6 +5,7 @@ import type { CallOption, CallText } from './callStory.ts';
 import { habitSite, knowsHabit } from './habits.ts';
 import { allIn, callTarget, DEFUSE_SECONDS, FAKE_CHANCE, FAKE_CHANCE_EARLY, HOLD_SECONDS, KEEP_PRICE, LATE_ROUND_SECONDS, metresTo, PLANT_SECONDS, RUN_SPEED, siteLandmark, TRAP_CHANCE, WEAPONS } from './liveMatch.ts';
 import { near, posted } from './roundRead.ts';
+import * as exact from './exact.ts';
 
 /** good: vale a pena agora. bad: não dá, ou custa caro. edge: dá, no limite. */
 export type FactTone = 'good' | 'bad' | 'edge' | 'flat';
@@ -64,7 +65,7 @@ function attackFact(m: LiveMatchState, { call }: CallOption): CallFact | null {
   const free = living(m, 'CT').filter((u) => metres(m, u, site) < metres(m, u, decoy!)).length;
   if (!free) return fact('flat', 'live.fact.noPull', { site });
   const early = knowsHabit(m, 'ROTACIONA_CEDO');
-  const pct = Math.round(100 * (1 - (1 - (early ? FAKE_CHANCE_EARLY : FAKE_CHANCE)) ** Math.max(1, free - 1)));
+  const pct = Math.round(100 * (1 - exact.pow(1 - (early ? FAKE_CHANCE_EARLY : FAKE_CHANCE), Math.max(1, free - 1))));
   return early ? fact('good', 'live.fact.biteEarly', { pct }) : fact(pct >= 80 ? 'good' : 'flat', 'live.fact.bite', { pct, sec });
 }
 

@@ -390,6 +390,7 @@ export function OnlineMatchRoom({
             return report(t("online.friendlyEnd", { a: r.scoreYou, b: r.scoreOpponent }));
           const n = U.applyOnlineResult(latest.current, r).state;
           set(n);
+          if (r.voided) return report(t(r.voided === "EARLY" ? "ut.rv.voidedEarly" : "ut.rv.voidedRepeat"));
           record({
             id: r.matchId,
             mode: "UT_PVP",
@@ -625,7 +626,7 @@ export function MatchHistory({
               <td>
                 <span aria-label={t(h.result === "V" ? "ut.vitoria" : "ut.derrota")} className={h.result}>{h.result === "V" ? "W" : "L"}</span> {h.scoreUser} {td("×")}{" "}
                 {h.scoreOpponent}
-                {h.forfeit && ` ${t("ut.hist.forfeit")}`}
+                {h.forfeit && ` ${t(h.voided ? "ut.hist.voided" : "ut.hist.forfeit")}`}
               </td>
               <td>{h.opponentName}</td>
               <td>{td(MODE_LABEL[h.mode])}</td>

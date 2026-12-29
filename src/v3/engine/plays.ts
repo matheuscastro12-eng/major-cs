@@ -12,6 +12,7 @@ import type { EngineWorld } from './cs/world.ts';
 import { habitRoll } from './habits.ts';
 import { designPp } from './playDesign.ts';
 import { addressOf, awaitedAt, callOdds, seenLately } from './playMemory.ts';
+import * as exact from './exact.ts';
 
 /** A chave do nome da jogada nos textos. */
 export const playName = (id: string): TranslationKey => `play.${id}` as TranslationKey;
@@ -208,7 +209,7 @@ export function watchPlay(m: LiveMatchState, { world }: Stage): void {
     const k = play.nades.findIndex((x, i) => {
       if (x.kind !== n.kind || out.includes(i)) return false;
       const spot = world.at(world.anchor(x.at));
-      return Math.hypot(n.tx - spot.x, n.tz - spot.z) < ON_SPOT_M;
+      return exact.hypot(n.tx - spot.x, n.tz - spot.z) < ON_SPOT_M;
     });
     if (k >= 0) out.push(k);
   }

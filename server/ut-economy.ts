@@ -50,6 +50,7 @@ import type {
 } from '../src/v3/engine/ut/types.ts';
 import { refreshSquadBattles, setSquadBattleDifficulty } from '../src/v3/engine/ut/utEngine.ts';
 import { WEEKEND_MAJOR_MATCHES, WEEKEND_QUALIFY_POINTS } from '../src/v3/engine/ut/weekendMajor.ts';
+import type { LiveMatchState } from '../src/v3/types.ts';
 import type { RateSql } from './rate-limit.ts';
 import { quickBattle, quickKey, receiptOf, recordedWith, recordWatchedBattle, startBattleSession } from './ut-battles.ts';
 import type { SbLedger, SbReceipt, SbResult } from './ut-battles.ts';
@@ -271,6 +272,9 @@ export function utStateToClubPatch(
     activeSbSession: prevEco.activeSbSession,
     sbReceipts: prevEco.sbReceipts,
     sbAudit: prevEco.sbAudit,
+    sbOpened: prevEco.sbOpened,
+    sbDrift: prevEco.sbDrift,
+    review: prevEco.review,
     ...extra?.ledger,
   };
 
@@ -288,8 +292,8 @@ export function utStateToClubPatch(
 const resultOf = ({ record, lines, upgrades, moment }: SbReceipt): SbResult => ({ record, lines, upgrades, moment });
 
 export type EconomyActionResult =
-  | { ok: true; club: AuthoritativeClubSnapshot; message: string; cards?: UtCard[]; changed?: boolean; coinsAwarded?: number; xpAwarded?: number; sessionToken?: string; battle?: SbResult }
-  | { ok: false; code: string; message: string; retryInMs?: number };
+  | { ok: true; club: AuthoritativeClubSnapshot; message: string; cards?: UtCard[]; changed?: boolean; coinsAwarded?: number; xpAwarded?: number; match?: LiveMatchState; checking?: boolean; battle?: SbResult }
+  | { ok: false; code: string; message: string; retryInMs?: number; checking?: undefined };
 
 /** Outra aba ou o elenco salvando no meio não pode custar a partida: estas releem o clube e tentam de novo. */
 const RETRIED = new Set(['sb-start-match', 'sb-record-match', 'sb-quick-match', 'sb-sync']);
@@ -350,7 +354,8 @@ async function runEconomyAction(
   let xpAwarded: number | undefined;
   let extra: { battlesPlayedDelta?: number; ledger?: SbLedger; weekendState?: ServerWeekendState | null } | undefined;
   let battle: SbResult | undefined;
-  let sessionToken: string | undefined;
+  let checking = false;
+  let match: LiveMatchState | undefined;
 
   switch (action) {
     case 'open-totw-pack': {
@@ -508,8 +513,8 @@ async function runEconomyAction(
       const res = startBattleSession(state, ledger, payload, now);
       if (!res.ok) return res;
       next = state;
-      sessionToken = res.session.token;
-      extra = { ledger: { activeSbSession: res.session } };
+      match = res.match;
+      extra = { ledger: res.ledger };
       message = 'Sessão de Squad Battles iniciada no servidor.';
       break;
     }
@@ -520,8 +525,15 @@ async function runEconomyAction(
       const paid = key ? receiptOf(ledger, key) : recordedWith(ledger, payload.sessionToken);
       // O mesmo pedido de novo (a resposta se perdeu, a aba fechou): devolve o que já foi pago.
       if (paid) return { ok: true, club, message: 'Partida já registrada.', changed: false, coinsAwarded: paid.record.coins, battle: resultOf(paid) };
-      const res = key ? await quickBattle(state, ledger, key, payload, now) : recordWatchedBattle(stored, ledger, payload, now);
+      const res = key ? await quickBattle(state, ledger, key, payload, now) : await recordWatchedBattle(stored, ledger, payload, now);
       if (!res.ok) return res;
+      if ('checking' in res) {
+        next = stored;
+        checking = true;
+        message = 'O servidor está conferindo a partida.';
+        extra = { ledger: res.ledger };
+        break;
+      }
       next = res.state;
       message = res.message;
       coinsAwarded = res.coinsAwarded;
@@ -673,7 +685,8 @@ async function runEconomyAction(
     ...(cards ? { cards } : {}),
     ...(coinsAwarded !== undefined ? { coinsAwarded } : {}),
     ...(xpAwarded !== undefined ? { xpAwarded } : {}),
-    ...(sessionToken ? { sessionToken } : {}),
+    ...(match ? { match } : {}),
+    ...(checking ? { checking } : {}),
     ...(battle ? { battle } : {}),
   };
 }

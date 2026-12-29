@@ -10,6 +10,7 @@ import { SPAWNS } from './spawns.ts';
 import type { EngineWorld, Vec } from './world.ts';
 import { THROW_KINDS } from './worldFormat.ts';
 import type { BakedSpot } from './worldFormat.ts';
+import * as exact from '../exact.ts';
 
 /** Um ponto do mapa que merece a mira: a altura já é a da cabeça de quem aparece ali. */
 export interface Watch extends Vec { weight: number; cell: number }
@@ -233,7 +234,7 @@ export class Ground {
       // Olhar para dois lados ao mesmo tempo não dá: o ângulo entre os pontos pesa contra.
       let wide = 0;
       const [main] = watch;
-      const yaw = (p: Vec) => Math.atan2(p.x - w.cellX(cell), p.z - w.cellZ(cell));
+      const yaw = (p: Vec) => exact.atan2(p.x - w.cellX(cell), p.z - w.cellZ(cell));
       for (const p of watch.slice(1)) wide += (p.weight / main.weight) * Math.abs(turn(yaw(p) - yaw(main))) / Math.PI;
       const cover = main ? this.hasCover(cell, main.cell) : false;
       const total = watch.reduce((sum, p) => sum + p.weight, 0) || 1;
@@ -249,7 +250,7 @@ export class Ground {
     }
     const best = kept[0].score;
     return kept.map((r) => ({
-      cell: r.cell, weight: Math.exp((r.score - best) * 3.2),
+      cell: r.cell, weight: exact.exp((r.score - best) * 3.2),
       watch: r.watch.length ? r.watch : [this.head(this.outlook(r.cell), 1)],
     }));
   }
@@ -280,8 +281,8 @@ export class Ground {
     for (let k = 0; k < 12; k++) {
       const a = (k * Math.PI) / 6;
       const [x, y, z] = [w.cellX(cell), w.cellY(cell) + EYE, w.cellZ(cell)];
-      const t = w.hit(x, y, z, x + Math.sin(a) * 30, y, z + Math.cos(a) * 30) ?? 1;
-      const c = w.below(x + Math.sin(a) * 30 * t * 0.9, z + Math.cos(a) * 30 * t * 0.9, w.cellY(cell), 1.5);
+      const t = w.hit(x, y, z, x + exact.sin(a) * 30, y, z + exact.cos(a) * 30) ?? 1;
+      const c = w.below(x + exact.sin(a) * 30 * t * 0.9, z + exact.cos(a) * 30 * t * 0.9, w.cellY(cell), 1.5);
       if (c >= 0 && t > far) [far, best] = [t, c];
     }
     return best;
@@ -338,7 +339,7 @@ export class Ground {
   /** Onde se fecha aquele callout: a porta aberta mais perto dele. Sem nenhuma, null se as demos dizem as portas do mapa, ou ele mesmo. */
   door(side: Side, landmark: string, isShut: (door: Vec) => boolean): Vec | null {
     const at = this.world.at(this.world.anchor(landmark));
-    const far = (d: Vec) => Math.hypot(d.x - at.x, d.z - at.z);
+    const far = (d: Vec) => exact.hypot(d.x - at.x, d.z - at.z);
     const [near] = this.doors(side).filter((d) => far(d) < SAME_DOOR_M && !isShut(d)).sort((a, b) => far(a) - far(b));
     return near ?? (SMOKE_DOORS[this.mapId] || isShut(at) ? null : at);
   }

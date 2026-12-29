@@ -389,12 +389,13 @@ describe('salas e fila', () => {
     await twin.next('QUEUE_LEFT');
     enter(wb, b);
     expect((await wb.next('ROOM_JOINED')).opponent.elo).toBe(1000);
-    // Desistir vale como jogar até o fim, e sai barato: a partida inteira fica em ut-match-live.test.ts.
+    // Desistir custa como perder jogando. Tão cedo, quem ficou não ganha ELO: a regra inteira está em ut-fairplay.test.ts.
     await wa.next('FREEZE_START');
     wa.send({ type: 'LEAVE' });
     const [ra, rb] = (await Promise.all([wa.next('MATCH_END'), wb.next('MATCH_END')])).map((m) => m.result);
     expect(ra.account).toMatchObject({ elo: 1000 + ra.eloDelta, ranked: true });
-    expect(rb.account).toMatchObject({ elo: 1000 + rb.eloDelta, ranked: true });
+    expect(ra.eloDelta).toBeLessThan(0);
+    expect(rb).toMatchObject({ voided: 'EARLY', eloDelta: 0, account: { elo: 1000, ranked: false } });
     expect(data(await a.arena.profile()).profile).toMatchObject({ elo: ra.account!.elo, rivals: { wins: Number(ra.won), losses: Number(!ra.won) } });
 
     const [wa2, wb2] = [await wire(), await wire()];

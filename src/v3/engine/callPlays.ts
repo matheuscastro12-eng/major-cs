@@ -8,6 +8,7 @@ import {
 } from './liveMatch.ts';
 import { OPENER_METRES } from './roleplay.ts';
 import { ctHolds, postplantHolds } from './tactics/demoPlaybooks.ts';
+import * as exact from './exact.ts';
 
 type Site = 'A' | 'B';
 type Send = (units: LiveUnit[], duty: CallDuty, way: string[], quiet?: boolean) => void;
@@ -57,7 +58,7 @@ export function splitDoors(mapId: MapId, site: Site): string[] {
 /** Dois postos do bomb que se cobrem: nem no mesmo canto, nem longe demais para trocar. */
 function crossPosts(m: LiveMatchState, site: Site, holds: readonly (readonly [string, number])[], team: LiveUnit[]): string[] {
   // Com eles chegando, atravessar o bomb custa mais que o canto melhor: pesa quanto falta andar até cada posto.
-  const near = (k: string) => Math.exp(-Math.min(...team.map((u) => metresTo(m, u, k))) / 12);
+  const near = (k: string) => exact.exp(-Math.min(...team.map((u) => metresTo(m, u, k))) / 12);
   const bomb = siteLandmark(m.mapId, site);
   const posts = holds.filter(([k]) => pathMetres(m.mapId, k, bomb) < CROSS_M.far);
   let best: { pair: string[]; worth: number } = { pair: posts.slice(0, 2).map(([k]) => k), worth: 0 };

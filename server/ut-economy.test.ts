@@ -5,7 +5,7 @@ import type { PGlite } from '@electric-sql/pglite';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { EVO_TRACKS } from '../src/v3/engine/ut/cardEvo.ts';
 import { UT_CARD_CATALOG } from '../src/v3/engine/ut/cards.ts';
-import { reportOf } from '../src/v3/engine/ut/battleReport.testkit.ts';
+import { ENGINE_REV } from '../src/v3/engine/proof.ts';
 import { hydrateUtStateFromServer } from '../src/v3/engine/ut/clubSync.ts';
 import { UT_CAPSULE_CATALOG } from '../src/v3/engine/ut/capsules.ts';
 import { UT_COSMETICS } from '../src/v3/engine/ut/cosmetics.ts';
@@ -18,6 +18,7 @@ import { createUtState } from '../src/v3/engine/ut/utEngine.ts';
 import { WEEKEND_QUALIFY_POINTS } from '../src/v3/engine/ut/weekendMajor.ts';
 import { openDb } from './pglite.testkit.ts';
 import type { RateSql } from './rate-limit.ts';
+import { checked, claimOf, playWatched } from './watched.testkit.ts';
 import { issueAccountToken } from './session.js';
 import { SB_COOLDOWN_MS, SB_DAILY_CAP } from './ut-battles.ts';
 import {
@@ -64,6 +65,16 @@ beforeEach(async () => {
   await db.exec('TRUNCATE rtm_ult_rooms, rtm_ult_queue, rtm_ult_clubs, rtm_ult_matches');
 });
 
+/** Assiste e registra uma partida ganha: o sorteio é do servidor, então a pessoa muda as decisões até vencer. */
+async function watched(email: string, ref: { battleId: string; difficulty: string; mapId: string; isFeatured: boolean }, from: number, to: number) {
+  const opened = await executeAuthoritativeEconomyAction(sql, email, 'sb-start-match', { ...ref, engine: ENGINE_REV }, from);
+  if (!opened.ok) throw new Error(opened.message);
+  let m = playWatched(opened.match!);
+  for (let seed = 1; m.winner !== 'USER' && seed <= 60; seed++) m = playWatched(opened.match!, { busy: true, seed });
+  expect(m.winner).toBe('USER');
+  return checked(() => executeAuthoritativeEconomyAction(sql, email, 'sb-record-match', { ...ref, ...claimOf(m) }, to));
+}
+
 describe('economia e progressão autoritativas do Road to Ultimate', () => {
   it('rejeita resgates incompletos de Objetivos e Trilha de Estreia, e faz claim-all atômico', async () => {
     const email = 'obj@rtm.test';
@@ -89,24 +100,7 @@ describe('economia e progressão autoritativas do Road to Ultimate', () => {
     expect(packRes.ok).toBe(true);
     const loaded = (await loadAuthoritativeClub(sql, email))!;
     const featured = getFeaturedSquads(clubToUtState(loaded, FRIDAY), FRIDAY)[0];
-    const sbStart1 = await executeAuthoritativeEconomyAction(sql, email, 'sb-start-match', {
-      battleId: featured.id,
-      difficulty: 'PROFISSIONAL',
-      mapId: 'de_mirage',
-      isFeatured: true,
-    }, FRIDAY + 10_000);
-    expect(sbStart1.ok).toBe(true);
-    const sbToken1 = sbStart1.ok ? sbStart1.sessionToken : undefined;
-    const sbRes = await executeAuthoritativeEconomyAction(sql, email, 'sb-record-match', {
-      battleId: featured.id,
-      difficulty: 'PROFISSIONAL',
-      scoreUser: 13,
-      scoreOpponent: 7,
-      mapId: 'de_mirage',
-      isFeatured: true,
-      sessionToken: sbToken1,
-      report: reportOf(13, 7, loaded.activeSquad),
-    }, FRIDAY + 30_000);
+    const sbRes = await watched(email, { battleId: featured.id, difficulty: 'AMADOR', mapId: 'de_mirage', isFeatured: true }, FRIDAY - 60_000, FRIDAY + 30_000);
     expect(sbRes.ok).toBe(true);
 
     // Resgate de Trilha de Estreia concluída funciona uma vez e recusa duplicata.
@@ -244,74 +238,32 @@ describe('economia e progressão autoritativas do Road to Ultimate', () => {
     if (!noSession.ok) expect(noSession.code).toBe('SB_NO_SESSION');
 
     // Inicia sessão no servidor
-    const sbStart = await executeAuthoritativeEconomyAction(sql, email, 'sb-start-match', {
-      battleId: sbSquads[0].id,
-      difficulty: 'PROFISSIONAL',
-      mapId: 'de_mirage',
-      isFeatured: true,
-    }, FRIDAY + 12_000);
-    expect(sbStart.ok).toBe(true);
-    const sbTok = sbStart.ok ? sbStart.sessionToken : undefined;
-    expect(sbTok).toBeTruthy();
+    const first = { battleId: sbSquads[0].id, difficulty: 'PROFISSIONAL', mapId: 'de_mirage', isFeatured: true };
+    const sbStart = await executeAuthoritativeEconomyAction(sql, email, 'sb-start-match', { ...first, engine: ENGINE_REV }, FRIDAY + 12_000);
+    if (!sbStart.ok) throw new Error(sbStart.message);
+    const claim = claimOf(playWatched(sbStart.match!));
 
     // Tempo mínimo (< 10s) -> rejeita fabricação instantânea
-    const instantWin = await executeAuthoritativeEconomyAction(sql, email, 'sb-record-match', {
-      battleId: sbSquads[0].id,
-      difficulty: 'PROFISSIONAL',
-      scoreUser: 13,
-      scoreOpponent: 6,
-      mapId: 'de_mirage',
-      isFeatured: true,
-      sessionToken: sbTok,
-      report: reportOf(13, 6, clubForSb.activeSquad),
-    }, FRIDAY + 14_000);
-    expect(instantWin.ok).toBe(false);
-    if (!instantWin.ok) expect(instantWin.code).toBe('SB_TOO_FAST');
+    const instantWin = await executeAuthoritativeEconomyAction(sql, email, 'sb-record-match', { ...first, ...claim }, FRIDAY + 14_000);
+    expect(instantWin).toMatchObject({ ok: false, code: 'SB_TOO_FAST' });
 
-    // Placar impossível em MR12 (25x0 ou 5x2) -> rejeita
-    const badScore = await executeAuthoritativeEconomyAction(sql, email, 'sb-record-match', {
-      battleId: sbSquads[0].id,
-      difficulty: 'PROFISSIONAL',
-      scoreUser: 25,
-      scoreOpponent: 0,
-      mapId: 'de_mirage',
-      isFeatured: true,
-      sessionToken: sbTok,
-      report: reportOf(13, 6, clubForSb.activeSquad),
-    }, FRIDAY + 25_000);
-    expect(badScore.ok).toBe(false);
-    if (!badScore.ok) expect(badScore.code).toBe('BAD_SCORE');
-
-    // Registro legítimo após tempo mínimo e placar MR12 válido -> aceita
-    // A dificuldade que paga é a da sessão: trocar no registro não aumenta o prêmio.
-    const okSb = await executeAuthoritativeEconomyAction(sql, email, 'sb-record-match', {
-      battleId: sbSquads[0].id,
-      difficulty: 'MAJOR',
-      scoreUser: 13,
-      scoreOpponent: 6,
-      mapId: 'de_mirage',
-      isFeatured: true,
-      sessionToken: sbTok,
-      report: reportOf(13, 6, clubForSb.activeSquad),
-    }, FRIDAY + 35_000);
-    expect(okSb.ok).toBe(true);
-    if (okSb.ok) expect(okSb.club.economyState.featuredBattles?.played[sbSquads[0].id]).toMatchObject({ difficulty: 'PROFISSIONAL', won: true });
+    // Placar impossível em MR12 e dificuldade trocada no registro não mudam nada: vale o placar refeito e o nível da abertura.
+    const okSb = await checked(() => executeAuthoritativeEconomyAction(sql, email, 'sb-record-match', { ...first, ...claim, difficulty: 'MAJOR', scoreUser: 25, scoreOpponent: 0 }, FRIDAY + 65_000));
+    if (!okSb.ok) throw new Error(okSb.message);
+    expect(okSb.battle?.record).toMatchObject({ scoreUser: claim.scoreUser, scoreOpponent: claim.scoreOpponent });
+    expect(okSb.club.economyState.featuredBattles?.played[sbSquads[0].id]).toMatchObject({ difficulty: 'PROFISSIONAL', won: claim.scoreUser > claim.scoreOpponent });
 
     // Cooldown bloqueia registro imediato (< SB_COOLDOWN_MS)
     const second = { battleId: sbSquads[1].id, difficulty: 'PROFISSIONAL', mapId: 'de_nuke', isFeatured: true };
-    const sbStart2 = await executeAuthoritativeEconomyAction(sql, email, 'sb-start-match', second, FRIDAY + 35_000);
+    const sbStart2 = await executeAuthoritativeEconomyAction(sql, email, 'sb-start-match', { ...second, engine: ENGINE_REV }, FRIDAY + 65_000);
+    if (!sbStart2.ok) throw new Error(sbStart2.message);
     const tooFast = await executeAuthoritativeEconomyAction(sql, email, 'sb-record-match', {
-      ...second,
-      scoreUser: 13,
-      scoreOpponent: 0,
-      sessionToken: sbStart2.ok ? sbStart2.sessionToken : undefined,
-      report: reportOf(13, 0, clubForSb.activeSquad),
-    }, FRIDAY + 35_000 + SB_COOLDOWN_MS - 1_000);
-    expect(tooFast.ok).toBe(false);
-    if (!tooFast.ok) expect(tooFast.code).toBe('SB_COOLDOWN');
+      ...second, ...claimOf(sbStart2.match!), proof: { steps: 0, moves: [] },
+    }, FRIDAY + 65_000 + SB_COOLDOWN_MS - 1_000);
+    expect(tooFast).toMatchObject({ ok: false, code: 'SB_COOLDOWN' });
 
     // Resgate do ranking semanal do Squad Battles persiste
-    const sbClaim = await executeAuthoritativeEconomyAction(sql, email, 'sb-claim-reward', {}, FRIDAY + 60_000);
+    const sbClaim = await executeAuthoritativeEconomyAction(sql, email, 'sb-claim-reward', {}, FRIDAY + 90_000);
     expect(sbClaim.ok).toBe(true);
 
     // Hidratação final no cliente preserva todas as aquisições do servidor

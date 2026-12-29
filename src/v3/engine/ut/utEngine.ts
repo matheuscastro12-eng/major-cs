@@ -17,7 +17,7 @@ import { averageOverall, cardFromId, computeUtChemistry, createUtCard, getUtTemp
 import { dropBrokenFields } from './hydrate.ts';
 import { addPairGames, bondProgress, computeCsChemistry, computeLineupChemistry, findCoach, nextSynergy, UT_COACHES } from './chemistry.ts';
 import type { CsChemistry, LineupChemistry } from './chemistry.ts';
-import { chemistryContext, divisionForPoints, getActiveSquad, recordMatch } from './club.ts';
+import { chemistryContext, divisionForPoints, getActiveSquad, HISTORY_LIMIT, recordMatch } from './club.ts';
 import { mergeEvolutions, syncEvolutions } from './evolution.ts';
 import type { EvolutionPerformance, UtEvolutions } from './evolution.ts';
 import { UT_DIVISIONS } from './divisions.ts';
@@ -33,9 +33,9 @@ export {
 export type * from './arenaTables.ts';
 export { buildMajorBracket, buildSwissField, MAJOR_PRIZES, PLAYOFF_ROUNDS, placementOf, recordOf } from './majorField.ts';
 export type * from './majorField.ts';
-import type { OnlineClub, OnlineMatchResult } from './protocol.ts';
+import type { OnlineClub, OnlineMatchResult, UtQueueMode } from './protocol.ts';
 import { finishDraftMatch } from './draft.ts';
-import { addSquadBattlePoints, featuredPoints, finishFeaturedMatch } from './featuredBattles.ts';
+import { addSquadBattlePoints, battleKey, featuredPoints, finishFeaturedMatch } from './featuredBattles.ts';
 import { buildMajorBracket, buildSwissField, MAJOR_PRIZES, placementOf, PLAYOFF_ROUNDS, runDiff, upsertMajorHistory } from './majorField.ts';
 import type { BracketSide, MajorBracket, MajorKind, MajorPlayoff, SwissField } from './majorField.ts';
 import { describeReward, grantReward } from './rewards.ts';
@@ -55,7 +55,7 @@ import { totwBattle, weekOf } from './totw.ts';
 import { finishWeekendMajorMatch, WEEKEND_MAJOR_MATCHES } from './weekendMajor.ts';
 import { DRAFT_ROUNDS, getDraftSquad } from './draft.ts';
 import type {
-  UtCard, UtDifficulty, UtResult, UtSquad, UtSquadBattle, UtState,
+  UtCard, UtDifficulty, UtMatchRecord, UtResult, UtSquad, UtSquadBattle, UtState,
 } from './types.ts';
 
 export type * from './types.ts';
@@ -444,10 +444,9 @@ export function getBattleVetoSides(state: UtState, battleId: string): VetoSides 
 }
 
 /** Partida 3D contra um dos quatro elencos. null com o quinteto incompleto ou a batalha já jogada. */
-export function createSquadBattleMatch(state: UtState, battleId: string, mapId?: MapId, now = Date.now()): LiveMatchState | null {
+export function createSquadBattleMatch(state: UtState, battleId: string, mapId?: MapId, now = Date.now(), id = battleMatchId(state, battleId)): LiveMatchState | null {
   const battle = findBattle(state, battleId);
   if (!battle || battle.result) return null;
-  const id = battleMatchId(state, battleId);
   return buildUtMatch({
     id, mapId: mapId ?? pick(makeRng(hashSeed(id)), MAP_IDS), stageLabel: `SQUAD BATTLES • ${levelOf(battle.difficulty).label.toUpperCase()}`,
     squad: getActiveSquad(state), context: chemistryContext(state), rival: battleRival(battle), elo: state.elo, now,
@@ -456,7 +455,7 @@ export function createSquadBattleMatch(state: UtState, battleId: string, mapId?:
 
 /** Paga a batalha uma vez. Derrota rende uma parte. Com as quatro jogadas, entram adversários novos. */
 export function finishSquadBattle(state: UtState, match: LiveMatchState, now = Date.now()): UtMatchResult {
-  const battle = findBattle(state, match.id.slice(battleMatchId(state, '').length));
+  const battle = findBattle(state, battleKey(match.id));
   if (!battle || battle.result || !match.finished) return refuseMatch(state, 'Esta partida não vale recompensa.');
   const won = match.winner === 'USER';
   const settled = settleUtMatch(state, match, 'SQUAD_BATTLE', {
@@ -521,6 +520,20 @@ const withServerEvolutions = (state: UtState, evolutions: UtEvolutions): UtState
 
 const withArenaElo = (state: UtState, elo: number): UtState => (state.arena ? { ...state, arena: { ...state.arena, elo } } : state);
 
+const historyModeOf = (mode: UtQueueMode) => (mode === 'weekend' ? 'WEEKEND_MAJOR' : mode === 'draft' ? 'DRAFT' : 'PVP');
+
+/** Vitória por desistência que não valeu: a partida aparece no histórico com as moedas dela, e nada mais anda. */
+function applyVoided(state: UtState, result: OnlineMatchResult): UtResult {
+  const record: UtMatchRecord = {
+    id: result.matchId, mode: historyModeOf(result.queueMode ?? 'rivals'), opponentName: result.opponent.clubName, mapId: result.mapId ?? 'de_mirage',
+    scoreUser: result.scoreYou, scoreOpponent: result.scoreOpponent, result: 'V', coins: result.coins, points: 0, eloDelta: 0, forfeit: true, voided: true,
+  };
+  return {
+    state: { ...state, utCoins: result.serverClub?.coins ?? state.utCoins + result.coins, history: [record, ...state.history].slice(0, HISTORY_LIMIT) },
+    ok: true, message: 'Vitória por desistência sem pontos.',
+  };
+}
+
 /** Aplica o resultado que o servidor mandou. A mesma partida só conta uma vez, mesmo que a mensagem se repita. */
 export function applyOnlineResult(state: UtState, result: OnlineMatchResult, now = Date.now()): UtResult {
   // Treino e amistoso por código não entram no clube: nada de ELO, divisão, pontos, sequência, histórico ou metas da semana.
@@ -528,7 +541,8 @@ export function applyOnlineResult(state: UtState, result: OnlineMatchResult, now
   if (state.history.some((h) => h.id === result.matchId)) return fail(state, 'Resultado já aplicado.');
   const lines = result.summary ? playerLines(result.summary) : [];
   const queueMode = result.queueMode ?? 'rivals';
-  const historyMode = queueMode === 'weekend' ? 'WEEKEND_MAJOR' : queueMode === 'draft' ? 'DRAFT' : 'PVP';
+  if (result.voided) return applyVoided(state, result);
+  const historyMode = historyModeOf(queueMode);
   let { state: next } = recordMatch(state, {
     id: result.matchId, mode: historyMode, opponentName: result.opponent.clubName, mapId: result.mapId ?? 'de_mirage',
     scoreUser: result.scoreYou, scoreOpponent: result.scoreOpponent, result: result.won ? 'V' : 'D', coins: result.coins, points: result.points,

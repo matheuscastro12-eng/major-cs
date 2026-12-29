@@ -15,7 +15,8 @@ import { DRAFT_CHOICES, DRAFT_ENTRY_COINS, DRAFT_REWARDS } from '../src/v3/engin
 import type { UtEvolutions } from '../src/v3/engine/ut/evolution.ts';
 import type { SquadBattlesWeek } from '../src/v3/engine/ut/featuredBattles.ts';
 import type { DebutStepId } from '../src/v3/engine/ut/objectives.ts';
-import type { OnlineClub, OnlineOpponent } from '../src/v3/engine/ut/protocol.ts';
+import { isMapOver } from '../src/v3/engine/overtime.ts';
+import type { OnlineClub, OnlineOpponent, VoidedReason } from '../src/v3/engine/ut/protocol.ts';
 import { verifyOnlineClub } from '../src/v3/engine/ut/pvp.ts';
 import type { VerifiedClub } from '../src/v3/engine/ut/pvp.ts';
 import { RIVALS_STREAK_FROM, RIVALS_STREAK_MULTIPLIER } from '../src/v3/engine/ut/rivals.ts';
@@ -34,6 +35,8 @@ import { WEEKEND_MAJOR_MATCHES, WEEKEND_QUALIFY_POINTS, weekendMajorTier } from 
 import { clubToUtState, executeAuthoritativeEconomyAction, utStateToClubPatch } from './ut-economy.ts';
 import { grantReward } from '../src/v3/engine/ut/rewards.ts';
 import type { SbLedger } from './ut-battles.ts';
+import { judgeForfeit, LOOKBACK_MS, markReview } from './ut-fairplay.ts';
+import type { PairForfeit, ReviewMark, ReviewReason } from './ut-fairplay.ts';
 import type { RateSql } from './rate-limit.ts';
 import { sessionEmail } from './session.js';
 
@@ -99,6 +102,8 @@ export interface ServerProgressionState {
 }
 
 export interface ServerEconomyState extends SbLedger {
+  /** Desistências fora do comum: aviso para uma pessoa olhar. Nunca sai para o navegador. */
+  review?: ReviewMark;
   market?: UtMarket;
   completedSbcs?: Record<string, number>;
   unopenedCapsules?: Partial<Record<UtCapsuleId, number>>;
@@ -154,6 +159,9 @@ export interface AuthoritativeMatchUpdate {
   weekendState: ServerWeekendState | null;
   draftState: ServerDraftState | null;
   passXpAwarded?: number;
+  coinsAwarded: number;
+  /** A vitória por desistência não valeu. */
+  voided?: VoidedReason;
 }
 
 /** Teto de moedas no primeiro bootstrap (alinha com STARTING_COINS de utEngine.ts). */
@@ -992,10 +1000,29 @@ export interface RecordOnlineMatchInput {
   roomCode: string;
   mapId: string | null;
   now?: number;
+  /** Acabou porque alguém saiu ou caiu sem voltar. */
+  forfeit?: boolean;
   seats: [
     { email: string | null; score: number; won: boolean; eloDelta: number; coins: number; points: number },
     { email: string | null; score: number; won: boolean; eloDelta: number; coins: number; points: number },
   ];
+}
+
+/** Desistências ranqueadas entre as duas contas. Placar que não fecha o mapa é de quem saiu no meio. */
+async function pairForfeits(sql: RateSql, a: string, b: string, matchId: string, now: number): Promise<PairForfeit[]> {
+  try {
+    const rows = await sql`
+      SELECT winner_email, score_a, score_b, (extract(epoch FROM created_at) * 1000)::float8 AS at
+        FROM rtm_ult_matches
+       WHERE ((email_a = ${a} AND email_b = ${b}) OR (email_a = ${b} AND email_b = ${a}))
+         AND mode IN ('rivals', 'weekend') AND match_id <> ${matchId} AND winner_email IS NOT NULL
+         AND created_at > ${new Date(now - LOOKBACK_MS).toISOString()}
+       ORDER BY created_at DESC LIMIT 200`;
+    return rows.filter((r) => !isMapOver(Number(r.score_a), Number(r.score_b))).map((r) => ({ winner: String(r.winner_email), at: Number(r.at) }));
+  } catch (error) {
+    if (errorCode(error) === '42P01') return [];
+    throw error;
+  }
 }
 
 /**
@@ -1013,21 +1040,31 @@ export async function recordOnlineMatchResult(
   const slot = swissWindow(now);
   const winnerEmail = a.won ? a.email : b.won ? b.email : null;
 
-  const eloDeltaA = input.mode === 'rivals' ? a.eloDelta : 0;
-  const eloDeltaB = input.mode === 'rivals' ? b.eloDelta : 0;
-  const pointsA = input.mode === 'rivals' ? a.points : 0;
-  const pointsB = input.mode === 'rivals' ? b.points : 0;
-  const coinsA = Math.max(0, Math.round(a.coins));
-  const coinsB = Math.max(0, Math.round(b.coins));
+  let voided: VoidedReason | undefined, review: ReviewReason[] = [];
+  if (input.forfeit && input.mode !== 'draft' && winnerEmail) {
+    const past = a.email && b.email ? await pairForfeits(sql, a.email, b.email, input.matchId, now) : [];
+    ({ voided, review } = judgeForfeit(winnerEmail, a.score + b.score, now, past));
+  }
+  /** Quem saiu perde como sempre. Quem ganhou de um par repetido não leva nem as moedas. */
+  const paidTo = (seat: RecordOnlineMatchInput['seats'][number]) => {
+    const empty = !!voided && seat.won, rated = input.mode === 'rivals' && !empty;
+    return {
+      empty,
+      eloDelta: rated ? seat.eloDelta : 0,
+      points: rated ? seat.points : 0,
+      coins: empty && voided === 'REPEAT' ? 0 : Math.max(0, Math.round(seat.coins)),
+    };
+  };
+  const paidA = paidTo(a), paidB = paidTo(b);
 
   try {
     const inserted = await sql`
       INSERT INTO rtm_ult_matches (
         match_id, mode, room_code, email_a, email_b, score_a, score_b, winner_email, map_id,
-        elo_delta_a, elo_delta_b, coins_a, coins_b, points_a, points_b
+        elo_delta_a, elo_delta_b, coins_a, coins_b, points_a, points_b, created_at
       ) VALUES (
         ${input.matchId}, ${input.mode}, ${input.roomCode}, ${a.email}, ${b.email}, ${a.score}, ${b.score}, ${winnerEmail}, ${input.mapId},
-        ${eloDeltaA}, ${eloDeltaB}, ${coinsA}, ${coinsB}, ${pointsA}, ${pointsB}
+        ${paidA.eloDelta}, ${paidB.eloDelta}, ${paidA.coins}, ${paidB.coins}, ${paidA.points}, ${paidB.points}, ${new Date(now).toISOString()}
       )
       ON CONFLICT (match_id) DO NOTHING
       RETURNING match_id`;
@@ -1039,9 +1076,7 @@ export async function recordOnlineMatchResult(
 
   async function applyToSeat(
     seat: RecordOnlineMatchInput['seats'][number],
-    eloDelta: number,
-    coinsDelta: number,
-    basePoints: number,
+    { empty, eloDelta, coins: coinsDelta, points: basePoints }: ReturnType<typeof paidTo>,
   ): Promise<AuthoritativeMatchUpdate | null> {
     if (!seat.email) return null;
 
@@ -1051,6 +1086,20 @@ export async function recordOnlineMatchResult(
     for (let attempt = 0; attempt < 5; attempt++) {
       const club = await loadAuthoritativeClub(sql, seat.email);
       if (!club) return null;
+      const marked = review.length ? { review: markReview(club.economyState.review, review, input.matchId, now) } : {};
+
+      // Vitória anulada: entram só as moedas. Campanha, sequência, metas, passe e EVO ficam como estavam.
+      if (empty) {
+        const { elo, division, rivalsPoints, rivalsStreak, weekendState, draftState } = club, coins = club.coins + coinsDelta;
+        const rows = await sql`
+          UPDATE rtm_ult_clubs
+             SET coins = ${coins}, economy_state = ${JSON.stringify({ ...club.economyState, ...marked })}::jsonb,
+                 version = version + 1, updated_at = now()
+           WHERE email = ${seat.email} AND version = ${club.version}
+           RETURNING version`;
+        if (!rows.length) continue;
+        return { elo, division, rivalsPoints, rivalsStreak, coins, weekendState, draftState, coinsAwarded: coinsDelta, voided };
+      }
 
       let elo = club.elo;
       let division = club.division;
@@ -1141,6 +1190,7 @@ export async function recordOnlineMatchResult(
       const nextEconomyState: ServerEconomyState = {
         ...club.economyState,
         ...(nextPass ? { seasonPass: nextPass } : {}),
+        ...marked,
       };
 
       // Avança EVOs ativas das cartas titulares em partidas online do clube (Rivals / Weekend Major).
@@ -1212,14 +1262,14 @@ export async function recordOnlineMatchResult(
       }
 
       if (updatedRows.length > 0) {
-        return { elo, division, rivalsPoints, rivalsStreak, coins, weekendState, draftState, passXpAwarded };
+        return { elo, division, rivalsPoints, rivalsStreak, coins, weekendState, draftState, passXpAwarded, coinsAwarded: coinsDelta };
       }
     }
     return null;
   }
 
   return [
-    await applyToSeat(a, eloDeltaA, coinsA, pointsA),
-    await applyToSeat(b, eloDeltaB, coinsB, pointsB),
+    await applyToSeat(a, paidA),
+    await applyToSeat(b, paidB),
   ];
 }

@@ -553,7 +553,7 @@ export class Room {
     if (this.arena && this.ranked) {
       const ranked = this.arena.rankLivePair(this.seats[0].accountId, this.seats[1].accountId);
       for (const seat of this.seats) {
-        const account = seat.accountId && this.arena.settleLive(seat.accountId, seat.squad, seat.result!, ranked);
+        const account = seat.accountId && this.arena.settleLive(seat.accountId, seat.squad, seat.result!, ranked && !seat.result!.voided);
         if (account) seat.result!.account = account;
       }
     }

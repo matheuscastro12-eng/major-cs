@@ -985,6 +985,8 @@ export interface LiveMatchState {
   lagSec?: number;
   /** Contra gente o round roda no servidor e chega gravado. */
   tape?: LiveTape;
+  /** Squad Battles com conta: o registro com que o servidor refaz a partida (engine/proof.ts). */
+  proof?: import('./engine/proof.ts').MatchProof;
 }
 
 export type CircuitStage = 'VRS' | 'RMR' | 'MAJOR';

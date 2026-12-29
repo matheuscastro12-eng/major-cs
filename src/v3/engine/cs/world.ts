@@ -3,6 +3,7 @@
 import { growRays, RayTree } from './rays.ts';
 import type { RayParts } from './rays.ts';
 import type { WorldData } from './worldFormat.ts';
+import * as exact from '../exact.ts';
 
 /** Vizinhos na ordem usada por `next` e `ledge`: +x, -x, +z, -z e as quatro diagonais. */
 export const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]] as const;
@@ -59,7 +60,7 @@ export function buildWorld(data: WorldData, tris: ArrayLike<number>): WorldParts
   const x = (c: number) => x0 + (col[c] % gx) * size;
   const y = (c: number) => y0 + height[c] / 200;
   const z = (c: number) => z0 + Math.floor(col[c] / gx) * size;
-  const gap = (a: number, b: number) => Math.hypot(x(a) - x(b), y(a) - y(b), z(a) - z(b));
+  const gap = (a: number, b: number) => exact.hypot(x(a) - x(b), y(a) - y(b), z(a) - z(b));
 
   const start = new Uint32Array(gx * gz + 1);
   for (let i = 0; i < n; i++) start[col[i] + 1]++;
@@ -210,7 +211,7 @@ export class EngineWorld {
   at(c: number): Vec { return { x: this.cellX(c), y: this.cellY(c), z: this.cellZ(c) }; }
   /** Metros entre duas células, em linha reta. */
   gap(a: number, b: number): number {
-    return Math.hypot(this.cellX(a) - this.cellX(b), this.cellY(a) - this.cellY(b), this.cellZ(a) - this.cellZ(b));
+    return exact.hypot(this.cellX(a) - this.cellX(b), this.cellY(a) - this.cellY(b), this.cellZ(a) - this.cellZ(b));
   }
   isLow(c: number): boolean { return this.data.flags[c] === 1; }
   landmarkOf(c: number): string { return this.data.names[this.data.zone[c]]; }
@@ -307,7 +308,7 @@ export class EngineWorld {
 
   /** Célula em que se chega andando em linha reta até o ponto, com folga de corpo, ou -1. */
   stroll(from: number, x: number, z: number, toX: number, toZ: number, room = 0.36): number {
-    const d = Math.hypot(toX - x, toZ - z);
+    const d = exact.hypot(toX - x, toZ - z);
     const n = Math.max(1, Math.ceil(d / (this.size * 0.9)));
     let c = from;
     for (let i = 1; i <= n; i++) {

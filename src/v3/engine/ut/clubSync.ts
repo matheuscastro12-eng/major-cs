@@ -3,8 +3,9 @@
 // Mercado, DME, Cápsulas, Cosméticos, Passe, Squad Battles, Rivals, Draft, Weekend Major e Objetivos.
 import { getToken, readCachedAccount } from '../../../state/account.ts';
 import { PLAYER_ROLES } from '../../data/realTeams.ts';
-import type { MapId } from '../../types.ts';
-import type { BattleReport } from './battleReport.ts';
+import type { LiveMatchState, MapId } from '../../types.ts';
+import { ENGINE_REV } from '../proof.ts';
+import type { MatchProof } from '../proof.ts';
 import type { UtCapsuleId } from './capsules.ts';
 import { applyEvoToCard } from './cardEvo.ts';
 import type { EvoUpgrade } from './cardEvo.ts';
@@ -12,6 +13,7 @@ import { cardFromId } from './cards.ts';
 import { getActiveSquad } from './club.ts';
 import type { UtCosmeticKind, UtEquippedCosmetics } from './cosmetics.ts';
 import type { UtEvolutions } from './evolution.ts';
+import { localId } from './featuredBattles.ts';
 import type { FeaturedDifficulty, SquadBattlesWeek } from './featuredBattles.ts';
 import type { DebutStepId } from './objectives.ts';
 import type { UtMatchLine, UtMoment } from './performance.ts';
@@ -431,13 +433,13 @@ export async function syncUtClubClaimDebutStep(stepId: DebutStepId): Promise<Clu
 
 // ─── Mercado, DME, Cápsulas, Cosméticos, Passe, Squad Battles, Rivals e EVO ───
 
-type EcoReply = { changed?: boolean; sessionToken?: string; battle?: ServerBattle };
+type EcoReply = { changed?: boolean; /** Squad Battles: a partida para assistir. */ match?: LiveMatchState; /** O servidor ainda está refazendo a partida. */ checking?: boolean; battle?: ServerBattle };
 
 async function postEco(action: string, payload: Record<string, unknown> = {}, keepalive = false): Promise<ClubActionResponse<EcoReply>> {
   const res = await postClubRaw<{ club: ServerClubSnapshot; message?: string; cards?: UtCard[] } & EcoReply>({ action, ...payload }, keepalive);
   if (!res.ok) return res;
-  const { club, message, cards, changed, sessionToken, battle } = res.data;
-  return { ok: true, club, message, cards, changed, sessionToken, battle };
+  const { club, message, cards, changed, match, checking, battle } = res.data;
+  return { ok: true, club, message, cards, changed, match, checking, battle };
 }
 
 export const syncUtClubMarketSync = () => postEco('market-sync');
@@ -472,35 +474,15 @@ export interface SquadBattleRef {
 /** Qual batalha é esta partida, pelo id dela. null se não é de Squad Battles nem o desafio da Seleção da Semana. */
 export function squadBattleOf(matchId: string): SquadBattleRef | null {
   // fsb-<seed>-<ano>-W<semana>-<rotação>-<elenco>.<dificuldade>; o elenco pode ter hífen (selecao-br).
-  const featured = /^fsb-.+-\d{4}-W\d{2}-\d+-(.+)\.([^.]+)$/.exec(matchId);
+  const featured = /^fsb-.+-\d{4}-W\d{2}-\d+-(.+)\.([^.]+)$/.exec(localId(matchId));
   if (featured) return { battleId: featured[1], difficulty: featured[2] as FeaturedDifficulty, isFeatured: true };
   // ut-<seed>-sb-<rotação>-<vaga> ou ut-<seed>-totw-<semana>.
-  const listed = /^ut-.+?-((sb|totw)-.+)$/.exec(matchId);
+  const listed = /^ut-.+?-((sb|totw)-.+)$/.exec(localId(matchId));
   return listed ? { battleId: listed[1], ...(listed[2] === 'totw' ? { isTotw: true } : {}) } : null;
 }
 
 /** O resultado de uma partida como o servidor a pagou. */
 export interface ServerBattle { record: UtMatchRecord; lines: UtMatchLine[]; upgrades: EvoUpgrade[]; moment: UtMoment | null }
-
-const SB_SESSION_KEY = 'rtm-ut-sb-session';
-
-/** Fica no navegador: recarregar a página no meio da partida não pode custar o prêmio. */
-const sbSession = {
-  read(battleId: string): string | null {
-    try {
-      const saved = JSON.parse(localStorage.getItem(SB_SESSION_KEY) ?? 'null') as { battleId?: string; token?: string } | null;
-      return saved?.battleId === battleId ? saved.token ?? null : null;
-    } catch {
-      return null;
-    }
-  },
-  write(battleId: string, token: string) {
-    try { localStorage.setItem(SB_SESSION_KEY, JSON.stringify({ battleId, token })); } catch { /* sem armazenamento, a sessão é aberta de novo no registro */ }
-  },
-  clear() {
-    try { localStorage.removeItem(SB_SESSION_KEY); } catch { /* idem */ }
-  },
-};
 
 let sbLine: Promise<unknown> = Promise.resolve();
 /** Uma de cada vez: a sessão no servidor é única, e simular dois elencos seguidos não pode derrubar a do primeiro. */
@@ -510,20 +492,21 @@ function inSbLine<T>(job: () => Promise<T>): Promise<T> {
   return next;
 }
 
-/** `activeSquad`: os cinco em campo. O servidor confere a posse e trava estes na partida. */
+/** `activeSquad`: os cinco em campo. O servidor confere a posse e monta a partida com eles. */
 type SbStart = SquadBattleRef & { mapId: MapId; activeSquad?: string[] };
 
-async function openSbSession({ battleId, difficulty, mapId, isFeatured, isTotw, activeSquad }: SbStart) {
-  const res = await postEco('sb-start-match', { battleId, difficulty, mapId, isFeatured, isTotw, activeSquad });
-  if (res.ok && res.sessionToken) sbSession.write(battleId, res.sessionToken);
-  return res;
-}
+/**
+ * Pede ao servidor a partida que vai para a tela: ele monta o confronto, sorteia a semente e guarda a sessão. Pedir de novo a mesma
+ * partida devolve a que já está aberta. `matchId`: o id dela no save, que a do servidor mantém na frente.
+ */
+export const syncUtClubStartSquadBattle = (input: SbStart & { matchId: string }) => inSbLine(async () => {
+  const send = () => postEco('sb-start-match', { ...input, engine: ENGINE_REV });
+  const res = await send();
+  return !res.ok && res.unsure ? send() : res;
+});
 
-/** Abre a sessão quando a partida entra na tela. Voltar para uma partida já aberta não abre outra. */
-export const syncUtClubStartSquadBattle = (input: SbStart) =>
-  inSbLine(async () => (sbSession.read(input.battleId) ? null : openSbSession(input)));
-
-type SbRecord = SbStart & { scoreUser: number; scoreOpponent: number; report: BattleReport };
+/** O que a tela mostrou e as decisões com que o servidor refaz a partida. Vale o placar dele. */
+type SbRecord = SbStart & { scoreUser: number; scoreOpponent: number; proof: MatchProof };
 /** O que ainda não teve resposta do servidor. `owner` é a conta que jogou. */
 type SbPending = { owner: string } & ({ kind: 'QUICK'; requestId: string; input: SbStart } | { kind: 'RECORD'; input: SbRecord });
 
@@ -583,36 +566,29 @@ export async function syncUtClubQuickBattle(input: SbStart): Promise<ClubActionR
   });
 }
 
+/** Partes que a conferência de uma partida pode levar. Uma normal fecha em 5 ou 6. */
+const MAX_CHECKS = 80;
+
 /**
- * Registra o placar de uma partida assistida, com o resumo dos rounds. Sem sessão (outro aparelho, por exemplo), abre uma; se o
- * servidor pede para esperar, espera e tenta de novo. Fechar a aba no meio não perde a partida: ela fica em sbPending.
+ * Manda uma partida assistida para o servidor conferir. Ele refaz alguns rounds por pedido, e o mesmo pedido é repetido até ela
+ * acabar; se pede para esperar, espera e tenta de novo. Fechar a aba no meio não perde a partida: ela fica em sbPending.
  */
 export const syncUtClubRecordSquadBattle = (input: SbRecord) => {
   const entry: SbPending = { owner: accountKey(), kind: 'RECORD', input };
   sbPending.put(entry);
+  const { battleId, scoreUser, scoreOpponent, proof: { token: sessionToken, steps, moves } } = input;
   return track(entry, () => inSbLine(async () => {
-    for (let tries = 1; ; tries++) {
-      let sessionToken = sbSession.read(input.battleId), opened: ClubActionResponse<EcoReply> | null = null;
-      if (!sessionToken) {
-        // O quinteto que jogou é o do resumo.
-        opened = await openSbSession({ ...input, activeSquad: input.report.lines.map((l) => l.cardId) });
-        sessionToken = opened.ok ? opened.sessionToken ?? null : null;
-      }
-      const res = opened && !opened.ok ? opened : await postEco('sb-record-match', { ...input, sessionToken }, true);
+    for (let tries = 1, checks = 0; ;) {
+      const res = await postEco('sb-record-match', { battleId, scoreUser, scoreOpponent, sessionToken, proof: { steps, moves } }, true);
+      if (res.ok && res.checking && ++checks < MAX_CHECKS) continue;
       if (res.ok) {
-        sbSession.clear();
         sbPending.drop(entry);
         return res;
       }
-      const lost = res.code === 'SB_NO_SESSION' || res.code === 'SB_SESSION_MISMATCH';
-      if (lost) sbSession.clear();
-      const again = lost || res.unsure || !!res.retryInMs;
-      if (!again) {
-        sbSession.clear();
-        sbPending.drop(entry);
-      }
-      if (!again || tries === 4) return res;
-      if (!lost) await new Promise((done) => setTimeout(done, (res.retryInMs ?? 2_000) + 250));
+      const again = res.unsure || !!res.retryInMs;
+      if (!again) sbPending.drop(entry);
+      if (!again || tries++ === 4) return res;
+      await new Promise((done) => setTimeout(done, (res.retryInMs ?? 2_000) + 250));
     }
   }));
 };

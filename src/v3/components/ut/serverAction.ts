@@ -8,6 +8,7 @@ import {
   syncUtClubQuickBattle,
   isUtAuthenticated,
   type ClubActionResponse,
+  type ServerBattle,
   type ServerClubSnapshot,
 } from "../../engine/ut/clubSync";
 import { HISTORY_LIMIT } from "../../engine/ut/club";
@@ -99,14 +100,15 @@ export async function quickBattleOnServer(
 ): Promise<{ result: UtMatchResult; club: ServerClubSnapshot | null }> {
   const res = await syncUtClubQuickBattle(input);
   if (!res.ok || !res.battle) return { club: null, result: { state: s, ok: false, message: res.ok ? (res.message ?? "") : res.error, record: null, upgrades: [] } };
-  const { record, lines, upgrades, moment } = res.battle,
-    next = hydrateUtStateFromServer(s, res.club);
+  return { club: res.club, result: serverBattle(s, res.club, res.battle, res.message) };
+}
+
+/** Uma partida que o servidor pagou, no formato do recibo. */
+export function serverBattle(s: UtState, club: ServerClubSnapshot, { record, lines, upgrades, moment }: ServerBattle, message = ""): UtMatchResult {
+  const next = hydrateUtStateFromServer(s, club);
   return {
-    club: res.club,
-    result: {
-      ok: true, record, upgrades, moment,
-      state: { ...next, clubCards: logMatch(next.clubCards, record, lines), history: [record, ...next.history.filter((h) => h.id !== record.id)].slice(0, HISTORY_LIMIT) },
-      message: [res.message ?? "", ...upgrades.map(evoUpgradeMessage)].join(" ").trim(),
-    },
+    ok: true, record, upgrades, moment,
+    state: { ...next, clubCards: logMatch(next.clubCards, record, lines), history: [record, ...next.history.filter((h) => h.id !== record.id)].slice(0, HISTORY_LIMIT) },
+    message: [message, ...upgrades.map(evoUpgradeMessage)].join(" ").trim(),
   };
 }

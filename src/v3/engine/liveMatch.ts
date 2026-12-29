@@ -26,7 +26,7 @@ import { flashArchitectBonus, headshotBonus, isEntering, playStyleEdge } from '.
 import {
   attributeEdge, castHolds, focusEdge, formSwing, OPENER_METRES, readSpeed, situationOf, tradeChance,
 } from './roleplay.ts';
-import { callInForce, isBait, noteCall, openCall } from './calls.ts';
+import { callInForce, callWait, isBait, noteCall, openCall } from './calls.ts';
 import { bookBlocker, bookSuits, CALL_BOOK, isBookCall } from './callBook.ts';
 import { heatOf, mustObey, obey } from './callObey.ts';
 import { callPoints, entersByCall, isMute, isParked, isPatient, launchBook, rotationPace, runCalls } from './callPlays.ts';
@@ -42,6 +42,8 @@ import { readRoundFacts } from './matchCauses.ts';
 import { sightLevel } from './sight.ts';
 import { classifyDemoBuy, EXECUTE_CLOCK_RANGE, ctHolds, ctRotationDelay, demoHeadshotRate, demoZoneOf, engineHeadStart, executeUtility, fillSetup, GUARDED_COST, guardedByCt, oneMoreAt, pickCtSetup, pickTrStrat, postplantHolds, rivalDefence, sampleFirstContact, sampleFirstZone, trHolds } from './tactics/demoPlaybooks.ts';
 import type { DemoBuy, TrShape, TrStrat, Zone } from './tactics/demoPlaybooks.ts';
+import * as exact from './exact.ts';
+import { noted } from './proof.ts';
 
 // ─── Regras ──────────────────────────────────────────────────────────────────
 
@@ -251,7 +253,7 @@ export function getUnitPosition(unit: LiveUnit, meta: MapMeta): Position {
 
 /** Altura pesa mais, para separar os andares da Nuke. */
 function distance(a: Position, b: Position): number {
-  return Math.hypot(a.x - b.x, (a.y - b.y) * 2.5, a.z - b.z);
+  return exact.hypot(a.x - b.x, (a.y - b.y) * 2.5, a.z - b.z);
 }
 
 /** Onde a unidade está, ou para onde já está indo. */
@@ -422,14 +424,14 @@ export function applyCoachOrder(match: LiveMatchState, order: CoachOrder): LiveM
   if (!match.coach || match.finished) return match;
   const m = cloneMatch(match);
   giveOrder(m, order);
-  return m;
+  return noted(match, m, 'order', order);
 }
 
 /** Responde a decisão pendente. Escolha que não é dela, ou sem decisão aberta, devolve a mesma partida. */
 export function answerCoachDecision(match: LiveMatchState, choice: CoachChoice, by: 'TECNICO' | 'ASSISTENTE' = 'TECNICO'): LiveMatchState {
   if (!match.coach?.pending) return match;
   const m = cloneMatch(match);
-  return resolveDecision(m, choice, by, setTilt) ? m : match;
+  return resolveDecision(m, choice, by, setTilt) ? noted(match, m, 'bench', choice, by) : match;
 }
 
 // ─── Execuções ───────────────────────────────────────────────────────────────
@@ -1132,7 +1134,7 @@ function holdSite(m: LiveMatchState, site: 'A' | 'B', turn = 0): void {
     for (let i = 0; free.length; i++) {
       const walk = (name: string) => Math.min(...free.map((u) => metresTo(m, u, name)));
       const worth = ([name, share]: readonly [string, number], k: number) =>
-        (share / (1 + 1.8 * (count.get(name) ?? 0))) * (walk(name) > HOLD_WALK_M ? 0.01 : 1) * Math.exp(-walk(name) / HOLD_REACH_M) * (0.7 + 0.12 * ((i * 3 + k * 2 + turn) % 6));
+        (share / (1 + 1.8 * (count.get(name) ?? 0))) * (walk(name) > HOLD_WALK_M ? 0.01 : 1) * exact.exp(-walk(name) / HOLD_REACH_M) * (0.7 + 0.12 * ((i * 3 + k * 2 + turn) % 6));
       const [to] = holds.reduce((a, b) => (worth(b, holds.indexOf(b)) > worth(a, holds.indexOf(a)) ? b : a));
       count.set(to, (count.get(to) ?? 0) + 1);
       const u = free.reduce((a, b) => (metresTo(m, b, to) < metresTo(m, a, to) ? b : a));
@@ -1221,7 +1223,11 @@ function sendCarrierToSite(m: LiveMatchState): void {
  */
 export function applyTacticalTimeout(match: LiveMatchState, planId: string): LiveMatchState {
   const plan = findPlan(match.mapId, planId);
-  if (!plan || match.finished) return match;
+  if (!plan || match.finished || (match.proof && !pausesLeft(match))) return match;
+  return noted(match, planTimeout(match, plan), 'plan', planId);
+}
+
+function planTimeout(match: LiveMatchState, plan: TacticalPlan): LiveMatchState {
   const m = cloneMatch(match);
   if (m.lastTimeoutRound !== m.round) {
     say(m, 'CASTER', [
@@ -1357,9 +1363,11 @@ export function applyLiveQuickCall(match: LiveMatchState, side: Side, call: Live
   if (match.finished || match.roundPhase === 'ended' || !alive(match, side).length) return match;
   if (call === 'SAVE' && allIn(match, side)) return match;
   if (isBookCall(call) && (bookBlocker(match, side, call, wanted) || (CALL_BOOK[call].sites && !wanted))) return match;
+  // Partida conferida: vale o que o painel deixaria chamar, só do lado da pessoa e com o intervalo entre as chamadas.
+  if (match.proof && (side !== match.userSide || (call !== 'SAVE' && callWait(match, side)))) return match;
   const m = cloneMatch(match);
   makeCall(m, side, call, wanted);
-  return m;
+  return noted(match, m, 'call', call, wanted ?? null);
 }
 
 /** Onde o jogador está indo, para desfazer a ordem de quem ainda não a ouviu. */
@@ -1511,7 +1519,7 @@ export function applyGuide(match: LiveMatchState, unitId: string, duty: GuideDut
   const { react, lasts } = readGuide(m, u, duty);
   const starts = m.roundElapsedSec + react;
   m.guides = [...(m.guides ?? []).filter((g) => g.unitId !== unitId), { unitId, duty, round: m.round, starts, until: starts + lasts, kills: u.kills }];
-  return m;
+  return noted(match, m, 'guide', unitId, duty);
 }
 
 /** Volta ao lugar de antes, se nada mais mudou o destino dele. */
@@ -2345,7 +2353,7 @@ function crossesSmoke(m: LiveMatchState, a: Position, b: Position, meta: MapMeta
   return m.activeSmokes.some((name) => {
     const s = meta.landmarks[name];
     const t = clamp(((s.x - a.x) * dx + (s.z - a.z) * dz) / len2, 0, 1);
-    return Math.hypot(a.x + dx * t - s.x, a.z + dz * t - s.z) < 3.2 && Math.abs(a.y - s.y) < 4;
+    return exact.hypot(a.x + dx * t - s.x, a.z + dz * t - s.z) < 3.2 && Math.abs(a.y - s.y) < 4;
   });
 }
 
@@ -2546,7 +2554,7 @@ function duel(m: LiveMatchState, tr: LiveUnit, ct: LiveUnit, d: number, throughS
     + (m.userSide === 'TR' ? 1 : -1) * (userEdge(m, enemy) + focusEdge(m) + (teamworkEdge(m, m.teamwork, mine, enemy) / 100) * 1.6 + ultimateEdge(m, mine, enemy, throughSmoke));
   // Quem está com as mãos na bomba não atira de volta.
   const hands = handsOnBomb(m);
-  const first = rng() < 1 / (1 + Math.exp(-logit));
+  const first = rng() < 1 / (1 + exact.exp(-logit));
   const [shooter, target] = hands === ct || (first && hands !== tr) ? [tr, ct] : [ct, tr];
   // O tiro errado também sai: a cena mostra a bala passando.
   m.activeTracers = [...m.activeTracers.slice(-3), [m.units.indexOf(shooter), m.units.indexOf(target)]];
@@ -2615,7 +2623,7 @@ function resolveCombat(m: LiveMatchState, dt: number, meta: MapMeta, rng: Rng): 
       const avenging = isAvenging(m, tr, ct) || isAvenging(m, ct, tr);
       const brave = avenging ? AVENGE_RATE : opensAngles(m, tr) || opensAngles(m, ct) ? 1 : PATIENT_PEEK;
       const rate = (sight === 2 ? SEEN_RATE : peekRate(d, range) * brave) * (smoke ? SMOKE_RATE : 1);
-      if (rng() < 1 - Math.exp(-rate * dt)) contacts.push({ tr: i, ct: j, in: CONTACT_SECONDS[sight] * (avenging ? AVENGE_CONTACT : 1), left: 1 + Math.floor(rng() * 4), ...(smoke && { smoked: true }) });
+      if (rng() < 1 - exact.exp(-rate * dt)) contacts.push({ tr: i, ct: j, in: CONTACT_SECONDS[sight] * (avenging ? AVENGE_CONTACT : 1), left: 1 + Math.floor(rng() * 4), ...(smoke && { smoked: true }) });
     }
   }
 }
@@ -3104,14 +3112,40 @@ function tickOnStage(match: LiveMatchState, seconds: number, meta: MapMeta): Liv
   if (lagSec < ENGINE_STEP - 1e-6) return { ...match, lagSec };
   const m = cloneMatch(match);
   m.lagSec = lagSec;
+  let steps = 0;
   while (m.lagSec >= ENGINE_STEP - 1e-6 && !m.finished) {
     m.lagSec -= ENGINE_STEP;
-    const rng = makeRng(m.rngState);
-    step(m, ENGINE_STEP, meta, rng);
-    m.rngState = Math.floor(rng() * 4294967296);
+    fixedStep(m, meta);
+    steps++;
   }
   m.lagSec = Math.max(0, m.lagSec);
+  if (m.proof) m.proof = { ...m.proof, steps: m.proof.steps + steps };
   return m;
+}
+
+function fixedStep(m: LiveMatchState, meta: MapMeta): void {
+  const rng = makeRng(m.rngState);
+  step(m, ENGINE_STEP, meta, rng);
+  m.rngState = Math.floor(rng() * 4294967296);
+}
+
+/** Anda até `most` passos da engine com uma cópia só, e para antes na virada do round e no fim do mapa. Quem confere a partida usa. */
+export function walkSteps(match: LiveMatchState, most: number, meta: MapMeta): LiveMatchState {
+  if (match.finished || most <= 0) return match;
+  const m = cloneMatch(match);
+  let steps = 0;
+  while (steps < most && !m.finished && m.round === match.round) {
+    fixedStep(m, meta);
+    steps++;
+  }
+  if (m.proof) m.proof = { ...m.proof, steps: m.proof.steps + steps };
+  return m;
+}
+
+/** O mundo 3D chegou ou faltou desde o último passo: a troca de modo entra no registro. */
+function stageNoted(match: LiveMatchState, meta: MapMeta): LiveMatchState {
+  const stage = meta.stage ? 1 : 0, { proof } = match;
+  return !proof || proof.stage === stage ? match : noted(match, { ...match, proof: { ...proof, stage } }, 'stage', stage);
 }
 
 /**
@@ -3122,7 +3156,8 @@ export function tickLiveMatch(match: LiveMatchState, dtSec: number, meta: MapMet
   if (match.paused || match.finished || meta.map !== match.mapId || !Number.isFinite(dtSec) || dtSec <= 0) {
     return match;
   }
-  if (meta.stage) return tickOnStage(match, dtSec * match.speed, meta);
+  // A partida conferida anda em passo fixo mesmo sem o mundo 3D: o quadro de cada navegador não pode entrar na conta.
+  if (meta.stage || match.proof) return tickOnStage(stageNoted(match, meta), dtSec * match.speed, meta);
   const m = cloneMatch(match);
   const rng = makeRng(m.rngState);
   for (let left = dtSec * m.speed; left > 1e-9 && !m.finished; left -= STEP_SECONDS) {
@@ -3207,8 +3242,8 @@ export function estimateRoundWinProbability(m: LiveMatchState): number {
   const user = strength(m.userSide);
   const opponent = strength(opposite(m.userSide));
   const bomb = m.c4State === 'planted' ? (m.userSide === 'TR' ? 0.7 : -0.7) : 0;
-  const logit = 2.4 * Math.log((user + 0.05) / (opponent + 0.05)) + bomb + userEdge(m) * 2.5;
-  return Math.round(clamp(100 / (1 + Math.exp(-logit)), 1, 99));
+  const logit = 2.4 * exact.log((user + 0.05) / (opponent + 0.05)) + bomb + userEdge(m) * 2.5;
+  return Math.round(clamp(100 / (1 + exact.exp(-logit)), 1, 99));
 }
 
 // ─── Criação ─────────────────────────────────────────────────────────────────
@@ -3477,7 +3512,7 @@ export interface HltvMatchSummary {
 export function computeHltvPostMatchSummary(match: LiveMatchState): HltvMatchSummary {
   const m = cloneMatch(match);
   const rounds = Math.max(1, m.scoreTR + m.scoreCT);
-  const round = (v: number, digits: number) => Math.round(v * 10 ** digits) / 10 ** digits;
+  const round = (v: number, digits: number) => Math.round(v * exact.pow(10, digits)) / exact.pow(10, digits);
   const players = m.units.map((u): HltvPlayerLine => {
     const { stats } = u;
     const kpr = u.kills / rounds;

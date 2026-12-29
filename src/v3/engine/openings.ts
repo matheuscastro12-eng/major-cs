@@ -3,6 +3,7 @@
 import type { CtOpening, MapId, OpeningCall, Side, TrOpening } from '../types.ts';
 import { pathMetres, siteLandmark, trSpots } from './liveMatch.ts';
 import type { TrShape, TrTempo, Zone } from './tactics/demoPlaybooks.ts';
+import * as exact from './exact.ts';
 
 export interface TrOpeningPlan {
   site?: 'A' | 'B';
@@ -54,6 +55,6 @@ export function postLean(mapId: MapId, lean: CtOpeningPlan['lean']): (zone: Zone
   return (zone, landmark) => {
     const metres = lean === 'AHEAD' ? pathMetres(mapId, landmark, 'TSpawn')
       : Math.min(...(zone === 'M' ? (['A', 'B'] as const) : [zone]).map((site) => pathMetres(mapId, landmark, siteLandmark(mapId, site))));
-    return Math.exp(-metres / LEAN_M);
+    return exact.exp(-metres / LEAN_M);
   };
 }

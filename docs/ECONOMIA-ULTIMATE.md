@@ -76,10 +76,31 @@ Não mudaram: as 85 mil moedas iniciais, o preço dos packs, o teto de 16 Squad 
 
 A regra da desistência fecha uma brecha: uma segunda conta podia sair no veto e render 3.500 moedas a cada poucos segundos. As chances mostradas na loja saem da mesma conta do sorteio e já refletem os números novos. O formulário de venda sugere o preço que os compradores costumam pagar.
 
+## Desistência em Rivals e Weekend Major
+
+| Situação | Quem ficou | Quem saiu |
+| --- | --- | --- |
+| Menos de 6 rounds jogados | só as moedas pelos rounds jogados | perde como sempre |
+| Outra desistência do mesmo par em 24 h, não importa quem saiu | nada | perde como sempre |
+| O par reveza quem sai, em até 7 dias | nada | perde como sempre |
+| Qualquer outra | vitória normal, moedas pelos rounds | perde como sempre |
+
+"Nada" quer dizer: sem pontos, ELO, sequência, metas, passe, missões ou EVO. No Weekend Major a vitória não entra na campanha, mas também não gasta uma das partidas. Seis rounds são metade do primeiro tempo: sair antes disso rende pouco para quem combina, e quem abandona um jogo perdido costuma sair depois.
+
+**Revisão.** O servidor marca as duas contas em `economy_state.review`, sem punir ninguém e sem mostrar ao navegador:
+
+- `PAIR`: 3 desistências do par em 14 dias.
+- `SWAP`: o par revezou quem saiu em 7 dias.
+- `CLOCK`: desistências do par em 3 dias diferentes, em 30 dias, no mesmo horário (meia hora para mais ou para menos).
+
+Uma queda sozinha não marca. Para listar: `SELECT email, economy_state->'review' FROM rtm_ult_clubs WHERE economy_state ? 'review'`.
+
+IP e aparelho não entram: o servidor não os guarda junto da partida, e passar a guardar seria coleta nova. O UT Draft ficou como era, porque cada tentativa custa a entrada. As regras estão em `server/ut-fairplay.ts`.
+
 ## O que ainda merece atenção
 
 - **O começo é rápido:** o médio chega à nota 90 em 4 dias, e o hardcore no primeiro. As 85 mil moedas iniciais, os packs grátis e as cem cartas de nota 90 ou mais explicam. Numa rodada pequena, começar com 30 mil quase não mudou isso. Alongar pede menos packs grátis ou um catálogo de elite menor, e isso é decisão de produto.
 - **O hardcore ainda junta um pouco:** 566 mil na oitava semana, e 1,75 milhão nos 10% mais ricos. Falta um gasto de fim de jogo.
 - **Hábitos são suposição:** quantas partidas cada perfil joga, quando compra e quanto vence. Repita a simulação com dados reais algumas semanas depois do lançamento.
-- **Conta alimentando conta** ainda rende pontos de Rivals e vitórias de Weekend Major por desistência combinada, mesmo sem as moedas.
+- **Conta alimentando conta** ainda rende uma vitória por dia com o mesmo par, se a partida passar de 6 rounds. Usar várias contas diferentes continua possível: as regras abaixo olham pares.
 - O mercado é individual, contra a casa. Não há troca entre jogadores, então não há inflação de preço entre eles.

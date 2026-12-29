@@ -211,6 +211,8 @@ export interface UtMatchRecord {
   eloDelta: number;
   /** Vitória ou derrota por abandono. */
   forfeit: boolean;
+  /** Vitória por desistência que não valeu. */
+  voided?: boolean;
   /** Só contra a casa: o que o técnico valeu. `style` e `work` são rounds ganhos e jogados. */
   bench?: CoachOpening & { mine: TeamStyle; style: [won: number, played: number]; work: [won: number, played: number] };
 }

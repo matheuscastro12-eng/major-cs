@@ -5,6 +5,7 @@ import type { Play } from '../data/plays.ts';
 import type { BoardPlay, RoundFacts, RoundResult, Side } from '../types.ts';
 import { HALFTIME_AFTER_ROUND } from './overtime.ts';
 import { sameIdea } from './playDesign.ts';
+import * as exact from './exact.ts';
 
 type Bomb = 'A' | 'B';
 const BOMBS = ['A', 'B'] as const;
@@ -58,7 +59,7 @@ export function callOdds(m: Rounds, { id, weight = 1 }: Pick<BoardPlay, 'id' | '
   const play = findPlay(id, m.board?.own)!;
   const address = addressOf(play);
   const theirs = play.side === 'CT' && address ? awaitingAt(m) : null;
-  return weight * AGAIN ** timesCalled(m, id) * (address && awaitedAt(m, play.side) === address ? SHY : 1) * (theirs ? (theirs === address ? ANSWER : 1 / ANSWER) : 1);
+  return weight * exact.pow(AGAIN, timesCalled(m, id)) * (address && awaitedAt(m, play.side) === address ? SHY : 1) * (theirs ? (theirs === address ? ANSWER : 1 / ANSWER) : 1);
 }
 
 /** O que a repetição da mesma jogada vale, em pontos no round: a nova surpreende, e cada vez que eles a viram há pouco vale um a menos. */

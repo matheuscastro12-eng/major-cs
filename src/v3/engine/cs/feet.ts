@@ -9,6 +9,7 @@ import { burnsAt } from './nades.ts';
 import { between, gunOf, lasting, nearestEnemy, opposite, quiet, roll, topSpeed } from './state.ts';
 import type { Bot, PeekKind, Sim, Stage } from './state.ts';
 import type { Field } from './world.ts';
+import * as exact from '../exact.ts';
 
 /** O que o corpo quer neste passo. Um só, reaproveitado: isto roda trezentas vezes por segundo de partida. */
 const want = { dx: 0, dz: 0, speed: 0, counter: false, crouch: false, glide: false };
@@ -48,7 +49,7 @@ function skirt(s: Sim, b: Bot): void {
   if (want.speed <= 0) return;
   const [x, z] = [b.x + want.dx * EDGE_M, b.z + want.dz * EDGE_M];
   const fire = burnsAt(s, x, b.y, z, 0.2);
-  if (!fire || Math.hypot(x - fire.x, z - fire.z) >= Math.hypot(b.x - fire.x, b.z - fire.z)) return;
+  if (!fire || exact.hypot(x - fire.x, z - fire.z) >= exact.hypot(b.x - fire.x, b.z - fire.z)) return;
   want.speed = b.stuck = 0;
   want.counter = true;
 }
@@ -77,7 +78,7 @@ function travel(st: Stage, s: Sim, b: Bot, top: number, dt: number): void {
   const route = onRoute(b);
   const to = route ? b.goal : b.refuge;
   const last = !route || !b.via.length;
-  const left = Math.hypot(w.cellX(to) - b.x, w.cellZ(to) - b.z);
+  const left = exact.hypot(w.cellX(to) - b.x, w.cellZ(to) - b.z);
   const same = left < 1.2 && Math.abs(w.cellY(to) - b.y) < 1;
   if (left < (b.task === 'defuse' && route ? 0.8 : b.mode === 'cover' && b.hid ? HIDDEN_M : 0.3) && same && last) {
     if (b.mode === 'go') b.arrived = true;
@@ -88,7 +89,7 @@ function travel(st: Stage, s: Sim, b: Bot, top: number, dt: number): void {
     }
   } else if (step(st, s, b, to)) {
     const [dx, dz] = [b.stepX - b.x, b.stepZ - b.z];
-    const d = Math.hypot(dx, dz) || 1;
+    const d = exact.hypot(dx, dz) || 1;
     want.dx = dx / d;
     want.dz = dz / d;
     want.speed = gait(s, b, top);
@@ -99,7 +100,7 @@ function travel(st: Stage, s: Sim, b: Bot, top: number, dt: number): void {
     if (w.isLow(b.cell)) want.speed = Math.min(want.speed, top * CROUCH * 1.5);
   }
   if (b.hop) return;
-  if (!(Math.hypot(b.x - b.stuckX, b.z - b.stuckZ) < SPOT_M)) {
+  if (!(exact.hypot(b.x - b.stuckX, b.z - b.stuckZ) < SPOT_M)) {
     b.stuck = 0;
     b.stuckX = b.x;
     b.stuckZ = b.z;
@@ -140,7 +141,7 @@ function weave(st: Stage, s: Sim, b: Bot): void {
     b.swayUntil = s.t + between(s, 0.45, 1);
   }
   const { dx, dz } = want;
-  const d = Math.hypot(1, b.sway);
+  const d = exact.hypot(1, b.sway);
   const [x, z] = [(dx + dz * b.sway) / d, (dz - dx * b.sway) / d];
   if (open(st, b, x, z)) [want.dx, want.dz] = [x, z];
 }
@@ -151,7 +152,7 @@ function room(s: Sim, b: Bot, dx: number, dz: number): number {
   for (const o of s.bots) {
     if (o === b || !o.alive || o.side !== b.side) continue;
     const [ox, oz] = [o.x - b.x, o.z - b.z];
-    const d = Math.hypot(ox, oz);
+    const d = exact.hypot(ox, oz);
     if (d > 3.2 || d < 0.05 || Math.abs(o.y - b.y) > 1.5) continue;
     if ((ox * dx + oz * dz) / d < 0.55 || o.vx * dx + o.vz * dz < 0.5) continue;
     slow = Math.min(slow, Math.max(0.3, (d - 1) / 2.2));
@@ -206,10 +207,10 @@ function duel(st: Stage, s: Sim, b: Bot, top: number): void {
   const e = s.bots[b.foe];
   const { kind } = gunOf(b);
   const [ex, ez] = [e.x - b.x, e.z - b.z];
-  const d = Math.hypot(ex, ez) || 1;
+  const d = exact.hypot(ex, ez) || 1;
   const light = kind === 'pistol' || kind === 'smg';
   const resting = !b.burst || s.t < b.until || (e.alive && !b.vis[e.i] && s.t - b.foeSeen > 0.12);
-  const swinging = !b.shots && !hurry(s, b) && Math.abs(turn(Math.atan2(ex, ez) - b.yaw)) > Math.max(0.03, SETTLED_M / d);
+  const swinging = !b.shots && !hurry(s, b) && Math.abs(turn(exact.atan2(ex, ez) - b.yaw)) > Math.max(0.03, SETTLED_M / d);
   want.crouch = b.crouch && (b.shots > 0 || b.low > 0);
   want.glide = true;
   if (want.crouch) return;
@@ -252,7 +253,7 @@ function settle(st: Stage, s: Sim, b: Bot, top: number, home = b.arrived && !b.w
   // Atirando na fumaça ele só escorrega de lado.
   if (b.blindfire) {
     if (!b.dodge) b.dodge = roll(s) < 0.5 ? -1 : 1;
-    if (aside(st, b, Math.cos(b.yaw) * b.dodge, -Math.sin(b.yaw) * b.dodge)) want.speed = DRIFT * 2;
+    if (aside(st, b, exact.cos(b.yaw) * b.dodge, -exact.sin(b.yaw) * b.dodge)) want.speed = DRIFT * 2;
     want.glide = true;
     return;
   }
@@ -263,7 +264,7 @@ function settle(st: Stage, s: Sim, b: Bot, top: number, home = b.arrived && !b.w
       b.dodge = 0;
       b.dodgeUntil = s.t + (--b.beats > 0 ? between(s, 0.02, 0.2) : lasting(s, alert ? ALERT_PAUSE : b.still ? STILL_PAUSE : SERIES_PAUSE, 0.7));
     } else {
-      if (b.beats <= 0) b.beats = 1 + Math.floor(-Math.log(1 - roll(s)) * SERIES);
+      if (b.beats <= 0) b.beats = 1 + Math.floor(-exact.log(1 - roll(s)) * SERIES);
       b.dodge = (roll(s) < 0.7 ? -1 : 1) * (b.sway > 0 ? 1 : -1);
       b.sway = b.dodge;
       b.dodgeUntil = s.t + between(s, 0.2, 0.36);
@@ -271,7 +272,7 @@ function settle(st: Stage, s: Sim, b: Bot, top: number, home = b.arrived && !b.w
   }
   if (home >= 0) {
     const [hx, hz] = [w.cellX(home) - b.x, w.cellZ(home) - b.z];
-    const off = Math.hypot(hx, hz);
+    const off = exact.hypot(hx, hz);
     if (off > 0.7) {
       want.dx = hx / off;
       want.dz = hz / off;
@@ -281,7 +282,7 @@ function settle(st: Stage, s: Sim, b: Bot, top: number, home = b.arrived && !b.w
     }
   }
   if (!b.dodge) return;
-  if (!aside(st, b, Math.cos(b.yaw) * b.dodge, -Math.sin(b.yaw) * b.dodge) || (covered && steps(st, b, want.dx, want.dz))) {
+  if (!aside(st, b, exact.cos(b.yaw) * b.dodge, -exact.sin(b.yaw) * b.dodge) || (covered && steps(st, b, want.dx, want.dz))) {
     want.dx = want.dz = 0;
     return;
   }
@@ -305,7 +306,7 @@ const LINE_M = 35;
 function corner(st: Stage, s: Sim, b: Bot): Watch | null {
   const w = st.world;
   const [dx, dz] = [b.stepX - b.x, b.stepZ - b.z];
-  const d = Math.hypot(dx, dz);
+  const d = exact.hypot(dx, dz);
   if (d < 0.2) return null;
   const c = w.below(b.x + (dx / d) * CORNER_M, b.z + (dz / d) * CORNER_M, b.y, 0.8);
   if (c < 0 || w.data.visOf[c] === w.data.visOf[b.cell]) return null;
@@ -313,7 +314,7 @@ function corner(st: Stage, s: Sim, b: Bot): Watch | null {
   let best: Watch | null = null;
   for (const p of st.ground.posts(w.landmarkOf(c), opposite(b))) {
     if (p.weight < (best?.weight ?? 0.02) || w.maySee(b.cell, p.cell) || !w.maySee(c, p.cell)) continue;
-    const far = Math.hypot(p.x - b.x, p.z - b.z);
+    const far = exact.hypot(p.x - b.x, p.z - b.z);
     if (far > 3 && far < LINE_M && arrival[w.nodeOf[p.cell]] < s.t) best = p;
   }
   return best;
@@ -372,7 +373,7 @@ function step(st: Stage, s: Sim, b: Bot, to: number): boolean {
   const w = st.world;
   if (b.edge >= 0) {
     const [ex, ez] = [w.cellX(b.edge) - b.x, w.cellZ(b.edge) - b.z];
-    const reach = Math.hypot(ex, ez);
+    const reach = exact.hypot(ex, ez);
     if (reach < 0.32) {
       const land = b.land;
       b.edge = -1;
@@ -382,7 +383,7 @@ function step(st: Stage, s: Sim, b: Bot, to: number): boolean {
       return false;
     }
   }
-  if (s.t < b.stepAt && Math.hypot(b.stepX - b.x, b.stepZ - b.z) > 0.45) return true;
+  if (s.t < b.stepAt && exact.hypot(b.stepX - b.x, b.stepZ - b.z) > 0.45) return true;
   b.stepAt = s.t + 0.22;
   b.edge = -1;
   const route = onRoute(b) && b.via.length > 0;
@@ -428,7 +429,7 @@ function step(st: Stage, s: Sim, b: Bot, to: number): boolean {
   let [x, z] = [w.cellX(best), w.cellZ(best)];
   // Cada um usa um lado do corredor, na medida em que ele é largo.
   if (best !== to) {
-    const d = Math.hypot(x - b.x, z - b.z) || 1;
+    const d = exact.hypot(x - b.x, z - b.z) || 1;
     const wide = Math.min(1.1, Math.max(0, w.data.room[best] / 100 - 0.6)) * b.bias * Math.min(1, d / 3);
     const [sx, sz] = [x + ((z - b.z) / d) * wide, z - ((x - b.x) / d) * wide];
     if (w.walkable(b.cell, b.x, b.z, sx, sz)) [x, z] = [sx, sz];

@@ -199,16 +199,25 @@ export const enterBattles = (state: UtState, now = Date.now()): UtState =>
 
 // ─── Partida ─────────────────────────────────────────────────────────────────
 
-const matchPrefix = (state: UtState, w: SquadBattlesWeek) => `fsb-${state.seed}-${w.week}-${w.rotation}-`;
+/** O id da partida sem o sorteio que o servidor põe depois do `#`: é por ele que o save acha a batalha. */
+export const localId = (matchId: string): string => matchId.split('#')[0];
+
+/**
+ * A batalha dentro do id, sem a semente do save. A mesma conta em outro aparelho recebe a partida que já estava aberta no primeiro, com
+ * a semente dele no nome.
+ */
+export const battleKey = (matchId: string): string => localId(matchId).replace(/^(fsb|ut)-\d+-/, '');
+
+const squadPrefix = (w: SquadBattlesWeek) => `${w.week}-${w.rotation}-`;
 
 /** Partida para assistir no 3D. Guarde em state.liveMatch e feche com finishUtMatch. null se o elenco já foi jogado. */
-export function createFeaturedMatch(state: UtState, squadId: string, difficulty: FeaturedDifficulty, mapId: MapId, now = Date.now()): LiveMatchState | null {
+export function createFeaturedMatch(state: UtState, squadId: string, difficulty: FeaturedDifficulty, mapId: MapId, now = Date.now(), id?: string): LiveMatchState | null {
   const w = getSquadBattlesWeek(state, now);
   const featured = getFeaturedSquads(state, now).find((s) => s.id === squadId);
   const info = FEATURED_DIFFICULTIES.find((d) => d.id === difficulty);
   if (!featured || featured.played || !info) return null;
   return buildUtMatch({
-    id: `${matchPrefix(state, w)}${squadId}.${difficulty}`, mapId, stageLabel: `SQUAD BATTLES • ${info.label.toUpperCase()}`, squad: getActiveSquad(state),
+    id: id ?? `fsb-${state.seed}-${squadPrefix(w)}${squadId}.${difficulty}`, mapId, stageLabel: `SQUAD BATTLES • ${info.label.toUpperCase()}`, squad: getActiveSquad(state),
     context: chemistryContext(state), rival: featuredRival(featured, info.level), elo: state.elo, now,
   });
 }
@@ -222,11 +231,11 @@ export const featuredPay = (multiplier: number) => ({ coins: Math.round(900 * mu
 
 export function finishFeaturedMatch(state: UtState, match: LiveMatchState, now = Date.now()): UtMatchResult {
   // A partida pode ter começado antes da virada da semana: vale a semana do save.
-  const w = state.featuredBattles && match.id.startsWith(matchPrefix(state, state.featuredBattles)) ? state.featuredBattles : getSquadBattlesWeek(state, now);
-  const prefix = matchPrefix(state, w);
-  const [squadId, level] = match.id.slice(prefix.length).split('.');
+  const key = battleKey(match.id), w = state.featuredBattles && key.startsWith(squadPrefix(state.featuredBattles)) ? state.featuredBattles : getSquadBattlesWeek(state, now);
+  const prefix = squadPrefix(w);
+  const [squadId, level] = key.slice(prefix.length).split('.');
   const info = FEATURED_DIFFICULTIES.find((d) => d.id === level);
-  if (!match.id.startsWith(prefix) || !match.finished || !info || !w.squadIds.includes(squadId) || w.played[squadId]) return refuseMatch(state, 'Esta partida não vale pontos.');
+  if (!key.startsWith(prefix) || !match.finished || !info || !w.squadIds.includes(squadId) || w.played[squadId]) return refuseMatch(state, 'Esta partida não vale pontos.');
   const won = match.winner === 'USER';
   const points = featuredPoints(won, getUserScore(match), getOpponentScore(match), info.multiplier);
   const settled = settleUtMatch(state, match, 'SQUAD_BATTLE', { coins: won ? featuredPay(info.multiplier).coins : Math.round(500 * info.multiplier), points: won ? Math.round(5 * info.multiplier) : 1 }, now);

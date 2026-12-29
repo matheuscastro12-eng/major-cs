@@ -1,6 +1,7 @@
 // O corpo no mapa: acelera, freia, desliza na parede, sobe degrau, pula e cai. As taxas foram medidas nas demos profissionais.
 import { HULL_M, SLIM_M } from './world.ts';
 import type { EngineWorld } from './world.ts';
+import * as exact from '../exact.ts';
 
 /** Do CS: impulso do pulo e gravidade, em metros. */
 const JUMP = 7.67;
@@ -32,23 +33,23 @@ export interface Body {
   hop: Hop | null;
 }
 
-export const speedOf = (b: Body): number => Math.hypot(b.vx, b.vz);
+export const speedOf = (b: Body): number => exact.hypot(b.vx, b.vz);
 
 /** Um passo de tempo rumo à velocidade pedida. `counter` = freia na tecla contrária, para atirar; `glide` = solta o fim da freada. */
 export function walk(w: EngineWorld, b: Body, toX: number, toZ: number, counter: boolean, dt: number, glide = false): void {
   if (b.hop) return fly(w, b, dt);
   const ax = toX - b.vx;
   const az = toZ - b.vz;
-  const gap = Math.hypot(ax, az);
+  const gap = exact.hypot(ax, az);
   if (gap > 1e-4) {
     const against = b.vx * ax + b.vz * az < 0;
     const stopping = toX * toX + toZ * toZ < 0.01;
-    const step = against ? (stopping && !counter ? RELEASE : glide && speedOf(b) < SLIDING ? SLIDE : COUNTER) * dt : gap * (1 - Math.exp(-START * dt)) + 0.4 * dt;
+    const step = against ? (stopping && !counter ? RELEASE : glide && speedOf(b) < SLIDING ? SLIDE : COUNTER) * dt : gap * (1 - exact.exp(-START * dt)) + 0.4 * dt;
     const k = Math.min(1, step / gap);
     b.vx += ax * k;
     b.vz += az * k;
   }
-  const far = Math.hypot(b.vx, b.vz) * dt;
+  const far = exact.hypot(b.vx, b.vz) * dt;
   if (far < 1e-5) { b.vx = b.vz = 0; return; }
   // Meia célula por vez: nenhum passo pula por cima de uma parede.
   const n = Math.ceil(far / 0.1);
@@ -78,7 +79,7 @@ function slide(w: EngineWorld, b: Body, mx: number, mz: number): void {
     const e = 0.1;
     const gx = w.roomAt(c, x + e, z) - w.roomAt(c, x - e, z);
     const gz = w.roomAt(c, x, z + e) - w.roomAt(c, x, z - e);
-    const g = Math.hypot(gx, gz);
+    const g = exact.hypot(gx, gz);
     if (g > 1e-3) {
       // A folga só empurra de lado: quem barra o caminho é a parede, e uma passagem apertada continua passagem.
       const push = Math.min(HULL_M - room, 0.08) / g;
@@ -109,7 +110,7 @@ export function takeOff(w: EngineWorld, b: Body, land: number): void {
   let time = airtime(toY);
   if (climb < 0) {
     // Embalado, cai mais longe: aceita o ponto adiante se houver o mesmo chão lá.
-    const d = Math.hypot(toX - b.x, toZ - b.z) || 1;
+    const d = exact.hypot(toX - b.x, toZ - b.z) || 1;
     const carry = Math.min(speedOf(b) * time, 3.2);
     for (let reach = carry; reach > d + 0.2; reach -= 0.4) {
       const [x, z] = [b.x + ((toX - b.x) / d) * reach, b.z + ((toZ - b.z) / d) * reach];

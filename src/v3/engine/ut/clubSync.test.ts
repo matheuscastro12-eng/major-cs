@@ -1,6 +1,6 @@
 // Squad Battles com conta: a sessão que o servidor exige chega junto do placar, por qualquer caminho até a partida.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { reportOf } from './battleReport.testkit.ts';
+import { ENGINE_REV } from '../proof.ts';
 import { flushSquadBattles, squadBattleOf, syncUtClubQuickBattle, syncUtClubRecordSquadBattle, syncUtClubStartSquadBattle } from './clubSync.ts';
 import { createFeaturedMatch, createSquadBattleMatch, createUtState, getFeaturedSquads, totwBattle, weekOf } from './utEngine.ts';
 
@@ -16,11 +16,12 @@ function fakeServer() {
   const credited: string[] = [], actions: string[] = [];
   const refuse = (code: string, retryInMs?: number) => ({ ok: false, code, message: code, retryInMs });
   const paid = new Map<string, object>();
-  const answer = (b: { action: string; battleId: string; sessionToken?: string; requestId?: string }) => {
+  const answer = (b: { action: string; battleId: string; matchId?: string; engine?: number; sessionToken?: string; requestId?: string }) => {
     actions.push(b.action);
     if (b.action === 'sb-start-match') {
-      session = { token: `t${++serial}`, battleId: b.battleId, at: Date.now() };
-      return { ok: true, club: {}, sessionToken: session.token };
+      if (b.engine !== ENGINE_REV) return refuse('SB_OUTDATED');
+      if (session?.battleId !== b.battleId) session = { token: `t${++serial}`, battleId: b.battleId, at: Date.now() };
+      return { ok: true, club: {}, match: { id: `${b.matchId}#1`, proof: { token: session.token, steps: 0, moves: [] } } };
     }
     if (b.action === 'sb-quick-match') {
       if (!paid.has(b.requestId!)) credited.push(b.battleId);
@@ -31,12 +32,13 @@ function fakeServer() {
     if (!session || session.token !== b.sessionToken) return refuse('SB_NO_SESSION');
     if (session.battleId !== b.battleId) return refuse('SB_SESSION_MISMATCH');
     if (Date.now() - session.at < MIN) return refuse('SB_TOO_FAST', session.at + MIN - Date.now());
+    if (net.parts-- > 1) return { ok: true, club: {}, checking: true };
     session = null;
     last = Date.now();
     credited.push(b.battleId);
     return { ok: true, club: {} };
   };
-  const net = { up: true, loseReply: false, kept: [] as (boolean | undefined)[] };
+  const net = { up: true, loseReply: false, parts: 1, kept: [] as (boolean | undefined)[] };
   vi.stubGlobal('fetch', async (_: string, init: { body: string; keepalive?: boolean }) => {
     net.kept.push(init.keepalive);
     if (!net.up) throw new TypeError('Failed to fetch');
@@ -47,7 +49,12 @@ function fakeServer() {
   return { credited, actions, net, forget: () => { session = null; } };
 }
 
-const score = { scoreUser: 13, scoreOpponent: 7, mapId: 'de_mirage', report: reportOf(13, 7, ['a', 'b', 'c', 'd', 'e']) } as const;
+/** O que a tela manda no fim da partida que o servidor abriu. */
+async function played(battle: { battleId: string; mapId: 'de_mirage'; isFeatured?: boolean }) {
+  const res = await syncUtClubStartSquadBattle({ ...battle, matchId: 'ut-7-x' });
+  if (!res.ok) throw new Error(res.error);
+  return { ...battle, scoreUser: 13, scoreOpponent: 7, proof: { ...res.match!.proof!, steps: 9_000 } };
+}
 
 beforeEach(() => {
   account = 'a@rtm.test';
@@ -68,43 +75,53 @@ describe('de que batalha é a partida', () => {
     expect(squadBattleOf(createSquadBattleMatch(s, listed, 'de_nuke', NOW)!.id)).toEqual({ battleId: listed });
     expect(squadBattleOf(createSquadBattleMatch(s, totw, 'de_nuke', NOW)!.id)).toEqual({ battleId: totw, isTotw: true });
     expect(squadBattleOf(createFeaturedMatch(s, featured, 'PROFISSIONAL', 'de_nuke', NOW)!.id)).toEqual({ battleId: featured, difficulty: 'PROFISSIONAL', isFeatured: true });
+    // A do servidor leva o sorteio dele no fim.
+    expect(squadBattleOf(`${createFeaturedMatch(s, featured, 'PROFISSIONAL', 'de_nuke', NOW)!.id}#0a1b2c3d`)).toEqual({ battleId: featured, difficulty: 'PROFISSIONAL', isFeatured: true });
     expect(squadBattleOf('rivals-123')).toBeNull();
   });
 });
 
 describe('registro no servidor', () => {
-  it('partida assistida: a sessão aberta na entrada vale no placar, e voltar para ela não abre outra', async () => {
+  it('partida assistida: joga a do servidor, e voltar para ela não abre outra', async () => {
     const server = fakeServer(), battle = { battleId: 'sb-0-1', mapId: 'de_mirage' } as const;
-    await syncUtClubStartSquadBattle(battle);
-    await syncUtClubStartSquadBattle(battle);
+    const first = await played(battle), again = await played(battle);
+    expect(again.proof.token).toBe(first.proof.token);
     vi.setSystemTime(NOW + 60_000);
-    expect((await syncUtClubRecordSquadBattle({ ...battle, ...score })).ok).toBe(true);
-    expect(server.actions).toEqual(['sb-start-match', 'sb-record-match']);
+    expect((await syncUtClubRecordSquadBattle(again)).ok).toBe(true);
+    expect(server.actions).toEqual(['sb-start-match', 'sb-start-match', 'sb-record-match']);
   });
 
-  it('duas partidas seguidas são creditadas, uma depois da outra', async () => {
+  it('o servidor confere em partes: o mesmo pedido se repete até a partida acabar, sem gastar as tentativas', async () => {
+    const server = fakeServer(), done = await played({ battleId: 'sb-0-2', mapId: 'de_mirage' });
+    vi.setSystemTime(NOW + 60_000);
+    server.net.parts = 9;
+    expect(await syncUtClubRecordSquadBattle(done)).toMatchObject({ ok: true });
+    expect(server.actions.filter((a) => a === 'sb-record-match')).toHaveLength(9);
+    expect(server.credited).toEqual(['sb-0-2']);
+  });
+
+  it('cedo demais ou logo depois de outra, espera o que o servidor pediu e registra', async () => {
     const server = fakeServer();
-    const both = Promise.all(['selecao-br', 'major-kings'].map((battleId) => syncUtClubRecordSquadBattle({ battleId, difficulty: 'PROFISSIONAL', isFeatured: true, ...score })));
-    await vi.advanceTimersByTimeAsync(120_000);
-    expect((await both).map((r) => r.ok)).toEqual([true, true]);
+    for (const battleId of ['selecao-br', 'major-kings']) {
+      const sent = syncUtClubRecordSquadBattle(await played({ battleId, isFeatured: true, mapId: 'de_mirage' }));
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect((await sent).ok).toBe(true);
+    }
     expect(server.credited).toEqual(['selecao-br', 'major-kings']);
   });
 
-  it('sessão perdida no servidor é aberta de novo em vez de custar o prêmio', async () => {
-    const server = fakeServer(), battle = { battleId: 'sb-0-2', mapId: 'de_mirage' } as const;
-    await syncUtClubStartSquadBattle(battle);
+  it('sessão que o servidor não conhece mais: a recusa aparece e nada fica para mandar de novo', async () => {
+    const server = fakeServer(), done = await played({ battleId: 'sb-0-2', mapId: 'de_mirage' });
     server.forget();
-    const done = syncUtClubRecordSquadBattle({ ...battle, ...score });
-    await vi.advanceTimersByTimeAsync(60_000);
-    expect((await done).ok).toBe(true);
+    expect(await syncUtClubRecordSquadBattle(done)).toMatchObject({ ok: false, code: 'SB_NO_SESSION' });
+    expect(await flushSquadBattles()).toBeNull();
   });
 
   it('aba fechada antes da resposta: a próxima entrada registra a partida que ficou, uma vez', async () => {
-    const server = fakeServer(), battle = { battleId: 'sb-0-3', mapId: 'de_mirage' } as const;
-    await syncUtClubStartSquadBattle(battle);
+    const server = fakeServer(), done = await played({ battleId: 'sb-0-3', mapId: 'de_mirage' });
     vi.setSystemTime(NOW + 60_000);
     server.net.up = false;
-    const dead = syncUtClubRecordSquadBattle({ ...battle, ...score });
+    const dead = syncUtClubRecordSquadBattle(done);
     await vi.advanceTimersByTimeAsync(60_000);
     expect((await dead).ok).toBe(false);
     server.net.up = true;

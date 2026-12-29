@@ -30,12 +30,11 @@ interface Req { method?: string; body?: unknown; headers?: Record<string, string
 
 const CLUB_RATE = { limit: 120, windowSec: 60 };
 
-/** O clube como sai para o navegador: a marca da auditoria e a chance da sessão aberta ficam no servidor. */
+/** O clube como sai para o navegador: as marcas da auditoria e a sessão aberta, com a partida dentro, ficam no servidor. */
 function forClient<T extends object>(result: T): T {
   const { club } = result as { club?: AuthoritativeClubSnapshot | null };
   if (!club?.economyState) return result;
-  const { activeSbSession, ...economyState } = club.economyState;
-  return { ...result, club: { ...club, economyState: { ...economyState, sbAudit: undefined, ...(activeSbSession && { activeSbSession: { ...activeSbSession, chance: undefined } }) } } };
+  return { ...result, club: { ...club, economyState: { ...club.economyState, activeSbSession: undefined, sbAudit: undefined, sbDrift: undefined, sbOpened: undefined, review: undefined } } };
 }
 
 const ECONOMY_ACTIONS = new Set([

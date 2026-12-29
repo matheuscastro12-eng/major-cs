@@ -32,7 +32,8 @@ import {
   startAuthoritativeDraft,
   updateAuthoritativeLineup,
 } from './ut-club.ts';
-import { createOnline } from './ut-online.ts';
+import { createOnline, unpackTable } from './ut-online.ts';
+import { FORFEIT_MIN_ROUNDS } from '../src/v3/engine/ut/pvp.ts';
 
 const LIMIT = 120_000;
 const MIG_ONLINE = readFileSync(new URL('../scripts/migrations/2026-12-27-ut-online.sql', import.meta.url), 'utf8');
@@ -301,6 +302,19 @@ describe('E2E Road to Ultimate — anti-cheat, economia autoritativa e partida o
     a.resetConn();
     await a.send([{ type: 'REJOIN', roomCode, token: tokRejoin, protocol: PROTOCOL, delta: true }]);
     expect(a.inbox.some((m) => m.type === 'ROOM_JOINED')).toBe(true);
+
+    // A partida anda até a desistência valer a vitória.
+    const rounds = async () => {
+      const [row] = await sql`SELECT state FROM rtm_ult_rooms WHERE code = ${roomCode}`;
+      const { match } = unpackTable(String(row.state), ROOM_DEFAULTS).room;
+      return match ? match.scoreTR + match.scoreCT : 0;
+    };
+    for (let i = 0; i < 900 && !(i % 10 === 0 && await rounds() >= FORFEIT_MIN_ROUNDS); i++) {
+      now += 1200;
+      await a.send([]);
+      await b.send([]);
+    }
+    expect(await rounds()).toBeGreaterThanOrEqual(FORFEIT_MIN_ROUNDS);
 
     // 6. Bob abandona -> Alice vence por W.O., partida fecha e grava autoritativamente no Postgres.
     await b.send([{ type: 'LEAVE' }]);

@@ -125,6 +125,8 @@ export type UtMatchResult = UtResult<{
   moment?: UtMoment | null;
   /** Treino não conta para o nível do perfil: dá para repetir sem limite. */
   practice?: boolean;
+  /** O servidor refez a partida e o placar da tela não era o dele: o recibo diz por quê. */
+  rechecked?: boolean;
 }>;
 
 export const refuseMatch = (state: UtState, message: string): UtMatchResult => ({ state, ok: false, message, record: null, upgrades: [] });

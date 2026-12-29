@@ -4,6 +4,7 @@ import { PLAYER_RATINGS, PLAYER_ROLES, REAL_CLUBS } from '../data/realTeams.ts';
 import type { PlayerAttributes, PlayerRole, StyleNumbers, TeamStyle } from '../types.ts';
 import { ATTR } from './career.ts';
 import { HABITS, HABIT_OF, TEAM_STYLES } from './coach.ts';
+import * as exact from './exact.ts';
 
 /** Um titular, do jeito que qualquer modo o conhece. `id` é a chave do jogador real, quando ele é um. */
 export interface StyleSource { id: string; nick: string; role: PlayerRole; attributes: PlayerAttributes }
@@ -26,7 +27,7 @@ const ENOUGH = 4;
 const OWN_STYLE = 0.35;
 
 const mean = (list: readonly number[]) => list.reduce((a, b) => a + b, 0) / Math.max(1, list.length);
-const spread = (list: number[]) => Math.sqrt(mean(list.map((v) => (v - mean(list)) ** 2)));
+const spread = (list: number[]) => Math.sqrt(mean(list.map((v) => exact.pow(v - mean(list), 2))));
 const byRole = <T>(make: (role: PlayerRole) => T) => Object.fromEntries(PLAYER_ROLES.map((r) => [r, make(r)])) as Record<PlayerRole, T>;
 
 /** Os titulares do circuito, e quanto cada um está acima da média do próprio time. */
@@ -44,7 +45,7 @@ const NUMBERS = new Map(PLAYER_ROLES.flatMap((role) => {
   const above = mean(same.map((p) => p.above));
   const lines = HABITS.map((_, h) => {
     const usual = mean(same.map((p) => p.own[h]));
-    return { usual, slope: mean(same.map((p) => (p.above - above) * (p.own[h] - usual))) / mean(same.map((p) => (p.above - above) ** 2)) };
+    return { usual, slope: mean(same.map((p) => (p.above - above) * (p.own[h] - usual))) / mean(same.map((p) => exact.pow(p.above - above, 2))) };
   });
   // Inteiro, como a estatística: a soma dos cinco dá o mesmo número em qualquer ordem.
   return same.map((p) => [p.id, lines.map(({ usual, slope }, h) => ({ value: p.own[h], usual: Math.round(usual + slope * (p.above - above)) }))] as const);

@@ -3,6 +3,7 @@
 import type { CallMood, LiveMatchState, LiveQuickCall, LiveUnit } from '../types.ts';
 import { drillKey, isBookCall } from './callBook.ts';
 import { hashSeed } from './career.ts';
+import * as exact from './exact.ts';
 
 const [COMMS, MENTAL] = [5, 8];
 /** Atributo de quem não tem ficha, e o domínio do time que não passa pelo treino da carreira. */
@@ -73,6 +74,6 @@ export function obey(m: LiveMatchState, u: LiveUnit, call: LiveQuickCall, key: s
 
 /** Quanto o outro lado já conhece esta chamada: cada vez que ela saiu pesa, e os rounds sem ela apagam. */
 export function heatOf(m: LiveMatchState, side: LiveMatchState['userSide'], call: LiveQuickCall, site: 'A' | 'B' | null): number {
-  const seen = (m.calls ?? []).filter((c) => c.round < m.round && c.side === side && c.call === call && c.site === site && !c.rehearsed).reduce((sum, c) => sum + 0.6 ** (m.round - c.round - 1), 0);
+  const seen = (m.calls ?? []).filter((c) => c.round < m.round && c.side === side && c.call === call && c.site === site && !c.rehearsed).reduce((sum, c) => sum + exact.pow(0.6, m.round - c.round - 1), 0);
   return clamp((seen - 0.5) / 1.5, 0, 1);
 }

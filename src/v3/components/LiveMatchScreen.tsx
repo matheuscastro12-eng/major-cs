@@ -14,6 +14,7 @@ import * as E from "../engine/liveMatch";
 import * as S from "../engine/solo/soloCareer";
 import { advanceReel, nextRecording, prepareReel, REEL_STEP, skippedSeconds } from "../engine/highlightReel";
 import type { ReelTick } from "../engine/highlightReel";
+import { reopened } from "../engine/proof";
 import { isWaiting } from "../engine/matchLoad";
 import { playerPhoto } from "../data/playerPhotos";
 import * as audio from "../audio/soundEngine";
@@ -230,7 +231,8 @@ export default function Live({
   onToggleMute: () => void;
 }) {
   const { t } = useI18n();
-  const [local, set] = useState(initial),
+  // Quem volta para a partida volta do save: o round segue do que ele guarda, e o registro anota isso.
+  const [local, set] = useState(() => reopened(initial)),
     [timeout, board] = useState(false),
     [speech, speak] = useState<CoachTimeoutSpeech>("ACALMAR"),
     // A partida abre na transmissão: o observador automático corta para onde está a trocação.

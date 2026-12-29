@@ -238,6 +238,7 @@ export function createOnline({ sql, options: custom, clock, enforceWeekendWindow
       roomCode: room.code,
       mapId: room.mapId,
       now,
+      forfeit: s0.result.forfeit,
       seats: [
         { email: s0.email ?? null, score: s0.result.scoreYou, won: s0.result.won, eloDelta: s0.result.eloDelta, coins: s0.result.coins, points: s0.result.points },
         { email: s1.email ?? null, score: s1.result.scoreYou, won: s1.result.won, eloDelta: s1.result.eloDelta, coins: s1.result.coins, points: s1.result.points },
@@ -251,7 +252,9 @@ export function createOnline({ sql, options: custom, clock, enforceWeekendWindow
       const upd = updates[i];
       const seat = room.seats[i];
       if (!upd || !seat.result) continue;
-      seat.result = { ...seat.result, serverClub: upd };
+      const { voided, coinsAwarded, ...serverClub } = upd;
+      // A repetição do par só aparece no histórico do banco: a sala ainda não sabia dela.
+      seat.result = { ...seat.result, serverClub, ...(voided && { voided, eloDelta: 0, points: 0, coins: coinsAwarded }) };
       for (const box of table.mail.values()) {
         if (box.seat !== seat) continue;
         for (const entry of box.out) {

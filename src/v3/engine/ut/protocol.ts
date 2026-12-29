@@ -81,10 +81,15 @@ export interface OnlineOpponent {
   csChemistry?: number;
 }
 
+/** Por que a vitória por desistência não vale. EARLY: cedo demais. REPEAT: o mesmo par de novo. */
+export type VoidedReason = 'EARLY' | 'REPEAT';
+
 export interface OnlineMatchResult {
   matchId: string;
   won: boolean;
   forfeit: boolean;
+  /** Só para quem venceu por desistência: sem pontos, ELO, campanha ou progresso. A partida fica no histórico. */
+  voided?: VoidedReason;
   mapId: MapId | null;
   scoreYou: number;
   scoreOpponent: number;

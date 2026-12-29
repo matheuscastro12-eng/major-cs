@@ -5,6 +5,8 @@ import { makeRng } from '../../../engine/rng.ts';
 import type { LiveMatchState, MatchFeat, WeaponId } from '../../types.ts';
 import { clamp, hashSeed } from '../career.ts';
 import { applyScriptedKills, nudgeTilt } from '../liveMatch.ts';
+import * as exact from '../exact.ts';
+import { noted } from '../proof.ts';
 
 export type MinigameKind = 'FLICK' | 'SPRAY' | 'POP_FLASH' | 'DEFUSE_NINJA';
 export type PointerKind = 'touch' | 'mouse';
@@ -110,7 +112,7 @@ export function scoreFlick(challenge: FlickChallenge, tap: FlickTap | null, aspe
   if (!valid) return { kind: 'FLICK', grade: 'ERRO', quality: 0, kills: 0, success: false, feat: null, distance: null, timingErrorMs: null };
   const ratio = finite(aspect) && aspect > 0 ? aspect : 1;
   const unit = Math.min(ratio, 1);
-  const distance = Math.hypot((valid.x - challenge.target.x) * ratio, valid.y - challenge.target.y) / unit;
+  const distance = exact.hypot((valid.x - challenge.target.x) * ratio, valid.y - challenge.target.y) / unit;
   const off = Math.abs(valid.atMs - challenge.ringMs);
   const grade: FlickGrade = distance <= challenge.headRadius && off <= challenge.perfectMs ? 'HEADSHOT_PERFEITO'
     : distance <= challenge.bodyRadius && off <= challenge.goodMs ? 'ACERTO'
@@ -205,7 +207,7 @@ export function scoreSpray(challenge: SprayChallenge, path: SprayPoint[], aspect
     if (!finger) return sum;
     const dx = (finger.x - drag[0].x - (bullet.x - guide[0].x)) * ratio;
     const dy = finger.y - drag[0].y - (bullet.y - guide[0].y);
-    const miss = Math.hypot(dx, dy) / unit;
+    const miss = exact.hypot(dx, dy) / unit;
     // Dentro da folga a bala conta inteira; até o dobro dela, em parte.
     return sum + clamp(2 - miss / tolerance, 0, 1);
   }, 0);
@@ -299,6 +301,27 @@ export const recordFeat = (match: LiveMatchState, unitId: string, kind: MatchFea
  * tilt. Errar um duelo custa a vida; errar a pop-flash, só o round mais difícil. Jogador morto ou round encerrado não muda nada.
  */
 export function applyMinigameResult(match: LiveMatchState, unitId: string, result: MinigameResult): LiveMatchState {
+  if (!match.proof) return playResult(match, unitId, result);
+  // Partida conferida: só o clutch oferecido agora, uma vez, e com o que a nota vale. O resto do resultado não é lido.
+  const offer = clutchOffer(match), fair = offer?.unitId === unitId ? resultFrom(offer.kind, result.grade, result.quality) : null;
+  return fair ? noted(match, closeClutchOffer({ ...playResult(match, unitId, fair), proof: undefined }), 'game', fair.grade, fair.quality) : match;
+}
+
+const GRADES: Record<MinigameKind, Partial<Record<MinigameResult['grade'], readonly [low: number, high: number, kills: number]>>> = {
+  FLICK: { HEADSHOT_PERFEITO: [1, 1, 1], ACERTO: [0.75, 0.75, 1], RASPANDO: [0.35, 0.35, 0], ERRO: [0, 0, 0] },
+  SPRAY: { LASER: [0.85, 1, SPRAY_KILLS], CONTROLADO: [0.65, 0.84, 1], ABERTO: [0.4, 0.64, 0], PERDIDO: [0, 0.39, 0] },
+  POP_FLASH: { PERFEITO: [1, 1, 0], BOM: [0.75, 0.75, 0], CEDO: [0, 0.45, 0], TARDE: [0, 0.45, 0] },
+  DEFUSE_NINJA: { PERFEITO: [1, 1, 0], BOM: [0.75, 0.75, 0], CEDO: [0, 0.45, 0], TARDE: [0, 0.45, 0] },
+};
+/** O resultado inteiro a partir da nota, como as contas acima dariam. null se a nota não existe neste mini-game. */
+export function resultFrom(kind: MinigameKind, grade: MinigameResult['grade'], quality: number): MinigameResult | null {
+  const known = Object.hasOwn(GRADES[kind], grade) ? GRADES[kind][grade] : undefined;
+  if (!known || !(quality >= known[0] && quality <= known[1]) || Math.round(quality * 100) / 100 !== quality) return null;
+  const success = quality >= 0.65;
+  return { kind, grade, quality, kills: known[2], success, feat: kind === 'DEFUSE_NINJA' && success ? 'DEFUSE_NINJA' : null };
+}
+
+function playResult(match: LiveMatchState, unitId: string, result: MinigameResult): LiveMatchState {
   const unit = match.units.find((u) => u.id === unitId);
   if (!unit?.alive || match.finished || match.roundPhase === 'ended') return match;
   const isDefuse = result.kind === 'DEFUSE_NINJA';
@@ -340,7 +363,8 @@ export function clutchOffer(match: LiveMatchState): { unitId: string; kind: Mini
 
 /** Marca o round como resolvido, jogando ou deixando com o time. */
 export const closeClutchOffer = (match: LiveMatchState): LiveMatchState =>
-  ({ ...match, minigameRounds: [...(match.minigameRounds ?? []), match.round] });
+  (match.minigameRounds?.includes(match.round) ? match
+    : noted(match, { ...match, minigameRounds: [...(match.minigameRounds ?? []), match.round] }, 'skip'));
 
 /** Desafio do clutch, com a mira e o pulso de quem ficou vivo. */
 export function createClutchChallenge(

@@ -3,19 +3,22 @@
 // Nível de autoridade:
 // - Simulação rápida: TOTAL. Quinteto, adversário e dificuldade saem do Postgres, a semente é sorteada aqui, a engine roda aqui e
 //   o cliente só escolhe adversário, dificuldade e mapa. A resposta só sai depois de gravada.
-// - Partida assistida: PARCIAL, com limite estatístico. O navegador joga a partida e manda o resumo round a round. O servidor
-//   confere se ele é possível (src/v3/engine/ut/battleReport.ts), com sessão de uso único, tempo mínimo proporcional aos rounds,
-//   quinteto, mapa e dificuldade travados na abertura e teto diário. Também calcula a chance real do confronto na abertura e
-//   audita a sequência da conta contra o teto de quem joga perfeito (src/v3/engine/ut/battleAudit.ts): passou dele, a conta só
-//   volta a abrir partida assistida depois de jogar simulações rápidas.
-//   Ainda depende do cliente: quem ganhou esta partida. Um resultado inventado passa enquanto a sequência couber no teto.
-import { randomUUID } from 'node:crypto';
+// - Partida assistida: TOTAL sobre o placar. O servidor monta a partida inicial, com semente sorteada aqui, e manda ao navegador. No fim
+//   o navegador devolve só as decisões da pessoa (chamadas, pausas, ordens), cada uma com o passo da engine em que entrou, e o
+//   servidor refaz a partida inteira com a mesma engine (src/v3/engine/matchReplay.ts). Vale o placar que sair daqui: o que o navegador
+//   diz que aconteceu não paga nada. A engine só usa contas que dão o mesmo número em todo navegador (src/v3/engine/exact.ts).
+//   A conferência anda em partes de menos de um segundo, uma por pedido, e o meio dela fica guardado na sessão.
+//   Ainda depende do cliente: a nota do mini-game do clutch (até quatro por mapa) e quem decide, se a pessoa ou um programa. Por
+//   isso a sequência da conta continua auditada contra o teto de quem joga perfeito (src/v3/engine/ut/battleAudit.ts).
+import { createHash, randomUUID } from 'node:crypto';
+import { deserialize, serialize } from 'node:v8';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import { PLAYER_ROLES } from '../src/v3/data/realTeams.ts';
 import { MAP_IDS } from '../src/v3/data/maps.ts';
 import type { LiveMatchState, MapId } from '../src/v3/types.ts';
-import { roundsToWin } from '../src/v3/engine/overtime.ts';
-import { reportProblem } from '../src/v3/engine/ut/battleReport.ts';
-import type { BattleReport } from '../src/v3/engine/ut/battleReport.ts';
+import { readProof, replayMatch } from '../src/v3/engine/matchReplay.ts';
+import type { Replay } from '../src/v3/engine/matchReplay.ts';
+import { ENGINE_REV } from '../src/v3/engine/proof.ts';
 import { auditQuick, auditWatched } from '../src/v3/engine/ut/battleAudit.ts';
 import type { BattleAudit } from '../src/v3/engine/ut/battleAudit.ts';
 import { recordEvoMatchProgress } from '../src/v3/engine/ut/cardEvo.ts';
@@ -39,11 +42,15 @@ import { getOpponentScore, getUserScore } from '../src/v3/engine/liveMatch.ts';
 export const SB_DAILY_CAP = 16;
 /** Intervalo entre duas partidas assistidas. A simulada não tem: ela nasce no servidor. */
 export const SB_COOLDOWN_MS = 20_000;
-/** Tempo mínimo entre a abertura da sessão e o placar: por partida e por round. Pular até o fim é permitido; o registro é que espera. */
+/** Tempo mínimo entre a abertura da sessão e o placar: por partida e por passo da engine (um round tem uns 700). Pular até o fim é permitido; o registro é que espera. */
 export const SB_MIN_MATCH_MS = 10_000;
-export const SB_MIN_ROUND_MS = 1_000;
+export const SB_MIN_STEP_MS = 1;
 /** Depois disto a sessão não vale mais: o cliente abre outra, se o adversário ainda estiver por jogar. */
-export const SB_SESSION_MS = 3 * 3_600_000;
+export const SB_SESSION_MS = 24 * 3_600_000;
+/** Partidas assistidas abertas por dia. Cada abertura nova sorteia outra partida: sem teto, daria para sortear até sair uma fácil. */
+export const SB_OPEN_CAP = 24;
+/** Relógio de cada parte da conferência. Ela para no fim do round em que passar disto: um round custa de 0,1 a 0,4 s. */
+export const SB_CHECK_MS = 400;
 /** Resultados guardados inteiros. Repetir um pedido devolve o resultado dele em vez de pagar de novo. */
 const RECEIPTS = 6;
 
@@ -59,6 +66,12 @@ export interface SbSession {
   squad?: string[];
   /** Chance de vitória deste confronto, 0..1, calculada aqui na abertura. */
   chance?: number | null;
+  /** Versão da engine em que a partida começou. */
+  rev?: number;
+  /** A partida como o servidor a conhece: a inicial ou, no meio da conferência, onde ela parou. */
+  game?: string;
+  /** Impressão das decisões que estão sendo conferidas. Depois da primeira parte elas não mudam mais. */
+  checking?: string;
 }
 
 export interface SbDailyCount { day: string; count: number; lastAt: number }
@@ -68,10 +81,17 @@ export interface SbResult { record: UtMatchRecord; lines: UtMatchLine[]; upgrade
 export interface SbReceipt extends SbResult { key: string }
 
 /** O que o Squad Battles guarda em economy_state. */
-export interface SbLedger { sbDailyCount?: SbDailyCount; activeSbSession?: SbSession | null; sbReceipts?: SbReceipt[]; sbAudit?: BattleAudit }
+export interface SbLedger { sbDailyCount?: SbDailyCount; activeSbSession?: SbSession | null; sbReceipts?: SbReceipt[]; sbAudit?: BattleAudit;
+  /** Sessões novas abertas hoje. */
+  sbOpened?: { day: string; count: number };
+  /** Partidas em que o placar do navegador não foi o que o servidor refez. */
+  sbDrift?: { count: number; lastAt: number };
+}
 
 interface Refusal { ok: false; code: string; message: string; retryInMs?: number }
 interface Paid { ok: true; state: UtState; message: string; coinsAwarded: number; result: SbResult; ledger: SbLedger }
+/** A conferência parou entre dois rounds: o mesmo pedido, repetido, continua dali. */
+export interface Checking { ok: true; checking: true; ledger: SbLedger }
 
 const refuse = (code: string, message: string, retryInMs?: number): Refusal => ({ ok: false, code, message, ...(retryInMs ? { retryInMs } : {}) });
 const dayOf = (now: number) => new Date(now).toISOString().slice(0, 10);
@@ -119,18 +139,46 @@ function battleChance(state: UtState, { battleId, isFeatured, isTotw, difficulty
   return rival ? utChance({ mapId, squad: getActiveSquad(state), context: chemistryContext(state), rival, now }) : null;
 }
 
-/** Abre a sessão de uma partida assistida. Pedir de novo a mesma partida devolve a sessão que já está aberta. */
-export function startBattleSession(state: UtState, ledger: SbLedger, payload: Record<string, unknown>, now: number): { ok: true; session: SbSession } | Refusal {
+const packGame = (at: Replay): string => gzipSync(serialize(at)).toString('base64');
+const unpackGame = (game: string): Replay => deserialize(gunzipSync(Buffer.from(game, 'base64'))) as Replay;
+
+/** A partida do confronto. O sorteio dela inteira sai do id. */
+const createMatch = (state: UtState, { battleId, isFeatured, difficulty }: Battle, mapId: MapId, now: number, id?: string): LiveMatchState | null => (isFeatured
+  ? createFeaturedMatch(state, battleId, FEATURED_DIFFICULTIES.find((d) => d.id === difficulty)!.id, mapId, now, id)
+  : createSquadBattleMatch(state, battleId, mapId, now, id));
+
+const OUTDATED = refuse('SB_OUTDATED', 'O jogo foi atualizado. Recarregue a página e jogue de novo: o adversário continua disponível.');
+
+/**
+ * Abre a sessão de uma partida assistida e monta a partida que o navegador vai tocar. Pedir de novo a mesma partida devolve a
+ * sessão e a partida que já estão abertas. `matchId`: o id dela no save do navegador, que segue na frente do sorteio daqui.
+ */
+export function startBattleSession(
+  state: UtState, ledger: SbLedger, payload: Record<string, unknown>, now: number,
+): { ok: true; session: SbSession; match: LiveMatchState; ledger: SbLedger } | Refusal {
   const found = overCap(ledger, now) ?? findBattle(state, payload, now);
   if (!found.ok) return found;
+  if (payload.engine !== ENGINE_REV) return OUTDATED;
   const left = ledger.sbAudit?.left;
   if (left) return refuse('SB_REVIEW', `Suas vitórias assistidas passaram do que seus elencos costumam conseguir. Jogue ${left} ${left > 1 ? 'simulações rápidas' : 'simulação rápida'} para voltar a assistir.`);
   const squad = activeIds(state);
   if (squad.length !== 5) return refuse('BAD_SQUAD', 'Complete o quinteto com 5 cartas.');
   const { battle, mapId } = found, open = ledger.activeSbSession;
-  const same = open && now - open.startedAt < SB_SESSION_MS && open.battleId === battle.battleId && open.isFeatured === battle.isFeatured && open.difficulty === battle.difficulty
-    && open.mapId === mapId && open.squad?.join() === squad.join();
-  return { ok: true, session: same ? open : { ...battle, mapId, token: randomUUID(), startedAt: now, squad, chance: battleChance(state, battle, mapId, now) } };
+  if (open?.game && !open.checking && open.rev === ENGINE_REV && now - open.startedAt < SB_SESSION_MS && open.battleId === battle.battleId && open.isFeatured === battle.isFeatured
+    && open.difficulty === battle.difficulty && open.mapId === mapId && open.squad?.join() === squad.join()) {
+    return { ok: true, session: open, match: unpackGame(open.game).match, ledger: {} };
+  }
+  const day = dayOf(now), opened = ledger.sbOpened?.day === day ? ledger.sbOpened.count : 0;
+  if (opened >= SB_OPEN_CAP) return refuse('SB_OPEN_CAP', 'Você abriu partidas assistidas demais hoje. A simulação rápida continua valendo.');
+  const name = typeof payload.matchId === 'string' && /^[\w.-]{1,120}$/.test(payload.matchId) ? payload.matchId : battle.battleId, token = randomUUID();
+  const drawn = createMatch(state, battle, mapId, now, `${name}#${randomUUID().slice(0, 8)}`);
+  if (!drawn) return refuse('BAD_SQUAD', 'Complete o quinteto com 5 cartas.');
+  // A ida e volta por JSON é a que a partida faz até o navegador: os dois partem do mesmo objeto.
+  const match = JSON.parse(JSON.stringify({ ...drawn, proof: { token, steps: 0, moves: [] } })) as LiveMatchState;
+  const session: SbSession = {
+    ...battle, mapId, token, startedAt: now, squad, chance: battleChance(state, battle, mapId, now), rev: ENGINE_REV, game: packGame({ match, next: 0, refused: 0 }),
+  };
+  return { ok: true, session, match, ledger: { activeSbSession: session, sbOpened: { day, count: opened + 1 } } };
 }
 
 /** Paga uma partida uma vez: moedas, liga, EVO, objetivos, passe e entrosamento. A mesma conta para a assistida, a simulada e a simulação de economia. */
@@ -205,39 +253,50 @@ export function pay(
 export const recordedWith = (ledger: SbLedger, token: unknown): SbReceipt | undefined =>
   (typeof token === 'string' && token ? receiptOf(ledger, sessionKey(token.trim())) : undefined);
 
-/** Registra o placar de uma partida assistida. A sessão é de uso único e sai no mesmo UPDATE do pagamento. */
-export function recordWatchedBattle(state: UtState, ledger: SbLedger, payload: Record<string, unknown>, now: number): Paid | Refusal {
+/**
+ * Confere e registra uma partida assistida: refaz os rounds com as decisões recebidas e paga o placar que sair. A sessão é de uso
+ * único e sai no mesmo UPDATE do pagamento.
+ */
+export async function recordWatchedBattle(state: UtState, ledger: SbLedger, payload: Record<string, unknown>, now: number, checkMs = SB_CHECK_MS): Promise<Paid | Checking | Refusal> {
   const capped = overCap(ledger, now);
   if (capped) return capped;
   const session = ledger.activeSbSession, token = typeof payload.sessionToken === 'string' ? payload.sessionToken.trim() : '';
   if (!token || !session || session.token !== token || now - session.startedAt >= SB_SESSION_MS) return refuse('SB_NO_SESSION', 'Sessão de Squad Battles inválida, vencida ou já usada. Inicie a partida novamente.');
   if (session.battleId !== String(payload.battleId ?? '')) return refuse('SB_SESSION_MISMATCH', 'A sessão de Squad Battles não corresponde a esta partida.');
+  if (session.rev !== ENGINE_REV || !session.game) return OUTDATED;
 
-  const scoreUser = Number(payload.scoreUser), scoreOpponent = Number(payload.scoreOpponent);
-  if (![scoreUser, scoreOpponent].every((n) => Number.isInteger(n) && n >= 0 && n <= 99) || scoreUser === scoreOpponent
-    || Math.max(scoreUser, scoreOpponent) !== roundsToWin(scoreUser, scoreOpponent)) {
-    return refuse('BAD_SCORE', 'Placar incompatível com as regras MR12/prorrogação do CS2.');
-  }
-  const squad = session.squad ?? activeIds(state);
-  const problem = reportProblem(payload.report, scoreUser, scoreOpponent, squad);
-  if (problem) return refuse('BAD_REPORT', `Resumo da partida recusado. ${problem}`);
+  const proof = readProof(payload.proof);
+  if (!proof) return refuse('BAD_PROOF', 'O registro da partida chegou incompleto. Ela não valeu, e o adversário continua disponível.');
+  const seal = createHash('sha256').update(JSON.stringify(proof)).digest('hex');
+  if (session.checking && session.checking !== seal) return refuse('BAD_PROOF', 'As decisões desta partida já estão em conferência e não podem mudar.');
 
-  const early = session.startedAt + Math.max(SB_MIN_MATCH_MS, (scoreUser + scoreOpponent) * SB_MIN_ROUND_MS) - now;
+  const early = session.startedAt + Math.max(SB_MIN_MATCH_MS, proof.steps * SB_MIN_STEP_MS) - now;
   if (early > 0) return refuse('SB_TOO_FAST', 'Tempo mínimo de partida não atingido para validar Squad Battles.', early);
   const resting = (ledger.sbDailyCount?.lastAt ?? 0) + SB_COOLDOWN_MS - now;
   if (resting > 0) return refuse('SB_COOLDOWN', 'Aguarde alguns segundos antes de registrar outra partida de Squad Battles.', resting);
 
-  // Só o que foi conferido entra na conta, com os campos conhecidos.
-  const lines = (payload.report as BattleReport).lines.map(({ cardId, kills, entryKills, clutches, flashAssists, headshots, awpKills }): UtMatchLine =>
-    ({ cardId, kills, entryKills, clutches, flashAssists, headshots, awpKills }));
+  const mapId = session.mapId as MapId;
+  // Só a conferência carrega o mundo 3D do mapa: o resto do clube não paga por ele.
+  const [{ stagedMeta }, { MAP_METAS }] = await Promise.all([import('./ut-stage.ts'), import('./ut-maps.ts')]);
+  const staged = stagedMeta(mapId), until = performance.now() + checkMs;
+  const at = replayMatch(unpackGame(session.game), proof.moves, { flat: MAP_METAS.get(mapId)!, staged: { ...staged, stage: { ...staged.stage, record: false } } }, () => performance.now() < until);
+  const { match } = at;
+  if (!match.finished) return { ok: true, checking: true, ledger: { activeSbSession: { ...session, game: packGame(at), checking: seal } } };
+
+  const scoreUser = getUserScore(match), scoreOpponent = getOpponentScore(match);
+  const same = Number(payload.scoreUser) === scoreUser && Number(payload.scoreOpponent) === scoreOpponent && match.proof!.steps === proof.steps && !at.refused;
   // Partida que atravessou a virada da semana vale na rotação em que começou.
-  const paid = pay(state, ledger, sessionKey(token), session, { id: `sb-${token}`, mapId: session.mapId as MapId, scoreUser, scoreOpponent, lines }, now, session.startedAt);
+  const paid = pay(state, ledger, sessionKey(token), session, {
+    id: `sb-${token}`, mapId, scoreUser, scoreOpponent, lines: linesOfMatch(match), moment: momentOf(match), ...benchOf(match),
+  }, now, session.startedAt);
   if (!paid.ok) return paid;
   return {
     ...paid,
+    ...(!same && { message: `O servidor refez a partida e ela terminou ${scoreUser} a ${scoreOpponent}. Vale este placar. ${paid.message}` }),
     ledger: {
       ...paid.ledger, sbDailyCount: { ...paid.ledger.sbDailyCount!, lastAt: now }, activeSbSession: null,
       sbAudit: auditWatched(ledger.sbAudit, session.chance, scoreUser > scoreOpponent),
+      ...(!same && { sbDrift: { count: (ledger.sbDrift?.count ?? 0) + 1, lastAt: now } }),
     },
   };
 }
@@ -251,9 +310,7 @@ export async function quickBattle(state: UtState, ledger: SbLedger, key: string,
   if (!found.ok) return found;
   const { battle, mapId } = found;
   const drawn: UtState = { ...state, seed: Number.parseInt(randomUUID().slice(0, 8), 16) };
-  const match: LiveMatchState | null = battle.isFeatured
-    ? createFeaturedMatch(drawn, battle.battleId, FEATURED_DIFFICULTIES.find((d) => d.id === battle.difficulty)!.id, mapId, now)
-    : createSquadBattleMatch(drawn, battle.battleId, mapId, now);
+  const match = createMatch(drawn, battle, mapId, now);
   if (!match) return refuse('BAD_SQUAD', 'Complete o quinteto com 5 cartas.');
   // Só esta ação lê as fichas dos mapas do disco: se elas faltarem no deploy, o resto do clube continua de pé.
   const { MAP_METAS } = await import('./ut-maps.ts');

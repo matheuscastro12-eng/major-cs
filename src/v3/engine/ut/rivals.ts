@@ -91,7 +91,7 @@ export interface RivalsStreak {
 
 /** Só partidas de Rivals contam, ao vivo ou contra a casa. */
 export function rivalsStreak(state: Pick<UtState, 'history'>): RivalsStreak {
-  const results = state.history.filter((h) => h.mode === 'PVP' || h.mode === 'RIVALS').map((h) => h.result);
+  const results = state.history.filter((h) => (h.mode === 'PVP' || h.mode === 'RIVALS') && !h.voided).map((h) => h.result);
   const firstLoss = results.indexOf('D');
   const current = firstLoss < 0 ? results.length : firstLoss;
   let [best, run] = [0, 0];

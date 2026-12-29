@@ -83,7 +83,7 @@ function isDebutStepDone(state: UtState, id: DebutStepId): boolean {
     const activeMarket = state.market.listings.some((l) => l.isUserListing || l.userIsHighBidder);
     return moves >= 1 || activeMarket || Object.values(state.completedSbcs).reduce((sum, n) => sum + n, 0) >= 1;
   }
-  return state.history.some((m) => m.mode === 'RIVALS' || m.mode === 'PVP');
+  return state.history.some((m) => (m.mode === 'RIVALS' || m.mode === 'PVP') && !m.voided);
 }
 
 export function getDebutTrail(state: UtState): DebutTrailView {

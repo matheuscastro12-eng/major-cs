@@ -1,5 +1,6 @@
 // Raio contra a malha do mapa por uma árvore de caixas. A engine atira milhares por round, e a grade do meshRay.ts,
 // feita para a cena, custa dez vezes mais por raio. Sem three e sem DOM.
+import * as exact from '../exact.ts';
 
 /** Triângulos por folha. */
 const LEAF = 4;
@@ -28,7 +29,7 @@ export function growRays(tris: ArrayLike<number>, scale = 1): RayParts {
     const [ux, uy, uz] = [tris[i + 3] - tris[i], tris[i + 4] - tris[i + 1], tris[i + 5] - tris[i + 2]];
     const [vx, vy, vz] = [tris[i + 6] - tris[i], tris[i + 7] - tris[i + 1], tris[i + 8] - tris[i + 2]];
     // Triângulo sem área não para raio nenhum.
-    if (Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) < 1e-9) continue;
+    if (exact.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) < 1e-9) continue;
     order[n++] = t;
     for (let k = 0; k < 3; k++) {
       const [a, b, c] = [tris[i + k] * scale, tris[i + 3 + k] * scale, tris[i + 6 + k] * scale];
@@ -162,7 +163,7 @@ export class RayTree {
     const ny = p[i + 5] * p[i + 6] - p[i + 3] * p[i + 8];
     const nz = p[i + 3] * p[i + 7] - p[i + 4] * p[i + 6];
     const side = nx * (x - p[i]) + ny * (y - p[i + 1]) + nz * (z - p[i + 2]) < 0 ? -1 : 1;
-    const size = side / (Math.hypot(nx, ny, nz) || 1);
+    const size = side / (exact.hypot(nx, ny, nz) || 1);
     return { x: nx * size, y: ny * size, z: nz * size };
   }
 

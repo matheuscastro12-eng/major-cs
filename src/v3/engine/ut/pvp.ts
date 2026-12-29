@@ -202,7 +202,7 @@ const READERS = {
   shuffleInSec: 'NEVER', queue: 'NEVER', utilityPending: 'NEVER', retakeGo: 'NEVER', guides: 'NEVER', noticedClockSec: 'NEVER',
   defuseHoldSec: 'NEVER', defuseTaps: 'NEVER', smokeTimerSec: 'NEVER', molotovTimerSec: 'NEVER', tracerTimerSec: 'NEVER', commSeq: 'NEVER',
   // Grandes demais, ou da carreira.
-  replayFrame: 'NEVER', replayBuffer: 'NEVER', highlights: 'NEVER', feats: 'NEVER', minigameRounds: 'NEVER', solo: 'NEVER', coach: 'NEVER',
+  replayFrame: 'NEVER', replayBuffer: 'NEVER', highlights: 'NEVER', feats: 'NEVER', minigameRounds: 'NEVER', solo: 'NEVER', coach: 'NEVER', proof: 'NEVER',
   playbook: 'NEVER', board: 'NEVER', play: 'NEVER', expected: 'NEVER', prepSeen: 'NEVER', rivalHabits: 'NEVER', rivalLean: 'NEVER', pauseRound: 'NEVER', pauses: 'NEVER', asks: 'NEVER',
   antiStratBonus: 'NEVER', antiStratLabel: 'NEVER', psychologistLevel: 'NEVER', coachSpeechBonus: 'NEVER', coachSpeechRounds: 'NEVER',
   roundBonus: 'NEVER', lastSpeechRound: 'NEVER', lastSpeech: 'NEVER', plan: 'NEVER', nerves: 'NEVER', odds: 'NEVER', start: 'NEVER',
@@ -285,6 +285,13 @@ export function onlineCoins(won: boolean, forfeit: boolean, scoreYou: number, sc
   return forfeit ? Math.round((ONLINE_WIN_COINS * Math.min(1, (scoreYou + scoreOpponent) / 13)) / 10) * 10 : ONLINE_WIN_COINS;
 }
 
+/**
+ * Rounds jogados para uma vitória por desistência valer. Seis são metade do primeiro tempo: quem combina de sair teria de jogar
+ * isso toda vez, e quem abandona um jogo já perdido tende a passar disso.
+ */
+export const FORFEIT_MIN_ROUNDS = 6;
+export const voidsEarly = (rounds: number): boolean => rounds < FORFEIT_MIN_ROUNDS;
+
 /** Resultado para quem é o USER de view. forfeit: alguém abandonou, e o placar é o do momento. */
 export function buildOnlineResult(
   matchId: string,
@@ -300,22 +307,25 @@ export function buildOnlineResult(
   const scoreYou = view ? getUserScore(view) : 0, scoreOpponent = view ? getOpponentScore(view) : 0;
   const unranked = practice || friendly;
   const isRivals = !unranked && queueMode === 'rivals';
+  // O Draft fica de fora: cada vitória dele já custou a entrada.
+  const voided = won && forfeit && !unranked && queueMode !== 'draft' && voidsEarly(scoreYou + scoreOpponent);
   return {
     matchId,
     won,
     forfeit,
+    ...(voided && { voided: 'EARLY' as const }),
     mapId: view?.mapId ?? null,
     scoreYou,
     scoreOpponent,
     opponent,
-    eloDelta: isRivals ? eloDelta(me.elo, opponent.elo, won) : 0,
+    eloDelta: isRivals && !voided ? eloDelta(me.elo, opponent.elo, won) : 0,
     ...(practice && { practice: true }),
     ...(friendly && { friendly: true }),
     ranked: !unranked,
     ...(!unranked && { queueMode }),
     // Amistoso e treino não pagam moedas.
     coins: unranked ? 0 : onlineCoins(won, forfeit, scoreYou, scoreOpponent),
-    points: isRivals ? (won ? 30 : -12) : 0,
+    points: isRivals && !voided ? (won ? 30 : -12) : 0,
     summary: view && !forfeit ? computeHltvPostMatchSummary(view) : null,
     // O registro do round fica no servidor: a tela já o recebeu ao vivo.
     highlights: (view?.highlights ?? []).map((h) => ({ ...h, demo: undefined })),

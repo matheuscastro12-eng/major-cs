@@ -9,7 +9,8 @@
     "api/ut-club.ts": {
       "memory": 1024,
       "maxDuration": 15,
-      "includeFiles": "public/maps3d/de_*_meta.json"
+      "includeFiles": "public/maps3d/de_{ancient,anubis,dust2,inferno,mirage,nuke,train}{.bin,_engine.bin,_meta.json}",
+      "excludeFiles": "public/maps3d/*_{dress,gi,light,mini,shape,solids,nav,radar,wear}.*"
     },
     "api/*.ts": {
       "memory": 256,

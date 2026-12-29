@@ -1,9 +1,8 @@
 // A auditoria das partidas assistidas do Squad Battles: as vitórias desta conta cabem no que os elencos dela conseguem?
 //
-// O navegador joga a partida assistida, e o servidor não a refaz: com o mundo 3D são 3 a 5 s de processador, e uma diferença no
-// último bit de Math.sin ou Math.hypot, que muda de um navegador para outro, já troca o vencedor de parte das partidas. Punir por
-// isso puniria quem jogou limpo. O que o servidor sabe com certeza é a chance do confronto: ele monta os mesmos quintetos, com
-// química, técnico, mapa e nível do rival, na abertura da sessão. Daqui sai um teto generoso de vitórias.
+// O placar já é do servidor, que refaz a partida com as decisões de quem jogou (matchReplay.ts). O que sobra é quem usa uma
+// ferramenta para achar as decisões que vencem, ou mini-games sempre perfeitos. O servidor sabe a chance do confronto: ele monta
+// os mesmos quintetos, com química, técnico, mapa e nível do rival, na abertura da sessão. Daqui sai um teto generoso de vitórias.
 //
 // Uma partida só não prova nada (13 a 0 saiu até com 35% de chance nas partidas medidas). A sequência prova: cada vitória acima
 // do esperado multiplica a marca da conta, cada derrota a derruba, e ela nunca desce de 1. É um teste sequencial: para quem joga

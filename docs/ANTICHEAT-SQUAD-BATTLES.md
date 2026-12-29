@@ -4,26 +4,53 @@ Vale para o Squad Battles, o único modo offline do Road to Ultimate. Rivals, We
 
 ## Quem decide o quê
 
-| Partida | Quem joga | Autoridade do servidor |
+| Partida | Quem joga | Quem decide o placar |
 | --- | --- | --- |
-| Simulação rápida | servidor | total |
-| Assistida (3D, com calls e pausas) | navegador | parcial, com limite estatístico |
+| Simulação rápida | servidor | servidor |
+| Assistida (3D, com calls e pausas) | navegador, ao vivo | servidor, que refaz a partida inteira |
 
-Na assistida, o servidor decide sozinho: o adversário, a dificuldade, o quinteto, o mapa, a chance do confronto, o prêmio, a sessão de uso único, o teto de 16 partidas por dia e a semana da liga. **O vencedor de cada round ainda vem do navegador.**
+Na assistida, o navegador **não manda mais resultado que valha**. Ele manda as decisões da pessoa, e o servidor chega sozinho ao vencedor de cada round, às estatísticas e ao prêmio.
 
-## Por que o servidor não refaz a partida
+## Como o servidor refaz a partida
 
-Foi a primeira opção testada, e caiu por três medidas:
+A partida é uma conta: estado inicial + decisões + número de passos. Com as mesmas entradas, o resultado é o mesmo.
 
-- **Custo:** com o mundo 3D, 2,6 a 4,9 s de processador e 220 a 445 MB por partida. A meta era menos de 1 s e menos de 128 MB.
-- **Navegadores diferentes:** uma diferença no último bit de `Math.sin`, `Math.exp` ou `Math.hypot`, que varia entre navegadores, trocou o vencedor em 2 de 7 partidas na Nuke. Comparar resultado exato puniria quem jogou limpo no Safari ou no Firefox.
-- **Sem o mundo 3D** a partida é leve (130 a 272 ms), mas é outra partida: não serve para conferir a que a pessoa jogou.
+1. **Abertura** (`sb-start-match`). O servidor monta a partida com uma semente que ele sorteia, guarda a cópia dele em `economy_state` e manda a outra ao navegador. Trocar a semente ou o elenco no navegador não muda a cópia do servidor.
+2. **Durante o jogo** (`src/v3/engine/proof.ts`). Calls, planos, pausas, ordens, decisões do banco, orientações, mini-games e a troca entre 3D e minimapa ficam registrados com o passo em que aconteceram. Pausar ou trocar a velocidade não muda nada: a engine anda sempre em passos de 0,1 s.
+3. **Registro** (`sb-record-match`, `src/v3/engine/matchReplay.ts`). O servidor joga de novo a partir da cópia dele, com a mesma engine. Decisão impossível, fora de hora ou de ordem é recusada (`BAD_PROOF`).
+4. **Pagamento.** Vale o placar do servidor. Se o navegador mostrou outro, a tela avisa e mostra o certo; ninguém é punido por isso, só um contador interno sobe (`sbDrift`).
 
-## As três camadas
+Uma vitória inventada, mesmo com placar plausível, vira o placar que aquelas decisões dão. Repetir o envio devolve o mesmo recibo e não paga de novo.
 
-1. **Regras** (`server/ut-battles.ts`): sessão aberta pelo servidor, uso único, elenco travado, tempo mínimo, teto diário e recibo por chave. Repetir o envio devolve o mesmo recibo e não paga de novo.
-2. **Coerência do resumo** (`src/v3/engine/ut/battleReport.ts`): cada round passa pelas regras do jogo. Lado, motivo, fim no 13º, prorrogação, mortes e estatísticas precisam fechar.
-3. **Sequência da conta** (`src/v3/engine/ut/battleAudit.ts`, novo): as vitórias precisam caber no que os elencos conseguem.
+### O que impedia isso antes, e como foi resolvido
+
+| Problema medido | Solução |
+| --- | --- |
+| `Math.sin`, `Math.exp` e `Math.hypot` mudam no último bit entre navegadores, e isso trocava o vencedor de parte das partidas | `src/v3/engine/exact.ts` faz essas contas só com operações que o padrão obriga a serem iguais. O teste roda o "navegador" com um `Math` alterado de propósito, e o placar bate |
+| 2,6 a 4,9 s de processador por partida | A conferência para no fim de um round, guarda onde parou e segue no pedido seguinte |
+| Sem o mundo 3D é outra partida | O servidor carrega o mesmo mundo do mapa e segue o registro de quando ele estava na tela |
+
+### Custo medido
+
+| | Mirage | Nuke |
+| --- | --- | --- |
+| Processador no total | 4,8 s | 3,7 s |
+| Pedidos | 7 | 6 |
+| Pior pedido | menos de 1 s, com a carga do mapa | menos de 1 s |
+| Memória do processo | 367 a 430 MB | 367 a 430 MB |
+
+No Chrome, com a função recém-iniciada e a máquina ocupada pela suíte de testes, uma prorrogação de 29 rounds levou 13 pedidos e 9,4 s de processador. O primeiro pedido, que carrega o mapa, gastou 1,5 s; os outros, de 0,5 a 0,85 s.
+
+**A meta de menos de 1 s vale por pedido, não por partida, e o primeiro pedido de uma função fria pode passar dela.** O total costuma ficar entre 3 e 7 s, e a memória é a do mapa 3D carregado. Para isso não virar ataque, a conta abre no máximo 24 partidas assistidas por dia e recebe por 16. Só quem jogou até o fim pede conferência.
+
+### Versão da engine
+
+Navegador e servidor precisam da mesma simulação. `ENGINE_REV` viaja na abertura. Mudou a engine de um jeito que altera partidas? A partida de referência em `server/ut-battles.test.ts` falha e pede para subir o número. Quem estava com a página antiga recebe um aviso para recarregar, e o adversário continua disponível.
+
+## As duas camadas em volta
+
+1. **Regras** (`server/ut-battles.ts`): sessão de uso único, elenco travado, tempo mínimo, tetos diários e recibo por chave.
+2. **Sequência da conta** (`src/v3/engine/ut/battleAudit.ts`): as vitórias precisam caber no que os elencos conseguem. Agora ela olha placares do próprio servidor, e serve contra quem usa uma ferramenta para jogar.
 
 ## Como a sequência funciona
 
@@ -52,7 +79,7 @@ A marca e a chance ficam em `economy_state` e **não** vão para o navegador. Ne
 
 Esse zero vale para as taxas medidas. A faixa de 35 a 50% é a de menor folga: 42 partidas em 3D, 83% de vitórias contra um teto de 84%. Alguém que acertasse absolutamente tudo e vencesse 92% ali chegaria à revisão, em média, depois de uns 800 jogos, e sairia dela com 5 simulações rápidas. Vale recalibrar essa faixa com partidas reais depois do lançamento.
 
-**Quanto demora para pegar quem inventa vitória:**
+**Quanto demora para pegar quem vence acima do possível:**
 
 | Chance do confronto | Só vence | Vence 4 em cada 5 |
 | --- | --- | --- |
@@ -62,12 +89,11 @@ Esse zero vale para as taxas medidas. A faixa de 35 a 50% é a de menor folga: 4
 | 20% | 48 | não é pego |
 | 35% | 85 | não é pego |
 
-**Custo:** 1,8 ms na primeira conferência de um processo novo, 0,12 ms na mediana e 0,27 ms no p99, com menos de 2 MB a mais de memória.
+**Custo da sequência:** 1,8 ms na primeira conferência de um processo novo, 0,12 ms na mediana e 0,27 ms no p99, com menos de 2 MB a mais de memória.
 
 ## O que ainda depende do cliente
 
-- Uma vitória plausível isolada, inventada, passa. Uma partida só não prova nada: 13 a 0 saiu em partida legítima até com 35% de chance.
-- Quem inventa vitórias em confrontos parelhos, no ritmo de um jogador perfeito, passa. O ganho dele é o de um jogador perfeito, dentro do teto diário.
-- Placar e estatísticas por carta são conferidos por coerência, e não refeitos. Eles mexem no progresso de EVO e nos pontos da liga.
+- **Nota do mini-game:** até 4 por mapa. O navegador diz como a pessoa se saiu, e o servidor só confere se a nota existe e se o mini-game estava aberto. O efeito em campo é calculado pelo servidor.
+- **Partida jogada por ferramenta:** quem extrai a semente pode testar decisões fora do jogo até achar uma sequência vencedora e mandar essa. A partida é válida, só não foi jogada por uma pessoa. A sequência da conta e o teto diário limitam o ganho.
 
-Fechar isso por completo exige rodar a partida assistida no servidor, como no online. O caminho pronto é o próprio `ut-online`, e o custo é uma sala por partida.
+Fechar esses dois pontos exige esconder o futuro do navegador, ou seja, jogar a partida round a round no servidor, como o `ut-online` faz.
