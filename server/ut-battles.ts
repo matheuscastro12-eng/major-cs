@@ -276,6 +276,9 @@ export async function recordWatchedBattle(state: UtState, ledger: SbLedger, payl
   if (resting > 0) return refuse('SB_COOLDOWN', 'Aguarde alguns segundos antes de registrar outra partida de Squad Battles.', resting);
 
   const mapId = session.mapId as MapId;
+  // O que não pode mais ser pago (semana fechada, elenco já jogado) sai antes de gastar processador refazendo a partida.
+  const payable = pay(state, ledger, sessionKey(token), session, { id: '', mapId, scoreUser: 0, scoreOpponent: 13, lines: [] }, now, session.startedAt);
+  if (!payable.ok) return payable;
   // Só a conferência carrega o mundo 3D do mapa: o resto do clube não paga por ele.
   const [{ stagedMeta }, { MAP_METAS }] = await Promise.all([import('./ut-stage.ts'), import('./ut-maps.ts')]);
   const staged = stagedMeta(mapId), until = performance.now() + checkMs;
@@ -292,7 +295,7 @@ export async function recordWatchedBattle(state: UtState, ledger: SbLedger, payl
   if (!paid.ok) return paid;
   return {
     ...paid,
-    ...(!same && { message: `O servidor refez a partida e ela terminou ${scoreUser} a ${scoreOpponent}. Vale este placar. ${paid.message}` }),
+    ...(!same && { message: `O servidor refez a partida e ela terminou ${scoreUser} a ${scoreOpponent}. Vale este placar.` }),
     ledger: {
       ...paid.ledger, sbDailyCount: { ...paid.ledger.sbDailyCount!, lastAt: now }, activeSbSession: null,
       sbAudit: auditWatched(ledger.sbAudit, session.chance, scoreUser > scoreOpponent),

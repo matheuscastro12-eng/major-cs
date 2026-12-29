@@ -99,6 +99,8 @@ IP e aparelho não entram: o servidor não os guarda junto da partida, e passar 
 
 ## O que ainda merece atenção
 
+- **Quem desiste ainda soma XP de passe e a partida nas missões**, como antes. Falta decidir se sair no começo deve deixar de somar.
+- **O servidor antigo da Arena** (`ut-match-server`) aplica só a regra dos 6 rounds e a espera entre partidas do mesmo par que ele já tinha. Repetição em 24 h e revisão valem no `ut-online`.
 - **O começo é rápido:** o médio chega à nota 90 em 4 dias, e o hardcore no primeiro. As 85 mil moedas iniciais, os packs grátis e as cem cartas de nota 90 ou mais explicam. Numa rodada pequena, começar com 30 mil quase não mudou isso. Alongar pede menos packs grátis ou um catálogo de elite menor, e isso é decisão de produto.
 - **O hardcore ainda junta um pouco:** 566 mil na oitava semana, e 1,75 milhão nos 10% mais ricos. Falta um gasto de fim de jogo.
 - **Hábitos são suposição:** quantas partidas cada perfil joga, quando compra e quanto vence. Repita a simulação com dados reais algumas semanas depois do lançamento.

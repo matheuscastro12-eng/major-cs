@@ -39,6 +39,8 @@ Uma vitória inventada, mesmo com placar plausível, vira o placar que aquelas d
 | Pior pedido | menos de 1 s, com a carga do mapa | menos de 1 s |
 | Memória do processo | 367 a 430 MB | 367 a 430 MB |
 
+A memória não cresce com o uso: em 9 conferências seguidas no mesmo processo (58 pedidos), ela ficou entre 404 e 433 MB.
+
 No Chrome, com a função recém-iniciada e a máquina ocupada pela suíte de testes, uma prorrogação de 29 rounds levou 13 pedidos e 9,4 s de processador. O primeiro pedido, que carrega o mapa, gastou 1,5 s; os outros, de 0,5 a 0,85 s.
 
 **A meta de menos de 1 s vale por pedido, não por partida, e o primeiro pedido de uma função fria pode passar dela.** O total costuma ficar entre 3 e 7 s, e a memória é a do mapa 3D carregado. Para isso não virar ataque, a conta abre no máximo 24 partidas assistidas por dia e recebe por 16. Só quem jogou até o fim pede conferência.
@@ -95,5 +97,6 @@ Esse zero vale para as taxas medidas. A faixa de 35 a 50% é a de menor folga: 4
 
 - **Nota do mini-game:** até 4 por mapa. O navegador diz como a pessoa se saiu, e o servidor só confere se a nota existe e se o mini-game estava aberto. O efeito em campo é calculado pelo servidor.
 - **Partida jogada por ferramenta:** quem extrai a semente pode testar decisões fora do jogo até achar uma sequência vencedora e mandar essa. A partida é válida, só não foi jogada por uma pessoa. A sequência da conta e o teto diário limitam o ganho.
+- **Largar uma partida que vai mal:** dá para abandonar e abrir outra, com sorteio novo, até 24 aberturas por dia.
 
-Fechar esses dois pontos exige esconder o futuro do navegador, ou seja, jogar a partida round a round no servidor, como o `ut-online` faz.
+Fechar os dois primeiros pontos exige esconder o futuro do navegador, ou seja, jogar a partida round a round no servidor, como o `ut-online` faz.
