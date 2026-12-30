@@ -39,9 +39,9 @@ Tudo sai de `src/v3/engine/ut/pacing.ts`. A idade conta em dias UTC desde a cria
 
 ### Gastos de fim de jogo
 
-- **Mesa dos Campeões:** com o quinteto em 87 ou mais, 30.000 moedas e duas reservas 86+ (nunca melhores que o titular da função) rendem um Pack Major Foil. Três por semana.
+- **Mesa dos Campeões:** com o quinteto em 87 ou mais, 30.000 moedas e duas reservas 86+ (nunca melhores que o titular da função) rendem um Pack Major Foil. Sete por semana.
 - **Segundo Auge:** EVO de 20.000 moedas para cartas de 85 a 91, +2 de nota em duas etapas. Não aceita Ticket EVO.
-- **Coleção Prestígio:** 12 cosméticos de 60 a 100 mil moedas, só visuais.
+- **Coleção Prestígio:** 12 cosméticos de 80 a 150 mil moedas, só visuais.
 
 A simulação de 60 dias usa as mesmas funções e está em `server/ut-economy-sim.testkit.ts`.
 

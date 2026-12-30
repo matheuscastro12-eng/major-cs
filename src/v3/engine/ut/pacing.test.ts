@@ -148,8 +148,9 @@ describe('chances das primeiras semanas', () => {
 describe('DME de fim de jogo', () => {
   const { fee, perWeek } = U.ENDGAME_SBC;
 
-  it('troca duas reservas de elite e a taxa pelo prêmio, três vezes por semana', () => {
-    let s = elite(90, [86, 87, 88, 89, 90, 86, 87, 88]);
+  it('troca duas reservas de elite e a taxa pelo prêmio, sete vezes por semana', () => {
+    expect(perWeek).toBe(7);
+    let s = elite(90, Array.from({ length: 2 * perWeek + 2 }, (_, i) => 86 + (i % 5)));
     for (let i = 1; i <= perWeek; i++) {
       const ids = U.suggestEndgameCards(s), done = U.completeEndgameSbc(s, ids, on(60));
       expect(done.ok).toBe(true);
@@ -198,14 +199,14 @@ describe('EVO tardia', () => {
 });
 
 describe('cosméticos de prestígio', () => {
-  it('custam de 60 a 100 mil moedas do jogo e só mudam o visual', () => {
+  it('custam de 80 a 150 mil moedas do jogo e só mudam o visual', () => {
     const shelf = U.UT_COSMETICS.filter((c) => c.prestige);
     expect(shelf).toHaveLength(12);
     expect(new Set(U.UT_COSMETICS.map((c) => c.id)).size).toBe(U.UT_COSMETICS.length);
     for (const c of shelf) {
-      expect(c.price).toBeGreaterThanOrEqual(60_000);
-      expect(c.price).toBeLessThanOrEqual(100_000);
-      const s = club({ utCoins: 100_000 }), bought = U.unlockUtCosmetic(s, c.id);
+      expect(c.price).toBeGreaterThanOrEqual(80_000);
+      expect(c.price).toBeLessThanOrEqual(150_000);
+      const s = club({ utCoins: 150_000 }), bought = U.unlockUtCosmetic(s, c.id);
       expect(bought.state).toEqual({ ...s, utCoins: s.utCoins - c.price!, unlockedCosmetics: bought.state.unlockedCosmetics });
       expect(U.ownsCosmetic(bought.state, c.id)).toBe(true);
     }

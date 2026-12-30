@@ -19,11 +19,12 @@ export const ENDGAME_SBC = {
   fee: 30_000,
   cards: 2,
   minOverall: 86,
-  perWeek: 3,
+  /** Com 3, quem joga muito esgotava a semana e o saldo dele voltava a subir. */
+  perWeek: 7,
   reward: { packs: { MAJOR_FOIL: 1 } } as UtReward,
 } as const;
 
-/** A contagem mora com a dos outros DMEs. O id leva a semana: três entregas novas a cada segunda-feira. */
+/** A contagem mora com a dos outros DMEs. O id leva a semana: sete entregas novas a cada segunda-feira. */
 export const endgameSbcId = (now: number) => `fim-de-jogo-${weekOf(now)}`;
 
 /** Reservas que entram: nota alta, fora do quinteto e de trilha, e nunca melhores que o titular da função. */
