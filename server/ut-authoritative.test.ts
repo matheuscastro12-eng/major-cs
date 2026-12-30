@@ -84,7 +84,7 @@ describe('clube autoritativo e anti-cheat do Road to Ultimate', () => {
       ownedCards: owned.map((templateId, i) => ({ id: `${templateId}~${i + 1}`, templateId })),
       activeSquad: owned.map((templateId, i) => `${templateId}~${i + 1}`),
     });
-    expect(boot.coins).toBeLessThanOrEqual(85_000);
+    expect(boot.coins).toBeLessThanOrEqual(25_000);
     expect(boot.elo).toBe(1000);
 
     // Tentar escalar carta que não pertence à conta é recusado tanto em updateLineup quanto no online.

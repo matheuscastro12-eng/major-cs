@@ -6,6 +6,7 @@ import type { UtCapsuleId } from './capsules.ts';
 import { getUtTemplate, UT_ICON_CATALOG, UT_MAJOR_MVP_CATALOG } from './cards.ts';
 import { findCoach } from './chemistry.ts';
 import { getUtCosmetic, grantCosmetic } from './cosmetics.ts';
+import { grantPacks, holdCards } from './pacing.ts';
 import { addCards, getUtPack } from './store.ts';
 import { teamOfTheWeek, weekOf } from './totw.ts';
 import type { UtCard, UtCardTemplate, UtPackId, UtState } from './types.ts';
@@ -39,10 +40,10 @@ const addCounts = <K extends string>(owned: Partial<Record<K, number>> = {}, ext
   return next;
 };
 
-/** Credita tudo. As cartas são intransferíveis. A mesma key no mesmo save sorteia sempre a mesma carta. */
+/** Credita tudo. Num clube novo, packs e cartas entram na fila de chegada (pacing.ts). As cartas são intransferíveis. A mesma key no mesmo save sorteia sempre a mesma carta. */
 export function grantReward(state: UtState, reward: UtReward, key: string, now: number): { state: UtState; cards: UtCard[] } {
   let next: UtState = { ...state, utCoins: state.utCoins + (reward.coins ?? 0) };
-  if (reward.packs) next = { ...next, unopenedPacks: addCounts(next.unopenedPacks, reward.packs) };
+  if (reward.packs) next = grantPacks(next, reward.packs, now);
   if (reward.capsules) next = { ...next, unopenedCapsules: addCounts(next.unopenedCapsules, reward.capsules) };
   if (reward.evoTickets) next = { ...next, evoTickets: (next.evoTickets ?? 0) + reward.evoTickets };
   for (const id of reward.cosmeticIds ?? []) next = grantCosmetic(next, id);
@@ -50,7 +51,9 @@ export function grantReward(state: UtState, reward: UtReward, key: string, now: 
   const rng = makeRng(hashSeed(`${state.seed}-premio-${key}`));
   const templates = [reward.templateId ? getUtTemplate(reward.templateId) : undefined, reward.draw ? pick(rng, rewardPool(reward.draw, now)) : undefined]
     .filter((t) => t !== undefined);
-  return templates.length ? addCards(next, templates, rng, true) : { state: next, cards: [] };
+  if (!templates.length) return { state: next, cards: [] };
+  const held = holdCards(next, templates, now);
+  return held.now.length ? addCards(held.state, held.now, rng, true) : { state: held.state, cards: [] };
 }
 
 /** Lista curta para a tela: "15.000 moedas, Pack Major Foil". */

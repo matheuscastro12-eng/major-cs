@@ -107,11 +107,11 @@ function PassTrack({ s, run, onSync }: { s: U.UtState; run: Run; onSync?: (club:
       <div className="utv2-compare">
         <div>
           <h3>{t("ut.pass.levelFree", { n: open })}</h3>
-          <RewardDetail reward={tier.reward} />
+          <RewardDetail s={s} reward={tier.reward} />
         </div>
         <div className="utv2-compare-next">
           <h3>{t("ut.pass.levelPremium", { n: open })}</h3>
-          <RewardDetail reward={tier.premiumReward} />
+          <RewardDetail s={s} reward={tier.premiumReward} />
         </div>
       </div>
     </section>

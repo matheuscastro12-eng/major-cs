@@ -240,7 +240,7 @@ function Tables({ s, run, record }: { s: U.UtState; run: Run; record: (m: Profil
                   text={`${Math.min(season.wins, r.wins)}/${r.wins}`}
                   tone={season.wins >= r.wins ? "good" : undefined}
                 />
-                <RewardDetail reward={r.reward} />
+                <RewardDetail s={s} reward={r.reward} />
                 <button
                   disabled={claimed || season.wins < r.wins}
                   onClick={() => run(U.claimArenaTableReward(s, r.wins))}

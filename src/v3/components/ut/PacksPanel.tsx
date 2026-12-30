@@ -8,6 +8,8 @@ import Foil from "./Foil";
 import {
   Countdown,
   Odds,
+  OnTheWay,
+  PackDay,
   Phrase,
   SquadStrip,
   Tag,
@@ -57,8 +59,10 @@ function PackCard({
 }) {
   const { t } = useI18n(),
     stock = s.unopenedPacks[pack.id] ?? 0,
-    stars = photoFirst(U.packHighlights(pack, 12)).slice(0, featured ? 10 : 3),
-    top = U.packOverallBands(pack)[0],
+    drawn = U.packNow(s, pack),
+    { left } = U.packsToday(s),
+    stars = photoFirst(U.packHighlights(drawn, 12)).slice(0, featured ? 10 : 3),
+    top = U.packOverallBands(drawn)[0],
     sure = U.promisedCards(s, pack.id);
   return (
     <section className="utv2-pack" data-pack={pack.id}>
@@ -69,7 +73,7 @@ function PackCard({
       <p>
         {sure ? <b>{t("ut.casa.pack.sure")}</b> : <Phrase text={t("ut.store.top")} parts={{ cards: <b>{t("ut.store.cards", { n: pack.cards })}</b>, pct: pct(top.perPack) }} />}
       </p>
-      {!sure && <p><Phrase text={t("ut.casa.pack.why")} parts={{ pct: <b>{pct(U.packUpgrade(s, pack))}</b> }} /></p>}
+      {!sure && <p><Phrase text={t("ut.casa.pack.why")} parts={{ pct: <b>{pct(U.packUpgrade(s, drawn))}</b> }} /></p>}
       {featured ? (
         <div className="cards utv2-showcase" tabIndex={0}>
           {stars.map((c) => (
@@ -79,13 +83,15 @@ function PackCard({
       ) : (
         <SquadStrip cards={stars.map((c) => ({ ...c, id: c.templateId }))} />
       )}
-      <PackOdds pack={pack} sure={sure} />
+      <PackOdds pack={drawn} sure={sure} />
       <button
         className="action"
-        disabled={!stock && s.utCoins < pack.price}
+        disabled={!left || (!stock && s.utCoins < pack.price)}
         onClick={open}
       >
-        {stock
+        {!left
+          ? t("ut.pace.tomorrow")
+          : stock
           ? t("ut.abrirNoEstoque", { unopenedPacks: stock })
           : s.utCoins < pack.price
             ? t("ut.faltam", { price: formatNumber(pack.price - s.utCoins) })
@@ -102,7 +108,8 @@ export default function PacksPanel({ s, run, start, onSync }: { s: U.UtState; ru
     stocked = U.UT_PACK_CATALOG.filter((p) => s.unopenedPacks[p.id]),
     total = stocked.reduce((n, p) => n + (s.unopenedPacks[p.id] ?? 0), 0),
     deal = U.dailyPackDeal(s),
-    promo = U.totwPackOdds();
+    promo = U.totwPackOdds(s, now);
+  const { left } = U.packsToday(s);
   const [opening, setOpening] = useState(false);
   const openPack = (p: U.UtPack) => {
     if (opening) return;
@@ -145,6 +152,7 @@ export default function PacksPanel({ s, run, start, onSync }: { s: U.UtState; ru
         ]}
       />
       <div className="store-stage"><div><b>{t("ut.store.path")}</b><h2>{t(view === "estoque" ? "ut.store.mine" : "ut.store.title")}</h2>{t("ut.inStock", { n: total })}</div><i className="ut-award" aria-hidden="true" /></div>
+      <PackDay s={s} />
       {view === "destaque" && (
         <div className="utv2-featured">
           {U.UT_PACK_CATALOG.filter((p) => FEATURED.includes(p.id)).map((p) => (
@@ -196,10 +204,12 @@ export default function PacksPanel({ s, run, start, onSync }: { s: U.UtState; ru
             </details>
             <button
               className="action"
-              disabled={opening || s.utCoins < U.TOTW_PACK.price}
+              disabled={opening || !left || s.utCoins < U.TOTW_PACK.price}
               onClick={openTotw}
             >
-              {s.utCoins < U.TOTW_PACK.price
+              {!left
+                ? t("ut.pace.tomorrow")
+                : s.utCoins < U.TOTW_PACK.price
                 ? t("ut.faltam", { price: formatNumber(U.TOTW_PACK.price - s.utCoins) })
                 : t("ut.abrirPor", { price: formatNumber(U.TOTW_PACK.price) })}
             </button>
@@ -215,20 +225,22 @@ export default function PacksPanel({ s, run, start, onSync }: { s: U.UtState; ru
               {td(deal.pack.description)} {t("ut.store.dealNote")}
             </p>
             <div className="cards utv2-showcase">
-              {photoFirst(U.packHighlights(deal.pack, 12))
+              {photoFirst(U.packHighlights(U.packNow(s, deal.pack), 12))
                 .slice(0, 5)
                 .map((c) => (
                   <Foil key={c.templateId} c={c} />
                 ))}
             </div>
-            <PackOdds pack={deal.pack} />
+            <PackOdds pack={U.packNow(s, deal.pack)} />
             <button
               className="action"
-              disabled={opening || deal.used || s.utCoins < deal.price}
+              disabled={opening || deal.used || !left || s.utCoins < deal.price}
               onClick={openDeal}
             >
               {deal.used ? (
                 t("ut.store.dealUsed")
+              ) : !left ? (
+                t("ut.pace.tomorrow")
               ) : (
                 <Phrase text={t("ut.coins")} parts={{ n: <><s>{formatNumber(deal.pack.price)}</s> {formatNumber(deal.price)}</> }} />
               )}
@@ -243,6 +255,7 @@ export default function PacksPanel({ s, run, start, onSync }: { s: U.UtState; ru
           ))}
         </div>
       )}
+      {view === "estoque" && <OnTheWay s={s} />}
       {view === "estoque" &&
         (stocked.length ? (
           <div className="grid store">

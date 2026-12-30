@@ -136,7 +136,9 @@ describe('economia e progressão autoritativas do Road to Ultimate', () => {
     const totwPack = await executeAuthoritativeEconomyAction(sql, email, 'open-totw-pack', {}, FRIDAY + 2000);
     expect(totwPack.ok).toBe(true);
     const week = weekOf(FRIDAY);
-    const star = teamOfTheWeek(week)[0];
+    // Os packs acima saem de sorteio do servidor e podem trazer um dos cinco: quem já é do clube não assina de novo.
+    const owned = new Set(clubToUtState((await loadAuthoritativeClub(sql, email))!, FRIDAY).clubCards.map((c) => c.playerId));
+    const star = teamOfTheWeek(week).find((p) => !owned.has(p.playerId))!;
     const totwSign = await executeAuthoritativeEconomyAction(sql, email, 'totw-sign', { playerId: star.playerId, week }, FRIDAY + 3000);
     expect(totwSign.ok).toBe(true);
 
@@ -180,6 +182,8 @@ describe('economia e progressão autoritativas do Road to Ultimate', () => {
 
     // Abre packs extras para garantir cartas reservas elegíveis a um DME/SBC e completa no servidor.
     for (let i = 0; i < 4; i++) {
+      // Um pack por visita: o teto do dia está em ut-pacing.test.ts.
+      await sql`UPDATE rtm_ult_clubs SET economy_state = economy_state - 'packPace' WHERE email = ${email}`;
       await openAuthoritativePack(sql, email, 'BRONZE', FRIDAY + 8100 + i * 10);
     }
     const clubForSbc = (await loadAuthoritativeClub(sql, email))!;

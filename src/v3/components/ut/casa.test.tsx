@@ -142,7 +142,7 @@ describe("o prêmio do Draft e a inscrição seguinte ficam no mesmo lugar", () 
 
 describe("DME na Casa", () => {
   /** Com banco: dez packs abertos. */
-  const deep = () => Array.from({ length: 10 }).reduce<U.UtState>((s, _, i) => U.openStorePack({ ...s, utCoins: 99_999 }, "OURO_RMR", WEDNESDAY, 40 + i).state, club());
+  const deep = () => Array.from({ length: 10 }).reduce<U.UtState>((s, _, i) => U.openStorePack({ ...s, utCoins: 99_999, packPace: undefined }, "OURO_RMR", WEDNESDAY, 40 + i).state, club());
   const built = (s: U.UtState) => ({ ...s, activeSquad: U.autoBuildSquad(s).state.activeSquad });
 
   it("a busca que termina depois põe o DME na fila, e não no lugar do botão que a pessoa ia apertar", async () => {
@@ -187,7 +187,7 @@ describe("a lenda na Casa", () => {
   const rich = (from: number): U.UtState => {
     for (let seed = from; ; seed++) {
       let s = club(seed);
-      for (let i = 0; i < 10; i++) s = U.openStorePack({ ...s, utCoins: 99_999 }, "OURO_RMR", WEDNESDAY, seed * 100 + i).state;
+      for (let i = 0; i < 10; i++) s = U.openStorePack({ ...s, utCoins: 99_999, packPace: undefined }, "OURO_RMR", WEDNESDAY, seed * 100 + i).state;
       s = U.autoBuildSquad(s).state;
       if (H.starDme(s)?.reward.coins) return s;
     }

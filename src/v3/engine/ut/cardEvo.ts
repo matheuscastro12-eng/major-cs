@@ -35,8 +35,9 @@ export interface EvoTrack {
   /** Só promessas. */
   maxAge?: number;
   stages: EvoStage[];
-  /** Moedas para entrar. Um Ticket EVO cobre qualquer trilha. */
+  /** Moedas para entrar. Um Ticket EVO cobre qualquer trilha, menos as de `coinsOnly`. */
   cost: number;
+  coinsOnly?: boolean;
 }
 
 export interface UtCardEvo {
@@ -100,7 +101,20 @@ export const EVO_TRACKS: EvoTrack[] = [
       { objectives: [{ label: '8 vitórias', metric: 'WINS', target: 8 }, { label: '2 clutches vencidos', metric: 'CLUTCHES', target: 2 }], overall: 4, playStyle: 'ICE_VEINS' },
     ],
   },
+  {
+    id: 'segundo-auge', cost: 20_000, coinsOnly: true, name: 'Segundo Auge', description: 'Para a carta que já é de elite: subida curta, trabalho longo.', minOverall: 85, maxOverall: 91,
+    stages: [
+      { objectives: [{ label: '10 partidas', metric: 'MATCHES', target: 10 }, { label: '120 abates', metric: 'KILLS', target: 120 }], overall: 1 },
+      { objectives: [{ label: '15 vitórias', metric: 'WINS', target: 15 }, { label: '10 clutches vencidos', metric: 'CLUTCHES', target: 10 }], overall: 1, playStyle: 'ICE_VEINS' },
+    ],
+  },
 ];
+
+/** Moedas que a entrada custa hoje: um Ticket EVO na mão paga as trilhas comuns. */
+export const evoEntry = (state: Pick<UtState, 'evoTickets'>, track: EvoTrack): { ticket: boolean; coins: number } => {
+  const ticket = !track.coinsOnly && (state.evoTickets ?? 0) > 0;
+  return { ticket, coins: ticket ? 0 : track.cost };
+};
 
 export const getEvoTrack = (id: string | undefined) => EVO_TRACKS.find((t) => t.id === id);
 
@@ -136,8 +150,8 @@ export function startCardEvolution(state: UtState, cardId: string, trackId: stri
   const problem = evoProblem(card, track);
   if (problem) return refuse(problem);
   if (state.clubCards.filter((c) => c.evo && !c.evo.completed).length >= MAX_ACTIVE_EVOS) return refuse(`Limite de ${MAX_ACTIVE_EVOS} cartas evoluindo.`);
-  const ticket = (state.evoTickets ?? 0) > 0;
-  if (!ticket && state.utCoins < track.cost) return refuse(`Faltam ${(track.cost - state.utCoins).toLocaleString('pt-BR')} moedas ou um Ticket EVO.`);
+  const { ticket } = evoEntry(state, track);
+  if (!ticket && state.utCoins < track.cost) return refuse(`Faltam ${(track.cost - state.utCoins).toLocaleString('pt-BR')} moedas${track.coinsOnly ? '' : ' ou um Ticket EVO'}.`);
   const paid: UtState = ticket ? { ...state, evoTickets: state.evoTickets! - 1 } : { ...state, utCoins: state.utCoins - track.cost };
   const evo: UtCardEvo = { trackId, stage: 0, progress: track.stages[0].objectives.map(() => 0), completed: false, baseOverall: card.overall };
   return {

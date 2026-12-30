@@ -30,7 +30,8 @@ const card = (templateId: string): UtCard => {
   return createUtCard(template, 1, `u${++copies}`);
 };
 const cards = (...ids: string[]) => ids.map(card);
-const club = (seed = 5): UtState => U.createUtState({ clubName: 'Brasa', clubTag: 'brs', seed });
+/** Clube que já passou das primeiras semanas (prêmio na hora, chances cheias) e tem caixa. O clube novo está em pacing.test.ts. */
+const club = (seed = 5): UtState => ({ ...U.createUtState({ clubName: 'Brasa', clubTag: 'brs', seed, now: FRIDAY - 90 * 86_400_000 }), utCoins: 85_000 });
 const give = (state: UtState, ...added: UtCard[]): UtState => ({ ...state, clubCards: [...state.clubCards, ...added] });
 const field = (state: UtState, squad: UtCard[]): UtState =>
   ({ ...give(state, ...squad), activeSquad: Object.fromEntries(squad.map((c) => [c.role, c.id])) as UtState['activeSquad'] });

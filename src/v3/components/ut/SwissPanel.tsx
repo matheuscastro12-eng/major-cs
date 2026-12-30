@@ -492,7 +492,7 @@ export default function SwissPanel({
                   <small>{td(p.detail)}</small>
                 </div>
                 {p.reward ? (
-                  <RewardDetail reward={p.reward} />
+                  <RewardDetail s={s} reward={p.reward} />
                 ) : (
                   <p>
                     {p.placement === "QUARTAS"

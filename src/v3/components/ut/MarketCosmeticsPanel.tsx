@@ -1,7 +1,7 @@
 import { runAuthoritativeAction } from "./serverAction";
 import { syncUtClubEquipCosmetic, syncUtClubMarketBid, syncUtClubMarketBuyNow, syncUtClubMarketList, syncUtClubMarketWatchlist, syncUtClubUnlockCosmetic, type ServerClubSnapshot } from "../../engine/ut/clubSync";
 import { formatPercent, td, tk, useI18n } from "../../i18n";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import * as U from "../../engine/ut/utEngine";
 import { num, roleName, ROLES, signed, type Run } from "./adapters";
 import Foil from "./Foil";
@@ -9,6 +9,12 @@ import { CardPoints } from "./MatchRead";
 import OwnCard from "./OwnCard";
 import { CosmeticSwatch } from "./SeasonPassPanel";
 import { Phrase, Stats, Tag, ViewTabs } from "./UtParts";
+
+/** A coleção cara fica à parte, da mais barata à mais cara. */
+const SHELVES = [
+  [...U.UT_COSMETICS.filter((c) => !c.prestige), ...U.UT_PREMIUM_COSMETICS],
+  U.UT_COSMETICS.filter((c) => c.prestige),
+];
 
 type Tab = "explorar" | "vendas" | "watchlist" | "listar";
 const PAGE = 12;
@@ -483,8 +489,16 @@ export function Cosmetics({ s, run, onSync }: { s: U.UtState; run: Run; onSync?:
         {banner ? t("ut.look.banner", { name: td(banner.name) }) : t("ut.look.bannerNone")}{" "}
         {t(U.viewmodelCosmetics(s) ? "ut.look.on" : "ut.look.off")}
       </p>
+      {SHELVES.map((shelf, i) => (
+      <Fragment key={i}>
+      {i === 1 && (
+        <>
+          <h2 className="division">{t("ut.look.prestige")}</h2>
+          <p>{t("ut.look.prestigeNote")}</p>
+        </>
+      )}
       <div className="grid challenges">
-        {[...U.UT_COSMETICS, ...U.UT_PREMIUM_COSMETICS].map((c) => {
+        {shelf.map((c) => {
           const active = equipped.includes(c.id);
           return (
             <section key={c.id}>
@@ -516,6 +530,8 @@ export function Cosmetics({ s, run, onSync }: { s: U.UtState; run: Run; onSync?:
           );
         })}
       </div>
+      </Fragment>
+      ))}
     </>
   );
 }

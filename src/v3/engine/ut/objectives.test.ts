@@ -99,7 +99,9 @@ describe('Trilha de Estreia do Clube', () => {
     const prataBefore = s.unopenedPacks.OURO_RMR ?? 0;
     const claim5 = U.claimDebutStep(s, 'first-rivals', DAY_1);
     expect(claim5.ok).toBe(true);
-    expect(claim5.state.unopenedPacks.OURO_RMR).toBe(prataBefore + 1);
+    // Segundo pack ganho no mesmo dia: num clube novo ele fica a caminho, e chega no dia marcado.
+    expect(U.packsOnTheWay(claim5.state, DAY_1).map((p) => p.id)).toEqual(['OURO_RMR']);
+    expect(U.releasePacks(claim5.state, U.packsOnTheWay(claim5.state, DAY_1)[0].at).unopenedPacks.OURO_RMR).toBe(prataBefore + 1);
 
     const finished = U.getDebutTrail(claim5.state);
     expect(finished.allClaimed).toBe(true);

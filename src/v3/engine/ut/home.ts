@@ -3,7 +3,7 @@
 import { PLAYER_ROLES } from '../../data/realTeams.ts';
 import type { PlayerRole } from '../../types.ts';
 import { ARENA_TABLE_REWARDS, claimArenaTableReward, getArenaTables } from './arenaTables.ts';
-import { EVO_TRACKS, evoObjectives, previewCardEvolution, startCardEvolution } from './cardEvo.ts';
+import { EVO_TRACKS, evoEntry, evoObjectives, previewCardEvolution, startCardEvolution } from './cardEvo.ts';
 import type { EvoMetric, EvoObjective } from './cardEvo.ts';
 import { capsuleResale, getUtCapsule, UT_CAPSULE_CATALOG } from './capsules.ts';
 import type { UtCapsuleId } from './capsules.ts';
@@ -16,6 +16,7 @@ import type { RivalsMilestone } from './rivals.ts';
 import { rewardPool } from './rewards.ts';
 import type { UtReward } from './rewards.ts';
 import { auctionNet } from './market.ts';
+import { packsToday } from './pacing.ts';
 import { dailyPackDeal, packResale } from './packs.ts';
 import type { PackDeal } from './packs.ts';
 import { cardPoints, clubPower, TEAM_WORTH } from './power.ts';
@@ -140,7 +141,7 @@ export function bestEvo(state: UtState, now = Date.now()): EvoPick | null {
       if (!startCardEvolution(state, card.id, track.id).ok) continue;
       const { after } = previewCardEvolution(card, track);
       const points = cardPoints(state, after, now)?.points ?? 0;
-      if (points > (best?.points ?? 0)) best = { card, after, trackId: track.id, points, cost: state.evoTickets ? 0 : track.cost };
+      if (points > (best?.points ?? 0)) best = { card, after, trackId: track.id, points, cost: evoEntry(state, track).coins };
     }
   }
   return best;
@@ -309,7 +310,8 @@ export function utSteps(state: UtState, now = Date.now(), { dme, star, starSeen 
   if (missing.length) steps.push({ kind: 'SQUAD', missing, fill: autoBuildSquad(state, 'FORCA', now).ok });
   for (const due of dueRewards(state, now)) steps.push({ kind: 'DUE', due });
   const packs = waitingPacks(state), capsules = waitingCapsules(state);
-  if (packs.length) steps.push({ kind: 'PACK', packId: packs[0][0], total: countOf(packs) });
+  // No teto do dia, o pack guardado espera amanhã: não é o que fazer agora.
+  if (packs.length && packsToday(state, now).left) steps.push({ kind: 'PACK', packId: packs[0][0], total: countOf(packs) });
   if (capsules.length) steps.push({ kind: 'CAPSULE', capsuleId: capsules[0][0], total: countOf(capsules) });
   if (missing.length) return steps;
   const bench = benchPick(state, now);

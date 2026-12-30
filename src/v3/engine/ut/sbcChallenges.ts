@@ -271,7 +271,7 @@ export type CompleteSbcResult = UtResult<{ rewardCards: UtCard[]; evaluation: Ut
 /** Consome as cartas e entrega o prêmio. Vale para os DMEs clássicos e os temáticos. */
 export function completeSbc(state: UtState, challengeId: string, cardIds: string[], { confirmActiveSquad = false, now = Date.now() }: CompleteSbcOptions = {}): CompleteSbcResult {
   if (UT_SBC_CATALOG.some((s) => s.id === challengeId)) {
-    const done = completeClassicSbc(state, challengeId, cardIds);
+    const done = completeClassicSbc(state, challengeId, cardIds, now);
     return done.ok ? { ...done, state: recordObjectiveSbc(advanceMissions(done.state, { sbcs: 1 }, now), now) } : done;
   }
   const challenge = getSbcChallenge(challengeId, now);

@@ -12,6 +12,7 @@ import type { UtEvolutions } from './evolution.ts';
 import type { SquadBattlesWeek } from './featuredBattles.ts';
 import type { RivalsWeek } from './rivals.ts';
 import type { DebutTrailState, UtObjectivesState } from './objectives.ts';
+import type { PackPace } from './pacing.ts';
 import type { SeasonPassState } from './seasonPass.ts';
 import type { WeekendMajorRun, WeekendMajorTrophy } from './weekendMajor.ts';
 import type { SwissRun } from './swiss.ts';
@@ -105,6 +106,8 @@ export interface UtPack {
   odds: Record<UtRarity, number>;
   /** Só cartas desta nacionalidade. */
   nationality?: string;
+  /** Peso próprio do sorteio dentro da raridade, nas primeiras semanas do clube (pacing.ts). */
+  pull?: number;
 }
 
 export interface UtSbc {
@@ -247,11 +250,13 @@ export interface UtState {
   record: { wins: number; losses: number };
   activeSquad: UtSquad;
   clubCards: UtCard[];
-  /** Packs ganhos em DME, abertos antes de gastar moedas. */
+  /** Packs ganhos que já chegaram, abertos antes de gastar moedas. */
   unopenedPacks: Partial<Record<UtPackId, number>>;
   /** O Pack Bronze de boas-vindas ainda está fechado: ele traz alguém para o quinteto (packs.ts). */
   firstPack?: boolean;
   completedSbcs: Record<string, number>;
+  /** Idade do clube, packs abertos hoje e packs ganhos a caminho. */
+  packPace?: PackPace;
   market: UtMarket;
   squadBattles: UtSquadBattle[];
   battleRotation: number;

@@ -16,7 +16,8 @@ const metaFiles = import.meta.glob<MapMeta>('/public/maps3d/*_meta.json', { eage
 const metaOf = (mapId: string) => metaFiles[`/public/maps3d/${mapId}_meta.json`];
 
 const FRIDAY = Date.UTC(2026, 11, 25, 15);
-const club = (seed = 5): UtState => U.createUtState({ clubName: 'Brasa', clubTag: 'brs', seed });
+/** Clube que já passou das primeiras semanas (prêmio na hora, chances cheias) e tem caixa. O clube novo está em pacing.test.ts. */
+const club = (seed = 5): UtState => ({ ...U.createUtState({ clubName: 'Brasa', clubTag: 'brs', seed, now: FRIDAY - 90 * 86_400_000 }), utCoins: 85_000 });
 const calling = (coachId: string | null, s = club()): UtState => U.setCoach(s, coachId).state;
 const ended = (match: LiveMatchState, won: boolean): LiveMatchState =>
   ({ ...match, finished: true, winner: won ? 'USER' : 'OPPONENT', scoreTR: won ? 13 : 7, scoreCT: won ? 7 : 13, userSide: 'TR' });
@@ -153,7 +154,7 @@ describe('técnico', () => {
       for (let n = 0; n < 48; n++) {
         const [pack, count] = PACKS[n % PACKS.length];
         let s = club(n + 1);
-        for (let i = 0; i < count; i++) s = U.openStorePack({ ...s, utCoins: 999_999 }, pack, FRIDAY, n * 100 + i).state;
+        for (let i = 0; i < count; i++) s = U.openStorePack({ ...s, utCoins: 999_999, packPace: undefined }, pack, FRIDAY, n * 100 + i).state;
         s = U.autoBuildSquad(s, 'FORCA', FRIDAY).state;
         if (!U.suggestSbcCards(s, id, FRIDAY).valid) continue;
         /** Em pontos de chance, contra um rival de cada estilo. */

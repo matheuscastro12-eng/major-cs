@@ -43,14 +43,15 @@ const card = (templateId: string): UtCard => {
   return createUtCard(template, 1, `t${++copies}`);
 };
 const cards = (...ids: string[]) => ids.map(card);
-const club = (seed = 5): UtState => createUtState({ clubName: 'Brasa', clubTag: 'brs', seed });
+/** Clube que já passou das primeiras semanas (prêmio na hora, chances cheias). O clube novo está em pacing.test.ts. */
+const club = (seed = 5): UtState => createUtState({ clubName: 'Brasa', clubTag: 'brs', seed, now: Date.UTC(2026, 0, 1) });
 const give = (state: UtState, ...added: UtCard[]): UtState => ({ ...state, clubCards: [...state.clubCards, ...added] });
 const ASTRALIS = ['lenda-gla1ve', 'lenda-dev1ce', 'lenda-dupreeh', 'lenda-magisk', 'lenda-xyp9x'];
 
 describe('clube e cartas', () => {
-  it('começa com 85 mil moedas, ELO 1000 e quinteto completo', () => {
+  it('começa com 25 mil moedas, ELO 1000 e quinteto completo', () => {
     const s = club();
-    expect(s).toMatchObject({ utCoins: 85_000, elo: 1000, division: 'DIV_10', rivalsPoints: 0, clubTag: 'BRS' });
+    expect(s).toMatchObject({ utCoins: 25_000, elo: 1000, division: 'DIV_10', rivalsPoints: 0, clubTag: 'BRS' });
     expect(getActiveSquad(s).map((c) => c.role)).toEqual(['IGL', 'AWP', 'ENTRY', 'LURKER', 'ANCHOR']);
     expect(s.clubCards).toHaveLength(10);
     expect(UT_SAVE_KEY).toBe('rtm-v3-ut');
@@ -166,16 +167,16 @@ describe('packs', () => {
       expect(value / n).toBeLessThan(pack.price);
       expect(value / n).toBeGreaterThan(pack.price * 0.4);
     }
-    expect(UT_PACK_CATALOG.map((p) => p.price)).toEqual([7_500, 25_000, 65_000, 95_000]);
+    expect(UT_PACK_CATALOG.map((p) => p.price)).toEqual([9_400, 31_250, 81_250, 118_750]);
     expect(packChanceOf(getUtPack('LENDAS_BR')!, 'LENDA')).toBeCloseTo(1 - 0.93 ** 3, 10);
   });
 
   it('cobra, entrega cartas novas e repete com a mesma seed', () => {
-    const s = club();
+    const s = { ...club(), utCoins: 85_000 };
     const opened = openUtPack(s, 'OURO_RMR', 42);
     expect(opened.ok).toBe(true);
     expect(opened.cards).toHaveLength(4);
-    expect(opened.state.utCoins).toBe(60_000);
+    expect(opened.state.utCoins).toBe(85_000 - 31_250);
     expect(opened.state.clubCards).toHaveLength(14);
     expect(new Set(opened.state.clubCards.map((c) => c.id)).size).toBe(14);
     expect(openUtPack(s, 'OURO_RMR', 42).cards).toEqual(opened.cards);
@@ -605,7 +606,7 @@ describe('Major de Fim de Semana', () => {
       expect(!!trophy).toBe(i === 2);
     }
     expect(s).toMatchObject({ rankingFrame: SWISS_FRAME, unopenedCapsules: { SUICO: 1 }, swiss: { status: 'CLASSIFICADO' } });
-    expect(s.utCoins).toBe(85_000 + 3 * 2200 + 12_000);
+    expect(s.utCoins).toBe(25_000 + 3 * 2200 + 12_000);
     expect(s.trophies).toHaveLength(1);
     expect(syncSwissRun(s, run)).toMatchObject({ trophy: null, state: { utCoins: s.utCoins, trophies: s.trophies } });
     // A resposta da última rodada se perdeu: abrir a tela entrega o prêmio.
@@ -645,7 +646,7 @@ describe('save antigo', () => {
     const s = stored({
       ...bare, activeSquad: { ...full.activeSquad, AWP: 'sumiu~1' }, evolutions: 'x', arena: { elo: 1 }, swiss: [], trophies: {}, pairGames: 3, unopenedCapsules: null,
     })!;
-    expect(s).toMatchObject({ utCoins: 85_000, clubCards: full.clubCards, elo: 1000, division: 'DIV_10', history: [], unopenedPacks: {} });
+    expect(s).toMatchObject({ utCoins: 25_000, clubCards: full.clubCards, elo: 1000, division: 'DIV_10', history: [], unopenedPacks: {} });
     expect(s.activeSquad).toEqual({ ...full.activeSquad, AWP: null });
     expect(s.squadBattles).toHaveLength(4);
     for (const key of ['evolutions', 'arena', 'swiss', 'trophies', 'pairGames', 'unopenedCapsules']) expect(s).not.toHaveProperty(key);

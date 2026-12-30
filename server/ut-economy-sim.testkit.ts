@@ -7,11 +7,13 @@ import { openCapsule } from '../src/v3/engine/ut/capsules.ts';
 import { startCardEvolution } from '../src/v3/engine/ut/cardEvo.ts';
 import { averageOverall, utMarketValue } from '../src/v3/engine/ut/cards.ts';
 import { chemistryContext, getActiveSquad, recordMatch } from '../src/v3/engine/ut/club.ts';
+import { completeEndgameSbc, ENDGAME_SBC, getEndgameSbc, suggestEndgameCards } from '../src/v3/engine/ut/endgameSbc.ts';
+import { packsToday, releasePacks } from '../src/v3/engine/ut/pacing.ts';
 import { ownsCosmetic, unlockUtCosmetic, UT_COSMETICS } from '../src/v3/engine/ut/cosmetics.ts';
 import { DRAFT_ENTRY_COINS, DRAFT_REWARDS } from '../src/v3/engine/ut/draft.ts';
 import { claimSquadBattlesReward, enterBattles, FEATURED_DIFFICULTIES, featuredRival, getFeaturedSquads, getSquadBattlesWeek } from '../src/v3/engine/ut/featuredBattles.ts';
 import { benchPick, bestEvo, claimDue, deliverDme, dueRewards, openDmes, readyDme, starDme, waitingCapsules, waitingPacks } from '../src/v3/engine/ut/home.ts';
-import { buyNowAuction, HOUSE_PAYS, listCardOnAuction, MAX_USER_LISTINGS, minNextBid, placeAuctionBid, resolveExpiredAuctions } from '../src/v3/engine/ut/market.ts';
+import { auctionPriceRange, buyNowAuction, HOUSE_PAYS, listCardOnAuction, MAX_USER_LISTINGS, minNextBid, placeAuctionBid, resolveExpiredAuctions } from '../src/v3/engine/ut/market.ts';
 import { utChance } from '../src/v3/engine/ut/matchFlow.ts';
 import type { UtRival } from '../src/v3/engine/ut/matchFlow.ts';
 import { claimAllObjectives, claimDebutStep, getDebutTrail } from '../src/v3/engine/ut/objectives.ts';
@@ -79,6 +81,11 @@ export interface PlayerRun {
   longestStall: number;
   matches: number;
   packs: number;
+  /** O fim de cada dia corrido, jogado ou não. */
+  days: { squad: number; coins: number }[];
+  /** De onde veio cada titular novo: até o quinteto chegar a 90, e dali em diante. */
+  sources: Record<string, number>;
+  lateSources: Record<string, number>;
 }
 
 export const SQUAD_MARKS = [78, 82, 85, 88, 90, 92, 95];
@@ -93,18 +100,21 @@ const overall = (s: UtState) => averageOverall(getActiveSquad(s));
 /** Joga `weeks` semanas com um clube e devolve o extrato. A mesma semente dá sempre o mesmo extrato. */
 export function playEconomy(profile: Profile, seed: number, weeks: number): PlayerRun {
   const habits = HABITS[profile], rng = makeRng(seed);
-  const run: PlayerRun = { profile, weeks: [], earned: {}, spent: {}, reached: {}, brokeDays: 0, daysPlayed: 0, longestStall: 0, matches: 0, packs: 0 };
-  let s = createUtState({ clubName: 'Clube', clubTag: 'SIM', seed });
+  const run: PlayerRun = { profile, weeks: [], earned: {}, spent: {}, reached: {}, brokeDays: 0, daysPlayed: 0, longestStall: 0, matches: 0, packs: 0, days: [], sources: {}, lateSources: {} };
+  let s = createUtState({ clubName: 'Clube', clubTag: 'SIM', seed, now: START });
   let now = START, streak = 0, serial = 0, weekend = { week: '', wins: 0, played: 0, claimed: false };
-  let best = overall(s), bestDay = 0;
+  let best = overall(s), bestDay = 0, luxuryWeek = -1;
 
   /** Troca o clube e lança a diferença de moedas no extrato. */
   const book = (label: string, next: UtState) => {
     const delta = next.utCoins - s.utCoins;
     if (delta > 0) run.earned[label] = (run.earned[label] ?? 0) + delta;
     if (delta < 0) run.spent[label] = (run.spent[label] ?? 0) - delta;
+    if (next.clubCards !== s.clubCards) for (const c of next.clubCards) if (!origin.has(c.id)) origin.set(c.id, label);
     s = next;
   };
+  /** De onde veio cada carta: o lançamento em que ela entrou no clube. */
+  const origin = new Map<string, string>();
   const act = (label: string, result: { ok: boolean; state: UtState }) => {
     if (result.ok) book(label, result.state);
     return result.ok;
@@ -115,7 +125,11 @@ export function playEconomy(profile: Profile, seed: number, weeks: number): Play
     const five = getActiveSquad(s);
     const better = s.clubCards.some((c) => !known.has(c.id) && c.overall > (five.find((x) => x.role === c.role)?.overall ?? 0));
     known = new Set(s.clubCards.map((c) => c.id));
-    if (better) s = benchPick(s, now)?.state ?? s;
+    if (!better) return;
+    const old = new Set(Object.values(s.activeSquad)), before = overall(s);
+    s = benchPick(s, now)?.state ?? s;
+    const sources = before < 90 ? run.sources : run.lateSources;
+    for (const id of Object.values(s.activeSquad)) if (id && !old.has(id)) sources[origin.get(id) ?? '?'] = (sources[origin.get(id) ?? '?'] ?? 0) + 1;
   };
   const linesFor = (squad: UtCard[], won: boolean) => squad.map((c) => ({
     cardId: c.id, kills: won ? 18 : 12, entryKills: won ? 3 : 1, clutches: won ? 1 : 0, flashAssists: 2, headshots: won ? 8 : 5, awpKills: 2,
@@ -125,7 +139,8 @@ export function playEconomy(profile: Profile, seed: number, weeks: number): Play
   function openAll() {
     let opened = false;
     for (let left = 200; left > 0; left--) {
-      const pack = waitingPacks(s)[0], capsule = pack ? undefined : waitingCapsules(s)[0];
+      // No teto do dia, o pack espera a próxima visita.
+      const pack = packsToday(s, now).left ? waitingPacks(s)[0] : undefined, capsule = pack ? undefined : waitingCapsules(s)[0];
       if (!pack && !capsule) break;
       if (pack) run.packs++;
       if (!act('packs', pack ? openStorePack(s, pack[0], now, Math.floor(rng() * 2 ** 32)) : openCapsule(s, capsule![0], Math.floor(rng() * 2 ** 32)))) break;
@@ -135,6 +150,8 @@ export function playEconomy(profile: Profile, seed: number, weeks: number): Play
   }
 
   function claimAll() {
+    book('fila de prêmios', releasePacks(s, now));
+    strongest();
     for (const step of getDebutTrail(s).steps) if (step.claimable) act('objetivos', claimDebutStep(s, step.id, now));
     act('objetivos', claimAllObjectives(s, now));
     // O Weekend Major e o Draft daqui são os online, com prêmio próprio abaixo.
@@ -205,8 +222,9 @@ export function playEconomy(profile: Profile, seed: number, weeks: number): Play
     const kept = habits.builds ? 15 : 8;
     for (const card of spare) {
       if (free <= 0 || utMarketValue(card) < 2_500) break;
-      const value = utMarketValue(card);
-      if (listCard(card, value * Math.max(0.4, HOUSE_PAYS * 0.85), value * HOUSE_PAYS * 1.05)) free--;
+      // A faixa da tela conta os selos da carta: lance no mínimo dela, e preço fixo sempre acima do lance.
+      const value = utMarketValue(card), { min, max } = auctionPriceRange(card), start = Math.max(min, round(value * HOUSE_PAYS * 0.85));
+      if (listCard(card, start, Math.min(max, Math.max(start + 50, round(value * HOUSE_PAYS * 1.05))))) free--;
     }
     const cheap = spare.filter((c) => utMarketValue(c) < 2_500).slice(kept).map((c) => c.id);
     if (cheap.length) act('venda rápida', quickSellCards(s, cheap));
@@ -241,8 +259,11 @@ export function playEconomy(profile: Profile, seed: number, weeks: number): Play
     // Quem junta dinheiro abre o pack mais caro que deixa metade do saldo de pé.
     const wanted = (['MAJOR_FOIL', 'OURO_RMR', 'BRONZE'] as UtPackId[]).find((id) => getUtPack(id)!.price <= s.utCoins * 0.5);
     if (wanted && rng() < 0.6 && act('packs', openStorePack(s, wanted, now, Math.floor(rng() * 2 ** 32)))) run.packs++;
-    const look = UT_COSMETICS.find((c) => c.price !== null && !ownsCosmetic(s, c.id));
+    const look = UT_COSMETICS.find((c) => c.price !== null && !c.prestige && !ownsCosmetic(s, c.id));
     if (look && s.utCoins > 200_000) act('cosméticos', unlockUtCosmetic(s, look.id));
+    // Quem já tem um quinteto de elite gasta a sobra na coleção de prestígio, um item por semana, sem ficar sem caixa.
+    const luxury = UT_COSMETICS.find((c) => c.prestige && !ownsCosmetic(s, c.id)), week = Math.floor((now - START) / (7 * DAY));
+    if (luxury && week > luxuryWeek && overall(s) >= 88 && s.utCoins > luxury.price! + 60_000 && act('cosméticos de prestígio', unlockUtCosmetic(s, luxury.id))) luxuryWeek = week;
     strongest();
     openAll();
   }
@@ -253,6 +274,15 @@ export function playEconomy(profile: Profile, seed: number, weeks: number): Play
     for (const id of openDmes(s, now)) {
       const dme = readyDme(s, id, now);
       if (dme && act('dme', deliverDme(s, dme, now))) openAll();
+    }
+  }
+
+  /** O DME de fim de jogo, sempre que há reserva de elite e o caixa aguenta a taxa. */
+  function endgame() {
+    while (getEndgameSbc(s, now).open && s.utCoins >= ENDGAME_SBC.fee + 20_000) {
+      const ids = suggestEndgameCards(s);
+      if (ids.length < ENDGAME_SBC.cards || !act('dme fim de jogo', completeEndgameSbc(s, ids, now))) return;
+      openAll();
     }
   }
 
@@ -298,6 +328,7 @@ export function playEconomy(profile: Profile, seed: number, weeks: number): Play
       if (new Date(now).getUTCDay() === 0 && getSquadBattlesWeek(s, now).points) act('squad battles: liga', claimSquadBattlesReward(s, now));
       claimAll();
       if (habits.builds && day % 7 === 3) challenges();
+      if (habits.builds) endgame();
       for (let visit = rng() < habits.market % 1 ? 1 : Math.floor(habits.market); visit > 0; visit--) {
         shop(3_000);
         sellSpares();
@@ -309,6 +340,7 @@ export function playEconomy(profile: Profile, seed: number, weeks: number): Play
     }
     const level = overall(s);
     for (const mark of SQUAD_MARKS) if (level >= mark) run.reached[mark] ??= day + 1;
+    run.days.push({ squad: level, coins: s.utCoins });
     if (level >= best + 0.2) [best, bestDay] = [level, day];
     else if (best < 90) run.longestStall = Math.max(run.longestStall, day - bestDay);
     if (day % 7 === 6) {

@@ -7,6 +7,7 @@ import { pastLog, sealsOf } from './cardLog.ts';
 import { createUtCard, drawWeights, getUtTemplate, PRINT_RUN, UT_CARD_CATALOG, UT_RARITIES, utMarketValue } from './cards.ts';
 import { lineupRegionOf } from './chemistry.ts';
 import type { LineupRegion } from './chemistry.ts';
+import { PACE_PHASES, pacePhase, stockWeight } from './pacing.ts';
 import type { PlayerRole } from '../../types.ts';
 import type { UtRarity, UtAuctionEvent, UtCard, UtCardTemplate, UtListing, UtMarket, UtPricePoint, UtResult, UtState } from './types.ts';
 
@@ -20,7 +21,7 @@ const STEP_SEC = 15;
 const MAX_STEPS = 400;
 
 const SELLERS = ['Bang do Zé', 'clutch_minister', 'Loja da Dona Lu', 'xX_ecoRush_Xx', 'Banana Control FC', 'smokeCT', 'Vovó do Dust2', 'mid_or_feed', 'Galpão 13', 'tapaNaCara'];
-const STOCK_WEIGHTS = [52, 28, 13, 5.5, 1.5];
+const STOCK_WEIGHTS = [72, 19, 6.5, 2, 0.5];
 
 const roundCoins = (v: number) => Math.round(v / 50) * 50;
 
@@ -34,7 +35,7 @@ const valueOf = (card: Priced): number => roundCoins(utMarketValue(card) * (1 + 
  * O que os clubes da casa pagam numa carta sua, em cima do preço de referência. Vender por menos do que se compra é o que impede
  * a revenda de virar máquina de moedas: os compradores daqui não têm saldo que acabe.
  */
-export const HOUSE_PAYS = 0.5;
+export const HOUSE_PAYS = 0.45;
 
 /** O que a carta costuma deixar vendida no leilão, já sem a taxa. Presa ao clube não vende. */
 export const auctionNet = (card: Priced & Pick<UtCard, 'untradeable'>): number => (card.untradeable ? 0 : valueOf(card) * HOUSE_PAYS * (1 - AUCTION_TAX));
@@ -48,10 +49,10 @@ export function auctionPriceRange(card: Priced): { min: number; max: number } {
   return { min: Math.max(100, roundCoins(value * 0.4)), max: roundCoins(value * 2.5) };
 }
 
-function spawnListing(clockSec: number, serial: number, rng: Rng, seasoned = false): UtListing {
+function spawnListing(clockSec: number, serial: number, rng: Rng, stock: number, seasoned = false): UtListing {
   const rarity = UT_RARITIES[weightedIndex(rng, STOCK_WEIGHTS)];
   const pool = UT_CARD_CATALOG.filter((t) => t.rarity === rarity);
-  const template = pool[weightedIndex(rng, drawWeights(pool, () => 1))];
+  const template = pool[weightedIndex(rng, drawWeights(pool, stockWeight(stock)))];
   const log = pastLog(`${serial}-${template.templateId}`);
   const value = valueOf({ ...template, log });
   const buyNowPrice = roundCoins(value * (0.95 + rng() * 0.55));
@@ -65,9 +66,10 @@ function spawnListing(clockSec: number, serial: number, rng: Rng, seasoned = fal
 
 const nextState = (rng: Rng) => Math.floor(rng() * 4294967296);
 
-export function createMarket(seed: number): UtMarket {
+/** `stock`: quanto a carta alta rareia, conforme a idade do clube (pacing.ts). */
+export function createMarket(seed: number, stock = PACE_PHASES[0].stock): UtMarket {
   const rng = makeRng(seed);
-  return { clockSec: 0, listings: Array.from({ length: MARKET_SIZE }, (_, i) => spawnListing(0, i + 1, rng, true)), rngState: nextState(rng) };
+  return { clockSec: 0, listings: Array.from({ length: MARKET_SIZE }, (_, i) => spawnListing(0, i + 1, rng, stock, true)), rngState: nextState(rng) };
 }
 
 const fail = (state: UtState, message: string): UtResult => ({ state, ok: false, message });
@@ -177,6 +179,7 @@ export function tickAuctionMarket(state: UtState, elapsedSec: number): UtResult<
   if (!Number.isFinite(elapsedSec) || elapsedSec <= 0) return { state, ok: false, message: 'Nada mudou.', events: [] };
   const events: UtAuctionEvent[] = [];
   const rng = makeRng(state.market.rngState);
+  const { stock } = pacePhase(state, state.market.syncedAt);
   const stepSec = Math.max(STEP_SEC, elapsedSec / MAX_STEPS);
   let next = state;
   const pay = (listing: UtListing, kind: UtAuctionEvent['kind'], coins: number) => {
@@ -224,7 +227,7 @@ export function tickAuctionMarket(state: UtState, elapsedSec: number): UtResult<
       }
     }
     while (next.market.listings.filter((l) => !l.isUserListing).length < MARKET_SIZE) {
-      const fresh = spawnListing(clockSec, next.nextSerial, rng);
+      const fresh = spawnListing(clockSec, next.nextSerial, rng, stock);
       next = { ...withListings(next, [...next.market.listings, fresh]), nextSerial: next.nextSerial + 1 };
     }
   }

@@ -17,7 +17,8 @@ const FRIDAY = Date.UTC(2026, 11, 25, 16), WEDNESDAY = FRIDAY - 2 * DAY;
 
 let copies = 0;
 const copy = (template: U.UtCardTemplate): UtCard => createUtCard(template, 1, `h${++copies}`);
-const club = (seed = 5): UtState => ({ ...U.createUtState({ clubName: 'Brasa', clubTag: 'BRS', seed }), unopenedPacks: {} });
+/** Clube que já passou das primeiras semanas (prêmio na hora, chances cheias) e tem caixa. O clube novo está em pacing.test.ts. */
+const club = (seed = 5): UtState => ({ ...U.createUtState({ clubName: 'Brasa', clubTag: 'BRS', seed, now: FRIDAY - 90 * DAY }), utCoins: 85_000, unopenedPacks: {} });
 const give = (s: UtState, ...added: UtCard[]): UtState => ({ ...s, clubCards: [...s.clubCards, ...added] });
 const starter = (s: UtState, role: UtCard['role']) => s.clubCards.find((c) => c.id === s.activeSquad[role])!;
 /** A primeira carta comum da função dentro da faixa, de um jogador que o clube não tem. */
@@ -176,7 +177,7 @@ describe('banco melhor que o quinteto', () => {
 
 describe('DME que já fecha', () => {
   /** Um clube com banco: dez packs abertos. */
-  const deep = Array.from({ length: 10 }).reduce<UtState>((s, _, i) => U.openStorePack({ ...s, utCoins: 99_999 }, 'OURO_RMR', WEDNESDAY, 40 + i).state, club());
+  const deep = Array.from({ length: 10 }).reduce<UtState>((s, _, i) => U.openStorePack({ ...s, utCoins: 99_999, packPace: undefined }, 'OURO_RMR', WEDNESDAY, 40 + i).state, club());
   const ready = H.openDmes(deep, WEDNESDAY).flatMap((id) => H.readyDme(deep, id, WEDNESDAY) ?? []);
 
   it('só oferece o que fecha com quem não faz falta', () => {
@@ -212,7 +213,7 @@ describe('DME que já fecha', () => {
     for (let n = 0; n < 160; n++) {
       const [pack, count] = kinds[n % 4];
       let s = club(n + 1);
-      for (let i = 0; i < count; i++) s = U.openStorePack({ ...s, utCoins: 999_999 }, pack, FRIDAY, n * 100 + i).state;
+      for (let i = 0; i < count; i++) s = U.openStorePack({ ...s, utCoins: 999_999, packPace: undefined }, pack, FRIDAY, n * 100 + i).state;
       // Quem joga já pôs os melhores em campo.
       s = U.autoBuildSquad(s, 'FORCA', FRIDAY).state;
       const open = H.openDmes(s, FRIDAY);
@@ -246,7 +247,7 @@ describe('DME que paga em quem joga', () => {
   const clubs = Array.from({ length: 40 }, (_, n) => {
     const [pack, count] = PACKS[n % PACKS.length];
     let s = club(n + 1);
-    for (let i = 0; i < count; i++) s = U.openStorePack({ ...s, utCoins: 999_999 }, pack, FRIDAY, n * 100 + i).state;
+    for (let i = 0; i < count; i++) s = U.openStorePack({ ...s, utCoins: 999_999, packPace: undefined }, pack, FRIDAY, n * 100 + i).state;
     s = U.autoBuildSquad(s, 'FORCA', FRIDAY).state;
     return { s, star: H.starDme(s, FRIDAY) };
   });
@@ -352,7 +353,7 @@ describe('chance de o pack melhorar o time', () => {
 });
 
 describe('pack de boas-vindas', () => {
-  const created = (seed: number, trio = 0): UtState => U.createUtState({ clubName: 'Brasa', clubTag: 'BRS', seed, core: U.starterCores(seed)[trio] });
+  const created = (seed: number, trio = 0): UtState => U.createUtState({ clubName: 'Brasa', clubTag: 'BRS', seed, core: U.starterCores(seed)[trio], now: WEDNESDAY });
 
   it('traz alguém para o quinteto em todo clube novo, com qualquer trio, e a Casa manda escalar em seguida', () => {
     for (let seed = 1; seed <= 90; seed++) {
@@ -367,7 +368,7 @@ describe('pack de boas-vindas', () => {
   });
 
   it('mostra as chances dele: as dos packs que cumprem o que ele promete', () => {
-    const s = created(5), pack = U.getUtPack('BRONZE')!, sure = U.promisedCards(s, 'BRONZE', WEDNESDAY), rolls = 4_000;
+    const s = created(5), pack = U.packNow(s, U.getUtPack('BRONZE')!, WEDNESDAY), sure = U.promisedCards(s, 'BRONZE', WEDNESDAY), rolls = 4_000;
     const pulls = Array.from({ length: rolls }, (_, seed) => U.openStorePack(s, 'BRONZE', WEDNESDAY, seed).cards);
     const floor = { '88+': 88, '84-87': 84, '80-83': 80, '<80': 0 }, bands = Object.keys(floor) as U.OverallBandId[];
     const check = (odds: { id: string; perCard: number; perPack: number }[], of: (c: UtCard) => string) => {
@@ -386,7 +387,7 @@ describe('pack de boas-vindas', () => {
   });
 
   it('é um só: o Bronze seguinte, a oferta do dia e o clube de antes seguem o sorteio de sempre', () => {
-    const s = created(5);
+    const s = { ...created(5), packPace: undefined };
     const next = { ...U.openStorePack(s, 'BRONZE', WEDNESDAY).state, unopenedPacks: { BRONZE: 1 } };
     const { firstPack, ...old } = s;
     expect(firstPack).toBe(true);

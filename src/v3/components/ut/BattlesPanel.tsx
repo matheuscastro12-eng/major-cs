@@ -56,12 +56,12 @@ function LeagueStanding({ s, run, onSync }: Pick<BattleProps, "s" | "run" | "onS
       <div className="utv2-compare">
         <div>
           <h3>{t("ut.league.rewardOf", { tier: td(st.tier.label) })}</h3>
-          <RewardDetail reward={st.tier.reward} />
+          <RewardDetail s={s} reward={st.tier.reward} />
         </div>
         {st.next && (
           <div className="utv2-compare-next">
             <h3>{t("ut.league.inTier", { tier: td(st.next.label) })}</h3>
-            <RewardDetail reward={st.next.reward} />
+            <RewardDetail s={s} reward={st.next.reward} />
           </div>
         )}
       </div>

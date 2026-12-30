@@ -16,7 +16,8 @@ const DAY = 86_400_000;
 const WEEK = 7 * DAY;
 const EARLY = FRIDAY - 3 * WEEK;
 
-const club = (seed = 5): UtState => U.createUtState({ clubName: 'Brasa', clubTag: 'brs', seed });
+/** Clube que já passou das primeiras semanas (prêmio na hora, chances cheias) e tem caixa. O clube novo está em pacing.test.ts. */
+const club = (seed = 5): UtState => ({ ...U.createUtState({ clubName: 'Brasa', clubTag: 'brs', seed, now: FRIDAY - 90 * 86_400_000 }), utCoins: 85_000 });
 const card = (id: string, copy = 'x1'): UtCard => createUtCard(getUtTemplate(id)!, 1, copy);
 const give = (s: UtState, ...cards: UtCard[]): UtState => ({ ...s, clubCards: [...s.clubCards, ...cards] });
 const ended = (match: LiveMatchState | null, won: boolean): LiveMatchState =>
@@ -82,7 +83,7 @@ describe('Squad Battles', () => {
     const s = club();
     const [first, second] = s.squadBattles;
     const hard = U.setSquadBattleDifficulty(s, first.id, 'ULTIMATE').state;
-    expect(hard.squadBattles[0]).toMatchObject({ id: first.id, clubName: first.clubName, difficulty: 'ULTIMATE', rewardCoins: 2_400 });
+    expect(hard.squadBattles[0]).toMatchObject({ id: first.id, clubName: first.clubName, difficulty: 'ULTIMATE', rewardCoins: 2_050 });
     expect(hard.squadBattles[0].avgOverall).toBeGreaterThan(first.avgOverall);
     expect(hard.squadBattles[1]).toBe(second);
     expect(U.setSquadBattleDifficulty(s, null, 'PRO').state.squadBattles.every((b) => b.difficulty === 'PRO')).toBe(true);
@@ -147,7 +148,7 @@ describe('passe: Premium e marcos', () => {
   it('marcos atravessam as semanas e pagam XP uma vez', () => {
     let s: UtState = { ...club(), utCoins: 10_000_000 };
     const at = (id: string, now: number) => U.getSeasonMilestones(s, now).find((m) => m.id === id)!;
-    for (let i = 0; i < 9; i++) s = U.openStorePack(s, 'BRONZE', EARLY).state;
+    for (let i = 0; i < 9; i++) s = U.openStorePack({ ...s, packPace: undefined }, 'BRONZE', EARLY).state;
     expect(at('t-packs', EARLY + WEEK)).toMatchObject({ current: 9, done: false });
     const before = s.seasonPass!.xp;
     s = U.openStorePack(s, 'BRONZE', EARLY + WEEK).state;
@@ -179,7 +180,7 @@ describe('packs e cápsulas', () => {
       expect(new Set(best.map((t) => t.nick)).size).toBe(5);
       if (pack.nationality) expect(best.every((t) => t.nationality === pack.nationality)).toBe(true);
     }
-    const promo = U.totwPackOdds();
+    const promo = U.totwPackOdds(club());
     expect(promo.bands.reduce((sum, b) => sum + b.perCard, 0)).toBeCloseTo(1, 10);
   });
 
@@ -198,7 +199,7 @@ describe('packs e cápsulas', () => {
     let s: UtState = { ...club(), utCoins: 1e9 };
     let stars = 0;
     for (let i = 0; i < 300; i++) {
-      const opened = U.openTotwPack(s, EARLY);
+      const opened = U.openTotwPack({ ...s, packPace: undefined }, EARLY);
       s = opened.state;
       expect(opened.cards).toHaveLength(4);
       for (const c of opened.cards) if (c.edition === 'TOTW') {
