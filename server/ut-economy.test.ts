@@ -136,7 +136,9 @@ describe('economia e progressão autoritativas do Road to Ultimate', () => {
     const totwPack = await executeAuthoritativeEconomyAction(sql, email, 'open-totw-pack', {}, FRIDAY + 2000);
     expect(totwPack.ok).toBe(true);
     const week = weekOf(FRIDAY);
-    const star = teamOfTheWeek(week)[0];
+    // Os packs acima saem de sorteio do servidor e podem trazer um dos cinco: quem já é do clube não assina de novo.
+    const owned = new Set(clubToUtState((await loadAuthoritativeClub(sql, email))!, FRIDAY).clubCards.map((c) => c.playerId));
+    const star = teamOfTheWeek(week).find((p) => !owned.has(p.playerId))!;
     const totwSign = await executeAuthoritativeEconomyAction(sql, email, 'totw-sign', { playerId: star.playerId, week }, FRIDAY + 3000);
     expect(totwSign.ok).toBe(true);
 
