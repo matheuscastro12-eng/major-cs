@@ -35,7 +35,7 @@ describe("notícias sobre o atleta", () => {
     const page = html(academy);
     expect(codesOf(listOf(academy))[0]).toBe("S_BASE");
     expect(page).toContain(S.getSoloClub(academy)!.name);
-    expect(page).toContain("#solo/hltv/noticia/");
+    expect(page).toContain("#solo/draft5/noticia/");
     expect(page).not.toContain("#carreira/");
     expect(page).not.toContain(NONE);
   });
@@ -92,7 +92,7 @@ describe("notícias sobre o atleta", () => {
   it("save antigo, sem nenhuma dessas notícias, abre com os jogos dele e segue", () => {
     const s = run.at(-1)!,
       old = { ...s, hltv: { ...s.hltv, articles: s.hltv.articles.filter((a) => !a.tale?.code.startsWith("S_")).map((a) => ({ ...a, star: undefined })) } };
-    expect(html(old)).toContain("#solo/hltv/noticia/");
+    expect(html(old)).toContain("#solo/draft5/noticia/");
     expect(() => html(S.advanceSoloWeek(old))).not.toThrow();
   });
 });

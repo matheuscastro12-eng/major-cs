@@ -132,7 +132,7 @@ const NAV: { title?: string; items: NavItem[] }[] = [
   },
   {
     title: tk("fm.nav.world"),
-    items: [{ id: "hltv", icon: "MAJOR", href: "hltv/noticias" }],
+    items: [{ id: "hltv", icon: "MAJOR", href: "draft5/noticias" }],
   },
 ];
 
@@ -320,7 +320,7 @@ function FmShell({
         ) : page === "mercado" ? (
           <MarketPanel s={s} set={set} focusId={sub} />
         ) : page === "hltv" ? (
-          <HltvPortalPanel world={world} base="#carreira/hltv/" section={sub} itemId={item} />
+          <HltvPortalPanel world={world} base="#carreira/draft5/" section={sub} itemId={item} />
         ) : page === "inbox" ? (
           <FmInboxScreen
             s={s}
@@ -444,8 +444,8 @@ function SideNav({
           <a href="#hub">{t("app.central")}</a>
           <a href="#perfil">{t("career.perfil")}</a>
           {account}
-          <a href="#hltv/noticias">{t("app.hltvVivo")}</a>
-          <a href="#hltv/hall">{t("app.hallDaFama")}</a>
+          <a href="#draft5/noticias">{t("app.hltvVivo")}</a>
+          <a href="#draft5/hall">{t("app.hallDaFama")}</a>
         </div>
       </details>
       <div className="fm-club" style={{ ["--club" as string]: c.primaryColor, ["--letters" as string]: c.name.length }}>

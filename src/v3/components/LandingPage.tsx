@@ -132,7 +132,7 @@ export default function LandingPage() {
         </div>
         <Spotlight />
       </div>
-      <a className="ticker" href="#hltv/ranking">
+      <a className="ticker" href="#draft5/ranking">
         <strong>{t("landing.circuito")}{" "}<em>2026</em>
         </strong>
         <span>
@@ -152,13 +152,13 @@ export default function LandingPage() {
         <div className="grid shortcuts">
           {[
             [
-              "#hltv/noticias",
+              "#draft5/noticias",
               t("app.hltvVivo"),
               t("landing.manchetesRankingMundialELideresEm"),
               "Rede",
             ],
             [
-              "#hltv/hall",
+              "#draft5/hall",
               t("app.hallDaFama"),
               t("landing.seusMaioresLancesEmReplay3d"),
               "MAJOR",

@@ -19,7 +19,7 @@ export default function FmHltvLeaders({ world }: { world: PortalWorld }) {
     <section className="fm-ov-hltv" aria-labelledby="fm-hltv-title">
       <div className="fm-ov-head">
         <h2 id="fm-hltv-title">{t("app.hltvVivo")}</h2>
-        <a href="#carreira/hltv/noticias">{t("hltv.noticias")}</a>
+        <a href="#carreira/draft5/noticias">{t("hltv.noticias")}</a>
         {mine && mine.rank > 5 && (
           <small>
             #{mine.rank} {mine.tag} · {formatNumber(Math.round(mine.points))}
@@ -28,13 +28,13 @@ export default function FmHltvLeaders({ world }: { world: PortalWorld }) {
       </div>
       {!top.length ? (
         <p className="fm-ov-empty">
-          {t("fm.overview.noRanking")} <a href="#carreira/hltv/ranking">{t("hltv.ranking")}</a>
+          {t("fm.overview.noRanking")} <a href="#carreira/draft5/ranking">{t("hltv.ranking")}</a>
         </p>
       ) : (
         <div className="fm-ranks">
           <div>
             <h3>
-              <a href="#carreira/hltv/ranking">
+              <a href="#carreira/draft5/ranking">
                 {t("fm.overview.world")}
               </a>
             </h3>
@@ -59,11 +59,11 @@ export default function FmHltvLeaders({ world }: { world: PortalWorld }) {
                 </li>
               ))}
             </ol>
-            <a className="fm-textlink" href="#carreira/hltv/ranking">{t("team.all", { n: world.ranking.length })}</a>
+            <a className="fm-textlink" href="#carreira/draft5/ranking">{t("team.all", { n: world.ranking.length })}</a>
           </div>
           <div>
             <h3>
-              <a href="#carreira/hltv/jogadores">{t("fm.overview.players")}</a>{" "}
+              <a href="#carreira/draft5/jogadores">{t("fm.overview.players")}</a>{" "}
               <small>
                 {t(board.basis === "CARREIRA" ? "fm.overview.careerBasis" : "fm.overview.seasonBasis")}
               </small>

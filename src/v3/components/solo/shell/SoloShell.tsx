@@ -131,7 +131,7 @@ export default function SoloShell({ s, set, tab, sub, item, controls, profile, a
           : page === "radar" ? <SoloRadar s={s} set={set} />
           : page === "jornada" ? <CareerBook s={s} />
           : page === "trofeus" ? <TrophyRoom s={s} />
-          : page === "hltv" ? <HltvPortalPanel world={world} base="#solo/hltv/" section={sub} itemId={item} />
+          : page === "hltv" ? <HltvPortalPanel world={world} base="#solo/draft5/" section={sub} itemId={item} />
           : <SoloWeek s={s} w={w} title={title} asked={asked}><FmNews world={world} /></SoloWeek>}
       </main>
       <dialog ref={drawer} className="sheet fm-drawer" aria-label={t("rp.shell.menu")} onClick={(e) => e.target === drawer.current && drawer.current?.close()}>
