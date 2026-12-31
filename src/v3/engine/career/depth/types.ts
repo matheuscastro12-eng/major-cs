@@ -100,7 +100,7 @@ export interface PlayerPromise {
 }
 
 /** O que mexeu na relação de um jogador com o técnico. */
-export type BondWhy = 'BANCO' | 'TITULAR' | 'CUMPRIU' | 'QUEBROU' | 'AMIGO' | 'FICOU' | 'CONVERSA' | 'CELULAR';
+export type BondWhy = 'BANCO' | 'TITULAR' | 'CUMPRIU' | 'QUEBROU' | 'AMIGO' | 'FICOU' | 'CONVERSA' | 'CELULAR' | 'FUNCAO';
 export interface BondNote {
   code: BondWhy;
   by: number;
@@ -334,6 +334,21 @@ export interface AcademyLoan {
 export type GrowTopic = 'MIRA' | 'UTILITARIA' | 'CLUTCH' | 'LIDERANCA';
 /** Plano de evolução de um jogador do elenco. `done` e `weeks` em semanas de trabalho. */
 export interface GrowPlan { playerId: string; topic: GrowTopic; weeks: number; done: number; startedAbsWeek: number }
+/** Treino para jogar em outra função. Prazo, queda e risco ficam como foram ditos no começo. */
+export interface RolePlan {
+  playerId: string;
+  from: PlayerRole;
+  to: PlayerRole;
+  weeks: number;
+  done: number;
+  /** Pontos de força a menos em campo no começo. */
+  dip: number;
+  /** Chance de não dar certo, em %. */
+  risk: number;
+  startedAbsWeek: number;
+}
+/** Um treino de função que chegou ao fim. ok: a função mudou. */
+export interface RoleMove { playerId: string; from: PlayerRole; to: PlayerRole; absWeek: number; ok: boolean }
 
 /** Trabalho individual com um prospecto, um por vez. */
 export interface AcademyFocus {
@@ -796,6 +811,10 @@ export interface FmDepthState {
   academyLoans: AcademyLoan[];
   academyFocus?: AcademyFocus;
   growPlans?: GrowPlan[];
+  /** Treinos de função em curso. Save antigo não tem. */
+  rolePlans?: RolePlan[];
+  /** Os que terminaram, do mais recente ao mais antigo. */
+  roleMoves?: RoleMove[];
   clauses: Record<string, ContractClauses>;
   biddingWars: TransferBiddingWar[];
   /** Negócios entre os outros clubes, mais recente primeiro. */

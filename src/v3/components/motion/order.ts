@@ -59,7 +59,7 @@ export const OVER: Over = {
   // Uma jogada. O mapa, o veto e o treino são a própria página.
   "carreira/tatica": (id) => (/\/.+-/.test(id) ? "away" : null),
   // Um dia de treino. A semana inteira mora em Tática e treino, e as chamadas têm página.
-  "carreira/staff": (id) => (/^calls\b/.test(id) ? null : "any"),
+  "carreira/staff": (id) => (/^(calls|funcoes)\b/.test(id) ? null : "any"),
   "carreira/sala": "away",
   "carreira/calendario": "away",
   "carreira/diretoria": board,

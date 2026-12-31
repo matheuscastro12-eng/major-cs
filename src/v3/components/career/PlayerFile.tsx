@@ -20,6 +20,7 @@ import { BaseCare } from "./Grow";
 import GrowPlan from "./GrowPlan";
 import { lineupSwap } from "./lineupSwap";
 import type { LineupSwap } from "./lineupSwap";
+import { InTraining, RolePlan } from "./RolePlan";
 import { ATTRS, ROLE } from "./roles";
 import { Bond } from "./story/parts";
 import { bondNow, featText, whyText } from "./story/storyText";
@@ -64,7 +65,7 @@ export default function PlayerFile({ s, set, id }: Props & { id: string }) {
             <RoleBadgeIcon role={p.role} /> {td(ROLE[p.role])}
             {p.role === "ANCHOR" && (" " + t("roster.ancoraNaDefesa"))}
           </span>
-          <small>{t("roster.funcaoFixa")}</small>
+          {mine && !mine.loan ? <InTraining s={s} id={p.id} /> : <small>{t("roster.funcaoFixa")}</small>}
         </div>
         <p className="fm-file-ovr"><b>{p.overall}</b> {t("roster.ovrPotencial", { potential: p.potential })}</p>
       </div>
@@ -89,7 +90,7 @@ export default function PlayerFile({ s, set, id }: Props & { id: string }) {
           </div>
         ))}
       </dl>
-      {mine && !F.hasLeft(mine) && <GrowPlan key={mine.id} s={s} set={set} p={mine} />}
+      {mine && !F.hasLeft(mine) && <Plans s={s} set={set} p={mine} />}
       <div className="fm-file-sides">
         <div>
           <section>
@@ -127,6 +128,15 @@ export default function PlayerFile({ s, set, id }: Props & { id: string }) {
       {mine && arrival && <SinceArrival arrival={arrival} />}
     </div>
   );
+}
+
+/** O que ele treina: evoluir ou aprender outra função. O treino de função em andamento vem primeiro. */
+function Plans(props: Props & { p: RealPlayer }) {
+  const { s, p } = props,
+    grow = <GrowPlan key={p.id} {...props} />;
+  if (p.loan) return grow;
+  const role = <RolePlan key={`${p.id}-${p.role}`} {...props} />;
+  return F.rolePlanOf(s, p.id) ? <>{role}{grow}</> : <>{grow}{role}</>;
 }
 
 /** Como ele está com o técnico: o que isso muda hoje, o que levou até aqui e como melhorar. */

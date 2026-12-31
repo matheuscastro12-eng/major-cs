@@ -9,6 +9,7 @@ import { openAcademyWeek } from '../academy/week.ts';
 import { advanceDeals, payMajorBonuses, payPrizeShares, settleBenchCuts } from './deals.ts';
 import { advanceLockerRoom, evaluatePromisesWeekly, getLanguageAdaptation, growPairs, languagePenalty } from './lockerRoom.ts';
 import { advanceGrowPlans } from './growPlan.ts';
+import { advanceRolePlans, roleDip } from './rolePlan.ts';
 import { closeAntiStrat, rustPlays } from './playbook.ts';
 import { coolRivalries, recordRivalryMatch, sendPreMatchPress } from './press.ts';
 import { advanceScouts, getPersonalityTraits } from './scouting.ts';
@@ -25,6 +26,7 @@ export type { OrderBlocker } from './academy.ts';
 export * from './deals.ts';
 export { contractEnd, deskOpenedToday, deskPending, hasNames, heldContract, isQueued, monthEnd, queueTalk, termEnd, unqueueTalk, whoWaits } from './desk.ts';
 export * from './growPlan.ts';
+export * from './rolePlan.ts';
 export * from './lockerRoom.ts';
 export * from './designPlays.ts';
 export { droppedPlays, livePlay, ownPlays, playOf, poolOf } from './ownPlays.ts';
@@ -58,9 +60,9 @@ const lanDelta = (player: RealPlayer, lan: boolean) => (lan ? ((getPersonalityTr
 /** Quanto um golpe ruim pesa no humor: 1,35 para quem tilta fácil, 0,65 para o frio. */
 export const tiltFactorOf = (playerId: string) => 1.35 - getPersonalityTraits(playerId).tiltResilience * 0.007;
 
-/** Pontos de força de um titular do usuário hoje: condição, idioma e palco. */
+/** Pontos de força de um titular do usuário hoje: condição, idioma, palco e a função que ele está aprendendo. */
 export const userSkillDelta = (state: FmCareerState, player: RealPlayer, lan: boolean): number =>
-  conditionSkillDelta(state, player) - languagePenalty(getLanguageAdaptation(state, player)) + lanDelta(player, lan);
+  conditionSkillDelta(state, player) - languagePenalty(getLanguageAdaptation(state, player)) + lanDelta(player, lan) - roleDip(state, player.id);
 export const rivalSkillDelta = lanDelta;
 
 /** Condição, idioma e palco dos dois quintetos, em pontos de força. O preparo do time e o vestiário estão nas fichas. */
@@ -87,7 +89,7 @@ function breakThrough(state: FmCareerState): FmCareerState {
 
 /** Fim da semana, ainda no calendário dela. */
 export const closeDepthWeek = (state: FmCareerState): FmCareerState =>
-  returnDays(rustCalls(rustPlays(coolRivalries(pruneTies(advanceDeals(advanceScouts(breakThrough(advanceGrowPlans(advanceCondition(advanceLockerRoom(closeStoryWeek(chargeRiders(endRest(settleStay(evaluatePromisesWeekly(state))))))))))))))));
+  returnDays(rustCalls(rustPlays(coolRivalries(pruneTies(advanceDeals(advanceScouts(breakThrough(advanceRolePlans(advanceGrowPlans(advanceCondition(advanceLockerRoom(closeStoryWeek(chargeRiders(endRest(settleStay(evaluatePromisesWeekly(state)))))))))))))))));
 
 /** Começo da semana nova, com adversário definido. */
 export function openDepthWeek(state: FmCareerState, isNewMonth: boolean): FmCareerState {

@@ -6,6 +6,7 @@ import { td, useI18n } from "../../i18n";
 import { once } from "./deal/press";
 import { nickOf } from "./fmText";
 import { TrainAlone } from "./Grow";
+import { OnePlan } from "./RolePlan";
 import { ATTRS } from "./roles";
 
 type Props = { s: F.FmCareerState; set: (s: F.FmCareerState) => void; p: RealPlayer };
@@ -24,13 +25,14 @@ export default function GrowPlan({ s, set, p }: Props) {
     after = F.growResult(p, topic),
     blocker = F.growBlocker(s, p.id, topic),
     slots = F.growSlots(s),
-    others = F.growPlans(s).filter((x) => x.playerId !== p.id),
+    others = [...F.growPlans(s), ...F.rolePlans(s)].filter((x) => x.playerId !== p.id),
     sessions = F.weekBlocks(s).filter((d) => d.block.playerId === p.id).length,
     running = plan?.topic === topic,
     weeks = running ? Math.max(1, Math.ceil((plan.weeks - plan.done) / F.growPace(s, p.id, sessions))) : F.growWeeks(p);
   return (
     <section className="fm-grow">
       <h3>{t("evo.title")} {plan && <small>{t("evo.left", { topic: topicName(plan.topic), weeks: Math.max(1, Math.ceil((plan.weeks - plan.done) / F.growPace(s, p.id, sessions))) })}</small>}</h3>
+      <OnePlan s={s} p={p} />
       {plan && (
         <div className="fm-grow-bar" role="progressbar" aria-label={t("evo.title")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((plan.done / plan.weeks) * 100)}>
           <i style={{ transform: `scaleX(${Math.min(1, plan.done / plan.weeks)})` }} />
@@ -52,6 +54,7 @@ export default function GrowPlan({ s, set, p }: Props) {
         ? <button {...once(() => set(F.stopGrowPlan(s, p.id)))}>{t("evo.stop")}</button>
         : <button className="action" disabled={!!blocker} {...once(() => { set(F.startGrowPlan(s, p.id, topic)); pick(undefined); })}>{t(plan ? "evo.swap" : "evo.start", { topic: topicName(topic) })}</button>}
       {plan && !running && <p className="fm-note">{t("evo.swapCost")}</p>}
+      {blocker === "ROLE" && <p className="fm-note">{t("funcao.growing")}</p>}
       {blocker === "MAXED" && <p className="fm-note">{t("evo.maxed")}</p>}
       {blocker === "BUSY" && (
         <p className="fm-note">
