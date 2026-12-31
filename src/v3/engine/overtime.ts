@@ -9,6 +9,11 @@ export const REGULATION_ROUNDS = HALFTIME_AFTER_ROUND * 2;
 export const OVERTIME_HALF = 3;
 /** Todo mundo recomeça cada metade da prorrogação com isto. */
 export const OVERTIME_MONEY = 10_000;
+/** Dinheiro inicial dos rounds pistol (Round 1 e Round 13). */
+export const PISTOL_MONEY = 800;
+
+/** Rounds pistol em MR12: abertura de cada tempo (1 e 13). Prorrogação abre com $10.000, não pistol. */
+export const isPistolRound = (round: number): boolean => round === 1 || round === HALFTIME_AFTER_ROUND + 1;
 
 /** Placar que fecha o mapa a partir deste. Empate no fim de uma prorrogação abre outra. */
 export function roundsToWin(a: number, b: number): number {
@@ -24,6 +29,9 @@ export const isMapPoint = (a: number, b: number): boolean => a !== b && Math.max
 /** O round abre uma metade: 13, e na prorrogação 25, 28, 31… */
 export const opensHalf = (round: number): boolean =>
   round === HALFTIME_AFTER_ROUND + 1 || (round > REGULATION_ROUNDS && (round - REGULATION_ROUNDS - 1) % OVERTIME_HALF === 0);
+
+/** Com quanto cada jogador abre a metade: $800 no pistol, $10.000 na prorrogação. null nos outros rounds, que seguem com o que sobrou. */
+export const freshMoney = (round: number): number | null => (isPistolRound(round) ? PISTOL_MONEY : opensHalf(round) ? OVERTIME_MONEY : null);
 
 /** Perdeu este, acabou o mapa ou a metade: a arma guardada não chega ao round seguinte, então é tudo ou nada. */
 export const isLastChance = (round: number, mine: number, theirs: number): boolean => opensHalf(round + 1) || theirs + 1 >= roundsToWin(mine, theirs);

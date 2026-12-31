@@ -494,7 +494,13 @@ export interface UnitGuide {
   over?: 'KILL' | 'DEAD' | 'KEPT';
 }
 /** FULL compra completo ou guarda; FORCE gasta o que tiver; ECO não compra. */
-export type BuyType = 'FULL' | 'FORCE' | 'ECO';
+/** HALF: gasta parte do dinheiro e guarda o resto para a compra cheia do round seguinte. */
+export type BuyType = 'FULL' | 'FORCE' | 'HALF' | 'ECO';
+
+/** A chamada que abre o round, dada no freeze-time (engine/openings.ts). */
+export type TrOpening = 'DEFAULT' | 'VAI_A' | 'VAI_B' | 'SPLIT_A' | 'SPLIT_B' | 'RUSH_A' | 'RUSH_B' | 'MEIO';
+export type CtOpening = 'DEFAULT' | 'STACK_A' | 'STACK_B' | 'MEIO' | 'AGRESSIVO' | 'RECUADO';
+export type OpeningCall = TrOpening | CtOpening;
 
 /** Forma de jogar do time inteiro. */
 export type TeamStyle = 'PADRAO' | 'AGRESSIVO' | 'LENTO' | 'ANTI_STRAT';
@@ -561,6 +567,8 @@ export interface RoundOrders {
   trPlanId?: string | null;
   /** Forma de jogar de cada lado, para o ritmo do round. Sem ela, a do banco ou o padrão. */
   styles?: Partial<Record<Side, TeamStyle>>;
+  /** A chamada de abertura de cada lado. Passa na frente do plano e do sorteio. */
+  openings?: { TR?: TrOpening; CT?: CtOpening };
 }
 
 export interface VenueContext {
@@ -977,6 +985,8 @@ export interface LiveMatchState {
   lagSec?: number;
   /** Contra gente o round roda no servidor e chega gravado. */
   tape?: LiveTape;
+  /** Squad Battles com conta: o registro com que o servidor refaz a partida (engine/proof.ts). */
+  proof?: import('./engine/proof.ts').MatchProof;
 }
 
 export type CircuitStage = 'VRS' | 'RMR' | 'MAJOR';

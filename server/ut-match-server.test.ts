@@ -6,7 +6,6 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { TestContext } from 'vitest';
 import NodeSocket from 'ws';
-import { MAP_TACTICAL_PLANS } from '../src/v3/data/maps.ts';
 import { arenaElo, defenseCoins, faceitLevel, matchLines, runArenaMatch } from '../src/v3/engine/ut/arena.ts';
 import type { ArenaOpponent } from '../src/v3/engine/ut/arena.ts';
 import { createUtArenaClient } from '../src/v3/engine/ut/arenaClient.ts';
@@ -390,12 +389,13 @@ describe('salas e fila', () => {
     await twin.next('QUEUE_LEFT');
     enter(wb, b);
     expect((await wb.next('ROOM_JOINED')).opponent.elo).toBe(1000);
-    // Desistir vale como jogar até o fim, e sai barato: a partida inteira fica em ut-match-live.test.ts.
+    // Desistir custa como perder jogando. Tão cedo, quem ficou não ganha ELO: a regra inteira está em ut-fairplay.test.ts.
     await wa.next('FREEZE_START');
     wa.send({ type: 'LEAVE' });
     const [ra, rb] = (await Promise.all([wa.next('MATCH_END'), wb.next('MATCH_END')])).map((m) => m.result);
     expect(ra.account).toMatchObject({ elo: 1000 + ra.eloDelta, ranked: true });
-    expect(rb.account).toMatchObject({ elo: 1000 + rb.eloDelta, ranked: true });
+    expect(ra.eloDelta).toBeLessThan(0);
+    expect(rb).toMatchObject({ voided: 'EARLY', eloDelta: 0, account: { elo: 1000, ranked: false } });
     expect(data(await a.arena.profile()).profile).toMatchObject({ elo: ra.account!.elo, rivals: { wins: Number(ra.won), losses: Number(!ra.won) } });
 
     const [wa2, wb2] = [await wire(), await wire()];
@@ -432,24 +432,33 @@ describe('abuso', () => {
     await arrives(() => a.socket.readyState === 3);
   }, LIMIT);
 
-  it('a forma de jogar vale no PvP e só aparece para o rival no round seguinte', async (t) => {
+  it('a chamada de abertura vale no PvP e só aparece para o rival no round seguinte', async (t) => {
     const { wire } = await boot(t, { freezeMs: 400 });
     const [a, b] = [await wire(), await wire()];
     a.send({ type: 'CREATE_ROOM', club: clubOf(1) });
     const { roomCode } = await a.next('ROOM_CREATED');
     b.send({ type: 'JOIN_ROOM', roomCode, club: clubOf(2) });
     const [first] = await Promise.all([a.next('FREEZE_START'), b.next('FREEZE_START')]);
-    expect(first.rivalStyle).toBeNull();
-    a.send({ type: 'FREEZE_DECISION', round: 1, buyType: 'FULL', planId: null, style: 'INVENTADO' });
-    expect((await a.next('ERROR')).code).toBe('BAD_MESSAGE');
-    a.send({ type: 'FREEZE_DECISION', round: 1, buyType: 'FULL', planId: null, style: 'AGRESSIVO' });
-    expect(await a.next('FREEZE_ACK')).toMatchObject({ style: 'AGRESSIVO' });
+    expect(first.duel).toBeNull();
+    // Inventada, e a do lado de lá: nenhuma passa.
+    const [mine, wrong] = first.side === 'TR' ? ['RUSH_A', 'STACK_A'] : ['STACK_A', 'RUSH_A'];
+    for (const opening of ['INVENTADA', wrong, 7]) {
+      const from = a.log.length;
+      a.send({ type: 'FREEZE_DECISION', round: 1, buyType: 'FORCE', opening });
+      expect((await a.next('ERROR', () => true, from)).code).toBe('BAD_MESSAGE');
+    }
+    // Round 1 é pistol: rifle (FULL) é recusado.
+    const fromPistol = a.log.length;
+    a.send({ type: 'FREEZE_DECISION', round: 1, buyType: 'FULL', opening: mine });
+    expect((await a.next('ERROR', () => true, fromPistol)).code).toBe('NOT_ALLOWED');
+    a.send({ type: 'FREEZE_DECISION', round: 1, buyType: 'HALF', opening: mine });
+    expect(await a.next('FREEZE_ACK')).toMatchObject({ buyType: 'HALF', opening: mine });
     expect(await b.next('OPPONENT_READY')).toEqual({ type: 'OPPONENT_READY', round: 1 });
-    // Cliente antigo, sem estilo: joga o padrão.
-    b.send({ type: 'FREEZE_DECISION', round: 1, buyType: 'FULL', planId: null });
+    // Sem chamada: abre no padrão.
+    b.send({ type: 'FREEZE_DECISION', round: 1, buyType: 'FORCE' });
     const second = (m: { round: number }) => m.round === 2;
-    expect((await b.next('FREEZE_START', second)).rivalStyle).toBe('AGRESSIVO');
-    expect((await a.next('FREEZE_START', second)).rivalStyle).toBe('PADRAO');
+    expect((await b.next('FREEZE_START', second)).duel!.opening).toEqual({ you: 'DEFAULT', opponent: mine });
+    expect((await a.next('FREEZE_START', second)).duel!.opening).toEqual({ you: mine, opponent: 'DEFAULT' });
   }, LIMIT);
 
   it('o que estava marcado vale quando o tempo acaba, e o rival só sabe depois do round', async (t) => {
@@ -459,15 +468,15 @@ describe('abuso', () => {
     const { roomCode } = await a.next('ROOM_CREATED');
     b.send({ type: 'JOIN_ROOM', roomCode, club: clubOf(2) });
     const [first] = await Promise.all([a.next('FREEZE_START'), b.next('FREEZE_START')]);
-    const [plan] = MAP_TACTICAL_PLANS[first.mapId];
-    a.send({ type: 'FREEZE_DECISION', round: 1, buyType: 'FULL', planId: null, style: 'AGRESSIVO', draft: true });
-    a.send({ type: 'FREEZE_DECISION', round: 1, buyType: 'FULL', planId: plan.id, style: 'LENTO', draft: true });
+    const [one, two] = first.side === 'TR' ? ['VAI_A', 'SPLIT_B'] : ['STACK_B', 'RECUADO'];
+    a.send({ type: 'FREEZE_DECISION', round: 1, buyType: 'FORCE', opening: one, draft: true });
+    a.send({ type: 'FREEZE_DECISION', round: 1, buyType: 'ECO', opening: two, draft: true });
     const second = (m: { round: number }) => m.round === 2;
     const [mine, theirs] = [await a.next('FREEZE_START', second), await b.next('FREEZE_START', second)];
-    expect(mine.duel).toMatchObject({ round: 1, plan: { you: plan.id, opponent: null, pp: plan.winProbBonus }, style: { you: 'LENTO', opponent: 'PADRAO', pp: 0 } });
-    expect(theirs.duel).toMatchObject({ plan: { you: null, opponent: plan.id, pp: -plan.winProbBonus } });
+    expect(mine.duel).toMatchObject({ round: 1, opening: { you: two, opponent: 'DEFAULT' } });
+    expect(theirs.duel).toMatchObject({ opening: { you: 'DEFAULT', opponent: two } });
     // Rascunho atrasado não vira erro na tela, e nada disso avisou o rival antes da hora.
-    a.send({ type: 'FREEZE_DECISION', round: 1, buyType: 'FULL', planId: plan.id, draft: true });
+    a.send({ type: 'FREEZE_DECISION', round: 1, buyType: 'FORCE', opening: one, draft: true });
     await settle();
     expect(a.log.some((m) => m.type === 'ERROR')).toBe(false);
     expect(b.log.some((m) => m.type === 'OPPONENT_READY')).toBe(false);
@@ -498,5 +507,48 @@ describe('abuso', () => {
     expect(turn.log.filter((m) => m.type === 'VETO_STATE')).toHaveLength(1);
     turn.send({ type: 'VETO_BAN', mapId: va.veto.available[0] });
     expect((await turn.next('VETO_STATE', (m) => m.veto.steps.length === 1)).yourTurn).toBe(false);
+  }, LIMIT);
+});
+
+describe('fila ranked e amistoso por código', () => {
+  it('a fila cria partida ranked; sala por código é amistoso sem pontos, nem quando alguém desiste', async (t) => {
+    const { wire } = await boot(t, { messageBurst: 200 });
+    const [qa, qb] = [await wire(), await wire()];
+    qa.send({ type: 'JOIN_QUEUE', club: clubOf(1) });
+    qb.send({ type: 'JOIN_QUEUE', club: clubOf(2) });
+    for (const w of [qa, qb]) expect(await w.next('ROOM_JOINED')).toMatchObject({ ranked: true, friendly: false });
+    await qa.next('FREEZE_START');
+    qa.send({ type: 'LEAVE' });
+    expect((await qb.next('MATCH_END')).result).toMatchObject({ ranked: true, won: true });
+    expect((await qa.next('MATCH_END')).result.eloDelta).toBeLessThan(0);
+
+    const [host, friend] = [await wire(), await wire()];
+    host.send({ type: 'CREATE_ROOM', club: clubOf(3) });
+    const created = await host.next('ROOM_CREATED');
+    expect(created).toMatchObject({ ranked: false, friendly: true });
+    friend.send({ type: 'JOIN_ROOM', roomCode: created.roomCode, club: clubOf(4) });
+    for (const w of [host, friend]) expect(await w.next('ROOM_JOINED')).toMatchObject({ ranked: false, friendly: true });
+    await host.next('FREEZE_START');
+    host.send({ type: 'LEAVE' });
+    for (const w of [host, friend]) {
+      expect((await w.next('MATCH_END')).result).toMatchObject({ friendly: true, ranked: false, eloDelta: 0, coins: 0, points: 0 });
+    }
+  }, LIMIT);
+
+  it('amistoso com conta da Arena não liquida nada na conta', async (t) => {
+    const { url, wire } = await boot(t, { messageBurst: 200 });
+    const [a, b] = [await join2(url, 1), await join2(url, 2)];
+    const [host, friend] = [await wire(), await wire()];
+    host.send({ type: 'CREATE_ROOM', club: a.club, account: a.credentials });
+    const { roomCode } = await host.next('ROOM_CREATED');
+    friend.send({ type: 'JOIN_ROOM', roomCode, club: b.club, account: b.credentials });
+    await host.next('FREEZE_START');
+    host.send({ type: 'LEAVE' });
+    for (const w of [host, friend]) {
+      const { result } = await w.next('MATCH_END');
+      expect(result).toMatchObject({ friendly: true, ranked: false, eloDelta: 0 });
+      expect(result.account).toBeUndefined();
+    }
+    for (const who of [a, b]) expect(data(await who.arena.profile()).profile).toMatchObject({ elo: 1000, rivals: { wins: 0, losses: 0 } });
   }, LIMIT);
 });

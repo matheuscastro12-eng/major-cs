@@ -3,6 +3,7 @@ export interface UtServerOptions {
   freezeMs?: number;
   timeoutMs?: number;
   timeoutsPerTeam?: number;
+  resumeMs?: number;
   tickMs?: number;
   /** Segundos de jogo por segundo real. */
   simSpeed?: number;

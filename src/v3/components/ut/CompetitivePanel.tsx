@@ -12,15 +12,24 @@ import { go } from "../motion/screen";
 import { Bar, Tabs } from "../ui";
 import Foil from "./Foil";
 import Fresh from "./Fresh";
-import MatchRead, { Reading, StyleEdge } from "./MatchRead";
+import { Reading, StyleEdge } from "./MatchRead";
+import { hydrateUtStateFromServer, isUtAuthenticated, syncUtClubClaimReward, syncUtClubRollDraft, syncUtClubStartDraft, syncUtClubStartWeekend, type ServerClubSnapshot } from "../../engine/ut/clubSync";
+import { runAuthoritativeAction, type quickBattleOnServer } from "./serverAction";
+import { hasUtWsServer } from "../../engine/ut/onlineClient";
+import { OnlineMatchRoom } from "./RivalsPanel";
 import SwissPanel from "./SwissPanel";
-import { Countdown, Phrase, SquadStrip, Stats } from "./UtParts";
+import { Countdown, Phrase, SquadStrip, Stats, Tag } from "./UtParts";
 import { useStill } from "./useStill";
 
 export type MatchProps = {
   s: U.UtState;
   run: Run;
   record: (m: ProfileMatch) => void;
+  set?: Dispatch<SetStateAction<U.UtState | null>>;
+  onDropped?: (why: string) => void;
+  muted?: boolean;
+  onToggleMute?: () => void;
+  onSync?: (club: ServerClubSnapshot) => void;
 };
 /** Abre a partida na tela. */
 export function PlayButton({
@@ -73,9 +82,13 @@ export function MatchButtons({
   rival,
   create,
   play,
+  onServer,
+  onSync,
 }: MatchProps & Pick<Parameters<typeof PlayButton>[0], "rival" | "create"> & {
   map: Parameters<typeof loadMapMeta>[0];
   play: (meta: Awaited<ReturnType<typeof loadMapMeta>>) => U.UtMatchResult;
+  /** Com conta: o servidor joga, paga e só então responde. Sem isto, a simulação é local. */
+  onServer?: () => ReturnType<typeof quickBattleOnServer>;
 }) {
   const { t } = useI18n();
   const [busy, setBusy] = useState(false),
@@ -86,9 +99,20 @@ export function MatchButtons({
   async function quick() {
     setBusy(true);
     try {
-      const meta = await loadMapMeta(map);
-      if (!still()) return;
-      const result = play(meta);
+      let result: U.UtMatchResult;
+      if (onServer && isUtAuthenticated()) {
+        const paid = await onServer();
+        if (!still()) {
+          // A tela mudou enquanto o servidor jogava: o prêmio já é do clube, só não há recibo.
+          if (paid.club) onSync?.(paid.club);
+          return;
+        }
+        result = paid.result;
+      } else {
+        const meta = await loadMapMeta(map);
+        if (!still()) return;
+        result = play(meta);
+      }
       run(result);
       const profile =
         result.record && U.toProfileMatch(result.state, result.record.id);
@@ -119,19 +143,24 @@ function MajorTiers({ wins }: { wins: number }) {
   const { t } = useI18n(),
     now = U.weekendMajorTier(wins);
   return (
-    <section>
+    <section className="ut-major-panel">
       <h2>{t("ut.comp.tiers")}</h2>
-      <ol className="utv2-prizes">
+      <ol className="utv2-prizes ut-major-ladder">
         {[...U.WEEKEND_MAJOR_TIERS].reverse().map((tier) => {
           const left = tier.minWins - wins;
           return (
             <li
               key={tier.tier}
+              data-tier={tier.tier}
+              data-passed={left <= 0 && tier.tier !== now.tier ? "true" : undefined}
               aria-current={tier.tier === now.tier ? "step" : undefined}
             >
               <div className="row">
-                <b>{td(tier.label)}</b>
-                <small>
+                <span className="ut-tier-head">
+                  <span className="ut-tier-wins">{tier.minWins}+</span>
+                  <b>{td(tier.label)}</b>
+                </span>
+                <small className="ut-tier-status">
                   {left > 0
                     ? t(left === 1 ? "ut.winsShort.one" : "ut.winsShort.other", { n: left })
                     : tier.tier === now.tier
@@ -155,20 +184,36 @@ function WeekendMajor(props: MatchProps) {
     f = U.weekendMajorFixture(s),
     [slot] = useState(() => U.swissWindow(Date.now())),
     current = m?.week === slot.week,
+    qualified = U.isWeekendQualified(s),
+    qualifyLeft = Math.max(0, U.WEEKEND_QUALIFY_POINTS - s.rivalsPoints),
     left = U.WEEKEND_MAJOR_MATCHES - (m?.results.length ?? 0),
     owed = !!m && !m.claimed && m.results.length > 0;
+  const qualifyPct = Math.min(100, Math.round((s.rivalsPoints / U.WEEKEND_QUALIFY_POINTS) * 100));
   return (
     <>
-      <section>
-        <h2>
-          {t("ut.weekendMajor", { label: td(U.weekendMajorTier(m?.wins ?? 0).label) })}{" "}
-          <small>
-            <Phrase
-              text={t(slot.open ? "ut.clock.closes" : "ut.clock.opens")}
-              parts={{ time: <Countdown to={slot.open ? slot.closesAt : slot.opensAt} /> }}
-            />
-          </small>
-        </h2>
+      <section className="ut-major-hero">
+        <div className="ut-major-hero-top">
+          <div className="ut-major-crest" aria-hidden="true">
+            <svg viewBox="0 0 48 48" width="40" height="40" fill="none">
+              <path d="M24 4L39 10V23C39 33 32.5 40.5 24 44C15.5 40.5 9 33 9 23V10L24 4Z" fill="url(#wmGold)" fillOpacity="0.22" stroke="url(#wmGold)" strokeWidth="2.2" />
+              <path d="M18 16H30V22C30 25.3 27.3 28 24 28C20.7 28 18 25.3 18 22V16Z" stroke="#ffd873" strokeWidth="2" />
+              <path d="M24 28V33M19 35H29" stroke="#ffd873" strokeWidth="2" strokeLinecap="round" />
+              <defs><linearGradient id="wmGold" x1="9" y1="4" x2="39" y2="44"><stop stopColor="#ffe596"/><stop offset="1" stopColor="#d4891c"/></linearGradient></defs>
+            </svg>
+          </div>
+          <div className="ut-major-hero-copy">
+            <div className="ut-major-badges">
+              <Tag tone="hot">{t("ut.mode.onlinePvp")}</Tag>
+              <span className="ut-major-clock">
+                <Phrase
+                  text={t(slot.open ? "ut.clock.closes" : "ut.clock.opens")}
+                  parts={{ time: <Countdown to={slot.open ? slot.closesAt : slot.opensAt} /> }}
+                />
+              </span>
+            </div>
+            <h2>{t("ut.weekendMajor", { label: td(U.weekendMajorTier(m?.wins ?? 0).label) })}</h2>
+          </div>
+        </div>
         <Stats
           items={[
             [tk("ut.run"), `${m?.wins ?? 0}-${m?.losses ?? 0}`],
@@ -182,24 +227,36 @@ function WeekendMajor(props: MatchProps) {
           value={m?.results.length ?? 0}
           text={(m?.results.length ?? 0) + "/" + U.WEEKEND_MAJOR_MATCHES}
         />
-        {f ? (
-          <>
-            <h3>{t("ut.comp.game", { n: f.game, rival: f.rival.name })}</h3>
-            <SquadStrip cards={f.rival.squad} />
-            <p>{t("ut.ovrN", { n: num(U.averageOverall(f.rival.squad)) })}</p>
-            <MatchRead s={s} run={run} rival={f.rival} wide />
-            <MatchButtons
-              {...props}
-              map={f.mapId}
-              rival={f.rival}
-              create={(map) => U.createWeekendMajorMatch(s, undefined, map)}
-              play={(meta) => U.playWeekendMajorMatch(s, meta)}
-            />
-          </>
+        {f && props.set ? (
+          <OnlineMatchRoom
+            s={s}
+            set={props.set}
+            record={props.record}
+            onDropped={props.onDropped ?? (() => {})}
+            muted={props.muted ?? false}
+            onToggleMute={props.onToggleMute ?? (() => {})}
+            queueMode="weekend"
+            showFriendlyRoom={false}
+            title={t("ut.comp.weekendQueueTitle", { n: f.game, max: U.WEEKEND_MAJOR_MATCHES })}
+            queueLabel={t("ut.comp.weekendQueueBtn")}
+          />
+        ) : f ? (
+          <MatchButtons
+            {...props}
+            map={f.mapId}
+            rival={f.rival}
+            create={(map) => U.createWeekendMajorMatch(s, undefined, map)}
+            play={(meta) => U.playWeekendMajorMatch(s, meta)}
+          />
         ) : owed ? (
           <button
             className="action"
-            onClick={() => run(U.claimWeekendMajorReward(s))}
+            onClick={() =>
+              void runAuthoritativeAction(s, run, props.onSync, {
+                local: () => U.claimWeekendMajorReward(s),
+                server: () => syncUtClubClaimReward("weekend"),
+              })
+            }
           >
             {t("ut.resgatarPremioDoMajor")}
           </button>
@@ -209,11 +266,39 @@ function WeekendMajor(props: MatchProps) {
             {Object.values(s.unopenedPacks).some(Boolean) && <a className="action" href="#ut/packs">{t("ut.openPacks")}</a>}
             <span>{t("ut.comp.over")}</span>
           </div>
+        ) : !qualified ? (
+          <div className="ut-qualify-box">
+            <div className="ut-qualify-head">
+              <strong>{t("ut.comp.qualifyLabel")}</strong>
+              <span>{s.rivalsPoints}/{U.WEEKEND_QUALIFY_POINTS} ({qualifyPct}%)</span>
+            </div>
+            <div className="ut-qualify-track" role="progressbar" aria-valuenow={s.rivalsPoints} aria-valuemin={0} aria-valuemax={U.WEEKEND_QUALIFY_POINTS}>
+              <span style={{ width: qualifyPct + "%" }} />
+            </div>
+            <div className="ut-qualify-ticks" aria-hidden="true">
+              <span>0</span><span>50</span><span>100</span><span>{U.WEEKEND_QUALIFY_POINTS} PTS</span>
+            </div>
+            <div className="ut-qualify-foot">
+              <p>{t("ut.comp.qualifyNeed", { n: qualifyLeft, total: U.WEEKEND_QUALIFY_POINTS })}</p>
+              <a className="action ut-major-cta" href="#ut/online">{t("ut.comp.qualifyGoRivals")}</a>
+            </div>
+          </div>
         ) : (
           <button
             className="action"
             disabled={!slot.open}
-            onClick={() => run(U.startWeekendMajor(s))}
+            onClick={() =>
+              void runAuthoritativeAction(s, run, props.onSync, {
+                local: () => U.startWeekendMajor(s),
+                server: () => syncUtClubStartWeekend(),
+                onSuccess: (next) => {
+                  if (!next.weekendMajor) {
+                    const opened = U.startWeekendMajor(next);
+                    if (opened.ok) run(opened);
+                  }
+                },
+              })
+            }
           >
             {t(slot.open ? "ut.iniciarSerieDe15Partidas" : "ut.comp.opensFriday")}
           </button>
@@ -221,7 +306,7 @@ function WeekendMajor(props: MatchProps) {
       </section>
       <div className="split">
         <MajorTiers wins={m?.wins ?? 0} />
-        <section>
+        <section className="ut-major-panel">
           <h2>{t("ut.comp.games")}</h2>
           {!m?.results.length && <p>{t("ut.comp.gamesEmpty")}</p>}
           {m?.results.map((r, i) => (
@@ -270,12 +355,51 @@ export function Draft(props: MatchProps) {
     rivals = open ? U.draftRivals(s) : [],
     forecast = open && U.draftForecast(open, rivals, now),
     winsWith = (change: Partial<U.UtDraft>) => U.draftForecast({ ...open!, ...change }, rivals, now).wins,
-    coach = U.findCoach(open?.coachId);
+    coach = U.findCoach(open?.coachId),
+    [draftBusy, setDraftBusy] = useState(false);
+
+  async function enterDraft() {
+    if (draftBusy) return;
+    if (!isUtAuthenticated()) return run(U.startUtDraft(s));
+    setDraftBusy(true);
+    try {
+      const res = await syncUtClubRollDraft();
+      if (!res.ok) return run({ state: s, ok: false, message: res.error });
+      const hydrated = hydrateUtStateFromServer(s, res.club);
+      props.onSync?.(res.club);
+      run(U.startUtDraftFromServerOffers(hydrated, res.offers));
+    } finally {
+      setDraftBusy(false);
+    }
+  }
+
+  function pickSlot(slot: U.DraftSlot, choiceId: string) {
+    const picked = U.pickDraftSlot(s, slot, choiceId);
+    if (!picked.ok) return run(picked);
+    if (!isUtAuthenticated() || picked.state.draft?.status !== "JOGANDO") {
+      return run(picked);
+    }
+    if (draftBusy) return;
+    setDraftBusy(true);
+    const tplIds = U.getDraftSquad(picked.state.draft).map((card) => card.templateId);
+    void syncUtClubStartDraft(tplIds)
+      .then((res) => {
+        if (!res.ok) {
+          run({ state: s, ok: false, message: res.error });
+          return;
+        }
+        const hydrated = hydrateUtStateFromServer(picked.state, res.club);
+        props.onSync?.(res.club);
+        run({ state: hydrated, ok: true, message: picked.message });
+      })
+      .finally(() => setDraftBusy(false));
+  }
   return (
     <>
       <section>
         <h2>
-          {t("ut.utDraft")} {d && <small>{t("ut.comp.draftNo", { n: d.number })}</small>}
+          {t("ut.utDraft")} <Tag tone="hot">{t("ut.mode.onlinePvp")}</Tag>{" "}
+          {d && <small>{t("ut.comp.draftNo", { n: d.number })}</small>}
         </h2>
         <ol className="utv2-rounds">
           {U.DRAFT_ROUNDS.map((round, i) => {
@@ -303,30 +427,55 @@ export function Draft(props: MatchProps) {
           <Fresh>
             <button
               className="action"
-              disabled={s.utCoins < U.DRAFT_ENTRY_COINS || !!s.liveMatch}
-              onClick={() => run(U.startUtDraft(s))}
+              disabled={draftBusy || s.utCoins < U.DRAFT_ENTRY_COINS || !!s.liveMatch}
+              onClick={() => void enterDraft()}
             >
               {t("ut.comp.enter", { n: num(U.DRAFT_ENTRY_COINS) })}
             </button>
           </Fresh>
         ) : next ? (
           <>
-            <p>{t("ut.comp.rival", { name: next.rival.name, ovr: num(U.averageOverall(next.rival.squad)), map: mapName(next.mapId) })}</p>
-            <SquadStrip cards={next.rival.squad} />
-            <Reading chance={forecast!.chances[d.results.length]} map={next.mapId} coachId={d.coachId} rival={next.rival}>
-              {coach && <StyleEdge style={coach.style} pp={U.styleEdge(coach, next.rival)} />}
-            </Reading>
-            <MatchButtons
-              {...props}
-              map={next.mapId}
-              create={() => U.createDraftMatch(s)}
-              play={(meta) => U.playDraftMatch(s, meta)}
-            />
+            {props.set && (
+              <OnlineMatchRoom
+                s={s}
+                set={props.set}
+                record={props.record}
+                onDropped={props.onDropped ?? (() => {})}
+                muted={props.muted ?? false}
+                onToggleMute={props.onToggleMute ?? (() => {})}
+                queueMode="draft"
+                clubOverride={U.toDraftOnlineClub(s)}
+                showFriendlyRoom={false}
+                title={t("ut.comp.draftQueueTitle", { round: td(next.round) })}
+                queueLabel={t("ut.comp.draftQueueBtn")}
+              />
+            )}
+            {!props.set && (
+              <details className="utv2-draft-sp">
+                <summary>{t("ut.comp.draftSinglePlayer")}</summary>
+                <p>{t("ut.comp.rival", { name: next.rival.name, ovr: num(U.averageOverall(next.rival.squad)), map: mapName(next.mapId) })}</p>
+                <SquadStrip cards={next.rival.squad} />
+                <Reading chance={forecast!.chances[d.results.length]} map={next.mapId} coachId={d.coachId} rival={next.rival}>
+                  {coach && <StyleEdge style={coach.style} pp={U.styleEdge(coach, next.rival)} />}
+                </Reading>
+                <MatchButtons
+                  {...props}
+                  map={next.mapId}
+                  create={() => U.createDraftMatch(s)}
+                  play={(meta) => U.playDraftMatch(s, meta)}
+                />
+              </details>
+            )}
           </>
         ) : d.status === "ENCERRADO" ? (
           <button
             className="action"
-            onClick={() => run(U.claimDraftReward(s))}
+            onClick={() =>
+              void runAuthoritativeAction(s, run, props.onSync, {
+                local: () => U.claimDraftReward(s),
+                server: () => syncUtClubClaimReward("draft"),
+              })
+            }
           >
             {t("ut.claimReward", { reward: td(U.describeReward(U.DRAFT_REWARDS[d.wins])) })}
           </button>
@@ -360,7 +509,8 @@ export function Draft(props: MatchProps) {
                     key={c.id}
                     aria-pressed={d.picks[role] === c.id}
                     className={d.picks[role] === c.id ? "on" : ""}
-                    onClick={() => run(U.pickDraftSlot(s, role, c.id))}
+                    disabled={draftBusy}
+                    onClick={() => pickSlot(role, c.id)}
                   >
                     <Foil c={c} />
                     <Worth wins={winsWith({ picks: { ...d.picks, [role]: c.id } })} />
@@ -382,7 +532,7 @@ export function Draft(props: MatchProps) {
             <h3>{t("ut.coach.title")}</h3>
             <div className="ut-bench" role="group" aria-label={t("ut.coach.title")}>
               {d.coachOffers.flatMap((id) => U.findCoach(id) ?? []).map((c) => (
-                <button key={c.id} aria-pressed={c.id === d.coachId} onClick={() => run(U.pickDraftSlot(s, "COACH", c.id))}>
+                <button key={c.id} aria-pressed={c.id === d.coachId} disabled={draftBusy} onClick={() => pickSlot("COACH", c.id)}>
                   <b>{c.nick}</b>
                   <small>
                     {t("ut.draft.coach", {
@@ -400,7 +550,7 @@ export function Draft(props: MatchProps) {
             <h3>{t("tactics.mapa")}</h3>
             <div className="ut-bench" role="group" aria-label={t("tactics.mapa")}>
               {d.mapOffers.map((id) => (
-                <button key={id} aria-pressed={id === d.mapId} onClick={() => run(U.pickDraftSlot(s, "MAPA", id))}>
+                <button key={id} aria-pressed={id === d.mapId} disabled={draftBusy} onClick={() => pickSlot("MAPA", id)}>
                   <b>{mapName(id)}</b>
                   <Worth wins={winsWith({ mapId: id })} />
                 </button>
@@ -416,7 +566,8 @@ export function Draft(props: MatchProps) {
 /** O Major da semana nos três formatos, cada um com o seu endereço. */
 export function Major({ view, set, ...props }: MatchProps & { view: string; set: Dispatch<SetStateAction<U.UtState | null>> }) {
   const { t } = useI18n(),
-    at = view === "suico" || view === "treino" ? view : "serie";
+    wsOn = hasUtWsServer(),
+    at = (view === "suico" && wsOn) || view === "treino" ? view : "serie";
   return (
     <>
       <Tabs
@@ -425,12 +576,12 @@ export function Major({ view, set, ...props }: MatchProps & { view: string; set:
         value={at}
         items={[
           { id: "serie", label: tk("ut.major.series") },
-          { id: "suico", label: tk("ut.sw.weekend") },
+          ...(wsOn ? [{ id: "suico", label: tk("ut.sw.weekend") }] : []),
           { id: "treino", label: tk("ut.sw.practice") },
         ]}
       />
       <div data-screen-in>
-        {at === "serie" ? <WeekendMajor {...props} /> : <SwissPanel key={at} {...props} set={set} kind={at === "suico" ? "ONLINE" : "TREINO"} />}
+        {at === "serie" ? <WeekendMajor {...props} set={set} /> : <SwissPanel key={at} {...props} set={set} kind={at === "suico" ? "ONLINE" : "TREINO"} />}
       </div>
     </>
   );

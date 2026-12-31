@@ -1,3 +1,5 @@
+import { quickBattleOnServer, runAuthoritativeAction } from "./serverAction";
+import { syncUtClubClaimSquadBattlesReward, syncUtClubRefreshBattles, syncUtClubRefreshFeaturedSquads, syncUtClubSetSquadBattleDifficulty } from "../../engine/ut/clubSync";
 // Squad Battles: a liga da semana uma vez só, e as duas listas de rivais que pontuam nela.
 import { td, tk, useI18n } from "../../i18n";
 import { useState } from "react";
@@ -17,7 +19,7 @@ import { Countdown, Phrase, RewardDetail, SquadStrip, Stats, ViewTabs } from "./
 
 type BattleProps = MatchProps & { set: Dispatch<SetStateAction<U.UtState | null>> };
 
-function LeagueStanding({ s, run }: Pick<BattleProps, "s" | "run">) {
+function LeagueStanding({ s, run, onSync }: Pick<BattleProps, "s" | "run" | "onSync">) {
   const { t } = useI18n(),
     st = U.squadBattlesStanding(s);
   return (
@@ -69,7 +71,7 @@ function LeagueStanding({ s, run }: Pick<BattleProps, "s" | "run">) {
           if (
             window.confirm(t("ut.league.confirm", { tier: td(st.tier.label) }))
           )
-            run(U.claimSquadBattlesReward(s));
+            void runAuthoritativeAction(s, run, onSync, { local: () => U.claimSquadBattlesReward(s), server: () => syncUtClubClaimSquadBattlesReward() });
         }}
       >
         {t(st.claimed ? "ut.league.claimed" : "ut.league.close")}
@@ -122,7 +124,7 @@ function Featured(props: MatchProps) {
             })}
           </small>
         </div>
-        <button onClick={() => run(U.refreshFeaturedSquads(s))}>
+        <button onClick={() => void runAuthoritativeAction(s, run, props.onSync, { local: () => U.refreshFeaturedSquads(s), server: () => syncUtClubRefreshFeaturedSquads() })}>
           {t("ut.atualizarElencos")}
         </button>
       </div>
@@ -156,9 +158,8 @@ function Featured(props: MatchProps) {
                     {...props}
                     map={map}
                     create={() => U.createFeaturedMatch(s, a.id, difficulty, map)}
-                    play={(meta) =>
-                      U.playSquadBattleMatch(s, a.id, difficulty, meta)
-                    }
+                    play={(meta) => U.playSquadBattleMatch(s, a.id, difficulty, meta)}
+                    onServer={() => quickBattleOnServer(s, { battleId: a.id, difficulty, mapId: map, isFeatured: true, activeSquad: U.getActiveSquad(s).map((c) => c.id) })}
                   />
                 </>
               )}
@@ -171,7 +172,7 @@ function Featured(props: MatchProps) {
 }
 
 /** Quatro clubes calibrados pelo quinteto de hoje. */
-function Rotation({ s, set, run }: Omit<BattleProps, "record">) {
+function Rotation({ s, set, run, onSync }: Omit<BattleProps, "record">) {
   const { t } = useI18n(),
     ready = !!U.toOnlineClub(s),
     played = s.squadBattles.filter((b) => b.result).length,
@@ -196,7 +197,7 @@ function Rotation({ s, set, run }: Omit<BattleProps, "record">) {
               key={d.difficulty}
               disabled={!!s.liveMatch}
               onClick={() =>
-                run(U.setSquadBattleDifficulty(s, null, d.difficulty))
+                void runAuthoritativeAction(s, run, onSync, { local: () => U.setSquadBattleDifficulty(s, null, d.difficulty), server: () => syncUtClubSetSquadBattleDifficulty(null, d.difficulty) })
               }
             >
               {td(d.label)}
@@ -210,10 +211,9 @@ function Rotation({ s, set, run }: Omit<BattleProps, "record">) {
           <button
             disabled={!!s.liveMatch}
             onClick={() =>
-              run({
-                state: U.refreshSquadBattles(s),
-                ok: true,
-                message: `Rotação ${s.battleRotation + 1}: quatro adversários novos.`,
+              void runAuthoritativeAction(s, run, onSync, {
+                local: () => ({ state: U.refreshSquadBattles(s), ok: true, message: `Rotação ${s.battleRotation + 1}: quatro adversários novos.` }),
+                server: () => syncUtClubRefreshBattles(),
               })
             }
           >
@@ -261,7 +261,7 @@ function Rotation({ s, set, run }: Omit<BattleProps, "record">) {
                 {U.SQUAD_BATTLE_LEVELS.map(d => (
                   <button key={d.difficulty} disabled={!!b.result || !!s.liveMatch}
                     aria-pressed={d.difficulty === b.difficulty}
-                    onClick={() => run(U.setSquadBattleDifficulty(s, b.id, d.difficulty))}>
+                    onClick={() => void runAuthoritativeAction(s, run, onSync, { local: () => U.setSquadBattleDifficulty(s, b.id, d.difficulty), server: () => syncUtClubSetSquadBattleDifficulty(b.id, d.difficulty) })}>
                     {t("ut.sb.gap", { label: td(d.label), gap: signed(d.gap) })}
                     <small>{t("ut.pts2", { points: num(U.squadBattleLeaguePoints(d.difficulty)) })}</small>
                     <span>{t("ut.coins", { n: num(d.coins) })}</span>
@@ -324,12 +324,12 @@ function Ranking({ s }: { s: U.UtState }) {
   );
 }
 
-export default function BattlesPanel({ s, set, run, record, start }: BattleProps & { /** #ut/battles/nivel: quem jogou contra um deles volta para a lista deles. */ start: string }) {
+export default function BattlesPanel({ s, set, run, record, onSync, start }: BattleProps & { /** #ut/battles/nivel: quem jogou contra um deles volta para a lista deles. */ start: string }) {
   const { t } = useI18n(),
     [list, see] = useState<"destaque" | "nivel">(start === "nivel" ? "nivel" : "destaque");
   return (
     <>
-      <LeagueStanding s={s} run={run} />
+      <LeagueStanding s={s} run={run} onSync={onSync} />
       <ViewTabs
         label={t("ut.squadBattles")}
         value={list}
@@ -339,7 +339,7 @@ export default function BattlesPanel({ s, set, run, record, start }: BattleProps
           { id: "nivel", label: tk("ut.sb.level"), count: s.squadBattles.filter((b) => !b.result).length },
         ]}
       />
-      {list === "destaque" ? <Featured s={s} run={run} record={record} /> : <Rotation s={s} set={set} run={run} />}
+      {list === "destaque" ? <Featured s={s} set={set} run={run} record={record} onSync={onSync} /> : <Rotation s={s} set={set} run={run} onSync={onSync} />}
       <Ranking s={s} />
     </>
   );

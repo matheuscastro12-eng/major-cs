@@ -20,5 +20,5 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["vite.config.ts", "scripts/sync-r2-assets.ts", "scripts/sync-r2-assets.test.ts"]
+  "include": ["vite.config.ts", "scripts/sync-r2-assets.ts", "scripts/ut-online-local.ts", "scripts/ut-online-server.ts", "scripts/ut-online-load.ts", "scripts/ut-economy-sim.ts", "scripts/sync-r2-assets.test.ts"]
 }

@@ -1,5 +1,5 @@
 import { I18nProvider, useI18n, td } from "./i18n";
-import { useEffect, useMemo, useRef, useState, lazy } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState, lazy } from "react";
 import type { CSSProperties } from "react";
 import { BUILD } from "./build";
 import { Icon } from "./components/CsIcons";
@@ -8,6 +8,7 @@ import * as P from "./engine/profile";
 import * as F from "./engine/career/fmCareer";
 import * as S from "./engine/solo/soloCareer";
 import * as U from "./engine/ut/utEngine";
+import { hydrateUtStateFromServer, isUtAuthenticated, squadBattleOf, syncUtClubBootstrap, syncUtClubRecordSquadBattle, syncUtClubStartSquadBattle } from "./engine/ut/clubSync";
 import { computeHltvPostMatchSummary } from "./engine/liveMatch";
 import { VENUE_THEMES } from "./data/tournaments";
 import { setMuted } from "./audio/soundEngine";
@@ -17,7 +18,7 @@ import Hub from "./components/CentralHub";
 import Profile from "./components/ProfileScreen";
 import Manager from "./components/CareerFmShell";
 import Solo from "./components/SoloCareerShell";
-import UT from "./components/UltimateTeamShell";
+const UT = lazy(() => import("./components/UltimateTeamShell"));
 import Portal from "./components/HltvPortalPanel";
 import MatchLoading from "./components/MatchLoading";
 import { loadLive } from "./components/matchWarmup";
@@ -36,6 +37,7 @@ import type { SaveUpdate } from "./components/career/managerSave";
 import { portalNameAt } from "./components/portal/portalName";
 import { fmWorld, previewWorld, soloWorld } from "./components/portal/worlds";
 import { cardSticker, utHome } from "./components/ut/adapters";
+import { serverBattle } from "./components/ut/serverAction";
 import { utPageName } from "./components/ut/pages";
 import type { UtDone } from "./components/ut/UtReceipt";
 import type { LiveLife } from "./components/LiveMatchScreen";
@@ -145,6 +147,29 @@ function Game() {
   const match = (
     mode === "carreira" ? f : mode === "solo" ? s : mode === "ut" ? u : null
   )?.liveMatch;
+  // Squad Battles com conta joga a partida que o servidor montou, para ele poder refazê-la no fim. O pedido sai daqui, o único ponto
+  // por onde passa toda partida: Casa, Jogar, lista e Seleção da Semana. Até ela chegar, a tela espera no carregamento.
+  const battleAt = mode === "ut" && match && !match.finished && !match.proof && isUtAuthenticated() && squadBattleOf(match.id) ? match.id : null,
+    battleMap = match?.mapId,
+    battleSquad = battleAt && u ? U.getActiveSquad(u).map((c) => c.id).join(",") : "";
+  useEffect(() => {
+    const battle = battleAt && squadBattleOf(battleAt);
+    if (!battle || !battleMap) return;
+    void syncUtClubStartSquadBattle({ ...battle, matchId: battleAt!, mapId: battleMap, activeSquad: battleSquad.split(",") }).then((res) => {
+      const served = res.ok ? res.match : null;
+      if (served) return ut((cur) => (cur?.liveMatch?.id === battleAt ? { ...cur, liveMatch: served } : cur));
+      // Sem a partida do servidor o resultado não valeria: melhor dizer antes dela do que depois.
+      const error = res.ok ? res.message ?? "" : res.error;
+      go(utHome(battleAt!), () => {
+        ut((cur) => {
+          if (cur?.liveMatch?.id !== battleAt) return cur;
+          const state = { ...cur, liveMatch: null };
+          utDone({ before: cur, result: { state, ok: false, message: error, record: null, upgrades: [] } });
+          return state;
+        });
+      });
+    });
+  }, [battleAt, battleMap, battleSquad]);
   // De onde a pessoa foi entrar na conta: é para lá que ela volta.
   const carded = useCard((c) => c.from),
     [stop, stopAt] = useState(() => carded ?? "#hub"),
@@ -312,6 +337,23 @@ function Game() {
         utDone({ before: u, result: done });
         if (done.record && !done.practice)
           record({ ...result, mode: "UT_SQUAD_BATTLE", utDivision: done.state.division });
+        if (done.ok && done.record && done.record.mode === "SQUAD_BATTLE" && isUtAuthenticated()) {
+          const battle = squadBattleOf(m.id), { scoreUser, scoreOpponent, mapId } = done.record;
+          if (battle && m.proof) void syncUtClubRecordSquadBattle({ ...battle, scoreUser, scoreOpponent, mapId, proof: m.proof }).then(async (srv) => {
+            if (srv.ok) {
+              ut((cur) => (cur ? hydrateUtStateFromServer(cur, srv.club) : cur));
+              const paid = srv.battle?.record;
+              // O servidor refez a partida e deu outro placar: o recibo passa a ser o dele.
+              if (paid && (paid.scoreUser !== scoreUser || paid.scoreOpponent !== scoreOpponent)) utDone({ before: u, result: { ...serverBattle(u, srv.club, srv.battle!, srv.message), rechecked: true } });
+              return;
+            }
+            // Sem resposta, ela vai de novo na próxima visita. Recusada, o clube volta ao que o servidor tem.
+            if (srv.unsure || srv.retryInMs) return;
+            const club = await syncUtClubBootstrap(u);
+            if (club) ut((cur) => (cur ? hydrateUtStateFromServer(cur, club) : cur));
+            utDone({ before: u, result: { state: u, ok: false, message: srv.error, record: null, upgrades: [] } });
+          });
+        }
       });
     }
   }
@@ -415,7 +457,9 @@ function Game() {
           {pill}
         </header>
       )}
-      {tab === "partida" && match ? (
+      {tab === "partida" && match && battleAt ? (
+        <MatchLoading key="sessao" m={match} home="" tag={tag} exit={leaveMatch}>{null}</MatchLoading>
+      ) : tab === "partida" && match ? (
         <MatchLoading
           key={match.id}
           m={match}
@@ -493,7 +537,16 @@ function Game() {
       ) : mode === "solo" ? (
         <Solo s={s} set={solo} nick={p.nick} tab={tab} sub={sub} item={item} birth={{ signing, hold }} controls={controls} profile={pill} account={door} />
       ) : mode === "ut" ? (
-        <UT
+        <Suspense fallback={
+          <div className="ut-loading-shell" role="status" aria-live="polite" style={{ minHeight: "60vh", display: "grid", placeItems: "center", padding: "3rem 1.5rem", textAlign: "center", color: "var(--ink-soft, #9aa4b2)" }}>
+            <div style={{ display: "grid", gap: "0.75rem", justifyItems: "center" }}>
+              <span aria-hidden="true" style={{ width: 28, height: 28, borderRadius: "50%", border: "2px solid currentColor", borderTopColor: "transparent", animation: "spin 0.8s linear infinite" }} />
+              <strong style={{ color: "var(--ink, #f4f6fa)", fontSize: "0.95rem", letterSpacing: "0.02em" }}>{t("app.ultimateTeam")}</strong>
+              <span style={{ fontSize: "0.85rem" }}>{t("ut.loading")}</span>
+            </div>
+          </div>
+        }>
+          <UT
           tools={
             <>
               {controls}
@@ -511,6 +564,7 @@ function Game() {
           muted={p.audioMuted}
           onToggleMute={toggleMute}
         />
+        </Suspense>
       ) : world ? (
         <main data-shell-in>
           <WayBack name={(href) => portalNameAt(world, href)} />

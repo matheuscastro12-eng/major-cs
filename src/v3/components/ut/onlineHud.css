@@ -1,0 +1,22 @@
+/* PvP ao vivo: a chamada que saiu, em cima dos botões do time, e a pausa. */
+.gotv .ut-sent { margin: 0 0 4px; padding: 5px 8px; border-radius: 3px; background: var(--box); color: #d3deeb; font: 600 13px/17px var(--font-ui); }
+.gotv .ut-sent[data-sent] { color: var(--ink); background: var(--side); animation: ut-sent 220ms var(--m-out); }
+@keyframes ut-sent { from { opacity: 0; transform: translateY(4px); } }
+.gotv .ut-pause b { font-variant-numeric: tabular-nums; }
+.gotv .ut-pause svg { display: none; }
+.gotv .ut-pause[aria-pressed="true"] { background: #b4c0d0; color: #0b1017; opacity: 1; }
+.gotv .ut-paused { position: absolute; z-index: 6; top: calc(max(var(--in), env(safe-area-inset-top)) + 48px); right: max(var(--in), env(safe-area-inset-right)); max-width: 260px; margin: 0; padding: 7px 12px; border-radius: 3px; background: var(--box); box-shadow: var(--edge); color: var(--white); font: 600 13px/18px var(--font-ui); text-align: right; animation: ut-sent 220ms var(--m-out); }
+@media (max-width: 700px) {
+  .gotv .ut-pause { display: grid; grid-auto-flow: column; gap: 4px; }
+  .gotv .ut-pause svg { display: block; }
+  .gotv .ut-paused { top: calc(116px + var(--read) + 50px); right: 8px; max-width: 210px; }
+  /* Com as chamadas do livro à vista são nove botões: duas fileiras. */
+  .gotv-orders[data-direct] .gotv-orders-grid { grid-auto-flow: row; grid-template-columns: repeat(auto-fit, minmax(66px, 1fr)); }
+}
+/* Deitado, oito ou nove numa fileira só não cabem nem com duas palavras. */
+@media (orientation: landscape) and (max-height: 480px) {
+  .gotv-orders[data-direct] .gotv-orders-grid { grid-auto-flow: row; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .gotv .gotv-orders[data-direct] button { min-height: 38px; padding: 1px 3px; font-size: 12px; line-height: 13px; }
+  .gotv .ut-sent { padding: 3px 8px; }
+}
+@media (prefers-reduced-motion: reduce) { .gotv :is(.ut-sent, .ut-paused) { animation: none; } }

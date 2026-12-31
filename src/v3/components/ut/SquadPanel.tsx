@@ -1,6 +1,8 @@
 import { useI18n, t, td, formatNumber } from "../../i18n";
 import { useState } from "react";
 import * as U from "../../engine/ut/utEngine";
+import { syncUtClubQuickSell, type ServerClubSnapshot } from "../../engine/ut/clubSync";
+import { runAuthoritativeAction } from "./serverAction";
 import { Bar } from "../ui";
 import { cardClubs, roleName, ROLES, signed, type Run } from "./adapters";
 import { CardPoints, CoachList } from "./MatchRead";
@@ -36,7 +38,7 @@ function linksOf(squad: U.UtCard[], games: Record<string, number> = {}) {
     }),
   );
 }
-export default function SquadPanel({ s, run }: { s: U.UtState; run: Run }) {
+export default function SquadPanel({ s, run, onSync }: { s: U.UtState; run: Run; onSync?: (snap: ServerClubSnapshot) => void }) {
   const { t } = useI18n();
   const [week] = useState(() => U.weekOf(Date.now())),
     [shown, more] = useState(PAGE),
@@ -237,7 +239,7 @@ export default function SquadPanel({ s, run }: { s: U.UtState; run: Run }) {
               <CardPoints s={s} c={c} />
             </button>
             {!c.untradeable && (
-              <button onClick={() => run(U.quickSellCards(s, [c.id]))}>{t("ut.venderPor", { quickSellCoins: formatNumber(c.quickSellCoins) })}</button>
+              <button onClick={() => void runAuthoritativeAction(s, run, onSync, { local: () => U.quickSellCards(s, [c.id]), server: () => syncUtClubQuickSell([c.id]) })}>{t("ut.venderPor", { quickSellCoins: formatNumber(c.quickSellCoins) })}</button>
             )}
           </div>
         ))}

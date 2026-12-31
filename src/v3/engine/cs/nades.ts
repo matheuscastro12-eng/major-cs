@@ -7,6 +7,7 @@ import type { LineUp } from './ground.ts';
 import { roll, TICK } from './state.ts';
 import type { Bot, Cloud, Nade, Report, Sim, Stage, Toss } from './state.ts';
 import type { EngineWorld } from './world.ts';
+import * as exact from '../exact.ts';
 
 /** Gravidade da granada no CS: dois quintos da normal. */
 export const G = 8.13;
@@ -62,7 +63,7 @@ function glide(w: EngineWorld, n: Flight, dt: number): 'air' | 'wall' | 'floor' 
   n.vy = (n.vy - 2 * into * m.y) * BOUNCE;
   n.vz = (n.vz - 2 * into * m.z) * BOUNCE;
   if (m.y <= 0.7) return 'wall';
-  if (Math.hypot(n.vx, n.vy, n.vz) < 1.3) n.vx = n.vy = n.vz = 0;
+  if (exact.hypot(n.vx, n.vy, n.vz) < 1.3) n.vx = n.vy = n.vz = 0;
   return 'floor';
 }
 
@@ -70,14 +71,14 @@ export interface Arc { yaw: number; pitch: number; speed: number; time: number }
 
 /** O arco que cruza o ponto sem bater em nada no caminho, ou null. */
 function arcTo(w: EngineWorld, x: number, y: number, z: number, tx: number, ty: number, tz: number, v: number, high: boolean, longest: number): Arc | null {
-  const far = Math.hypot(tx - x, tz - z);
+  const far = exact.hypot(tx - x, tz - z);
   if (far < 2.5) return null;
   const [ux, uz] = [(tx - x) / far, (tz - z) / far];
   const [sx, sz, d, h] = [x + ux * REACH, z + uz * REACH, far - REACH, ty + 0.1 - y];
-  const root = v ** 4 - G * (G * d * d + 2 * h * v * v);
+  const root = exact.pow(v, 4) - G * (G * d * d + 2 * h * v * v);
   if (root < 0) return null;
-  const angle = Math.atan((v * v + (high ? 1 : -1) * Math.sqrt(root)) / (G * d));
-  const [along, up] = [Math.cos(angle) * v, Math.sin(angle) * v];
+  const angle = exact.atan((v * v + (high ? 1 : -1) * Math.sqrt(root)) / (G * d));
+  const [along, up] = [exact.cos(angle) * v, exact.sin(angle) * v];
   const time = d / along;
   if (angle > 1.35 || time > longest) return null;
   const n = Math.min(14, Math.max(5, Math.ceil(time / 0.18)));
@@ -89,13 +90,13 @@ function arcTo(w: EngineWorld, x: number, y: number, z: number, tx: number, ty: 
     if (!w.clear(px, py, pz, qx, qy, qz)) return null;
     [px, py, pz] = [qx, qy, qz];
   }
-  return { yaw: Math.atan2(ux, uz), pitch: angle, speed: v, time };
+  return { yaw: exact.atan2(ux, uz), pitch: angle, speed: v, time };
 }
 
 /** Sai do olho como `release` a solta e devolve onde ela abre: o mesmo voo do jogo, com cada quique. */
 function opensAt(w: EngineWorld, x: number, y: number, z: number, { yaw, pitch, speed, time }: Arc, kind: UtilityId): Flight {
-  const flat = Math.cos(pitch) * speed;
-  const n: Flight = { x: x + Math.sin(yaw) * REACH, y, z: z + Math.cos(yaw) * REACH, vx: Math.sin(yaw) * flat, vy: Math.sin(pitch) * speed, vz: Math.cos(yaw) * flat };
+  const flat = exact.cos(pitch) * speed;
+  const n: Flight = { x: x + exact.sin(yaw) * REACH, y, z: z + exact.cos(yaw) * REACH, vx: exact.sin(yaw) * flat, vy: exact.sin(pitch) * speed, vz: exact.cos(yaw) * flat };
   const fuse = fuseOf(kind, time);
   for (let t = TICK; ; t += TICK) {
     const met = glide(w, n, TICK);
@@ -114,7 +115,7 @@ export function solveThrow(st: Stage, x: number, y: number, z: number, to: { kin
       if (!arc) break;
       const end = opensAt(w, x, y, z, arc, to.kind);
       const [ex, ez] = [end.x - to.x, end.z - to.z];
-      const miss = Math.hypot(ex, ez) + Math.max(0, Math.abs(end.y - to.y) - 1.5);
+      const miss = exact.hypot(ex, ez) + Math.max(0, Math.abs(end.y - to.y) - 1.5);
       if (miss < least) [best, least] = [arc, miss];
       if (miss < CLOSE_M) return arc;
       ax -= ex;
@@ -133,19 +134,19 @@ export const reaches = (st: Stage, b: Bot, to: { kind: UtilityId; x: number; y: 
 
 /** Solta a granada que está na mão. */
 export function release(s: Sim, b: Bot, toss: Toss): void {
-  const flat = Math.cos(toss.pitch) * toss.speed;
-  const [x, y, z] = [b.x + Math.sin(toss.yaw) * REACH, b.y + eyeHeight(b.low), b.z + Math.cos(toss.yaw) * REACH];
+  const flat = exact.cos(toss.pitch) * toss.speed;
+  const [x, y, z] = [b.x + exact.sin(toss.yaw) * REACH, b.y + eyeHeight(b.low), b.z + exact.cos(toss.yaw) * REACH];
   const n: Nade = {
     id: s.nextId++, kind: toss.kind, by: b.i, x, y, z,
-    vx: Math.sin(toss.yaw) * flat, vy: Math.sin(toss.pitch) * toss.speed, vz: Math.cos(toss.yaw) * flat,
-    pop: s.t + fuseOf(toss.kind, Math.hypot(toss.x - x, toss.z - z) / Math.max(1, flat)), tx: toss.x, tz: toss.z,
+    vx: exact.sin(toss.yaw) * flat, vy: exact.sin(toss.pitch) * toss.speed, vz: exact.cos(toss.yaw) * flat,
+    pop: s.t + fuseOf(toss.kind, exact.hypot(toss.x - x, toss.z - z) / Math.max(1, flat)), tx: toss.x, tz: toss.z,
   };
   loose(s, b, n);
 }
 
 /** Repete um arremesso das demos: a mesma saída e a mesma velocidade abrem no mesmo lugar. Fora do ponto certo, sai da mão dele. */
 export function repeat(s: Sim, b: Bot, pro: LineUp): void {
-  const off = Math.hypot(b.x - pro.x, b.z - pro.z) > 0.7;
+  const off = exact.hypot(b.x - pro.x, b.z - pro.z) > 0.7;
   const [x, y, z] = off ? [b.x + pro.hx - pro.x, b.y + pro.hy - pro.y, b.z + pro.hz - pro.z] : [pro.hx, pro.hy, pro.hz];
   const pop = s.t + (pro.kind === 'flash' || pro.kind === 'he' ? Math.max(0.6, pro.fly) : FUSE[pro.kind]);
   loose(s, b, { id: s.nextId++, kind: pro.kind, by: b.i, x, y, z, vx: pro.vx, vy: pro.vy, vz: pro.vz, pop, tx: pro.px, tz: pro.pz });
@@ -183,7 +184,7 @@ export function flyNades(st: Stage, s: Sim, dt: number, report: Report): void {
         if (doused(s, f)) continue;
         const r = fireRadius(f.born, s.t);
         for (const b of s.bots) {
-          if (!b.alive || Math.hypot(b.x - f.x, b.z - f.z) > r || Math.abs(b.y - f.y) > FIRE_UP) continue;
+          if (!b.alive || exact.hypot(b.x - f.x, b.z - f.z) > r || Math.abs(b.y - f.y) > FIRE_UP) continue;
           const by = s.bots[f.by];
           if (by.side !== b.side) hurt(s, b, by, 8 * Math.min(1, 0.4 + (s.t - f.born) * 0.5), -1, 0, 0, report);
         }
@@ -194,8 +195,8 @@ export function flyNades(st: Stage, s: Sim, dt: number, report: Report): void {
 
 /** O fogo que queima neste ponto, já com o tamanho que vai ter, ou nenhum. Debaixo de fumaça ele apaga. */
 export const burnsAt = (s: Sim, x: number, y: number, z: number, pad = 0): Cloud | undefined =>
-  s.fires.find((f) => Math.hypot(x - f.x, z - f.z) < FIRE_R + pad && Math.abs(y - f.y) <= FIRE_UP + pad && !doused(s, f));
-const doused = (s: Sim, f: Cloud): boolean => s.smokes.some((c) => Math.hypot(c.x - f.x, c.z - f.z) < SMOKE_R);
+  s.fires.find((f) => exact.hypot(x - f.x, z - f.z) < FIRE_R + pad && Math.abs(y - f.y) <= FIRE_UP + pad && !doused(s, f));
+const doused = (s: Sim, f: Cloud): boolean => s.smokes.some((c) => exact.hypot(c.x - f.x, c.z - f.z) < SMOKE_R);
 
 export const fireRadius = (born: number, t: number): number => FIRE_R * Math.min(1, 0.35 + (t - born) * 0.9);
 
@@ -216,15 +217,15 @@ function pop(st: Stage, s: Sim, n: Nade, report: Report): void {
   for (const b of s.bots) {
     if (!b.alive) continue;
     const ey = b.y + eyeHeight(b.low);
-    const d = Math.hypot(b.x - n.x, ey - n.y, b.z - n.z);
+    const d = exact.hypot(b.x - n.x, ey - n.y, b.z - n.z);
     if (n.kind === 'he') {
       if (d > HE_R || b.side === by.side || !w.clear(n.x, n.y + 0.2, n.z, b.x, b.y + 1, b.z)) continue;
-      const raw = 98 * Math.exp(-(d * d) / (2 * 3.2 * 3.2));
+      const raw = 98 * exact.exp(-(d * d) / (2 * 3.2 * 3.2));
       hurt(s, b, by, raw * (b.armor === 'none' ? 1 : 0.6), -1, b.x - n.x, b.z - n.z, report);
       continue;
     }
     if (d > 38 || !w.clear(n.x, n.y, n.z, b.x, ey, b.z) || smoked(s, n.x, n.y, n.z, b.x, ey, b.z)) continue;
-    const off = Math.abs(turn(Math.atan2(n.x - b.x, n.z - b.z) - b.yaw));
+    const off = Math.abs(turn(exact.atan2(n.x - b.x, n.z - b.z) - b.yaw));
     const facing = off < 0.95 ? 1 : off < 1.7 ? 0.45 : 0.16;
     // O time sabe da própria flash e vira o rosto.
     const warned = b.side === by.side ? 0.25 : 1;

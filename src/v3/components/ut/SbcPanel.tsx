@@ -1,3 +1,5 @@
+import { runAuthoritativeAction } from "./serverAction";
+import { syncUtClubCompleteSbc, type ServerClubSnapshot } from "../../engine/ut/clubSync";
 import { td, tk, useI18n } from "../../i18n";
 import { useEffect, useRef, useState } from "react";
 import { auctionNet } from "../../engine/ut/market";
@@ -49,7 +51,7 @@ function Tags({ entry, ready }: { entry: U.SbcEntry; ready?: boolean }) {
   );
 }
 
-export default function SbcPanel({ s, run }: { s: U.UtState; run: Run }) {
+export default function SbcPanel({ s, run, onSync }: { s: U.UtState; run: Run; onSync?: (club: ServerClubSnapshot) => void }) {
   const { t } = useI18n(),
     entries = U.listSbcs(s),
     doable = useDoable(s),
@@ -113,11 +115,11 @@ export default function SbcPanel({ s, run }: { s: U.UtState; run: Run }) {
       )
     )
       return;
-    const result = U.completeSbc(s, challenge.id, ids, {
-      confirmActiveSquad: !!starters,
-    });
-    run(result);
-    if (result.ok) change([]);
+    void runAuthoritativeAction(s, run, onSync, {
+      local: () => U.completeSbc(s, challenge.id, ids, { confirmActiveSquad: !!starters }),
+      server: () => syncUtClubCompleteSbc(challenge.id, ids, !!starters),
+      onSuccess: () => change([]),
+    }).then((ok) => { if (ok) change([]); });
   }
   const count = (tag: U.SbcTag) =>
     entries.filter((e) => e.tags.includes(tag)).length;

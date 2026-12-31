@@ -3,10 +3,12 @@ import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, PointerEvent as Press } from "react";
 import * as audio from "../audio/soundEngine";
 import {
+  flickMarks,
   holdBpmAt,
-  scoreFlick,
-  scoreHold,
-  scoreSpray,
+  holdMarks,
+  MINIGAME_LEAD_MS as LEAD_MS,
+  scorePlay,
+  sprayMarks,
 } from "../engine/minigames/matchMinigames";
 import type {
   FlickChallenge,
@@ -21,8 +23,8 @@ import { Icon } from "./CsIcons";
 import { GAME, gradeOf } from "./minigameGrade";
 
 export type Challenge = FlickChallenge | SprayChallenge | HoldChallenge;
-/** Folga para o dedo chegar depois do toque em Começar. */
-const LEAD_MS = 700;
+/** O gesto acabou. Quem dá a nota é scorePlay, com os mesmos números que vão para o servidor. */
+type End = (marks: number[], aspect?: number) => void;
 
 export default function MatchMinigameModal({
   title,
@@ -50,7 +52,8 @@ export default function MatchMinigameModal({
   backdrop?: string;
 }) {
   const { t } = useI18n();
-  const [game, start] = useState<Challenge | null>(null),
+  const [opened, start] = useState<{ game: Challenge; pointer: PointerKind } | null>(null),
+    game = opened?.game,
     [result, finish] = useState<MinigameResult | null>(null),
     sheet = useRef<HTMLDialogElement>(null),
     // Só para o texto de abertura; o desafio que vale nasce no toque.
@@ -60,7 +63,10 @@ export default function MatchMinigameModal({
   useEffect(() => {
     sheet.current?.showModal();
   }, []);
-  function end(r: MinigameResult) {
+  function end(marks: number[], aspect = 1) {
+    if (!opened) return;
+    const r = scorePlay(opened.game, { pointer: opened.pointer, aspect: Math.round(aspect * 10_000) / 10_000 || 1, marks });
+    if (!r) return;
     finish(r);
     if (r.kills > 0) audio.playKillDink(r.quality > 0.8);
     navigator.vibrate?.(r.success ? 40 : [30, 40, 30]);
@@ -95,7 +101,8 @@ export default function MatchMinigameModal({
                   autoFocus
                   onClick={(e) => {
                     const native = e.nativeEvent as unknown as { pointerType?: string };
-                    start(make(native.pointerType === "touch" ? "touch" : "mouse"));
+                    const pointer = native.pointerType === "touch" ? "touch" : "mouse", made = make(pointer);
+                    if (made) start({ game: made, pointer });
                   }}
                 >
                   {t("minigame.comecar")}
@@ -197,17 +204,17 @@ function Flick({
 }: {
   game: FlickChallenge;
   foe: Side;
-  end: (r: MinigameResult) => void;
+  end: End;
 }) {
   const { t } = useI18n();
   const over = useRef(false),
-    close = (r: MinigameResult) => {
+    close: End = (marks, aspect) => {
       if (over.current) return;
       over.current = true;
-      end(r);
+      end(marks, aspect);
     },
     { t: ms, now } = useGestureClock(game.durationMs, () =>
-      close(scoreFlick(game, null)),
+      close([]),
     ),
     ring = Math.max(0, 1 - Math.max(0, ms) / game.ringMs),
     near = Math.abs(ms - game.ringMs) <= game.goodMs;
@@ -218,7 +225,7 @@ function Flick({
         if (now() < 0) return;
         audio.playWeaponShot(game.weapon);
         const { x, y, aspect } = spot(e);
-        close(scoreFlick(game, { x, y, atMs: now() }, aspect));
+        close(flickMarks({ x, y, atMs: now() }), aspect);
       }}
     >
       {ms >= 0 && (
@@ -249,7 +256,7 @@ function Spray({
 }: {
   game: SprayChallenge;
   foe: Side;
-  end: (r: MinigameResult) => void;
+  end: End;
 }) {
   const { t } = useI18n();
   const path = useRef<SprayPoint[]>([]),
@@ -262,7 +269,7 @@ function Spray({
   function close() {
     if (over.current) return;
     over.current = true;
-    end(scoreSpray(game, path.current, aspect.current));
+    end(sprayMarks(game, path.current), aspect.current);
   }
   const last = useRef(close),
     finger = useRef({ x: 0, y: 0 }),
@@ -356,7 +363,7 @@ function Hold({
   end,
 }: {
   game: HoldChallenge;
-  end: (r: MinigameResult) => void;
+  end: End;
 }) {
   const { t } = useI18n();
   const pressed = useRef<number | null>(null),
@@ -365,7 +372,7 @@ function Hold({
   function close(releasedAt: number | null) {
     if (over.current) return;
     over.current = true;
-    end(scoreHold(game, pressed.current ?? game.durationMs, releasedAt));
+    end(holdMarks(pressed.current, releasedAt));
   }
   const { t: ms, now } = useGestureClock(game.durationMs, () => close(null)),
     held = since === null ? 0 : Math.max(0, ms - since),

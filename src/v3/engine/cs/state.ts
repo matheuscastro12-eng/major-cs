@@ -6,6 +6,7 @@ import type { Ground, LineUp, Watch } from './ground.ts';
 import { GUNS, KNIFE_TOP, NADE_TOP } from './guns.ts';
 import type { Armor, Gun } from './guns.ts';
 import type { EngineWorld, Vec } from './world.ts';
+import * as exact from '../exact.ts';
 
 /** Trinta passos por segundo: o bastante para um strafe curto e para a mira. O tiro tem hora própria dentro do passo. */
 export const TICK = 1 / 30;
@@ -262,7 +263,7 @@ export const opposite = (b: Bot): Side => (b.side === 'TR' ? 'CT' : 'TR');
 /** Metros até o inimigo vivo mais perto. Só decide passo e arma na mão, coisa que o jogador sabe pelo mapa. */
 export function nearestEnemy(s: Sim, b: Bot): number {
   let least = 999;
-  for (const e of s.bots) if (e.alive && e.side !== b.side) least = Math.min(least, Math.hypot(e.x - b.x, e.z - b.z));
+  for (const e of s.bots) if (e.alive && e.side !== b.side) least = Math.min(least, exact.hypot(e.x - b.x, e.z - b.z));
   return least;
 }
 
@@ -270,7 +271,7 @@ export function nearestEnemy(s: Sim, b: Bot): number {
 export function quiet(s: Sim, b: Bot, metres: number, seconds: number): boolean {
   return s.bots.every((e) => {
     const k = s.know[b.side][e.i];
-    return !k || !e.alive || e.side === b.side || s.t - k.t > seconds || Math.hypot(k.x - b.x, k.z - b.z) > metres;
+    return !k || !e.alive || e.side === b.side || s.t - k.t > seconds || exact.hypot(k.x - b.x, k.z - b.z) > metres;
   });
 }
 export const topSpeed = (b: Bot): number => {
@@ -291,7 +292,7 @@ export function roll(s: Sim): number {
 export const gauss = (s: Sim): number => (roll(s) + roll(s) + roll(s) + roll(s) - 2) * 1.7320508;
 export const between = (s: Sim, a: number, b: number): number => a + (b - a) * roll(s);
 /** Duração como as das demos: metade abaixo da mediana, e de vez em quando uma bem longa. */
-export const lasting = (s: Sim, median: number, spread: number): number => median * Math.exp(gauss(s) * spread);
+export const lasting = (s: Sim, median: number, spread: number): number => median * exact.exp(gauss(s) * spread);
 
 export interface BotSpec {
   side: Side;
@@ -322,7 +323,7 @@ export function createSim(world: EngineWorld, seed: number, specs: BotSpec[], lo
       yaw, pitch: 0, yawRate: 0, pitchRate: 0, errYaw: 0, errPitch: 0, nextShot: 0, shots: 0, burst: 0, heat: 0, pull: 1, drift: 0, comp: 0, hid: false, spill: 0, haste: 0.33, early: 0.2, high: true,
       vis: specs.map(() => 0), notice: specs.map(() => 0), since: specs.map(() => -9), foe: -1, foeSeen: -9, blind: -1, hurtAt: -9, hurtBy: -1, brake: 0,
       mode: 'hold', until: 0, dodge: 0, dodgeUntil: 0, crouch: false,
-      lookX: x + Math.sin(yaw) * 10, lookY: y + 1.6, lookZ: z + Math.cos(yaw) * 10, lookUntil: 0,
+      lookX: x + exact.sin(yaw) * 10, lookY: y + 1.6, lookZ: z + exact.cos(yaw) * 10, lookUntil: 0,
       task: 'hold', post: '', road: '', via: [], mark: p.cell, goal: p.cell, watch: [], wait: false, arrived: true, shy: 0, sneak: false, gaitUntil: 0, sway: 1, swayUntil: 0, beats: 0, moveAt: 0, peek: null, peekAt: 0, blindfire: 0, bounce: false, rush: false, bold: true, brave: 0, stick: false,
       stepX: x, stepZ: z, stepAt: 0, edge: -1, land: -1, bias: 0, stuck: 0, stuckX: x, stuckZ: z, nades: [...(p.nades ?? [])], ripe: (p.nades ?? []).map((_, k) => p.ripe?.[k] ?? 0), toss: null, c4: false, refuge: -1,
     };

@@ -629,7 +629,7 @@ describe('Squad Battles em destaque', () => {
     const [next] = U.getFeaturedSquads(s, EARLY + WEEK);
     const rolled = finishFeaturedMatch(s, ended(U.createFeaturedMatch(s, next.id, 'AMADOR', 'de_nuke', EARLY + WEEK), true), EARLY + WEEK).state;
     expect(rolled.featuredBattles!.points).toBe(1_240);
-    expect(rolled.utCoins - s.utCoins).toBe(1_500 + paid.state.utCoins - s.utCoins);
+    expect(rolled.utCoins - s.utCoins).toBe(U.featuredPay(1).coins + paid.state.utCoins - s.utCoins);
   });
 
   it('play simula até o fim', () => {

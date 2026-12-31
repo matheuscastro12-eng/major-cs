@@ -6,7 +6,7 @@ import { callLines } from '../callStory.ts';
 import { createLiveMatchFromLineups } from '../liveMatch.ts';
 import { prepViews } from '../prep.ts';
 import { addPairGames } from './chemistry.ts';
-import { chemistryCard, chemistryPp, mirrorMatch, redactMatch, utClubInfo, verifyOnlineClub } from './pvp.ts';
+import { chemistryCard, chemistryPp, mirrorMatch, ONLINE_WIN_COINS, onlineCoins, redactMatch, utClubInfo, verifyOnlineClub } from './pvp.ts';
 import { createUtState, getActiveSquad } from './utEngine.ts';
 
 const ROLES: PlayerRole[] = ['IGL', 'AWP', 'ENTRY', 'LURKER', 'ANCHOR'];
@@ -150,5 +150,14 @@ describe('a química no PvP', () => {
     const seen = redactMatch(m, { ...none, prep: [chemistryCard(2.5)] });
     expect(prepViews({ ...seen, activeCalloutLabel: null, coach: undefined }).map((v) => [v.id, v.pp, v.live])).toEqual([['chemistry', 2.5, true]]);
     expect(redactMatch(mirrorMatch({ ...m, prep: [chemistryCard(9)] }, home), none).prep).toBeUndefined();
+  });
+});
+
+describe('as moedas de uma partida ranked', () => {
+  it('desistência paga pelos rounds jogados: no veto nada, e o prêmio inteiro com 13', () => {
+    expect(onlineCoins(true, false, 13, 4)).toBe(ONLINE_WIN_COINS);
+    expect([[0, 0], [2, 1], [9, 4], [12, 11]].map(([us, them]) => onlineCoins(true, true, us, them))).toEqual([0, 580, ONLINE_WIN_COINS, ONLINE_WIN_COINS]);
+    expect(onlineCoins(false, true, 9, 3)).toBe(0);
+    expect(onlineCoins(false, false, 9, 13)).toBe(1_230);
   });
 });

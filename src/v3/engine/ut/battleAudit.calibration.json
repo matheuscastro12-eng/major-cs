@@ -1,0 +1,30 @@
+{
+  "perfect": [
+    {"engine":"mundo","from":0,"matches":160,"wins":39,"chance":0.053},
+    {"engine":"mundo","from":0.1,"matches":154,"wins":61,"chance":0.154},
+    {"engine":"mundo","from":0.2,"matches":27,"wins":13,"chance":0.275},
+    {"engine":"mundo","from":0.35,"matches":42,"wins":35,"chance":0.435},
+    {"engine":"mundo","from":0.5,"matches":46,"wins":36,"chance":0.609},
+    {"engine":"mundo","from":0.7,"matches":63,"wins":62,"chance":0.864},
+    {"engine":"corredor","from":0,"matches":62,"wins":5,"chance":0.047},
+    {"engine":"corredor","from":0.1,"matches":46,"wins":21,"chance":0.154},
+    {"engine":"corredor","from":0.2,"matches":115,"wins":47,"chance":0.282},
+    {"engine":"corredor","from":0.35,"matches":87,"wins":61,"chance":0.427},
+    {"engine":"corredor","from":0.5,"matches":129,"wins":107,"chance":0.589},
+    {"engine":"corredor","from":0.7,"matches":108,"wins":103,"chance":0.841}
+  ],
+  "watching": [
+    {"engine":"mundo","from":0,"matches":12,"wins":0,"chance":0.055},
+    {"engine":"mundo","from":0.1,"matches":5,"wins":2,"chance":0.135},
+    {"engine":"mundo","from":0.2,"matches":16,"wins":6,"chance":0.285},
+    {"engine":"mundo","from":0.35,"matches":27,"wins":16,"chance":0.437},
+    {"engine":"mundo","from":0.5,"matches":36,"wins":24,"chance":0.608},
+    {"engine":"mundo","from":0.7,"matches":37,"wins":31,"chance":0.856},
+    {"engine":"corredor","from":0,"matches":33,"wins":0,"chance":0.044},
+    {"engine":"corredor","from":0.1,"matches":38,"wins":6,"chance":0.15},
+    {"engine":"corredor","from":0.2,"matches":63,"wins":19,"chance":0.27},
+    {"engine":"corredor","from":0.35,"matches":77,"wins":31,"chance":0.42},
+    {"engine":"corredor","from":0.5,"matches":99,"wins":66,"chance":0.602},
+    {"engine":"corredor","from":0.7,"matches":57,"wins":53,"chance":0.848}
+  ]
+}

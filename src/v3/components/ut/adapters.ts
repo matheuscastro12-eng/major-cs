@@ -8,6 +8,7 @@ import type { MapId, MapMeta, PlayerRole } from "../../types";
 import { ROLE } from "../career/roles";
 import type { WeaponSticker } from "../../engine/render3d/stickers";
 import * as U from "../../engine/ut/utEngine";
+import { battleKey } from "../../engine/ut/featuredBattles";
 import { painted } from "../motion/painted";
 import { utRoute } from "./pages";
 export const cardClubs = new Map(
@@ -99,11 +100,11 @@ let front = { match: "", page: "" };
 export const openedAt = (matchId: string, hash: string) => {
   const [, tab, sub] = hash.split("/"),
     [page] = utRoute(tab, sub);
-  front = { match: page === "hub" || page === "jogar" ? matchId : "", page };
+  front = { match: page === "hub" || page === "jogar" ? battleKey(matchId) : "", page };
 };
 /** Tela para onde a partida devolve: a que a abriu, se serve a todos os modos, ou a do modo, onde está a próxima. */
 export function utHome(matchId: string): string {
-  if (matchId === front.match) return "#ut/" + front.page;
+  if (battleKey(matchId) === front.match) return "#ut/" + front.page;
   const [mode] = matchId.split("-");
   if (mode === "wm") return "#ut/major";
   if (mode === "draft") return "#ut/draft";

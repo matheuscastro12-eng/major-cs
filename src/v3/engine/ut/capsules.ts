@@ -33,7 +33,7 @@ const odds = (paper: number, foil: number, holo: number, gold: number, icone: nu
 
 export const UT_CAPSULE_CATALOG: UtCapsule[] = [
   { id: 'MAJOR', name: 'Cápsula do Major', description: 'Um adesivo por giro, do papel ao ouro.', price: 6_000, odds: odds(0.65, 0.26, 0.07, 0.017, 0.003) },
-  { id: 'AUTOGRAFOS', name: 'Cápsula de Autógrafos', description: 'Assinaturas de quem joga o Major. Nunca sai papel.', price: 14_000, odds: odds(0, 0.72, 0.22, 0.052, 0.008) },
+  { id: 'AUTOGRAFOS', name: 'Cápsula de Autógrafos', description: 'Assinaturas de quem joga o Major. Nunca sai papel.', price: 14_000, odds: odds(0, 0.78, 0.18, 0.035, 0.005) },
   { id: 'ICONES', name: 'Cápsula Ícones Históricos', description: 'A maior chance de FalleN 2016, coldzera 2016, s1mple 2021 e donk 2024.', price: 45_000, odds: odds(0, 0.45, 0.35, 0.13, 0.07) },
   { id: 'SUICO', name: 'Cápsula do Major de Fim de Semana', description: 'Só para quem fecha 3 vitórias no suíço. No mínimo HOLO.', price: null, odds: odds(0, 0, 0.55, 0.33, 0.12) },
 ];

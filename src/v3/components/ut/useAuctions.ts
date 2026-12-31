@@ -4,6 +4,7 @@
 import { useLayoutEffect, useReducer } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import * as U from "../../engine/ut/utEngine";
+import { hydrateUtStateFromServer, isUtAuthenticated, syncUtClubMarketSync } from "../../engine/ut/clubSync";
 import { cloud, useAnswer, useCloud } from "../account/cloud";
 
 /** Até onde o mercado de cada save já andou nesta aba. `news`: algo aconteceu com a pessoa e ainda não está gravado. */
@@ -30,6 +31,15 @@ export function useAuctions(tab: string, saved: U.UtState | null, set: Dispatch<
       redraw();
       if (!news || asked || answer !== "clear") return;
       asked = true;
+      if (isUtAuthenticated()) {
+        void syncUtClubMarketSync().then((res) => {
+          // Resposta sem o clube do servidor (endpoint indisponível): segue a conferência da conta, como antes.
+          if (!res.ok || !res.club) return checkAccount();
+          if (res.changed) set((v) => (v ? hydrateUtStateFromServer(v, res.club) : v));
+        });
+      } else checkAccount();
+    };
+    const checkAccount = () => {
       void cloud.check().then(() => {
         if (useCloud.getState().views.ut.phase !== "offline") set((v) => (v === saved ? walked.get(saved)!.state : v));
       });

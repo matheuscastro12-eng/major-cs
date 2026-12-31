@@ -5,6 +5,8 @@ import { makeRng } from '../../../engine/rng.ts';
 import type { LiveMatchState, MatchFeat, WeaponId } from '../../types.ts';
 import { clamp, hashSeed } from '../career.ts';
 import { applyScriptedKills, nudgeTilt } from '../liveMatch.ts';
+import * as exact from '../exact.ts';
+import { noted } from '../proof.ts';
 
 export type MinigameKind = 'FLICK' | 'SPRAY' | 'POP_FLASH' | 'DEFUSE_NINJA';
 export type PointerKind = 'touch' | 'mouse';
@@ -94,7 +96,16 @@ export interface MinigameResult {
   success: boolean;
   /** Lance para a história, se foi um. */
   feat: MatchFeat['kind'] | null;
+  /** O gesto que deu esta nota. A partida conferida só lê ele. */
+  play?: MinigamePlay;
 }
+
+/**
+ * O gesto, curto o bastante para ir no registro da partida. marks, em frações da área e em ms:
+ * FLICK [x, y, instante]; pop-flash e defuse [apertou, soltou]; SPRAY [x, y] do começo e depois [x, y] do dedo em cada bala.
+ * Vazio é não ter jogado. Só o apertou é ter segurado até o fim.
+ */
+export interface MinigamePlay { pointer: PointerKind; aspect: number; marks: number[] }
 
 export interface FlickResult extends MinigameResult {
   kind: 'FLICK';
@@ -110,7 +121,7 @@ export function scoreFlick(challenge: FlickChallenge, tap: FlickTap | null, aspe
   if (!valid) return { kind: 'FLICK', grade: 'ERRO', quality: 0, kills: 0, success: false, feat: null, distance: null, timingErrorMs: null };
   const ratio = finite(aspect) && aspect > 0 ? aspect : 1;
   const unit = Math.min(ratio, 1);
-  const distance = Math.hypot((valid.x - challenge.target.x) * ratio, valid.y - challenge.target.y) / unit;
+  const distance = exact.hypot((valid.x - challenge.target.x) * ratio, valid.y - challenge.target.y) / unit;
   const off = Math.abs(valid.atMs - challenge.ringMs);
   const grade: FlickGrade = distance <= challenge.headRadius && off <= challenge.perfectMs ? 'HEADSHOT_PERFEITO'
     : distance <= challenge.bodyRadius && off <= challenge.goodMs ? 'ACERTO'
@@ -198,14 +209,19 @@ function fingerAt(drag: SprayPoint[], atMs: number): { x: number; y: number } | 
 export function scoreSpray(challenge: SprayChallenge, path: SprayPoint[], aspect = 1): SprayResult {
   const drag = path.filter((p) => finite(p.x, p.y, p.atMs)).sort((a, b) => a.atMs - b.atMs);
   const ratio = finite(aspect) && aspect > 0 ? aspect : 1;
+  return gradeSpray(challenge, drag[0], drag.length < 2 ? [] : challenge.guide.map((bullet) => fingerAt(drag, bullet.atMs)), ratio);
+}
+
+type Spot = { x: number; y: number };
+/** fingers: onde o dedo estava em cada bala. Faltou, a bala se perdeu. */
+function gradeSpray({ guide, tolerance }: SprayChallenge, from: Spot, fingers: (Spot | null)[], ratio: number): SprayResult {
   const unit = Math.min(ratio, 1);
-  const { guide, tolerance } = challenge;
-  const total = drag.length < 2 ? 0 : guide.reduce((sum, bullet) => {
-    const finger = fingerAt(drag, bullet.atMs);
+  const total = guide.reduce((sum, bullet, i) => {
+    const finger = fingers[i];
     if (!finger) return sum;
-    const dx = (finger.x - drag[0].x - (bullet.x - guide[0].x)) * ratio;
-    const dy = finger.y - drag[0].y - (bullet.y - guide[0].y);
-    const miss = Math.hypot(dx, dy) / unit;
+    const dx = (finger.x - from.x - (bullet.x - guide[0].x)) * ratio;
+    const dy = finger.y - from.y - (bullet.y - guide[0].y);
+    const miss = exact.hypot(dx, dy) / unit;
     // Dentro da folga a bala conta inteira; até o dobro dela, em parte.
     return sum + clamp(2 - miss / tolerance, 0, 1);
   }, 0);
@@ -270,6 +286,45 @@ export function scoreHold(challenge: HoldChallenge, pressedAtMs: number, release
   };
 }
 
+// ─── O gesto no registro ─────────────────────────────────────────────────────
+
+/** Folga da tela entre o toque em Começar e o relógio do flick, da pop-flash e do defuse. */
+export const MINIGAME_LEAD_MS = 700;
+const short = (v: number) => Math.round(v * 10_000) / 10_000;
+
+export const flickMarks = (tap: FlickTap | null): number[] => (tap && finite(tap.x, tap.y, tap.atMs) ? [short(tap.x), short(tap.y), Math.round(tap.atMs)] : []);
+export const holdMarks = (pressedAtMs: number | null, releasedAtMs: number | null): number[] => [pressedAtMs, releasedAtMs].filter((at) => at !== null).map(Math.round);
+/** Um ponto por bala basta: é só onde a nota olha. Soltou, as balas seguintes não entram. */
+export function sprayMarks({ guide }: SprayChallenge, path: SprayPoint[]): number[] {
+  const drag = path.filter((p) => finite(p.x, p.y, p.atMs)).sort((a, b) => a.atMs - b.atMs);
+  if (drag.length < 2) return [];
+  const marks = [drag[0].x, drag[0].y];
+  for (const bullet of guide) {
+    const finger = fingerAt(drag, bullet.atMs);
+    if (!finger) break;
+    marks.push(finger.x, finger.y);
+  }
+  return marks.map(short);
+}
+
+/** A nota de um gesto. A tela e o servidor chamam esta mesma conta com os mesmos números. null se o gesto não é deste mini-game. */
+export function scorePlay(challenge: FlickChallenge | SprayChallenge | HoldChallenge, play: MinigamePlay): MinigameResult | null {
+  const { marks } = play, n = marks.length, aspect = finite(play.aspect) && play.aspect > 0 ? play.aspect : 1;
+  if (challenge.kind === 'FLICK') {
+    return n === 0 || n === 3 ? { ...scoreFlick(challenge, n ? { x: marks[0], y: marks[1], atMs: marks[2] } : null, aspect), play } : null;
+  }
+  if (challenge.kind === 'SPRAY') {
+    if (n % 2 || n > 2 + 2 * challenge.guide.length) return null;
+    const spots = Array.from({ length: n / 2 }, (_, i): Spot => ({ x: marks[2 * i], y: marks[2 * i + 1] }));
+    return { ...gradeSpray(challenge, spots[0], spots.slice(1), aspect), play };
+  }
+  return n <= 2 ? { ...scoreHold(challenge, marks[0] ?? challenge.durationMs, marks[1] ?? null), play } : null;
+}
+
+/** O mínimo de relógio que este gesto levou, com a partida parada. Uma bala de spray sai a cada 130 ms ou mais. */
+export const playMs = (marks: number[]): number =>
+  (marks.length > 3 ? (marks.length / 2 - 2) * 100 : marks.length ? MINIGAME_LEAD_MS + Math.max(0, marks[marks.length - 1]) : 0);
+
 // ─── Na partida ──────────────────────────────────────────────────────────────
 
 /** Mini-game que combina com o que o jogador tem na mão e com a C4. */
@@ -299,6 +354,14 @@ export const recordFeat = (match: LiveMatchState, unitId: string, kind: MatchFea
  * tilt. Errar um duelo custa a vida; errar a pop-flash, só o round mais difícil. Jogador morto ou round encerrado não muda nada.
  */
 export function applyMinigameResult(match: LiveMatchState, unitId: string, result: MinigameResult): LiveMatchState {
+  if (!match.proof) return playResult(match, unitId, result);
+  // Partida conferida: só o clutch oferecido agora, uma vez, e com a nota que o gesto dá aqui. O resto do resultado não é lido.
+  const offer = clutchOffer(match), { play } = result;
+  const challenge = play && offer?.unitId === unitId ? createClutchChallenge(match, offer, play.pointer) : null, fair = challenge && scorePlay(challenge, play!);
+  return fair ? noted(match, closeClutchOffer({ ...playResult(match, unitId, fair), proof: undefined }), 'game', play!.pointer, play!.aspect, play!.marks) : match;
+}
+
+function playResult(match: LiveMatchState, unitId: string, result: MinigameResult): LiveMatchState {
   const unit = match.units.find((u) => u.id === unitId);
   if (!unit?.alive || match.finished || match.roundPhase === 'ended') return match;
   const isDefuse = result.kind === 'DEFUSE_NINJA';
@@ -340,7 +403,8 @@ export function clutchOffer(match: LiveMatchState): { unitId: string; kind: Mini
 
 /** Marca o round como resolvido, jogando ou deixando com o time. */
 export const closeClutchOffer = (match: LiveMatchState): LiveMatchState =>
-  ({ ...match, minigameRounds: [...(match.minigameRounds ?? []), match.round] });
+  (match.minigameRounds?.includes(match.round) ? match
+    : noted(match, { ...match, minigameRounds: [...(match.minigameRounds ?? []), match.round] }, 'skip'));
 
 /** Desafio do clutch, com a mira e o pulso de quem ficou vivo. */
 export function createClutchChallenge(

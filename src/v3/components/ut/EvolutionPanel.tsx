@@ -1,3 +1,5 @@
+import { runAuthoritativeAction } from "./serverAction";
+import { syncUtClubStartCardEvo, syncUtClubStartClubEvo, type ServerClubSnapshot } from "../../engine/ut/clubSync";
 import { td, tk, useI18n } from "../../i18n";
 import { useState, type Dispatch, type SetStateAction } from "react";
 import type { ProfileMatch } from "../../engine/profile";
@@ -106,7 +108,7 @@ function Stages({ track, card }: { track: U.EvoTrack; card?: U.UtCard }) {
   );
 }
 
-function Tracks({ s, run }: { s: U.UtState; run: Run }) {
+function Tracks({ s, run, onSync }: { s: U.UtState; run: Run; onSync?: (club: ServerClubSnapshot) => void }) {
   const { t } = useI18n(),
     [trackId, choose] = useState(U.EVO_TRACKS[0].id),
     [cardId, pick] = useState(""),
@@ -218,7 +220,7 @@ function Tracks({ s, run }: { s: U.UtState; run: Run }) {
                   className="action"
                   disabled={full || short > 0 || !!s.liveMatch}
                   onClick={() =>
-                    run(U.startCardEvolution(s, card.id, track.id))
+                    void runAuthoritativeAction(s, run, onSync, { local: () => U.startCardEvolution(s, card.id, track.id), server: () => syncUtClubStartCardEvo(card.id, track.id) })
                   }
                 >
                   {full
@@ -345,11 +347,13 @@ export default function EvolutionPanel({
   set,
   run,
   record,
+  onSync,
 }: {
   s: U.UtState;
   set: Dispatch<SetStateAction<U.UtState | null>>;
   run: Run;
   record: (m: ProfileMatch) => void;
+  onSync?: (club: ServerClubSnapshot) => void;
 }) {
   const { t } = useI18n(),
     [view, see] = useState<"evo" | "base">("evo");
@@ -366,11 +370,12 @@ export default function EvolutionPanel({
         U.isEvolvable(c) && !tracked.some((track) => track.playerId === c.playerId),
     );
   function begin(card: U.UtCard) {
-    const r = U.startEvolution(s, card.id);
-    run(r);
-    // O servidor precisa saber quem evolui: é ele que conta o progresso.
-    if (r.ok && link.mode === "ONLINE")
-      void link.client?.activateEvolution(card.playerId);
+    void runAuthoritativeAction(s, run, onSync, {
+      local: () => U.startEvolution(s, card.id),
+      server: () => syncUtClubStartClubEvo(card.id),
+    }).then((ok) => {
+      if (ok && link.mode === "ONLINE") void link.client?.activateEvolution(card.playerId);
+    });
   }
   return (
     <>
@@ -383,7 +388,7 @@ export default function EvolutionPanel({
           { id: "base", label: tk("ut.criaDaBase") },
         ]}
       />
-      {view === "evo" && <Tracks s={s} run={run} />}
+      {view === "evo" && <Tracks s={s} run={run} onSync={onSync} />}
       {view === "base" && (
         <>
       <h2 className="division">

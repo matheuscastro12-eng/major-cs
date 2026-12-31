@@ -138,6 +138,8 @@ export default defineConfig({
   plugins: [react(), openFirst, linkCard, legalPages(), sitePages(), heavyAssets()],
   define: { __RTM_BUILD__: JSON.stringify({ sha: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? 'local', alpha }) },
   ...(isDesktop ? { base: './', clearScreen: false } : {}),
+  // O online do Ultimate em desenvolvimento: `npm run ut-online` (o endereço dele é o de PORT, 8787 por padrão).
+  server: { proxy: { '/api/ut-online': 'http://127.0.0.1:8787' } },
   // Teste que joga centenas de rounds passa de 5 s com a máquina ocupada. O limite é para teste travado, não para teste lento.
   test: {
     setupFiles: ['./src/v3/i18n/everyLocale.setup.ts'],

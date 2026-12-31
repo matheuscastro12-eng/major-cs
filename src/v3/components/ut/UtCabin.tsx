@@ -1,19 +1,20 @@
 import { useRef, useEffect, type ReactNode } from "react";
 import { dueRewards, waitingCapsules, waitingPacks } from "../../engine/ut/home";
+import { claimableObjectivesCount } from "../../engine/ut/objectives";
 import type { UtDue } from "../../engine/ut/home";
 import type { UtState } from "../../engine/ut/types";
 import { Icon } from "../CsIcons";
 import WayBack from "../motion/WayBack";
 import { Tabs } from "../ui";
 import { useI18n, td, formatNumber } from "../../i18n";
-import { doorOf, doors, utPageName, type Door } from "./pages";
+import { doorOf, doors, utPageName, utRoute, type Door } from "./pages";
 import "../../styles/utCabin.css";
 
 const PAYS_AT: Record<UtDue["id"], string> = { RIVALS: "online", CHECKPOINT: "online", WEEKEND: "major", DRAFT: "draft", TABLE: "arena", PASS: "passe" };
 /** Quanto espera um toque em cada página: prêmio ganho, pack e cápsula fechados. */
 function waitingAt(s: UtState): Record<string, number> {
   const sum = (list: [string, number][]) => list.reduce((n, [, k]) => n + k, 0),
-    at: Record<string, number> = { packs: sum(waitingPacks(s)), capsulas: sum(waitingCapsules(s)) };
+    at: Record<string, number> = { packs: sum(waitingPacks(s)), capsulas: sum(waitingCapsules(s)), objetivos: claimableObjectivesCount(s) };
   for (const { id } of dueRewards(s)) at[PAYS_AT[id]] = (at[PAYS_AT[id]] ?? 0) + 1;
   return at;
 }
@@ -97,7 +98,15 @@ export default function UtCabin({
           >
             <Icon name="Menu" />
           </button>
-          <WayBack name={utPageName} />
+          <WayBack
+            name={utPageName}
+            allow={(href) => {
+              const [, upTab, upSub] = href.split("/");
+              const [upPage] = utRoute(upTab, upSub);
+              if (tab === "objetivos") return doorOf(upPage) === door;
+              return true;
+            }}
+          />
           <h1>{t(door.label)}</h1>
           <div className="utcab-stats">
             <div>

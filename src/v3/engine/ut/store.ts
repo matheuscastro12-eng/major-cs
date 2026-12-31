@@ -15,10 +15,10 @@ const odds = (base: number, destaque: number, mvp: number, foil: number, lenda: 
 
 /** As chances são por carta e são exatamente as do sorteio: não há garantia escondida nem ajuste por sorte. Só o pack de boas-vindas traz garantia, escrita nele (packs.ts). */
 export const UT_PACK_CATALOG: UtPack[] = [
-  { id: 'BRONZE', name: 'Pack Bronze', description: 'Três cartas para começar o clube.', price: 7_500, cards: 3, odds: odds(0.84, 0.135, 0.02, 0.0045, 0.0005) },
-  { id: 'OURO_RMR', name: 'Pack Ouro RMR', description: 'Quatro cartas do nível que disputa vaga no Major.', price: 25_000, cards: 4, odds: odds(0.56, 0.33, 0.085, 0.021, 0.004) },
-  { id: 'MAJOR_FOIL', name: 'Pack Major Foil', description: 'Cinco cartas, com a melhor chance de Foil da loja.', price: 65_000, cards: 5, odds: odds(0.3, 0.4, 0.2, 0.085, 0.015) },
-  { id: 'LENDAS_BR', name: 'Pack Lendas BR', description: 'Três cartas, todas brasileiras. A lenda pode ser sua.', price: 95_000, cards: 3, odds: odds(0, 0.42, 0.28, 0.18, 0.12), nationality: 'BR' },
+  { id: 'BRONZE', name: 'Pack Bronze', description: 'Três cartas para começar o clube.', price: 7_500, cards: 3, odds: odds(0.87, 0.115, 0.0125, 0.0022, 0.0003) },
+  { id: 'OURO_RMR', name: 'Pack Ouro RMR', description: 'Quatro cartas do nível que disputa vaga no Major.', price: 25_000, cards: 4, odds: odds(0.66, 0.275, 0.053, 0.0105, 0.0015) },
+  { id: 'MAJOR_FOIL', name: 'Pack Major Foil', description: 'Cinco cartas, com a melhor chance de Foil da loja.', price: 65_000, cards: 5, odds: odds(0.39, 0.415, 0.145, 0.043, 0.007) },
+  { id: 'LENDAS_BR', name: 'Pack Lendas BR', description: 'Três cartas, todas brasileiras. A lenda pode ser sua.', price: 95_000, cards: 3, odds: odds(0, 0.5, 0.29, 0.14, 0.07), nationality: 'BR' },
 ];
 
 export const getUtPack = (id: UtPackId) => UT_PACK_CATALOG.find((p) => p.id === id);

@@ -1333,3 +1333,290 @@ details .utv2-evo-preview {
   .utcab .ut-receipt details > ul { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; padding: 4px 14px 16px; }
   .utcab .ut-receipt details li > b { font-size: 22px; line-height: 26px; }
 }
+
+/* Division Rivals online: a fila ranked em destaque; amistoso por código e treino ficam num bloco secundário. */
+.rivals .utv2-ranked { display: grid; gap: 10px; margin-top: 14px; }
+.rivals .utv2-ranked-note { margin: 0; }
+.rivals .utv2-ranked .flex { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.rivals .utv2-ranked-go { flex: 1 1 240px; min-height: 52px; font-size: 18px; }
+.rivals .utv2-casual { margin-top: 16px; border-top: 1px solid var(--line, #333); padding-top: 6px; }
+.rivals .utv2-casual > summary { cursor: pointer; min-height: 40px; display: flex; align-items: center; opacity: .8; font-size: 15px; }
+.rivals .utv2-casual > p { margin: 4px 0 10px; opacity: .75; font-size: 14px; }
+.rivals .utv2-casual .flex { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.rivals .utv2-casual input { flex: 0 1 140px; }
+@media (max-width: 600px) {
+  .rivals .utv2-ranked .flex, .rivals .utv2-casual .flex { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .rivals .utv2-ranked-go, .rivals .utv2-casual input { grid-column: 1/-1; width: 100%; }
+}
+
+.utv2-friendly,
+.utv2-draft-sp {
+  margin-top: 0.75rem;
+  padding: 0.65rem 0.85rem;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 0.5rem;
+  background: rgba(255, 255, 255, 0.03);
+}
+.utv2-friendly summary,
+.utv2-draft-sp summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+.utv2-empty-queue {
+  margin-top: 0.75rem;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid rgba(201, 162, 75, 0.45);
+  border-radius: 0.5rem;
+  background: rgba(201, 162, 75, 0.08);
+  display: grid;
+  gap: 0.5rem;
+}
+
+/* v3 Championship & Esports Broadcast Polish */
+.ut-major-hero {
+  position: relative;
+  overflow: hidden;
+  padding: 24px 26px !important;
+  border: 1px solid rgba(245, 185, 66, 0.34) !important;
+  border-radius: 12px !important;
+  background:
+    radial-gradient(ellipse 75% 65% at 12% 0%, rgba(245, 185, 66, 0.2), transparent 65%),
+    radial-gradient(ellipse 60% 55% at 95% 10%, rgba(82, 169, 255, 0.14), transparent 65%),
+    linear-gradient(155deg, #131b2b 0%, #0b111c 60%, #080d16 100%) !important;
+  box-shadow: 0 20px 44px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 224, 140, 0.16);
+}
+.ut-major-hero-top {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+.ut-major-crest {
+  display: grid;
+  place-items: center;
+  width: 58px;
+  height: 58px;
+  border-radius: 12px;
+  background: linear-gradient(145deg, rgba(245, 185, 66, 0.18), rgba(18, 25, 38, 0.92));
+  border: 1px solid rgba(245, 185, 66, 0.45);
+  box-shadow: 0 8px 24px rgba(245, 185, 66, 0.18);
+  flex-shrink: 0;
+}
+.ut-major-hero-copy {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.ut-major-hero-copy h2 {
+  margin: 0 !important;
+  font: 800 clamp(24px, 2.6vw, 32px)/1.06 var(--display) !important;
+  letter-spacing: 0.01em;
+  color: #fff6df;
+}
+.ut-major-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.ut-major-clock {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  font: 700 11px/16px var(--font-ui);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #cbd9ec;
+}
+.ut-major-hero .utv2-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0 0 18px;
+}
+.ut-major-hero .utv2-stats > div {
+  padding: 12px 14px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+}
+.ut-major-hero .utv2-stats dt {
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  font-size: 11px;
+}
+.ut-major-hero .utv2-stats dd {
+  margin-top: 3px;
+  font-size: 26px;
+  line-height: 28px;
+  color: #fff4d8;
+}
+
+/* Qualification Gauge */
+.ut-qualify-box {
+  margin-top: 18px;
+  padding: 18px 20px;
+  border-radius: 10px;
+  background: rgba(7, 12, 20, 0.72);
+  border: 1px solid rgba(245, 185, 66, 0.28);
+  display: grid;
+  gap: 10px;
+}
+.ut-qualify-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  font: 700 13px/18px var(--font-ui);
+}
+.ut-qualify-head strong {
+  color: #ffe39c;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-size: 12px;
+}
+.ut-qualify-head span {
+  color: var(--white);
+  font-variant-numeric: tabular-nums;
+}
+.ut-qualify-track {
+  height: 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  overflow: hidden;
+}
+.ut-qualify-track > span {
+  display: block;
+  height: 100%;
+  min-width: 6px;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #d98218, #ffd166);
+  box-shadow: 0 0 16px rgba(245, 185, 66, 0.45);
+}
+.ut-qualify-ticks {
+  display: flex;
+  justify-content: space-between;
+  font: 700 10px/12px var(--font-ui);
+  letter-spacing: 0.06em;
+  color: #8296b0;
+  font-variant-numeric: tabular-nums;
+}
+.ut-qualify-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 4px;
+}
+.ut-qualify-foot p {
+  margin: 0;
+  color: #b7c8de;
+  font: 500 13px/19px var(--font-ui);
+}
+.ut-major-cta {
+  background: linear-gradient(135deg, #ffd166, #e8961e) !important;
+  color: #140e04 !important;
+  border: 0 !important;
+  padding: 11px 20px !important;
+}
+.ut-major-cta:hover {
+  filter: brightness(1.07);
+}
+
+/* Tiered Prize Ladder & Games Panel */
+.ut-major-panel {
+  border-radius: 12px !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  background: linear-gradient(180deg, rgba(16, 23, 36, 0.92), rgba(10, 15, 24, 0.96)) !important;
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.28);
+}
+.ut-major-ladder {
+  display: grid;
+  gap: 10px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.ut-major-ladder li {
+  padding: 13px 15px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-left: 3px solid #6b7f99;
+  background: rgba(255, 255, 255, 0.03);
+}
+.ut-major-ladder li[data-tier="CHAMPIONS"] {
+  border-left-color: #ffd166;
+  background: linear-gradient(90deg, rgba(255, 209, 102, 0.11), rgba(255, 255, 255, 0.02));
+}
+.ut-major-ladder li[data-tier="LEGENDS"] {
+  border-left-color: #52a9ff;
+  background: linear-gradient(90deg, rgba(82, 169, 255, 0.1), rgba(255, 255, 255, 0.02));
+}
+.ut-major-ladder li[data-tier="CHALLENGER"] {
+  border-left-color: #b58cff;
+}
+.ut-major-ladder li[aria-current="step"] {
+  border-color: rgba(255, 209, 102, 0.55);
+  box-shadow: 0 0 0 1px rgba(255, 209, 102, 0.22);
+}
+.ut-tier-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.ut-tier-wins {
+  display: inline-grid;
+  place-items: center;
+  min-width: 34px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.09);
+  font: 800 11px/1 var(--font-ui);
+  color: #ffe08c;
+  font-variant-numeric: tabular-nums;
+}
+.ut-tier-status {
+  font: 700 11px/1 var(--font-ui);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #93a8c2;
+}
+.ut-major-ladder li p {
+  margin: 6px 0 0;
+  color: #b9c9de;
+  font: 500 13px/19px var(--font-ui);
+}
+
+/* Online Matchmaking Room Lobby */
+.utv2-room {
+  border-radius: 12px !important;
+  border: 1px solid rgba(82, 169, 255, 0.26) !important;
+  background:
+    radial-gradient(ellipse 70% 55% at 8% 0%, rgba(82, 169, 255, 0.16), transparent 65%),
+    linear-gradient(160deg, #111a29 0%, #0a101b 100%) !important;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.34);
+}
+.utv2-room .utv2-stats > div {
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  min-width: 110px;
+}
+.utv2-ranked-go {
+  border-radius: 8px !important;
+  padding: 12px 22px !important;
+  font-weight: 800 !important;
+  box-shadow: 0 10px 24px rgba(82, 169, 255, 0.28);
+}
+
+@media (max-width: 640px) {
+  .ut-major-hero { padding: 18px 16px !important; }
+  .ut-major-hero .utv2-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .ut-major-hero .utv2-stats dd { font-size: 20px; line-height: 22px; }
+}

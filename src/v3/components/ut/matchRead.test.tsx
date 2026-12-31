@@ -3,11 +3,12 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as U from "../../engine/ut/utEngine";
-import { formatPercent, LOCALES, setLocale } from "../../i18n";
+import { formatPercent, LOCALES, setLocale, t } from "../../i18n";
 import UT from "../UltimateTeamShell";
 import { ORDER } from "../motion/order";
 import { utHome } from "./adapters";
-import { doors } from "./pages";
+import { doors, utRoute } from "./pages";
+import { hasUtWsServer } from "../../engine/ut/onlineClient";
 
 /** Sexta, com o Weekend Major aberto. */
 const FRIDAY = Date.UTC(2026, 11, 25, 15);
@@ -50,9 +51,10 @@ describe("leitura antes da partida", () => {
   it("a chance escrita e o banco inteiro são os da engine, com o técnico de hoje marcado", async () => {
     await setLocale("pt-BR");
     const s = U.setCoach(weekend, "zews").state;
+    // Division Rivals e Weekend Major agora são fila Online PvP (sem leitura contra a casa); a Arena só existe com servidor WS.
     const rivals: [string, U.UtRival][] = [
-      ["major", U.weekendMajorFixture(s)!.rival], ["totw", U.battleRival(U.totwBattle(U.weekOf(FRIDAY)))], ["major/treino", U.practiceRival(s)!], ["arena/mesas", U.arenaTableRival(s, "MESA")],
-      ["online", U.rivalsFixture(s).rival],
+      ["totw", U.battleRival(U.totwBattle(U.weekOf(FRIDAY)))], ["major/treino", U.practiceRival(s)!],
+      ...(hasUtWsServer() ? ([["arena/mesas", U.arenaTableRival(s, "MESA")]] as [string, U.UtRival][]) : []),
     ];
     for (const [hash, rival] of rivals) {
       const html = page(s, hash);
@@ -63,6 +65,12 @@ describe("leitura antes da partida", () => {
       const { lead } = U.readSquad(rival.squad);
       if (lead) expect(html, hash).toContain(lead.nick);
     }
+    // Nos modos online a tela oferece a fila dedicada, e não a partida contra a casa.
+    const major = page(s, "major"), online = page(s, "online");
+    expect(major).toContain(t("ut.comp.weekendQueueBtn"));
+    expect(major).not.toMatch(/<button aria-pressed=/);
+    expect(online).toContain(t("ut.rv.rankedQueue"));
+    expect(online).not.toMatch(/contra a casa/i);
   });
 
   it("onde a tela é de lista, oferece só a troca de técnico que ajuda", async () => {
@@ -116,7 +124,10 @@ describe("leitura antes da partida", () => {
   it("endereço antigo abre a tela de hoje, e o movimento entre telas segue a ordem do menu", async () => {
     await setLocale("pt-BR");
     for (const [old, now] of MOVED) expect(page(weekend, old), old).toBe(page(weekend, now));
-    expect(ORDER.ut).toEqual(doors.flatMap((door) => door.pages.map(([id]) => id)));
+    // Sem servidor WS publicado a Arena fica oculta do menu; a ordem das demais telas continua a do menu.
+    const menu = doors.flatMap((door) => door.pages.map(([id]) => id));
+    expect(ORDER.ut.filter((id) => hasUtWsServer() || id !== "arena")).toEqual(menu);
+    if (!hasUtWsServer()) expect(utRoute("arena", "mesas")).toEqual(["hub", ""]);
     expect(doors.length).toBeLessThanOrEqual(6);
     for (const [hash] of PAGES) expect(page(weekend, hash).match(/aria-current="(?:page|true)"/g), hash).not.toBeNull();
   });

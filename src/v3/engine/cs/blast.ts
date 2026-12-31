@@ -2,6 +2,7 @@
 // da série NAVI x FURIA: no aberto mata até uns 26 m, a 33 tira perto de 40, e a parede no caminho deixa passar um quinto.
 import type { MapMeta } from '../../types.ts';
 import type { Bot, Sim, Stage } from './state.ts';
+import * as exact from '../exact.ts';
 
 /** Dano em cima dela, em quem tem colete, e o alcance da queda em metros. */
 const CORE = 500;
@@ -15,12 +16,12 @@ const CHARGE_M = 0.4;
 /** Abaixo disto ela só treme a tela. */
 const FAINT = 3;
 
-const falloff = (metres: number): number => CORE * Math.exp(-((metres / REACH_M) ** 2));
+const falloff = (metres: number): number => CORE * exact.exp(-(exact.pow(metres / REACH_M, 2)));
 
 /** Quanto a explosão tira deste jogador onde ele está. */
 export function blastDamage({ world: w }: Stage, bomb: { x: number; y: number; z: number }, b: Pick<Bot, 'x' | 'y' | 'z' | 'armor'>): number {
   const open = w.clear(bomb.x, bomb.y + CHARGE_M, bomb.z, b.x, b.y + CHEST_M, b.z);
-  const hurt = falloff(Math.hypot(b.x - bomb.x, b.y - bomb.y, b.z - bomb.z)) * (open ? 1 : COVERED) * (b.armor === 'none' ? BARE : 1);
+  const hurt = falloff(exact.hypot(b.x - bomb.x, b.y - bomb.y, b.z - bomb.z)) * (open ? 1 : COVERED) * (b.armor === 'none' ? BARE : 1);
   return hurt < FAINT ? 0 : Math.round(hurt);
 }
 
@@ -35,7 +36,7 @@ const clearOf = (b: Bot): number => (b.hp < WEAK_HP ? WEAK_M : CLEAR_M);
 export function refugeOf({ world: w }: Stage, s: Sim, meta: Pick<MapMeta, 'landmarks'>, b: Bot): { name: string; metres: number } | null {
   const { bomb } = s;
   if (!bomb) return null;
-  const from = (p: { x: number; y: number; z: number }) => Math.hypot(p.x - bomb.x, p.y - bomb.y, p.z - bomb.z);
+  const from = (p: { x: number; y: number; z: number }) => exact.hypot(p.x - bomb.x, p.y - bomb.y, p.z - bomb.z);
   const far = clearOf(b);
   if (from(b) >= far) return null;
   let best: { name: string; metres: number } | null = null;

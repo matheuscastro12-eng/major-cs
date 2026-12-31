@@ -45,7 +45,7 @@ export function CallsPanel({ view, side, keys, pledge, onCall, onBook, onKeys, o
   children?: ReactNode;
 }) {
   const { t } = useI18n();
-  const { shut, wait, options, lines, more, book } = view;
+  const { shut, wait, options, lines, more, book, direct } = view;
   if (book)
     return (
       <section className={"gotv-orders gotv-book " + side} aria-label={t("calls.book")}>
@@ -59,7 +59,7 @@ export function CallsPanel({ view, side, keys, pledge, onCall, onBook, onKeys, o
       </section>
     );
   return (
-    <section className={"gotv-orders " + side} aria-label={t("live.calls")} data-waiting={wait > 0 || undefined}>
+    <section className={"gotv-orders " + side} aria-label={t("live.calls")} data-waiting={wait > 0 || undefined} data-direct={direct.length > 0 || undefined}>
       {onClose && (
         <div className="gotv-orders-head">
           <span>{t("live.callsShort")}</span>
@@ -76,6 +76,12 @@ export function CallsPanel({ view, side, keys, pledge, onCall, onBook, onKeys, o
               {o.fact && <small>{t(o.fact.key, o.fact.params)}</small>}
             </span>
             {o.guns !== null && <b>${formatNumber(o.guns)}</b>}
+          </button>
+        ))}
+        {direct.map((o) => (
+          <button key={o.id} aria-keyshortcuts={o.key} aria-pressed={o.on} disabled={!o.ready} onClick={() => onCall(o.id)}>
+            <kbd aria-hidden="true">{o.key}</kbd>
+            <span>{glue(t(o.name.key, o.name.params))}</span>
           </button>
         ))}
         {more > 0 && (

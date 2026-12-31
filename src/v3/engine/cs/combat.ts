@@ -5,6 +5,7 @@ import { blastTag, bodyHit, climbAt, covered, damageOf, eyeHeight, GUNS, HEAD, h
 import { turn } from './ground.ts';
 import { between, gauss, lasting, roll, topSpeed } from './state.ts';
 import type { Bot, Report, Sim, Stage } from './state.ts';
+import * as exact from '../exact.ts';
 
 /** Números da mão e do olho com habilidade 85. Medidos no banco de duelo (ENGINE/tools/duel.ts) contra as demos. */
 export const HANDS_85 = {
@@ -42,12 +43,12 @@ export const HANDS_85 = {
 const ERROR_HALF = 26;
 const REACT_HALF = 70;
 
-const errorScale = (skill: number): number => 2 ** ((85 - skill) / ERROR_HALF);
-const reactScale = (skill: number): number => 2 ** ((85 - skill) / REACT_HALF);
+const errorScale = (skill: number): number => exact.pow(2, (85 - skill) / ERROR_HALF);
+const reactScale = (skill: number): number => exact.pow(2, (85 - skill) / REACT_HALF);
 
 /** Campo de visão: metade de 106°, e com a luneta. */
-const FOV = Math.cos(0.925);
-const SCOPE_FOV = Math.cos(0.42);
+const FOV = exact.cos(0.925);
+const SCOPE_FOV = exact.cos(0.42);
 /** Passo correndo é ouvido até aqui, em metros. */
 const STEP_HEARD = 26;
 const SHOT_HEARD = 62;
@@ -107,7 +108,7 @@ function partsOf(st: Stage, s: Sim, b: Bot, e: Bot, d: number): number {
 export function sense(st: Stage, s: Sim, b: Bot, dt: number): void {
   const w = st.world;
   const blind = s.t < b.blind;
-  const [fx, fz] = [Math.sin(b.yaw), Math.cos(b.yaw)];
+  const [fx, fz] = [exact.sin(b.yaw), exact.cos(b.yaw)];
   const edge = b.scoped ? SCOPE_FOV : FOV;
   const know = s.know[b.side];
   const base = HANDS_85.notice * reactScale(b.skill);
@@ -125,7 +126,7 @@ export function sense(st: Stage, s: Sim, b: Bot, dt: number): void {
       const front = d < 0.7 ? 1 : (dx * fx + dz * fz) / d;
       if (front > edge && (w.maySee(b.cell, e.cell) || d < 3)) parts = partsOf(st, s, b, e, d);
       if (parts) {
-        const off = Math.acos(Math.min(1, front));
+        const off = exact.acos(Math.min(1, front));
         const last = know[j];
         // Quem se espera ali é notado antes; no canto do olho, longe ou só com o ombro de fora, depois.
         const expected = last && s.t - last.t < 5 ? 0.6 : b.mode === 'hold' && off < 0.2 ? 0.75 : 1;
@@ -150,7 +151,7 @@ export function hear(s: Sim, b: Bot, e: Bot, blur: number): void {
   if (last && s.t - last.t < (last.seen ? 1.2 : 0.6)) return;
   // O erro sai da posição, sem gastar o sorteio da partida.
   const a = (e.x * 7.3 + e.z * 3.1 + s.t) % (2 * Math.PI);
-  s.know[b.side][e.i] = { x: e.x + Math.sin(a) * blur, y: e.y, z: e.z + Math.cos(a) * blur, cell: e.cell, t: s.t, seen: false };
+  s.know[b.side][e.i] = { x: e.x + exact.sin(a) * blur, y: e.y, z: e.z + exact.cos(a) * blur, cell: e.cell, t: s.t, seen: false };
 }
 
 /** Escolhe em quem atirar entre os que já reconheceu e ainda vê. */
@@ -162,7 +163,7 @@ export function pickFoe(s: Sim, b: Bot): void {
   for (const e of s.bots) {
     if (!b.vis[e.i] || b.notice[e.i] < 1 || !e.alive) continue;
     const [dx, dz] = [e.x - b.x, e.z - b.z];
-    const score = Math.abs(turn(Math.atan2(dx, dz) - b.yaw)) + Math.hypot(dx, dz) * 0.012
+    const score = Math.abs(turn(exact.atan2(dx, dz) - b.yaw)) + exact.hypot(dx, dz) * 0.012
       - (e.i === b.foe ? 0.4 : 0) - (e.i === b.hurtBy && s.t - b.hurtAt < 1 ? 0.35 : 0);
     if (score < least) [least, best] = [score, e.i];
   }
@@ -212,25 +213,25 @@ export function steer(s: Sim, b: Bot, dt: number): void {
     const d = Math.max(0.5, Math.sqrt(dx * dx + dz * dz));
     // Quanto o alvo cruza a tela, somando os dois movimentos.
     const cross = Math.abs((e.vx - b.vx) * dz - (e.vz - b.vz) * dx) / (d * d);
-    const fresh = Math.exp(-(s.t - b.since[e.i]) / HANDS_85.settle);
+    const fresh = exact.exp(-(s.t - b.since[e.i]) / HANDS_85.settle);
     const sigma = errorScale(b.skill) * (HANDS_85.error * (1 + HANDS_85.rough * fresh) + HANDS_85.track * Math.min(1.5, cross));
-    const keep = Math.exp(-dt / 0.14);
+    const keep = exact.exp(-dt / 0.14);
     const fuel = sigma * Math.sqrt(1 - keep * keep);
     b.errYaw = b.errYaw * keep + fuel * gauss(s);
     b.errPitch = b.errPitch * keep + fuel * 0.8 * gauss(s);
-    yaw = Math.atan2(dx, dz) + b.errYaw;
-    pitch = Math.atan2(e.y + (e.alive ? aimHeight(b, e) : FALLEN) - eye, d) + b.errPitch;
+    yaw = exact.atan2(dx, dz) + b.errYaw;
+    pitch = exact.atan2(e.y + (e.alive ? aimHeight(b, e) : FALLEN) - eye, d) + b.errPitch;
     snap = HANDS_85.snap / reactScale(b.skill);
   } else {
     const [dx, dz] = [b.lookX - b.x, b.lookZ - b.z];
-    yaw = Math.atan2(dx, dz);
-    pitch = Math.atan2(b.lookY - eye, Math.max(1.5, Math.hypot(dx, dz)));
+    yaw = exact.atan2(dx, dz);
+    pitch = exact.atan2(b.lookY - eye, Math.max(1.5, exact.hypot(dx, dz)));
     b.errYaw *= 0.9;
     b.errPitch *= 0.9;
     if (b.mode === 'toss') snap = 16;
   }
   // Mola criticamente amortecida, resolvida exata: chega sem balançar.
-  const decay = Math.exp(-snap * dt);
+  const decay = exact.exp(-snap * dt);
   const x = turn(b.yaw - yaw);
   const kx = (b.yawRate + snap * x) * dt;
   b.yaw = turn(yaw + (x + kx) * decay);
@@ -292,13 +293,13 @@ export const hurry = (s: Sim, b: Bot): number => (b.foe < 0 || !b.vis[b.foe] ? 0
 /** Aperta o gatilho se a mira está em cima e a arma deixa. Cada tiro leva a própria hora dentro do passo. */
 export function trigger(s: Sim, b: Bot, dt: number, out: Shot[]): void {
   const gun = GUNS[b.gun];
-  if (b.heat > 1e-5) b.heat *= 10 ** (-dt / gun.recover);
+  if (b.heat > 1e-5) b.heat *= exact.pow(10, -dt / gun.recover);
   if (b.shots && s.t - (b.nextShot - gun.cycle) > 0.28 + (gun.kind === 'pistol' ? 0.1 : 0)) b.shots = 0;
   if ((s.over && b.spill <= 0) || b.mode === 'toss' || b.mode === 'bomb' || b.hand !== 'gun' || b.reloading || s.t < b.ready || b.ammo <= 0 || s.t < b.blind) return;
   if (b.foe < 0) {
     // Às cegas: na fumaça, ou na quina em que ele acabou de sumir. Basta estar parado e apontado para lá.
-    if (!b.blindfire || Math.hypot(b.vx, b.vz) > gun.top * 0.33 || b.hop) return;
-    if (Math.abs(turn(b.yaw - Math.atan2(b.lookX - b.x, b.lookZ - b.z))) < 0.05) b.blindfire -= fire(s, b, dt, out, b.blindfire);
+    if (!b.blindfire || exact.hypot(b.vx, b.vz) > gun.top * 0.33 || b.hop) return;
+    if (Math.abs(turn(b.yaw - exact.atan2(b.lookX - b.x, b.lookZ - b.z))) < 0.05) b.blindfire -= fire(s, b, dt, out, b.blindfire);
     return;
   }
   const e = s.bots[b.foe];
@@ -309,16 +310,16 @@ export function trigger(s: Sim, b: Bot, dt: number, out: Shot[]): void {
   if (s.t < b.until || !b.burst) return;
   if (!b.vis[e.i] && s.t - b.foeSeen > 0.18) return;
   const [dx, dz] = [e.x - b.x, e.z - b.z];
-  const d = Math.max(0.5, Math.hypot(dx, dz));
-  const speed = Math.hypot(b.vx, b.vz);
+  const d = Math.max(0.5, exact.hypot(dx, dz));
+  const speed = exact.hypot(b.vx, b.vz);
   const pace = speed / gun.top;
   // Rifle e AWP esperam o freio; pistola e submetralhadora atiram andando.
   const limit = gun.kind === 'rifle' ? (b.shots ? 1 : b.haste) : gun.kind === 'sniper' ? (d < 5 ? 0.6 : 0.3) : gun.kind === 'pistol' ? (d < 12 ? 1 : 0.62) : 1;
   if (pace > limit || b.hop) return;
   if (gun.scope && !b.scoped && d > 6) return;
-  const offYaw = turn(b.yaw - Math.atan2(dx, dz));
-  const offPitch = b.pitch + b.comp - Math.atan2(e.y + aimHeight(b, e) - b.y - eyeHeight(b.low), d);
-  const off = Math.hypot(offYaw, offPitch);
+  const offYaw = turn(b.yaw - exact.atan2(dx, dz));
+  const offPitch = b.pitch + b.comp - exact.atan2(e.y + aimHeight(b, e) - b.y - eyeHeight(b.low), d);
+  const off = exact.hypot(offYaw, offPitch);
   // No primeiro tiro ele espera a mira assentar; no meio da rajada segue atirando.
   const base = b.shots ? 0.5 : gun.kind === 'rifle' ? b.early : gun.kind === 'sniper' ? 0.13 : d > 14 ? 0.15 : 0.21;
   const size = Math.max(base, Math.min(HURRY_MOST_M, base + hurry(s, b) * HURRY_M * (gun.kind === 'sniper' ? 0.4 : 1)));
@@ -330,7 +331,7 @@ export function trigger(s: Sim, b: Bot, dt: number, out: Shot[]): void {
 /** Solta os tiros que cabem neste passo, até `most`. O primeiro sai em algum ponto dele; os outros, na cadência da arma. */
 function fire(s: Sim, b: Bot, dt: number, out: Shot[], most: number): number {
   const gun = GUNS[b.gun];
-  const speed = Math.hypot(b.vx, b.vz);
+  const speed = exact.hypot(b.vx, b.vz);
   let left = most;
   let at = Math.max(b.nextShot, s.t - (b.shots ? dt : dt * roll(s)));
   while (at < s.t && b.ammo > 0 && left > 0) {
@@ -340,8 +341,8 @@ function fire(s: Sim, b: Bot, dt: number, out: Shot[], most: number): number {
     if (b.shots > 2) b.drift += gauss(s) * HANDS_85.stray * gun.climb * errorScale(b.skill);
     out.push({
       t: at, by: b.i,
-      yaw: b.yaw + b.drift + Math.cos(around) * cone,
-      pitch: b.pitch + climbAt(gun, b.shots) + Math.sin(around) * cone,
+      yaw: b.yaw + b.drift + exact.cos(around) * cone,
+      pitch: b.pitch + climbAt(gun, b.shots) + exact.sin(around) * cone,
     });
     b.heat += gun.kick * HANDS_85.grip;
     b.shots++;
@@ -361,8 +362,8 @@ export function resolve(st: Stage, s: Sim, shots: Shot[], report: Report): void 
     if (!b.alive) continue;
     const gun = GUNS[b.gun];
     const [ox, oy, oz] = [b.x, b.y + eyeHeight(b.low), b.z];
-    const flat = Math.cos(shot.pitch);
-    const [dx, dy, dz] = [Math.sin(shot.yaw) * flat, Math.sin(shot.pitch), Math.cos(shot.yaw) * flat];
+    const flat = exact.cos(shot.pitch);
+    const [dx, dy, dz] = [exact.sin(shot.yaw) * flat, exact.sin(shot.pitch), exact.cos(shot.yaw) * flat];
     let far = 110;
     let hit: Bot | null = null;
     let part = -1;
@@ -384,7 +385,7 @@ export function resolve(st: Stage, s: Sim, shots: Shot[], report: Report): void 
       });
     }
     report.shot(b.i, wall ? b.foe : hit!.i);
-    for (const e of s.bots) if (e.alive && e.side !== b.side && Math.hypot(e.x - b.x, e.z - b.z) < SHOT_HEARD) hear(s, e, b, 1.5);
+    for (const e of s.bots) if (e.alive && e.side !== b.side && exact.hypot(e.x - b.x, e.z - b.z) < SHOT_HEARD) hear(s, e, b, 1.5);
     if (raw) hurt(s, hit!, b, raw, part, dx, dz, report);
     if (raw && !hit!.alive && hit!.i === b.foe && gun.kind !== 'sniper') b.spill = roll(s) < 0.12 ? 0 : Math.min(b.ammo, Math.max(1, Math.round(lasting(s, gun.kind === 'pistol' ? 1 : SPILL, SPILL_SPREAD))));
   }

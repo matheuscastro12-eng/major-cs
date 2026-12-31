@@ -5,6 +5,8 @@ import type { CSSProperties, ReactNode, Ref } from "react";
 import * as H from "../../engine/ut/home";
 import { battlesMode } from "../../engine/ut/modes";
 import * as U from "../../engine/ut/utEngine";
+import { syncUtClubCompleteSbc, syncUtClubOpenPack, syncUtClubStartCardEvo, type ServerClubSnapshot } from "../../engine/ut/clubSync";
+import { claimDueAuthoritative, runAuthoritativeAction } from "./serverAction";
 import { td, tk, useI18n } from "../../i18n";
 import type { TranslationKey } from "../../i18n";
 import type { PlayerRole } from "../../types";
@@ -14,6 +16,7 @@ import { arrive } from "../motion/screen";
 import Portrait from "../PlayerJerseyPortrait";
 import { mapName, num, pct, photoFirst, roleName, ROLES, signed, type Run } from "./adapters";
 import { PlayButton } from "./CompetitivePanel";
+import DebutTrail from "./DebutTrail";
 import Foil from "./Foil";
 import Fresh, { FRESH_MS } from "./Fresh";
 import { lastVisit, noteVisit } from "./lastVisit";
@@ -23,7 +26,7 @@ import { useNow } from "./useNow";
 import { useReadyDme } from "./useReadyDme";
 import "./casa.css";
 
-type Club = { s: U.UtState; run: Run; now: number };
+type Club = { s: U.UtState; run: Run; now: number; onSync?: (club: ServerClubSnapshot) => void };
 
 // ─── Objetos do palco ────────────────────────────────────────────────────────
 
@@ -258,7 +261,7 @@ const near = (coins: number) => num(Math.round(coins / 100) * 100);
 
 function useScene(step: H.UtStep, club: Club): Scene {
   const { t } = useI18n(),
-    { s, run, now } = club;
+    { s, run, now, onSync } = club;
   if (step.kind === "LIVE") {
     const m = s.liveMatch!;
     return {
@@ -288,7 +291,7 @@ function useScene(step: H.UtStep, club: Club): Scene {
       art: "/art/mode-ut.webp",
       where: t(DUE_WHERE[step.due.id]),
       children: <p>{t("ut.casa.due.why")}</p>,
-      act: <button className="action" onClick={() => run(H.claimDue(s, step.due))}>{t("ut.casa.due.take")}</button>,
+      act: <button className="action" onClick={() => void claimDueAuthoritative(s, run, onSync, step.due)}>{t("ut.casa.due.take")}</button>,
       thing: <Loot rewards={step.due.rewards} />,
     };
   if (step.kind === "PACK") {
@@ -312,7 +315,7 @@ function useScene(step: H.UtStep, club: Club): Scene {
           </dl>
         </>
       ),
-      act: <button className="action" onClick={() => run(U.openStorePack(s, pack.id), pack.name)}>{t("ut.abrirNoEstoque", { unopenedPacks: step.total })}</button>,
+      act: <button className="action" onClick={() => void runAuthoritativeAction(s, run, onSync, { local: () => U.openStorePack(s, pack.id), server: () => syncUtClubOpenPack(pack.id), revealTitle: pack.name })}>{t("ut.abrirNoEstoque", { unopenedPacks: step.total })}</button>,
       thing: <Sachet pack={pack} />,
     };
   }
@@ -365,7 +368,7 @@ function useScene(step: H.UtStep, club: Club): Scene {
           <p>{back ? t("ut.casa.star.back", { gives: near(gives), coins: num(back) }) : t("ut.casa.star.gives", { gives: near(gives) })}</p>
         </>
       ),
-      act: <Sure label={t("ut.casa.dme.go")} sure={t("ut.casa.dme.sure")} onSure={() => run(H.deliverDme(s, star), challenge)} />,
+      act: <Sure label={t("ut.casa.dme.go")} sure={t("ut.casa.dme.sure")} onSure={() => void runAuthoritativeAction(s, run, onSync, { local: () => H.deliverDme(s, star), server: () => syncUtClubCompleteSbc(star.challengeId, star.ids), revealTitle: challenge })} />,
       thing: (
         <Deal s={s} ids={star.ids} star>
           <Prize star={star} />
@@ -387,7 +390,7 @@ function useScene(step: H.UtStep, club: Club): Scene {
         </>
       ),
       act: (
-        <button className="action" onClick={() => run(U.startCardEvolution(s, card.id, trackId))}>
+        <button className="action" onClick={() => void runAuthoritativeAction(s, run, onSync, { local: () => U.startCardEvolution(s, card.id, trackId), server: () => syncUtClubStartCardEvo(card.id, trackId) })}>
           {cost ? t("ut.evo.startCoins", { n: num(cost) }) : t("ut.evo.startTicket")}
         </button>
       ),
@@ -411,7 +414,7 @@ function useScene(step: H.UtStep, club: Club): Scene {
           <p>{t("ut.sbc.consumed")}</p>
         </>
       ),
-      act: <Sure label={t("ut.casa.dme.go")} sure={t("ut.casa.dme.sure")} onSure={() => run(H.deliverDme(s, step.dme))} />,
+      act: <Sure label={t("ut.casa.dme.go")} sure={t("ut.casa.dme.sure")} onSure={() => void runAuthoritativeAction(s, run, onSync, { local: () => H.deliverDme(s, step.dme), server: () => syncUtClubCompleteSbc(step.dme.challengeId, step.dme.ids) })} />,
       thing: (
         <Deal s={s} ids={ids}>
           <Loot rewards={[reward]} />
@@ -440,7 +443,7 @@ function useScene(step: H.UtStep, club: Club): Scene {
           <Reading chance={U.draftForecast(d, U.draftRivals(s), now).chances[d.results.length]} map={next.mapId} coachId={d.coachId} rival={next.rival} />
         </>
       ),
-      act: <PlayButton s={s} run={run} create={() => U.createDraftMatch(s)} />,
+      act: <a className="action" href="#ut/draft">{t("ut.mode.enterOnline")}</a>,
       thing: <Lineup label={next.rival.name} five={next.rival.squad} color={next.rival.color} />,
     };
   }
@@ -448,7 +451,9 @@ function useScene(step: H.UtStep, club: Club): Scene {
     const at = U.enterWeekend(s, now),
       { rival } = U.weekendMajorFixture(at, now)!,
       next = U.WEEKEND_MAJOR_TIERS.find((x) => x.minWins > step.wins && x.minWins - step.wins <= step.left),
-      { read, act, thing } = matchScene({ s: at, run, now }, rival, (map) => U.createWeekendMajorMatch(at, undefined, map));
+      { read, thing } = matchScene({ s: at, run, now }, rival, (map) => U.createWeekendMajorMatch(at, undefined, map)),
+      // Weekend Major é online: a Casa leva para a fila, não abre partida contra a casa.
+      act = <a className="action" href="#ut/major">{t("ut.mode.enterOnline")}</a>;
     return {
       art: "/art/arena/austin.webp",
       where: <Phrase text={t("ut.clock.closes")} parts={{ time: <Countdown to={step.closesAt} /> }} />,
@@ -484,7 +489,9 @@ function useScene(step: H.UtStep, club: Club): Scene {
   }
   const ladder = U.rivalsLadder(s, now),
     { rival } = U.rivalsFixture(s, now),
-    { read, act, thing } = matchScene(club, rival, (map) => U.createRivalsMatch(s, undefined, map)),
+    { read, thing } = matchScene(club, rival, (map) => U.createRivalsMatch(s, undefined, map)),
+    // Division Rivals é online: a Casa leva para a fila ranqueada, não abre partida contra a casa.
+    act = <a className="action" href="#ut/online">{t("ut.mode.enterOnline")}</a>,
     double = ladder.streak.bonusActive,
     points = U.RIVALS_HOUSE_POINTS * (double ? U.RIVALS_STREAK_MULTIPLIER : 1);
   return {
@@ -578,8 +585,8 @@ function Week({ s, now }: Pick<Club, "s" | "now">) {
             )}
           </small>
         </a>
-        <a href="#ut/passe">
-          <b>{t("ut.pass.missions")}</b>
+        <a href="#ut/objetivos">
+          <b>{t("ut.objectives.tab")}</b>
           <span className="uth-missions">
             {missions.map((m) => (
               <span key={m.id} data-done={m.done || undefined}>
@@ -668,7 +675,7 @@ function News({ s, news }: { s: U.UtState; news: H.UtNews[] }) {
 /** A lenda abre o palco uma vez enquanto o jogo está aberto. Quem seguiu em frente a encontra como a próxima da fila. */
 let offered = "";
 
-export default function Casa({ s, run }: { s: U.UtState; run: Run }) {
+export default function Casa({ s, run, onSync }: { s: U.UtState; run: Run; onSync?: (snap: ServerClubSnapshot) => void }) {
   const { t } = useI18n(),
     now = useNow(60_000),
     seen = lastVisit(s.seed),
@@ -701,6 +708,7 @@ export default function Casa({ s, run }: { s: U.UtState; run: Run }) {
   }, [key]);
   return (
     <div className="uth">
+      <DebutTrail s={s} run={run} onSync={onSync} />
       <Stage ref={stage} step={step} title={titleOf(step)} s={s} run={run} now={now} />
       {others.length > 0 && (
         <Fresh key={key} className="uth-next">

@@ -18,6 +18,7 @@ import { reaches } from './nades.ts';
 import { tickSim } from './sim.ts';
 import { between, createSim, DOOR_POST, KEPT, quiet, roll, TICK } from './state.ts';
 import type { Ask, Bot, Report, Sim, Stage, Toss } from './state.ts';
+import * as exact from '../exact.ts';
 
 /** Passo da partida com a engine: três passos dela. */
 export const ENGINE_STEP = 0.1;
@@ -98,7 +99,7 @@ export function openRound(m: LiveMatchState, st: Stage, seed: number, tapper: (u
     });
     return {
       side: u.side, skill: u.skill, tapper: tapper(u), gun: u.weapon, armor: u.armor, hp: u.hp, nades, ripe, cell,
-      yaw: Math.atan2(w.cellX(ahead) - w.cellX(cell), w.cellZ(ahead) - w.cellZ(cell)),
+      yaw: exact.atan2(w.cellX(ahead) - w.cellX(cell), w.cellZ(ahead) - w.cellZ(cell)),
     };
   }), st.record ? newLog(m, st) : null);
   m.units.forEach((u, i) => {
@@ -172,8 +173,8 @@ function fall(s: Sim, b: Bot, blown: boolean): void {
   dropC4(s, b);
   // Na explosão o corpo é jogado para longe dela.
   const { bomb } = s;
-  const away = blown && bomb ? Math.atan2(b.x - bomb.x, b.z - bomb.z) : b.yaw;
-  note(s, { k: 'kill', t: s.t, by: -1, to: b.i, gun: b.gun, headshot: false, dx: Math.sin(away), dz: Math.cos(away) });
+  const away = blown && bomb ? exact.atan2(b.x - bomb.x, b.z - bomb.z) : b.yaw;
+  note(s, { k: 'kill', t: s.t, by: -1, to: b.i, gun: b.gun, headshot: false, dx: exact.sin(away), dz: exact.cos(away) });
 }
 
 // ─── Ordens ──────────────────────────────────────────────────────────────────
@@ -288,7 +289,7 @@ function company(m: LiveMatchState, s: Sim, st: Stage, u: LiveUnit, b: Bot, hook
   if (b.side !== 'TR' || m.c4State !== 'carried' || b.mode === 'toss' || m.roundClockSec < LATE_SEC || guideNow(m, u) || u.fleeing !== undefined || !hooks.packs(u)) return null;
   const mates = s.bots.filter((o) => o !== b && o.alive && o.side === 'TR');
   if (!mates.length) return null;
-  const near = Math.min(...mates.map((o) => Math.hypot(o.x - b.x, o.z - b.z)));
+  const near = Math.min(...mates.map((o) => exact.hypot(o.x - b.x, o.z - b.z)));
   const on = s.t < (b.joining ?? 0);
   if (near < (on ? JOINED_M : LONE_M)) { b.joining = 0; return null; }
   const w = st.world;
@@ -318,7 +319,7 @@ function alone(m: LiveMatchState, s: Sim, st: Stage, b: Bot): boolean {
   if (far < INSIDE_M || far > OUTSIDE_M) return false;
   const inside = (side: Side) => s.bots.filter((o) => o.alive && o.side === side && w.distance(field, o.cell) < INSIDE_M).length;
   if (inside('CT') > 0 || inside('TR') < 2) return false;
-  return !s.bots.some((o) => o !== b && o.alive && o.side === 'CT' && Math.hypot(o.x - b.x, o.z - b.z) < 12);
+  return !s.bots.some((o) => o !== b && o.alive && o.side === 'CT' && exact.hypot(o.x - b.x, o.z - b.z) < 12);
 }
 
 function send(s: Sim, b: Bot, post: string, mark: number, goal: number): void {
@@ -435,7 +436,7 @@ const toss = (s: Sim, kind: UtilityId, x: number, y: number, z: number, seconds:
 
 /** Esta porta já tem fumaça: no chão, no ar ou na mão de alguém deste lado. */
 const isShut = (s: Sim, side: Side, x: number, z: number): boolean => {
-  const near = (px: number, pz: number) => Math.hypot(px - x, pz - z) < 5;
+  const near = (px: number, pz: number) => exact.hypot(px - x, pz - z) < 5;
   return s.smokes.some((c) => near(c.x, c.z)) || s.nades.some((n) => n.kind === 'smoke' && near(n.tx, n.tz))
     || s.bots.some(({ alive, side: own, toss: t }) => alive && own === side && t?.kind === 'smoke' && near(t.pro?.px ?? t.x, t.pro?.pz ?? t.z));
 };
@@ -500,7 +501,7 @@ function hand(s: Sim, st: Stage): void {
     const to = kind === 'smoke' && !pro ? st.ground.door(side, landmark, (d) => isShut(s, side, d.x, d.z)) : w.at(w.anchor(landmark));
     if (!to) return [];
     const from = pro ?? to;
-    const far = (b: Bot) => Math.hypot(b.x - from.x, b.z - from.z);
+    const far = (b: Bot) => exact.hypot(b.x - from.x, b.z - from.z);
     // O dono que ficou longe demais do lugar passa a vez a quem está perto dele com a mesma granada.
     const first = owner && !(pro && walk(owner, pro) > LEAVE_M) ? owner : null;
     const free = s.bots.filter((b) => b.alive && b.side === side && !b.toss && b.nades.includes(kind) && (b === owner || !isKept(s, b, kind)))
@@ -573,7 +574,7 @@ function lineUp(m: LiveMatchState, s: Sim, st: Stage, u: LiveUnit, b: Bot): bool
   for (const k of s.book[b.side]) {
     const p = all[k];
     if (p.after !== planted || !b.nades.includes(p.kind) || isKept(s, b, p.kind)) continue;
-    const way = Math.hypot(p.x - b.x, p.z - b.z) * WINDING;
+    const way = exact.hypot(p.x - b.x, p.z - b.z) * WINDING;
     const at = s.t + way / RUN_THERE;
     const slack = p.from * 0.06;
     if (!planted && (at < p.from - SOONER - slack || at > p.until + LATER_ON + slack)) continue;
@@ -613,7 +614,7 @@ const ENTRY_M = 34;
 /** O time sabe de alguém vivo por ali. */
 const heardAt = (s: Sim, side: Side, x: number, z: number): boolean => s.bots.some((e) => {
   const k = s.know[side][e.i];
-  return !!k && e.alive && e.side !== side && s.t - k.t < NEWS_SEC && Math.hypot(k.x - x, k.z - z) < NEWS_M;
+  return !!k && e.alive && e.side !== side && s.t - k.t < NEWS_SEC && exact.hypot(k.x - x, k.z - z) < NEWS_M;
 });
 
 /** O ponto já é do time: tem um companheiro em cima dele, ou alguém olhando para ele sem ver ninguém. */
@@ -621,9 +622,9 @@ function cleared(st: Stage, s: Sim, side: Side, x: number, y: number, z: number)
   return s.bots.some((o) => {
     if (!o.alive || o.side !== side) return false;
     const [dx, dz] = [x - o.x, z - o.z];
-    const d = Math.hypot(dx, dz);
+    const d = exact.hypot(dx, dz);
     if (d < OURS_M && Math.abs(y - o.y) < 2.5) return true;
-    return d < CLEARED_M && s.t >= o.blind && dx * Math.sin(o.yaw) + dz * Math.cos(o.yaw) > d * 0.8 && st.world.clear(o.x, o.y + 1.6, o.z, x, y + 1.2, z);
+    return d < CLEARED_M && s.t >= o.blind && dx * exact.sin(o.yaw) + dz * exact.cos(o.yaw) > d * 0.8 && st.world.clear(o.x, o.y + 1.6, o.z, x, y + 1.2, z);
   });
 }
 
@@ -637,17 +638,17 @@ function utility(m: LiveMatchState, s: Sim, st: Stage, u: LiveUnit, b: Bot): voi
   const w = st.world;
   const execute = m.roundPhase === 'execute';
   const go = (kind: UtilityId, x: number, y: number, z: number, seconds = 4): boolean => {
-    const d = Math.hypot(x - b.x, z - b.z);
+    const d = exact.hypot(x - b.x, z - b.z);
     if (!b.nades.includes(kind) || isKept(s, b, kind) || d < 7.5 || d > 38) return false;
     if (kind === 'smoke' && isShut(s, b.side, x, z)) return false;
-    if (kind === 'molotov' && s.fires.some((c) => Math.hypot(c.x - x, c.z - z) < 5)) return false;
+    if (kind === 'molotov' && s.fires.some((c) => exact.hypot(c.x - x, c.z - z) < 5)) return false;
     b.toss = toss(s, kind, x, y, z, seconds);
     return true;
   };
   // Sabe onde alguém está e não o vê: tira ele de lá.
   for (const e of s.bots) {
     const k = s.know[b.side][e.i];
-    if (!k || e.side === b.side || !e.alive || s.t - k.t > 3.5 || b.vis[e.i] || Math.hypot(k.x - b.x, k.z - b.z) > 34) continue;
+    if (!k || e.side === b.side || !e.alive || s.t - k.t > 3.5 || b.vis[e.i] || exact.hypot(k.x - b.x, k.z - b.z) > 34) continue;
     const r = roll(s);
     if (r < 0.14 && go('flash', k.x, k.y + 1.5, k.z)) return;
     if (r < 0.32 && go('he', k.x, k.y, k.z)) return;
@@ -672,7 +673,7 @@ function utility(m: LiveMatchState, s: Sim, st: Stage, u: LiveUnit, b: Bot): voi
   if (kind === 'smoke') {
     // Fumaça fecha porta e janela: o TR, as do bomb em que vai entrar; o CT, as que a posição dele vigia.
     const near = u.side === 'CT' ? b.watch : [w.at(w.anchor(destination(u)))];
-    const doors = st.ground.doors(u.side).filter((p) => s.t > p.from - SOONER && s.t < p.until + LATE_DOOR_SEC && !isShut(s, u.side, p.x, p.z) && near.some((q) => Math.hypot(p.x - q.x, p.z - q.z) < (u.side === 'CT' ? DOOR_WATCH_M : DOOR_SITE_M)));
+    const doors = st.ground.doors(u.side).filter((p) => s.t > p.from - SOONER && s.t < p.until + LATE_DOOR_SEC && !isShut(s, u.side, p.x, p.z) && near.some((q) => exact.hypot(p.x - q.x, p.z - q.z) < (u.side === 'CT' ? DOOR_WATCH_M : DOOR_SITE_M)));
     // Só vale a que ele alcança de onde está.
     while (doors.length) {
       const [p] = doors.splice(weightedIndex(() => roll(s), doors.map((q) => q.weight)), 1);
@@ -683,7 +684,7 @@ function utility(m: LiveMatchState, s: Sim, st: Stage, u: LiveUnit, b: Bot): voi
   if (u.side === 'CT') {
     // Fecha por onde eles vêm: o ponto que a posição dele vigia.
     // Sem notícia de ninguém ali ele guarda: a execução no outro bomb não é motivo para gastar tudo num corredor vazio.
-    const points = b.watch.filter((p) => { const d = Math.hypot(p.x - b.x, p.z - b.z); return d > 8 && d < 36 && heardAt(s, 'CT', p.x, p.z); });
+    const points = b.watch.filter((p) => { const d = exact.hypot(p.x - b.x, p.z - b.z); return d > 8 && d < 36 && heardAt(s, 'CT', p.x, p.z); });
     if (!points.length) return;
     const p = points[weightedIndex(() => roll(s), points.map((q) => q.weight))];
     go(kind, p.x, p.y - 1.62 + (kind === 'flash' ? 1.8 : 0), p.z, 6);
@@ -693,7 +694,7 @@ function utility(m: LiveMatchState, s: Sim, st: Stage, u: LiveUnit, b: Bot): voi
   if (w.distance(w.field(w.anchor(destination(u))), b.cell) > ENTRY_M) return;
   // Com alguém do time já lá dentro, só interessa o canto em que ainda se sabe de gente. A HE, sempre: sem ninguém ali ela não faz nada.
   const inside = kind === 'he' || s.bots.some((o) => o.alive && o.side === 'TR' && w.distance(w.field(w.anchor(destination(u))), o.cell) < OURS_M * 2);
-  const corners = st.ground.posts(destination(u), 'CT').filter((p) => { const d = Math.hypot(p.x - b.x, p.z - b.z); return d > 8 && d < 34 && !w.maySee(b.cell, p.cell) && (inside ? heardAt(s, 'TR', p.x, p.z) : !cleared(st, s, 'TR', p.x, p.y - 1.62, p.z)); });
+  const corners = st.ground.posts(destination(u), 'CT').filter((p) => { const d = exact.hypot(p.x - b.x, p.z - b.z); return d > 8 && d < 34 && !w.maySee(b.cell, p.cell) && (inside ? heardAt(s, 'TR', p.x, p.z) : !cleared(st, s, 'TR', p.x, p.y - 1.62, p.z)); });
   if (!corners.length) return;
   const p = corners[weightedIndex(() => roll(s), corners.map((q) => q.weight * (heardAt(s, 'TR', q.x, q.z) ? 4 : 1)))];
   go(kind, p.x, p.y - 1.62 + (kind === 'flash' ? 2.2 : 0), p.z, 5);
@@ -714,7 +715,7 @@ function writeBack(m: LiveMatchState, s: Sim, st: Stage, hooks: MatchHooks): voi
     u.siteM = { A: w.distance(siteA, b.cell), B: w.distance(siteB, b.cell) };
     u.utilities = [...b.nades];
     if (!b.alive) return;
-    if (s.bomb && !s.bomb.planted && b.side === 'TR' && !s.over && Math.hypot(b.x - s.bomb.x, b.z - s.bomb.z) < 1.1 && Math.abs(b.y - s.bomb.y) < 1.5) {
+    if (s.bomb && !s.bomb.planted && b.side === 'TR' && !s.over && exact.hypot(b.x - s.bomb.x, b.z - s.bomb.z) < 1.1 && Math.abs(b.y - s.bomb.y) < 1.5) {
       s.bomb = null;
       b.c4 = u.hasC4 = true;
       b.post = '';
@@ -815,7 +816,7 @@ export const postedAt = (s: Sim, i: number, landmark: string): boolean => s.bots
 /** A C4 sai da mão para o chão do bomb. */
 export function plantAt(s: Sim, i: number): void {
   const b = s.bots[i];
-  s.bomb = { x: b.x + Math.sin(b.yaw) * 0.45, y: b.y, z: b.z + Math.cos(b.yaw) * 0.45, cell: b.cell, planted: true };
+  s.bomb = { x: b.x + exact.sin(b.yaw) * 0.45, y: b.y, z: b.z + exact.cos(b.yaw) * 0.45, cell: b.cell, planted: true };
   b.c4 = false;
   b.task = 'hold';
   b.post = '';
@@ -842,7 +843,7 @@ export function facesDanger(st: Stage, s: Sim, i: number): boolean {
   const w = st.world;
   const b = s.bots[i];
   const [dx, dz] = [b.stepX - b.x, b.stepZ - b.z];
-  const d = Math.hypot(dx, dz);
+  const d = exact.hypot(dx, dz);
   if (d < 0.2 || b.hop) return false;
   const c = w.below(b.x + (dx / d) * 1.7, b.z + (dz / d) * 1.7, b.y, 0.8);
   if (c < 0) return false;

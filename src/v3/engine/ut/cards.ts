@@ -104,7 +104,7 @@ export const UT_CARD_CATALOG: UtCardTemplate[] = [
 const byTemplate = new Map(UT_CARD_CATALOG.map((t) => [t.templateId, t]));
 
 /** Dentro da raridade, quanto maior o overall, mais difícil. */
-const pullWeight = (t: UtCardTemplate) => 1.09 ** (80 - t.overall);
+const pullWeight = (t: UtCardTemplate) => 1.22 ** (80 - t.overall);
 /** O máximo que um sorteio dá de carta de clube fora dos 50 principais. Elas são dois terços das BASE: sem limite, mais clube no jogo seria pack pior. */
 const CIRCUIT_SHARE = 0.15;
 
@@ -203,9 +203,12 @@ export const getUtTemplate = (templateId: string) => lookUp(templateId) ?? stand
 const RARITY_VALUE: Record<UtRarity, number> = { BASE: 1, DESTAQUE: 1.5, 'MVP EVENTO': 2.3, 'MAJOR FOIL': 3.6, LENDA: 4.6 };
 const roundCoins = (v: number) => Math.round(v / 50) * 50;
 
+/** Daqui para cima cada ponto de overall encarece mais: é o que mantém o quinteto de elite como meta de semanas, e não do primeiro dia. */
+const STAR_OVERALL = 82;
+
 /** Preço de referência no leilão. */
 export const utMarketValue = (card: Pick<UtCardTemplate, 'overall' | 'rarity'>) =>
-  Math.max(200, roundCoins(600 * 1.13 ** (card.overall - 70) * RARITY_VALUE[card.rarity]));
+  Math.max(200, roundCoins(600 * 1.13 ** (Math.min(card.overall, STAR_OVERALL) - 70) * 1.21 ** Math.max(0, card.overall - STAR_OVERALL) * RARITY_VALUE[card.rarity]));
 
 const ID_SEPARATOR = '~';
 

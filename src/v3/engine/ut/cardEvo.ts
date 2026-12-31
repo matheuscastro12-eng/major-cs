@@ -1,5 +1,5 @@
 // EVO: trilhas para cartas comuns. Objetivos de partida sobem overall e liberam PlayStyles.
-// O ganho fica na cópia do clube e vale contra a casa. Online o servidor reconstrói a carta pelo catálogo, sem o ganho.
+// O ganho fica na cópia do clube e, no online, o servidor reconstrói a carta pelo catálogo aplicando as etapas gravadas na conta.
 import { PLAY_STYLES } from '../playStyles.ts';
 import type { MapId, PlayerAttributes, PlayerRole, PlayStyleId } from '../../types.ts';
 import { parseEvolved, ROLE_LABEL } from './cards.ts';
@@ -150,6 +150,28 @@ const COUNT: Record<EvoMetric, (line: UtMatchLine, won: boolean) => number> = {
   KILLS: (l) => l.kills, ENTRY_KILLS: (l) => l.entryKills, CLUTCHES: (l) => l.clutches, FLASH_ASSISTS: (l) => l.flashAssists,
   HEADSHOTS: (l) => l.headshots, AWP_KILLS: (l) => l.awpKills, WINS: (_, won) => Number(won), MATCHES: () => 1,
 };
+
+/** Reconstrói os ganhos de uma trilha EVO a partir da carta base do catálogo. Usado no servidor para validar EVOs no online. */
+export function applyEvoToCard(baseCard: UtCard, evo: Pick<UtCardEvo, 'trackId' | 'stage'> | null | undefined): UtCard {
+  if (!evo) return baseCard;
+  const track = getEvoTrack(evo.trackId);
+  if (!track || evoProblem(baseCard, track)) return baseCard;
+  const stagesDone = Math.max(0, Math.min(track.stages.length, Math.floor(Number(evo.stage) || 0)));
+  let current = baseCard;
+  for (let i = 0; i < stagesDone; i++) current = applyStage(current, track.stages[i]);
+  return {
+    ...current,
+    untradeable: true,
+    quickSellCoins: 0,
+    evo: {
+      trackId: track.id,
+      stage: stagesDone,
+      progress: stagesDone >= track.stages.length ? [] : track.stages[stagesDone].objectives.map(() => 0),
+      completed: stagesDone >= track.stages.length,
+      baseOverall: baseCard.overall,
+    },
+  };
+}
 
 function applyStage(card: UtCard, stage: EvoStage): UtCard {
   const overall = Math.min(EVO_MAX_OVERALL, card.overall + stage.overall);

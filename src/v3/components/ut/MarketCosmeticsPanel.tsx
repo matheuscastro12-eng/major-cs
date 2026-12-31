@@ -1,3 +1,5 @@
+import { runAuthoritativeAction } from "./serverAction";
+import { syncUtClubEquipCosmetic, syncUtClubMarketBid, syncUtClubMarketBuyNow, syncUtClubMarketList, syncUtClubMarketWatchlist, syncUtClubUnlockCosmetic, type ServerClubSnapshot } from "../../engine/ut/clubSync";
 import { formatPercent, td, tk, useI18n } from "../../i18n";
 import { useState } from "react";
 import * as U from "../../engine/ut/utEngine";
@@ -65,14 +67,14 @@ function Verdict({ price, average }: { price: number; average: number }) {
   );
 }
 
-export function WatchButton({ s, run, id }: { s: U.UtState; run: Run; id: string }) {
+export function WatchButton({ s, run, id, onSync }: { s: U.UtState; run: Run; id: string; onSync?: (club: ServerClubSnapshot) => void }) {
   const { t } = useI18n(),
     on = !!s.watchlist?.includes(id);
   return (
     <button
       aria-pressed={on}
       className={on ? "on" : ""}
-      onClick={() => run(U.toggleWatchlist(s, id))}
+      onClick={() => void runAuthoritativeAction(s, run, onSync, { local: () => U.toggleWatchlist(s, id), server: () => syncUtClubMarketWatchlist(id) })}
     >
       {t(on ? "ut.market.watching" : "ut.market.watch")}
     </button>
@@ -83,10 +85,12 @@ function Listing({
   s,
   run,
   l,
+  onSync,
 }: {
   s: U.UtState;
   run: Run;
   l: U.UtMarketListing;
+  onSync?: (club: ServerClubSnapshot) => void;
 }) {
   const { t } = useI18n();
   return (
@@ -112,7 +116,7 @@ function Listing({
       <button
         className="action"
         disabled={!l.secondsLeft || l.buyNowPrice > s.utCoins + (l.isUserHighBidder ? l.currentBid : 0)}
-        onClick={() => run(U.buyNowListing(s, l.id))}
+        onClick={() => void runAuthoritativeAction(s, run, onSync, { local: () => U.buyNowListing(s, l.id), server: () => syncUtClubMarketBuyNow(l.id) })}
       >
         {t("ut.market.buyFor", { price: num(l.buyNowPrice) })}
       </button>
@@ -123,7 +127,7 @@ function Listing({
           !l.secondsLeft ||
           l.minNextBid > s.utCoins
         }
-        onClick={() => run(U.placeMarketBid(s, l.id, l.minNextBid))}
+        onClick={() => void runAuthoritativeAction(s, run, onSync, { local: () => U.placeMarketBid(s, l.id, l.minNextBid), server: () => syncUtClubMarketBid(l.id, l.minNextBid) })}
       >
         {t("ut.market.bidOf", { price: num(l.minNextBid) })}
       </button>
@@ -147,7 +151,7 @@ const REGIONS: Record<U.LineupRegion, string> = {
   ASIA: tk("ut.region.asia"),
 };
 
-function Explore({ s, run }: { s: U.UtState; run: Run }) {
+function Explore({ s, run, onSync }: { s: U.UtState; run: Run; onSync?: (club: ServerClubSnapshot) => void }) {
   const { t } = useI18n(),
     [f, set] = useState<U.MarketFilters>({}),
     all = U.getMarketListings(s).filter((l) => !l.isUserListing),
@@ -246,7 +250,7 @@ function Explore({ s, run }: { s: U.UtState; run: Run }) {
       {!found.length && <p>{t("ut.market.noneFound")}</p>}
       <div className="grid challenges">
         {found.map((l) => (
-          <Listing key={l.id} s={s} run={run} l={l} />
+          <Listing key={l.id} s={s} run={run} l={l} onSync={onSync} />
         ))}
       </div>
     </>
@@ -324,7 +328,7 @@ function Sales({ s, onList }: { s: U.UtState; onList: () => void }) {
   );
 }
 
-function Watchlist({ s, run }: { s: U.UtState; run: Run }) {
+function Watchlist({ s, run, onSync }: { s: U.UtState; run: Run; onSync?: (club: ServerClubSnapshot) => void }) {
   const { t } = useI18n(),
     rows = U.watchlistRows(s);
   return (
@@ -347,7 +351,7 @@ function Watchlist({ s, run }: { s: U.UtState; run: Run }) {
                   </span>
                   <button
                     disabled={l.buyNowPrice > s.utCoins || !l.secondsLeft}
-                    onClick={() => run(U.buyNowListing(s, l.id))}
+                    onClick={() => void runAuthoritativeAction(s, run, onSync, { local: () => U.buyNowListing(s, l.id), server: () => syncUtClubMarketBuyNow(l.id) })}
                   >
                     {t("ut.market.buy")}
                   </button>
@@ -364,14 +368,15 @@ function Watchlist({ s, run }: { s: U.UtState; run: Run }) {
   );
 }
 
-function SellForm({ s, run, c }: { s: U.UtState; run: Run; c: U.UtCard }) {
+function SellForm({ s, run, c, onSync }: { s: U.UtState; run: Run; c: U.UtCard; onSync?: (club: ServerClubSnapshot) => void }) {
   const { t } = useI18n(),
     { min, max } = U.auctionPriceRange(c),
-    history = U.priceHistory(s, c),
+    // Na venda, o gráfico e o aviso de preço falam do que os compradores pagam, e não do preço de compra.
+    history = U.priceHistory(s, c).filter((p) => p.label.startsWith("D-")).map((p) => ({ ...p, price: Math.round((p.price * U.HOUSE_PAYS) / 50) * 50 })),
     seals = U.sealsOf(c).length,
     { average } = U.priceTrend(history),
     [buy, setBuy] = useState(
-      Math.min(max, Math.max(min + 1, average || max)),
+      Math.min(max, Math.max(min + 50, Math.round(average / 50) * 50 || max)),
     ),
     [start, setStart] = useState(min);
   return (
@@ -382,7 +387,7 @@ function SellForm({ s, run, c }: { s: U.UtState; run: Run; c: U.UtCard }) {
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          run(U.listCardForAuction(s, c.id, start, buy));
+          void runAuthoritativeAction(s, run, onSync, { local: () => U.listCardForAuction(s, c.id, start, buy), server: () => syncUtClubMarketList(c.id, start, buy) });
         }}
       >
         <label>
@@ -417,7 +422,7 @@ function SellForm({ s, run, c }: { s: U.UtState; run: Run; c: U.UtCard }) {
   );
 }
 
-function Sell({ s, run }: { s: U.UtState; run: Run }) {
+function Sell({ s, run, onSync }: { s: U.UtState; run: Run; onSync?: (club: ServerClubSnapshot) => void }) {
   const { t } = useI18n(),
     [shown, more] = useState(PAGE),
     starters = new Set(Object.values(s.activeSquad)),
@@ -441,7 +446,7 @@ function Sell({ s, run }: { s: U.UtState; run: Run }) {
       </p>
       <div className="grid challenges">
         {bench.slice(0, shown).map((c) => (
-          <SellForm key={c.id} s={s} run={run} c={c} />
+          <SellForm key={c.id} s={s} run={run} c={c} onSync={onSync} />
         ))}
       </div>
       {bench.length > shown && (
@@ -465,7 +470,7 @@ const SOURCE: Record<U.UtCosmeticSource, string> = {
   WEEKEND_MAJOR: tk("ut.src.weekend"),
 };
 
-export function Cosmetics({ s, run }: { s: U.UtState; run: Run }) {
+export function Cosmetics({ s, run, onSync }: { s: U.UtState; run: Run; onSync?: (club: ServerClubSnapshot) => void }) {
   const { t } = useI18n(),
     equipped = Object.values(U.getEquippedCosmetics(s)),
     banner = U.getProfileBanner(s);
@@ -492,7 +497,7 @@ export function Cosmetics({ s, run }: { s: U.UtState; run: Run }) {
                   className={active ? "on" : ""}
                   aria-pressed={active}
                   onClick={() =>
-                    run(U.equipUtCosmetic(s, active ? null : c.id, c.kind))
+                    void runAuthoritativeAction(s, run, onSync, { local: () => U.equipUtCosmetic(s, active ? null : c.id, c.kind), server: () => syncUtClubEquipCosmetic(active ? null : c.id, c.kind) })
                   }
                 >
                   {t(active ? "ut.look.unequip" : "ut.equipar")}
@@ -502,7 +507,7 @@ export function Cosmetics({ s, run }: { s: U.UtState; run: Run }) {
               ) : (
                 <button
                   disabled={c.price > s.utCoins}
-                  onClick={() => run(U.unlockUtCosmetic(s, c.id))}
+                  onClick={() => void runAuthoritativeAction(s, run, onSync, { local: () => U.unlockUtCosmetic(s, c.id), server: () => syncUtClubUnlockCosmetic(c.id) })}
                 >
                   {t("ut.look.unlock", { price: num(c.price) })}
                 </button>
@@ -518,9 +523,11 @@ export function Cosmetics({ s, run }: { s: U.UtState; run: Run }) {
 export default function MarketPanel({
   s,
   run,
+  onSync,
 }: {
   s: U.UtState;
   run: Run;
+  onSync?: (club: ServerClubSnapshot) => void;
 }) {
   const { t } = useI18n(),
     [tab, select] = useState<Tab>("explorar");
@@ -545,10 +552,10 @@ export default function MarketPanel({
           { id: "listar", label: tk("ut.listarCarta") },
         ]}
       />
-      {tab === "explorar" && <Explore s={s} run={run} />}
+      {tab === "explorar" && <Explore s={s} run={run} onSync={onSync} />}
       {tab === "vendas" && <Sales s={s} onList={() => select("listar")} />}
-      {tab === "watchlist" && <Watchlist s={s} run={run} />}
-      {tab === "listar" && <Sell s={s} run={run} />}
+      {tab === "watchlist" && <Watchlist s={s} run={run} onSync={onSync} />}
+      {tab === "listar" && <Sell s={s} run={run} onSync={onSync} />}
     </>
   );
 }

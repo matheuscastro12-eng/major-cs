@@ -11,6 +11,7 @@ import { eyeHeight, GUNS, NADE_TOP } from './guns.ts';
 import { burnsAt, FIRE_R, LEAP_SPEEDS, LEAP_UP, release, repeat, RUN_SPEEDS, solveThrow, SPEEDS, WINDUP } from './nades.ts';
 import { between, gunOf, KEPT, lasting, nearestEnemy, quiet, roll } from './state.ts';
 import type { Bot, Hand, Sim, Stage, Toss } from './state.ts';
+import * as exact from '../exact.ts';
 
 export { drive } from './feet.ts';
 export { nearestEnemy } from './state.ts';
@@ -44,7 +45,7 @@ export function think(st: Stage, s: Sim, b: Bot): void {
   }
   if (b.mode === 'toss') return tossing(st, s, b);
   if (b.mode === 'cover' && !cornered(s, b)) {
-    const there = Math.hypot(w.cellX(b.refuge) - b.x, w.cellZ(b.refuge) - b.z) < 0.5;
+    const there = exact.hypot(w.cellX(b.refuge) - b.x, w.cellZ(b.refuge) - b.z) < 0.5;
     if (b.foe < 0 || !there) {
       // Com bala para mais uma briga e alguém do outro lado da quina, a arma fica pronta.
       if (there && !b.reloading && b.ammo < gunOf(b).mag * (quiet(s, b, NEAR_THREAT_M, 3) ? 0.8 : ENOUGH)) reload(s, b);
@@ -56,7 +57,7 @@ export function think(st: Stage, s: Sim, b: Bot): void {
   if (b.foe >= 0) return fight(st, s, b);
   if (b.mode === 'fight' && aftermath(st, s, b, had)) return;
   // A briga ou a cobertura o tirou do ponto: volta andando pelo caminho.
-  if (b.arrived && Math.hypot(w.cellX(b.goal) - b.x, w.cellZ(b.goal) - b.z) > 1.1) {
+  if (b.arrived && exact.hypot(w.cellX(b.goal) - b.x, w.cellZ(b.goal) - b.z) > 1.1) {
     b.arrived = false;
     b.stepAt = 0;
   }
@@ -66,7 +67,7 @@ export function think(st: Stage, s: Sim, b: Bot): void {
   if (peeking(st, s, b)) return gaze(st, s, b);
   if (b.mode === 'pace') {
     if (s.t < b.until && (!b.rush || s.t < (b.aid ?? 0))) {
-      if (Math.hypot(w.cellX(b.refuge) - b.x, w.cellZ(b.refuge) - b.z) < 0.5) b.mode = 'hold';
+      if (exact.hypot(w.cellX(b.refuge) - b.x, w.cellZ(b.refuge) - b.z) < 0.5) b.mode = 'hold';
       return gaze(st, s, b);
     }
     b.mode = 'hold';
@@ -118,7 +119,7 @@ function handle(s: Sim, b: Bot, was: Bot['mode']): void {
   if (b.task === 'plant') draw(s, b, 'c4', 0.3);
   if (was !== 'bomb') note(s, { k: b.task === 'plant' ? 'plant' : 'defuse', t: s.t, by: b.i, x: b.x, y: b.y, z: b.z });
   if (b.task === 'defuse' && s.bomb) lookAt(b, s.bomb.x, s.bomb.y + 0.1, s.bomb.z, s.t + 0.5);
-  else lookAt(b, b.x + Math.sin(b.yaw) * 1.6, b.y + 0.2, b.z + Math.cos(b.yaw) * 1.6, s.t + 0.5);
+  else lookAt(b, b.x + exact.sin(b.yaw) * 1.6, b.y + 0.2, b.z + exact.cos(b.yaw) * 1.6, s.t + 0.5);
 }
 
 // ─── Esperar ─────────────────────────────────────────────────────────────────
@@ -174,11 +175,11 @@ function burning(s: Sim, b: Bot): boolean {
 /** O caminho dos próximos metros passa a menos de `r` do ponto, e ele ainda está fora. */
 function ahead(b: Bot, c: { x: number; y: number; z: number }, r: number, metres: number): boolean {
   const [ox, oz] = [c.x - b.x, c.z - b.z];
-  if (Math.abs(c.y - b.y) > 2.2 || ox * ox + oz * oz < (r - 0.3) ** 2) return false;
+  if (Math.abs(c.y - b.y) > 2.2 || ox * ox + oz * oz < exact.pow(r - 0.3, 2)) return false;
   const [dx, dz] = [b.stepX - b.x, b.stepZ - b.z];
-  const d = Math.hypot(dx, dz) || 1;
+  const d = exact.hypot(dx, dz) || 1;
   const along = Math.max(0, Math.min(metres, (ox * dx + oz * dz) / d));
-  return Math.hypot(ox - (dx / d) * along, oz - (dz / d) * along) < r;
+  return exact.hypot(ox - (dx / d) * along, oz - (dz / d) * along) < r;
 }
 
 /**
@@ -193,7 +194,7 @@ function ambush(st: Stage, s: Sim, b: Bot): boolean {
   for (const e of s.bots) {
     const k = s.know[b.side][e.i];
     if (!k || e.side === b.side || !e.alive || s.t - k.t > 2.5) continue;
-    if (Math.hypot(k.x - b.x, k.z - b.z) > 30 || st.world.maySee(b.cell, k.cell)) continue;
+    if (exact.hypot(k.x - b.x, k.z - b.z) > 30 || st.world.maySee(b.cell, k.cell)) continue;
     const c = intercept(st, b, k.cell);
     if (c < 0 || st.world.gap(b.cell, c) < 3.5) continue;
     hold = ct ? between(s, 2.5, 6.5) : between(s, 0.8, 2.6);
@@ -251,7 +252,7 @@ function wander(st: Stage, s: Sim, b: Bot): void {
     const far = back[w.nodeOf[p.cell]];
     if (p.cell === b.goal || far > WANDER_M || mates.some((o) => w.gap(o.goal, p.cell) < 1.7)) continue;
     const same = !main || w.maySee(p.cell, main.cell);
-    const score = Math.sqrt(p.weight) * (same ? 1 : 0.3) * (exposed(st, s, b, p.cell) ? BARE : 1) * Math.exp(-Math.abs(Math.log(Math.max(0.5, far) / WANDER_USUAL_M))) * (0.2 + roll(s));
+    const score = Math.sqrt(p.weight) * (same ? 1 : 0.3) * (exposed(st, s, b, p.cell) ? BARE : 1) * exact.exp(-Math.abs(exact.log(Math.max(0.5, far) / WANDER_USUAL_M))) * (0.2 + roll(s));
     if (score > best) [best, pick] = [score, p];
   }
   // Sem outro canto bom, uns passos para qualquer lado que ainda veja o ângulo dele.
@@ -271,7 +272,7 @@ function wander(st: Stage, s: Sim, b: Bot): void {
 /** Dois companheiros juntos não vigiam o mesmo ângulo: o que um já cobre desce na lista do outro. */
 export function share(s: Sim, b: Bot, watch: Watch[]): Watch[] {
   const held = s.bots.filter((o) => o !== b && o.alive && o.side === b.side && o.watch.length).map((o) => o.watch[0]);
-  const free = (p: Watch) => held.every((q) => Math.hypot(p.x - q.x, p.z - q.z) > 5);
+  const free = (p: Watch) => held.every((q) => exact.hypot(p.x - q.x, p.z - q.z) > 5);
   return [...watch.filter(free), ...watch.filter((p) => !free(p))];
 }
 
@@ -352,7 +353,7 @@ function support(st: Stage, s: Sim, b: Bot): boolean {
   if (s.t < (b.aid ?? -9) + AID_REST || b.still || b.hand !== 'gun' || b.reloading || b.mode === 'toss' || b.mode === 'bomb' || b.task !== 'hold' || b.ammo < gunOf(b).mag * 0.25) return false;
   const w = st.world;
   for (const o of s.bots) {
-    if (o === b || o.side !== b.side || Math.hypot(o.x - b.x, o.z - b.z) > MATE_M || Math.abs(o.y - b.y) > 5) continue;
+    if (o === b || o.side !== b.side || exact.hypot(o.x - b.x, o.z - b.z) > MATE_M || Math.abs(o.y - b.y) > 5) continue;
     const foe = o.alive && o.foe >= 0 ? o.foe : s.t - o.hurtAt < AID_NEWS ? o.hurtBy : -1;
     const k = foe >= 0 ? s.know[b.side][foe] : null;
     if (!k || !s.bots[foe].alive || s.bots[foe].side === b.side || s.t - k.t > AID_NEWS) continue;
@@ -365,7 +366,7 @@ function support(st: Stage, s: Sim, b: Bot): boolean {
     let far = 0;
     w.around(b.cell, b.arrived && (b.side === 'CT') !== !!s.bomb?.planted ? AID_M.posted : AID_M.free, (node, metres) => {
       const c = w.nodeCell[node];
-      if (w.data.room[c] < 42 || !w.maySee(c, k.cell) || Math.hypot(w.cellX(c) - o.x, w.cellZ(c) - o.z) < 1.5) return false;
+      if (w.data.room[c] < 42 || !w.maySee(c, k.cell) || exact.hypot(w.cellX(c) - o.x, w.cellZ(c) - o.z) < 1.5) return false;
       [found, far] = [c, metres];
       return true;
     });
@@ -396,7 +397,7 @@ function fight(st: Stage, s: Sim, b: Bot): void {
   // O alvo caiu e as últimas balas ainda estão saindo.
   if (!e.alive) return;
   const gun = gunOf(b);
-  const d = Math.hypot(e.x - b.x, e.z - b.z);
+  const d = exact.hypot(e.x - b.x, e.z - b.z);
   b.peek = null;
   b.blindfire = 0;
   if (b.mode !== 'fight') {
@@ -543,12 +544,12 @@ function spam(st: Stage, s: Sim, b: Bot): void {
   const eye = b.y + eyeHeight(b.low);
   for (const c of s.smokes) {
     const [dx, dz] = [c.x - b.x, c.z - b.z];
-    const d = Math.hypot(dx, dz);
+    const d = exact.hypot(dx, dz);
     if (s.t - c.born < 0.8 || c.ends - s.t < 1.2 || d < SMOKE_R + 0.6 || d > 30 || Math.abs(c.y - b.y) > 3.5) continue;
-    if ((dx * Math.sin(b.yaw) + dz * Math.cos(b.yaw)) / d < 0.2) continue;
+    if ((dx * exact.sin(b.yaw) + dz * exact.cos(b.yaw)) / d < 0.2) continue;
     /** O tiro para lá passa pela fumaça. */
     const through = (x: number, z: number) => {
-      const far = Math.hypot(x - b.x, z - b.z);
+      const far = exact.hypot(x - b.x, z - b.z);
       return far > d && Math.abs((x - b.x) * dz - (z - b.z) * dx) / far < SMOKE_R * 0.85;
     };
     let [x, y, z] = [c.x, c.y + 1.2, c.z];
@@ -556,15 +557,15 @@ function spam(st: Stage, s: Sim, b: Bot): void {
     for (const e of s.bots) {
       const k = s.know[b.side][e.i];
       if (!k || !e.alive || e.side === b.side || s.t - k.t > FRESH_SEC || !through(k.x, k.z)) continue;
-      const far = Math.hypot(k.x - b.x, k.z - b.z);
+      const far = exact.hypot(k.x - b.x, k.z - b.z);
       if (far < least) [least, x, y, z] = [far, k.x, k.y + 1.2, k.z];
     }
     const [post] = b.watch;
     if (least === Infinity && post && through(post.x, post.z)) [x, y, z] = [post.x, post.y - 0.3, post.z];
-    const far = Math.hypot(x - b.x, z - b.z);
+    const far = exact.hypot(x - b.x, z - b.z);
     // Parede ou companheiro antes da fumaça: não.
     if (!st.world.clear(b.x, eye, b.z, b.x + ((x - b.x) / far) * d, eye + ((y - eye) / far) * d, b.z + ((z - b.z) / far) * d)) continue;
-    if (s.bots.some((o) => o !== b && o.alive && o.side === b.side && Math.hypot(o.x - b.x, o.z - b.z) < far && ((o.x - b.x) * (x - b.x) + (o.z - b.z) * (z - b.z)) / far / (Math.hypot(o.x - b.x, o.z - b.z) || 1) > 0.97)) continue;
+    if (s.bots.some((o) => o !== b && o.alive && o.side === b.side && exact.hypot(o.x - b.x, o.z - b.z) < far && ((o.x - b.x) * (x - b.x) + (o.z - b.z) * (z - b.z)) / far / (exact.hypot(o.x - b.x, o.z - b.z) || 1) > 0.97)) continue;
     const off = between(s, -0.05, 0.05);
     lookAt(b, x + (z - b.z) * off, y + between(s, -0.2, 0.3), z - (x - b.x) * off, s.t + 1.3);
     b.blindfire = Math.max(2, Math.min(14, Math.round(lasting(s, 5, 0.6))));
@@ -580,7 +581,7 @@ function spam(st: Stage, s: Sim, b: Bot): void {
 const BESIDE_M = 7;
 /** Alguém do outro lado colado nele, e sem parede no meio. */
 const beset = (st: Stage, s: Sim, b: Bot): boolean =>
-  s.bots.some((e) => e.alive && e.side !== b.side && Math.hypot(e.x - b.x, e.z - b.z) < BESIDE_M && st.world.maySee(b.cell, e.cell));
+  s.bots.some((e) => e.alive && e.side !== b.side && exact.hypot(e.x - b.x, e.z - b.z) < BESIDE_M && st.world.maySee(b.cell, e.cell));
 
 /** Procura o arco: de onde está ou, se vem correndo, de uns passos adiante. Achou: tira a granada e mira. */
 function prepare(st: Stage, s: Sim, b: Bot, near: number): boolean {
@@ -601,12 +602,12 @@ function prepare(st: Stage, s: Sim, b: Bot, near: number): boolean {
     b.sneak = false;
     return true;
   }
-  const far = Math.hypot(toss.x - b.x, toss.z - b.z);
+  const far = exact.hypot(toss.x - b.x, toss.z - b.z);
   const run = b.mode === 'go' && !b.wait && !b.arrived && speedOf(b) > 1.5;
   const leaps = b.side === 'TR' ? { smoke: 0.6, flash: 0.4, he: 0.15, molotov: 0.15 } : { smoke: 0.12, flash: 0.15, he: 0.1, molotov: 0.1 };
   let jump = far > 12 && roll(s) < leaps[toss.kind];
   const [dx, dz] = [b.stepX - b.x, b.stepZ - b.z];
-  const d = Math.hypot(dx, dz) || 1;
+  const d = exact.hypot(dx, dz) || 1;
   const lead = run ? Math.min(d, NADE_TOP * WINDUP) : 0;
   const arcOf = (leaps: boolean) => solveThrow(st, b.x + (dx / d) * lead, b.y + eyeHeight(0) + (leaps ? LEAP_UP : 0), b.z + (dz / d) * lead, toss, leaps ? LEAP_SPEEDS : run ? RUN_SPEEDS : SPEEDS);
   let arc = arcOf(jump);
@@ -627,9 +628,9 @@ function prepare(st: Stage, s: Sim, b: Bot, near: number): boolean {
 
 /** Mira do arremesso: o rumo do alvo e a altura do arco. */
 function aim(s: Sim, b: Bot, toss: Toss): void {
-  const yaw = toss.run ? Math.atan2(toss.x - b.x, toss.z - b.z) : toss.yaw;
-  const flat = Math.cos(toss.pitch) * 12;
-  lookAt(b, b.x + Math.sin(yaw) * flat, b.y + eyeHeight(b.low) + Math.sin(toss.pitch) * 12, b.z + Math.cos(yaw) * flat, s.t + 0.3);
+  const yaw = toss.run ? exact.atan2(toss.x - b.x, toss.z - b.z) : toss.yaw;
+  const flat = exact.cos(toss.pitch) * 12;
+  lookAt(b, b.x + exact.sin(yaw) * flat, b.y + eyeHeight(b.low) + exact.sin(toss.pitch) * 12, b.z + exact.cos(yaw) * flat, s.t + 0.3);
 }
 
 /** Hora de soltar de quem ainda não chegou ao ponto. Número comum, e não Infinity: a partida salva vira JSON. */
@@ -645,7 +646,7 @@ const PULL_SEC = 0.5;
 
 /** Leva o arremesso das demos até o fim. Devolve false enquanto ele ainda não saiu. */
 function rehearse(st: Stage, s: Sim, b: Bot, toss: Toss, pro: LineUp): boolean {
-  const left = Math.hypot(pro.x - b.x, pro.z - b.z);
+  const left = exact.hypot(pro.x - b.x, pro.z - b.z);
   if (toss.at === NOT_THERE) {
     if (s.t > toss.by) return true;
     const passing = pro.run >= RUNNING;
@@ -659,7 +660,7 @@ function rehearse(st: Stage, s: Sim, b: Bot, toss: Toss, pro: LineUp): boolean {
       return false;
     }
     draw(s, b, toss.kind, 0.35);
-    if (left > 2.4) face(b, Math.atan2(pro.x - b.x, pro.z - b.z), 0, s.t + 0.2);
+    if (left > 2.4) face(b, exact.atan2(pro.x - b.x, pro.z - b.z), 0, s.t + 0.2);
     else face(b, pro.yaw, pro.pitch, s.t + 0.3);
     if (early) return false;
     if (passing ? left < PASS_M && s.t >= b.ready : left < SPOT_M && speedOf(b) < 0.8) b.toss = { ...toss, at: s.t + (passing ? 0 : between(s, 0.75, 1.3) * WINDUP) };

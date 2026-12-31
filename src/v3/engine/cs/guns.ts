@@ -1,5 +1,6 @@
 // As armas como o CS2 as descreve: dano, queda com a distância, cadência, erro e recuo. Metros, segundos e radianos.
 import type { WeaponId } from '../../types.ts';
+import * as exact from '../exact.ts';
 
 export type GunKind = 'rifle' | 'smg' | 'pistol' | 'sniper';
 
@@ -74,13 +75,13 @@ export const climbAt = (gun: Gun, shot: number): number => CLIMB[Math.min(shot, 
 const PULL_DOWN = 0.03;
 const PULL_BACK = 0.1;
 /** Quanto a mão segura do recuo um passo depois. A engine e o desenho usam esta mesma conta: é ela que mantém o cano na linha da bala. */
-export const holdDown = (held: number, climb: number, dt: number): number => held + (climb - held) * (1 - Math.exp(-dt / (climb > held ? PULL_DOWN : PULL_BACK)));
+export const holdDown = (held: number, climb: number, dt: number): number => held + (climb - held) * (1 - exact.exp(-dt / (climb > held ? PULL_DOWN : PULL_BACK)));
 
 /** Raio do cone de erro agora. `speed` em metros por segundo, `heat` é o que os tiros anteriores somaram. */
 export function spreadOf(gun: Gun, speed: number, low: number, scoped: boolean, heat: number): number {
   const still = gun.stand + (gun.crouch - gun.stand) * low + (gun.scope && !scoped ? gun.scope.blind : 0);
   const pace = speed / gun.top;
-  const moving = pace <= STILL ? 0 : gun.move * Math.min(1, (pace - STILL) / 0.61) ** 0.25;
+  const moving = pace <= STILL ? 0 : gun.move * exact.pow(Math.min(1, (pace - STILL) / 0.61), 0.25);
   return still + moving + heat;
 }
 
@@ -97,7 +98,7 @@ export type Armor = 'none' | 'kevlar' | 'helmet';
 export const covered = (part: number, armor: Armor): boolean => (part === HEAD ? armor === 'helmet' : part !== LEGS && armor !== 'none');
 
 export function damageOf(gun: Gun, part: number, metres: number, armor: Armor): number {
-  return gun.damage * PART[part] * gun.fall ** (metres / 12.7) * (covered(part, armor) ? gun.pen : 1);
+  return gun.damage * PART[part] * exact.pow(gun.fall, metres / 12.7) * (covered(part, armor) ? gun.pen : 1);
 }
 
 /** Quanto a bala joga a mira de quem a leva para cima, em radianos. Das mesmas demos: 36° na cabeça sem capacete, quase nada com proteção. */
@@ -113,11 +114,11 @@ export function bodyHit(ox: number, oy: number, oz: number, dx: number, dy: numb
   if (flat < 1e-6) return -1;
   const t = ((x - ox) * dx + (z - oz) * dz) / flat;
   if (t <= 0) return -1;
-  const side = Math.hypot(ox + dx * t - x, oz + dz * t - z);
+  const side = exact.hypot(ox + dx * t - x, oz + dz * t - z);
   if (side > 0.24) return -1;
   const h = oy + dy * t - y;
   reach.t = t;
-  if (Math.hypot(side, h - headHeight(low)) < HEAD_R) return HEAD;
+  if (exact.hypot(side, h - headHeight(low)) < HEAD_R) return HEAD;
   const k = 1 - 0.27 * low;
   if (h > 1.5 * k || h < 0.02) return -1;
   if (h > 1.05 * k) return side < 0.22 ? CHEST : -1;

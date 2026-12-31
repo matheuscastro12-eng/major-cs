@@ -48,7 +48,7 @@ export function finishRivalsMatch(state: UtState, match: LiveMatchState, now = D
   if (!match.finished || match.id !== matchIdOf(state, now)) return refuseMatch(state, 'Esta partida não é da sua semana no Rivals.');
   const won = match.winner === 'USER';
   const streak = rivalsStreak(state);
-  // Menos que no PvP ao vivo, que paga 3.500 moedas e 30 pontos. A sequência dobra só os pontos, nunca as moedas.
+  // Menos que no PvP ao vivo, que paga 2.500 moedas e 30 pontos. A sequência dobra só os pontos, nunca as moedas.
   const points = won ? RIVALS_HOUSE_POINTS * (streak.bonusActive ? RIVALS_STREAK_MULTIPLIER : 1) : -6;
   const settled = settleUtMatch(state, match, 'RIVALS', { coins: won ? RIVALS_HOUSE_COINS : 500, points }, now);
   return won && streak.bonusActive ? { ...settled, message: `${settled.message} Sequência de ${streak.current + 1}: pontos em dobro.` } : settled;

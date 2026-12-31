@@ -1,19 +1,26 @@
+import { isPistolRound } from "../../engine/overtime";
+import { runAuthoritativeAction } from "./serverAction";
+import { syncUtClubClaimRivalsCheckpoint, syncUtClubClaimRivalsWeekly, type ServerClubSnapshot } from "../../engine/ut/clubSync";
 import { td, tk, useI18n } from "../../i18n";
 import { DivisionBadge } from "./DivisionBadge";
-import { lazy, useEffect, useRef, useState } from "react";
+import { lazy, useEffect, useEffectEvent, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Dispatch, SetStateAction } from "react";
 import type { ProfileMatch } from "../../engine/profile";
 import { createUtOnlineClient } from "../../engine/ut/onlineClient";
-import type { OnlineStatus, UtOnlineClient } from "../../engine/ut/onlineClient";
-import type { ServerMessage } from "../../engine/ut/protocol";
+import type { OnlineMode, OnlineSession, OnlineStatus, UtOnlineClient } from "../../engine/ut/onlineClient";
+import type { OnlineClub, ServerMessage, UtQueueMode } from "../../engine/ut/protocol";
+import { getToken } from "../../../state/account";
 import * as U from "../../engine/ut/utEngine";
-import type { BuyType, LiveMatchState, TeamStyle } from "../../types";
+import type { LiveMatchState } from "../../types";
+import { callName } from "../../engine/callStory";
 import MatchLoading from "../MatchLoading";
 import { loadLive } from "../matchWarmup";
 import { go } from "../motion/screen";
 import VetoStage from "../VetoStage";
 import FreezeScene from "./FreezeScene";
+import type { FreezeChoice } from "./FreezeScene";
+import type { OnlineRoom } from "./onlineText";
 import LinkNotice from "./LinkNotice";
 import { Bar } from "../ui";
 import {
@@ -26,8 +33,7 @@ import {
   signed,
   type Run,
 } from "./adapters";
-import { MatchButtons } from "./CompetitivePanel";
-import MatchRead from "./MatchRead";
+
 import {
   Countdown,
   Message,
@@ -48,6 +54,7 @@ type Props = {
   onDropped: (why: string) => void;
   muted: boolean;
   onToggleMute: () => void;
+  onSync?: (club: ServerClubSnapshot) => void;
 };
 const STATUS: Record<OnlineStatus, string> = {
   IDLE: tk("ut.rv.idle"),
@@ -60,6 +67,27 @@ const STATUS: Record<OnlineStatus, string> = {
   FALLBACK: tk("ut.rv.fallback"),
   CLOSED: "Você saiu.",
 };
+/** A chave da partida em andamento fica só nesta aba: recarregar volta para o mesmo round. */
+const SEAT = "rtm.ut.online";
+function savedSeat(): OnlineSession | null {
+  try {
+    const seat = JSON.parse(sessionStorage.getItem(SEAT) ?? "null") as Partial<OnlineSession> | null;
+    if (typeof seat?.roomCode !== "string" || typeof seat.token !== "string") return null;
+    const mode = (["RANKED", "FRIENDLY", "PRACTICE"] as OnlineMode[]).find((m) => m === seat.mode);
+    return { roomCode: seat.roomCode, token: seat.token, ...(mode && { mode }) };
+  } catch {
+    return null;
+  }
+}
+function saveSeat(seat: OnlineSession | null): void {
+  try {
+    if (seat) sessionStorage.setItem(SEAT, JSON.stringify(seat));
+    else sessionStorage.removeItem(SEAT);
+  } catch {
+    // Navegador sem armazenamento: a partida segue, só não sobrevive a recarregar a página.
+  }
+}
+const OPEN: FreezeChoice = { opening: "DEFAULT", buy: "FULL" };
 const BUSY: OnlineStatus[] = [
   "CONNECTING",
   "QUEUED",
@@ -68,7 +96,7 @@ const BUSY: OnlineStatus[] = [
   "RECONNECTING",
 ];
 
-function Ladder({ s, run }: Pick<Props, "s" | "run">) {
+function Ladder({ s, run, onSync }: Pick<Props, "s" | "run" | "onSync">) {
   const { t } = useI18n(),
     l = U.rivalsLadder(s),
     { streak } = l;
@@ -92,7 +120,7 @@ function Ladder({ s, run }: Pick<Props, "s" | "run">) {
             text={l.next ? t("ut.faltamParaNivel", { elo: num(l.toNext) }) : td("Elite")}
           />
           <p>
-            {t("ut.rv.rules", { n: U.RIVALS_HOUSE_POINTS })}
+            {t("ut.rv.rules")}
           </p>
         </div>
         <div className="utv2-streak" data-active={streak.bonusActive}>
@@ -137,7 +165,7 @@ function Ladder({ s, run }: Pick<Props, "s" | "run">) {
                 <p>{td(U.describeReward(checkpoint.reward))}</p>
                 <button
                   disabled={checkpoint.status !== "LIBERADO"}
-                  onClick={() => run(U.claimRivalsCheckpoint(s, division))}
+                  onClick={() => void runAuthoritativeAction(s, run, onSync, { local: () => U.claimRivalsCheckpoint(s, division), server: () => syncUtClubClaimRivalsCheckpoint(division) })}
                 >
                   {checkpoint.status === "RESGATADO"
                     ? t("ut.resgatado2")
@@ -153,7 +181,7 @@ function Ladder({ s, run }: Pick<Props, "s" | "run">) {
   );
 }
 
-function Weekly({ s, run }: Pick<Props, "s" | "run">) {
+function Weekly({ s, run, onSync }: Pick<Props, "s" | "run" | "onSync">) {
   const { t } = useI18n(),
     l = U.rivalsLadder(s),
     w = U.getRivalsWeek(s),
@@ -220,7 +248,7 @@ function Weekly({ s, run }: Pick<Props, "s" | "run">) {
       <button
         className="action"
         disabled={!l.weekly.some((m) => m.status === "LIBERADO")}
-        onClick={() => run(U.claimRivalsWeeklyReward(s))}
+        onClick={() => void runAuthoritativeAction(s, run, onSync, { local: () => U.claimRivalsWeeklyReward(s), server: () => syncUtClubClaimRivalsWeekly() })}
       >
         {t("ut.rv.claim")}
       </button>
@@ -228,14 +256,29 @@ function Weekly({ s, run }: Pick<Props, "s" | "run">) {
   );
 }
 
-function Room({
+export type OnlineMatchRoomProps = Omit<Props, "run"> & {
+  queueMode?: UtQueueMode;
+  clubOverride?: OnlineClub | null;
+  showFriendlyRoom?: boolean;
+  title?: string;
+  queueLabel?: string;
+  disabledReason?: string | null;
+};
+
+export function OnlineMatchRoom({
   s,
   set,
   record,
   onDropped,
   muted,
   onToggleMute,
-}: Omit<Props, "run">) {
+  queueMode = "rivals",
+  clubOverride,
+  showFriendlyRoom = true,
+  title,
+  queueLabel,
+  disabledReason,
+}: OnlineMatchRoomProps) {
   const { t } = useI18n(),
     [client, hold] = useState<UtOnlineClient | null>(null),
     latest = useRef(s),
@@ -250,15 +293,16 @@ function Room({
         Extract<ServerMessage, { type: "VETO_STATE" | "FREEZE_START" }>
       >(),
     [sec, T] = useState(0),
-    [sent, bought] = useState<BuyType | null>(null),
+    [choice, choose] = useState(OPEN),
+    [locked, lock] = useState(false),
+    [rivalReady, theyAre] = useState(false),
+    [info, tell] = useState<Omit<OnlineRoom, "sent"> | null>(null),
+    [sent, call] = useState<OnlineRoom["sent"]>(null),
+    [copied, copy] = useState(false),
     [rival, meet] = useState(""),
-    [timeout, board] = useState(false),
     [silence, hush] = useState<number | null>(null),
     [away, miss] = useState<{ sec: number; excused: boolean } | null>(null),
-    [plan, A] = useState(""),
-    [style, playAs] = useState<TeamStyle>("PADRAO"),
-    // A forma de jogar passa de um round para o outro, e o servidor precisa saber dela antes da confirmação.
-    kept = useRef(style);
+    shown = useRef<LiveMatchState>(undefined);
   useEffect(() => {
     const id = setInterval(() => T((left) => Math.max(0, left - 1)), 1000);
     return () => clearInterval(id);
@@ -268,16 +312,23 @@ function Room({
   }, [s]);
   // Trocar de cliente ou sair da aba encerra a conexão anterior.
   useEffect(() => () => client?.disconnect(), [client]);
-  function connect(action: "fila" | "criar" | "entrar") {
-    const club = U.toOnlineClub(s);
+  function connect(action: "fila" | "criar" | "entrar" | "treino" | "voltar") {
+    const seat = action === "voltar" ? savedSeat() : null;
+    if (action === "voltar" && !seat) return;
+    const club = clubOverride !== undefined ? clubOverride : U.toOnlineClub(s);
     if (!club) return report(tk("ut.completeOQuinteto"));
     M(undefined);
     P(undefined);
+    tell(null);
+    call(null);
     name("");
-    const ranked = action === "fila" && !!s.arena?.credentials;
+    copy(false);
+    // W.O. e penalidade ranked só existem na fila ranked. Amistoso por código e treino nunca contam como ranked.
+    const rankedNow = () => c.mode === "RANKED" && !!s.arena?.credentials;
     const c = createUtOnlineClient({
       club,
       account: s.arena?.credentials,
+      accountToken: getToken(),
       fallbackBattles: () => s.squadBattles,
       callbacks: {
         onStatus: (next) => {
@@ -285,6 +336,7 @@ function Room({
           report("");
         },
         onRoomCreated: name,
+        onSession: saveSeat,
         onOpponent: (o) => {
           meet(o.clubTag);
           // Quem volta não sabe se o rival voltou antes: se ainda estiver fora, o servidor repete em um segundo.
@@ -292,35 +344,53 @@ function Room({
         },
         onSilence: hush,
         onOpponentConnection: (here, left, excused) => miss(here ? null : { sec: left, excused }),
-        onError: (_, m) => report(m),
+        onError: (why, m) => {
+          if (why === "REPLACED") {
+            P(undefined);
+            M(undefined);
+          }
+          report(m);
+        },
         onVeto: (v) => {
           P({ ...v, type: "VETO_STATE" });
           T(v.secondsLeft);
         },
         onFreezeStart: (v) => {
-          bought(null);
+          choose({ opening: "DEFAULT", buy: isPistolRound(v.round) ? "FORCE" : "FULL" });
+          lock(false);
+          theyAre(false);
           P({ ...v, type: "FREEZE_START" });
           T(v.secondsLeft);
-          A("");
-          if (kept.current !== "PADRAO") c.draftFreeze(v.round, null, kept.current);
         },
-        onTimeoutStart: (v) => {
-          board(v.by === "YOU");
-          T(v.secondsLeft);
+        onFreezeAck: (v) => {
+          choose({ opening: v.opening, buy: v.buyType });
+          lock(true);
         },
-        onTimeoutEnd: () => board(false),
-        onFreezeAck: (v) => bought(v.buyType),
-        onMatchState: (v) => {
-          M(v.match);
-          if (v.phase === "LIVE") P(undefined);
+        onOpponentReady: () => theyAre(true),
+        onQuickCallAck: (what, round, site) => {
+          const m = shown.current;
+          if (!m) return;
+          call({ round, at: performance.now(), name: callName({ side: m.userSide, call: what, site, decoy: site === "A" ? "B" : "A", planted: m.c4State === "planted" }) });
+        },
+        onMatchState: ({ match: next, ...rest }) => {
+          shown.current = next;
+          M(next);
+          tell(rest);
+          if (rest.phase === "FREEZE" || rest.phase === "TIMEOUT") T(rest.secondsLeft);
+          else P(undefined);
         },
         onMatchEnd: (r) => {
           P(undefined);
           miss(null);
           // Abandono antes do primeiro round decidido: não há partida para rever, e o aviso está na sala.
           if (!r.scoreYou && !r.scoreOpponent) M(undefined);
+          if (r.practice) return report(tk("online.practiceEnd"));
+          // Amistoso com amigo, por código: mostra o placar e não mexe no clube.
+          if (r.friendly || r.ranked === false || c.mode === "FRIENDLY")
+            return report(t("online.friendlyEnd", { a: r.scoreYou, b: r.scoreOpponent }));
           const n = U.applyOnlineResult(latest.current, r).state;
           set(n);
+          if (r.voided) return report(t(r.voided === "EARLY" ? "ut.rv.voidedEarly" : "ut.rv.voidedRepeat"));
           record({
             id: r.matchId,
             mode: "UT_PVP",
@@ -334,7 +404,7 @@ function Room({
         onFallback: ({ reason }) => {
           if (reason === "MATCH_LOST" || reason === "MATCH_ANNULLED") {
             // Na fila com conta da Arena, quem cai sozinho perde por W.O. no servidor.
-            onDropped(reason === "MATCH_ANNULLED" ? tk("ut.rv.matchVoid") : ranked ? tk("ut.rv.matchLostRanked") : tk("ut.rv.matchLost"));
+            onDropped(reason === "MATCH_ANNULLED" ? tk("ut.rv.matchVoid") : rankedNow() ? tk("ut.rv.matchLostRanked") : tk("ut.rv.matchLost"));
             return go("#ut/hub");
           }
           // Fila vazia e servidor fora do ar são coisas diferentes para quem espera.
@@ -344,16 +414,23 @@ function Room({
       },
     });
     hold(c);
-    if (action === "fila") c.joinQueue();
+    if (seat) c.resume(seat);
+    else if (action === "treino") c.playBot();
+    else if (action === "fila") c.joinQueue(queueMode);
     else if (action === "criar") c.createRoom();
     else c.joinRoom(code);
   }
-  /** O que está marcado já vai para o servidor: vale se o tempo acabar antes da compra. */
-  function mark(nextPlan: string, nextStyle: TeamStyle) {
-    A(nextPlan);
-    playAs(nextStyle);
-    kept.current = nextStyle;
-    if (phase?.type === "FREEZE_START") client?.draftFreeze(phase.round, nextPlan || null, nextStyle);
+  // Recarregou a página no meio da partida: volta sozinho para ela.
+  const comeBack = useEffectEvent(() => connect("voltar"));
+  // Fora do efeito em si: voltar para a partida mexe no estado da tela.
+  useEffect(() => {
+    const id = setTimeout(comeBack, 0);
+    return () => clearTimeout(id);
+  }, []);
+  /** O que está marcado já vai para o servidor: vale se o tempo acabar antes do pronto. */
+  function mark(next: FreezeChoice) {
+    choose(next);
+    if (phase?.type === "FREEZE_START") client?.draftFreeze(phase.round, next.buy, next.opening);
   }
   /** Sair pelo botão é desistir: o rival não fica esperando a volta de quem não vem. */
   function quit() {
@@ -361,18 +438,20 @@ function Room({
     go("#ut/hub");
   }
   const squad = U.getActiveSquad(s),
-    ready = !!U.toOnlineClub(s),
+    ready = !!(clubOverride !== undefined ? clubOverride : U.toOnlineClub(s)) && !disabledReason,
     missing = ROLES.filter((r) => !s.activeSquad[r]),
     chem = U.getLineupChemistry(s),
     busy = BUSY.includes(status);
   return (
     <section className="utv2-room">
       <h2>
-        {t("ut.rv.room")}{" "}
+        {title ?? t("ut.rv.rankedTitle")}{" "}
+        <Tag tone="hot">{t("ut.mode.onlinePvp")}</Tag>{" "}
         <span className="utv2-status" data-status={status} role="status">
           {status === "FALLBACK" && down ? t("ut.servidorForaCurto") : td(STATUS[status])}
         </span>
       </h2>
+      {disabledReason && <p className="bad">{disabledReason}</p>}
       <SquadStrip cards={squad} />
       <Stats
         items={[
@@ -393,37 +472,66 @@ function Room({
             {td(w.message)}
           </p>
         ))}
-      <div className="flex">
-        <button
-          className="action"
-          disabled={!ready || busy}
-          onClick={() => connect("fila")}
-        >
-          {t("ut.buscarPorElo")}
-        </button>
-        <button disabled={!ready || busy} onClick={() => connect("criar")}>
-          {t("ut.criarSala")}
-        </button>
-        <input
-          aria-label={t("ut.rv.codeLabel")}
-          placeholder={t("ut.codigo")}
-          maxLength={6}
-          value={code}
-          onChange={(e) => C(e.target.value.toUpperCase())}
-        />
-        <button
-          disabled={code.length !== 6 || !ready || busy}
-          onClick={() => connect("entrar")}
-        >
-          {t("ut.entrar")}
-        </button>
-        <button disabled={!busy} onClick={() => client?.leave()}>
-          {t("live.sair")}
-        </button>
+      <div className="utv2-ranked">
+        {queueMode === "rivals" && <p className="utv2-ranked-note">{t("ut.rv.rankedNote")}</p>}
+        <div className="flex">
+          <button
+            className="action utv2-ranked-go"
+            disabled={!ready || busy}
+            onClick={() => connect("fila")}
+          >
+            {queueLabel ?? t("ut.rv.rankedQueue")}
+          </button>
+          <button disabled={!busy} onClick={() => client?.leave()}>
+            {t("live.sair")}
+          </button>
+        </div>
       </div>
+      {showFriendlyRoom && (
+        <details className="utv2-casual" open={!!room && status === "WAITING_FRIEND" ? true : undefined}>
+          <summary>{t("ut.rv.friendly")}</summary>
+          <p>{t("ut.rv.friendlyNote")}</p>
+          <div className="flex">
+            <button disabled={!ready || busy} onClick={() => connect("criar")}>
+              {t("ut.criarSala")}
+            </button>
+            <input
+              aria-label={t("ut.rv.codeLabel")}
+              placeholder={t("ut.codigo")}
+              maxLength={6}
+              value={code}
+              onChange={(e) => C(e.target.value.toUpperCase())}
+            />
+            <button
+              disabled={code.length !== 6 || !ready || busy}
+              onClick={() => connect("entrar")}
+            >
+              {t("ut.entrar")}
+            </button>
+            <button disabled={!ready || busy} onClick={() => connect("treino")}>
+              {t("online.bot")}
+            </button>
+          </div>
+        </details>
+      )}
+      {status === "FALLBACK" && !down && (
+        <div className="utv2-empty-queue" role="region" aria-label={t("ut.rv.emptyQueueTitle")}>
+          <b>{t("ut.rv.emptyQueueTitle")}</b>
+          <div className="flex">
+            <button className="action" disabled={!ready} onClick={() => connect("fila")}>
+              {t("ut.rv.keepWaiting")}
+            </button>
+            <button disabled={!ready} onClick={() => connect("treino")}>
+              {t("online.bot")}
+            </button>
+            <a href="#ut/battles">{t("ut.rv.playSquadBattles")}</a>
+          </div>
+        </div>
+      )}
       {room && status === "WAITING_FRIEND" && (
         <p>
-          <Phrase text={t("ut.rv.code")} parts={{ code: <b className="utv2-code">{room}</b> }} />
+          <Phrase text={t("ut.rv.code")} parts={{ code: <b className="utv2-code">{room}</b> }} />{" "}
+          <button onClick={() => void navigator.clipboard?.writeText(room).then(() => copy(true), () => {})}>{t(copied ? "online.copied" : "online.copy")}</button>
         </p>
       )}
       {note && <p role="status"><Message text={note} /></p>}
@@ -449,24 +557,26 @@ function Room({
           freeze={phase}
           sec={sec}
           match={match}
-          style={style}
-          plan={plan}
-          sent={sent}
-          onStyle={(next) => mark(plan, next)}
-          onPlan={(next) => mark(next, style)}
-          onBuy={(buy) => {
-            bought(buy);
-            client?.decideFreeze(phase.round, buy, plan || null, style);
+          room={info && { ...info, sent }}
+          choice={choice}
+          sent={locked}
+          rivalReady={rivalReady}
+          onChoice={mark}
+          onReady={() => {
+            lock(true);
+            client?.decideFreeze(phase.round, choice.buy, choice.opening);
           }}
+          onPause={() => client?.requestTimeout()}
+          onResume={() => client?.resumeTimeout()}
         />
       )}
-      <LinkNotice silence={silence} away={away} />
-      {match && client && (
+      <LinkNotice silence={silence} away={away} back={info?.resumeIn} />
+      {match && client && info && (
         <MatchLoading key={match.id} m={match} home="" tag={s.clubTag} online exit={quit}>
           <Live
             key={match.id}
             initial={match}
-            online={{ client, timeout }}
+            online={{ client, room: { ...info, sent } }}
             life={null}
             weaponSticker={cardSticker(s)}
             cosmetics={U.viewmodelCosmetics(s)}
@@ -483,49 +593,6 @@ function Room({
           />
         </MatchLoading>
       )}
-    </section>
-  );
-}
-
-function HouseMatch(props: Pick<Props, "s" | "run" | "record">) {
-  const { t } = useI18n(),
-    { s } = props,
-    f = U.rivalsFixture(s),
-    { bonusActive } = U.rivalsStreak(s),
-    points =
-      U.RIVALS_HOUSE_POINTS * (bonusActive ? U.RIVALS_STREAK_MULTIPLIER : 1);
-  return (
-    <section className="utv2-house">
-      <h2>
-        {t("ut.rv.house")} <small>{t("ut.rv.houseNote")}</small>
-      </h2>
-      <div className="row">
-        <b className="utv2-crest" style={{ borderColor: f.rival.color }}>
-          {f.rival.tag}
-        </b>
-        <div>
-          <strong>{f.rival.name}</strong>
-          <small>
-            {t("ut.ovrN", { n: num(U.averageOverall(f.rival.squad)) })} · {t("fm.veto.tbd")}
-          </small>
-        </div>
-      </div>
-      <div className="duel">
-        <SquadStrip cards={U.getActiveSquad(s)} />
-        <strong>{td("VS")}</strong>
-        <SquadStrip cards={f.rival.squad} />
-      </div>
-      <MatchRead s={s} run={props.run} rival={f.rival} wide />
-      <p>
-        {t(bonusActive ? "ut.rv.houseWinDouble" : "ut.rv.houseWin", { win: num(U.RIVALS_HOUSE_COINS), n: points, loss: num(500) })}
-      </p>
-      <MatchButtons
-        {...props}
-        map={f.mapId}
-        rival={f.rival}
-        create={(map) => U.createRivalsMatch(s, undefined, map)}
-        play={(meta) => U.playRivalsMatch(s, meta)}
-      />
     </section>
   );
 }
@@ -559,7 +626,7 @@ export function MatchHistory({
               <td>
                 <span aria-label={t(h.result === "V" ? "ut.vitoria" : "ut.derrota")} className={h.result}>{h.result === "V" ? "W" : "L"}</span> {h.scoreUser} {td("×")}{" "}
                 {h.scoreOpponent}
-                {h.forfeit && ` ${t("ut.hist.forfeit")}`}
+                {h.forfeit && ` ${t(h.voided ? "ut.hist.voided" : "ut.hist.forfeit")}`}
               </td>
               <td>{h.opponentName}</td>
               <td>{td(MODE_LABEL[h.mode])}</td>
@@ -602,15 +669,14 @@ export function History({ s }: { s: U.UtState }) {
 
 export default function RivalsPanel(props: Props) {
   const { t } = useI18n(),
-    { s, run, record } = props;
+    { s, run } = props;
   return (
     <div className="rivals">
-      <Ladder s={s} run={run} />
+      <Ladder s={s} run={run} onSync={props.onSync} />
       <div className="split">
-        <Room {...props} />
-        <Weekly s={s} run={run} />
+        <OnlineMatchRoom {...props} queueMode="rivals" />
+        <Weekly s={s} run={run} onSync={props.onSync} />
       </div>
-      <HouseMatch s={s} run={run} record={record} />
       <section>
         <h2>{t("solo.ultimasPartidas")}</h2>
         <MatchHistory records={s.history.slice(0, 5)} empty={t("ut.hist.empty")} />

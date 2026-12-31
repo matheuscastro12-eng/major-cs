@@ -14,6 +14,7 @@ import { FIRE_R, flyNades, LEAP_SPEEDS, repeat, solveThrow, SPEEDS } from './nad
 import { createSim, TICK } from './state.ts';
 import type { Report, Stage } from './state.ts';
 import type { EngineWorld } from './world.ts';
+import * as exact from '../exact.ts';
 
 /** Metros até o bomb em que o time para e as granadas da porta saem, o mais perto dele que se joga, e quanto se sai do caminho para jogar. */
 const DOOR_M = 28;
@@ -155,26 +156,26 @@ export function search(st: Stage, play: Play, nade: PlayNade, aside: number, oth
     });
   });
   const wanted = [0, 1, 2, 3, 4, 5, 6, 7, 8].flatMap((k) => {
-    const [x, z] = k ? [target.x + Math.sin((k * Math.PI) / 4) * 2.2, target.z + Math.cos((k * Math.PI) / 4) * 2.2] : [target.x, target.z];
+    const [x, z] = k ? [target.x + exact.sin((k * Math.PI) / 4) * 2.2, target.z + exact.cos((k * Math.PI) / 4) * 2.2] : [target.x, target.z];
     const c = w.below(x, z, target.y, 0.9);
     return c < 0 || Math.abs(w.cellY(c) - target.y) > 1.2 ? [] : [{ x, y: w.cellY(c) + (nade.kind === 'flash' ? 1.8 : 0), z }];
   });
   let best: Found | null = null;
-  const consider = (exact: LineUp, base: number, pro: boolean): void => {
-    const line = stored(exact);
+  const consider = (lineUp: LineUp, base: number, pro: boolean): void => {
+    const line = stored(lineUp);
     const end = landing(st, line);
     if (!end) return;
-    const off = Math.hypot(end.x - target.x, end.z - target.z);
-    if (Math.hypot(end.x - line.x, end.z - line.z) < NEAR_M[nade.kind]) return;
+    const off = exact.hypot(end.x - target.x, end.z - target.z);
+    if (exact.hypot(end.x - line.x, end.z - line.z) < NEAR_M[nade.kind]) return;
     if (off > OFF_M[nade.kind] || Math.abs(end.y - target.y) > (nade.kind === 'flash' ? 5 : 2)) return;
-    if (lane.some((p) => Math.abs(p.y - end.y) < 2 && Math.hypot(p.x - end.x, p.z - end.z) < FIRE_R + 0.5)) return;
-    if (wet.some((p) => Math.abs(p.y - end.y) < 3 && Math.hypot(p.x - end.x, p.z - end.z) < SMOKE_R + 1)) return;
+    if (lane.some((p) => Math.abs(p.y - end.y) < 2 && exact.hypot(p.x - end.x, p.z - end.z) < FIRE_R + 0.5)) return;
+    if (wet.some((p) => Math.abs(p.y - end.y) < 3 && exact.hypot(p.x - end.x, p.z - end.z) < SMOKE_R + 1)) return;
     const score = base + off * 1.5 + (line.air ? 2 : 0) + line.fly;
     if (!best || score < best.score) best = { line, score, off, pro };
   };
   for (const t of ground.throws(play.side)) {
     const base = cost.get(w.nodeOf[t.cell]);
-    if (t.kind !== nade.kind || t.after || t.run >= 1 || base === undefined || Math.hypot(t.px - target.x, t.pz - target.z) > 9) continue;
+    if (t.kind !== nade.kind || t.after || t.run >= 1 || base === undefined || exact.hypot(t.px - target.x, t.pz - target.z) > 9) continue;
     consider(t, base - 6, true);
   }
   for (const [node, base] of [...cost].sort((a, b) => a[1] - b[1])) {
@@ -187,11 +188,11 @@ export function search(st: Stage, play: Play, nade: PlayNade, aside: number, oth
       const to = wanted.find((p) => reach(p)) ?? wanted.find((p) => reach(p, OFF_M[nade.kind]));
       const arc = to && (reach(to) ?? reach(to, OFF_M[nade.kind]));
       if (!arc) continue;
-      const flat = Math.cos(arc.pitch) * arc.speed;
-      const [vx, vy, vz] = [Math.sin(arc.yaw) * flat, Math.sin(arc.pitch) * arc.speed, Math.cos(arc.yaw) * flat];
+      const flat = exact.cos(arc.pitch) * arc.speed;
+      const [vx, vy, vz] = [exact.sin(arc.yaw) * flat, exact.sin(arc.pitch) * arc.speed, exact.cos(arc.yaw) * flat];
       consider({
         kind: nade.kind, share: 0, from: 0, until: 999, after: false, x, y, z, cell, run: 0, dir: 0, air: leap, yaw: arc.yaw, pitch: arc.pitch,
-        hx: x + Math.sin(arc.yaw) * 0.35, hy: eye, hz: z + Math.cos(arc.yaw) * 0.35, vx, vy, vz, fly: Math.min(2.4, arc.time + 0.05), px: to.x, py: to.y, pz: to.z,
+        hx: x + exact.sin(arc.yaw) * 0.35, hy: eye, hz: z + exact.cos(arc.yaw) * 0.35, vx, vy, vz, fly: Math.min(2.4, arc.time + 0.05), px: to.x, py: to.y, pz: to.z,
       }, base, false);
       break;
     }
@@ -207,7 +208,7 @@ export function radarOf({ landmarks }: Pick<MapMeta, 'landmarks'>, metre: number
   const fit = (world: (l: (typeof list)[number]) => number, radar: (l: (typeof list)[number]) => number) => {
     const n = list.length;
     const [mx, my] = [list.reduce((s, l) => s + world(l), 0) / n, list.reduce((s, l) => s + radar(l), 0) / n];
-    const slope = list.reduce((s, l) => s + (world(l) - mx) * (radar(l) - my), 0) / list.reduce((s, l) => s + (world(l) - mx) ** 2, 0);
+    const slope = list.reduce((s, l) => s + (world(l) - mx) * (radar(l) - my), 0) / list.reduce((s, l) => s + exact.pow(world(l) - mx, 2), 0);
     return (v: number) => my + slope * (v * metre - mx);
   };
   const [x, y] = [fit((l) => l.x, (l) => l.rx), fit((l) => l.z, (l) => l.ry)];

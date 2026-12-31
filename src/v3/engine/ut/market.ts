@@ -1,3 +1,4 @@
+import { recordObjectiveMarket } from './objectives.ts';
 // Leilão do Ultimate Team. O relógio é do save (market.clockSec): resolveExpiredAuctions leva o mercado até a hora real.
 import { makeRng, pick, weightedIndex } from '../../../engine/rng.ts';
 import type { Rng } from '../../../engine/rng.ts';
@@ -29,8 +30,14 @@ type Priced = Pick<UtCard, 'overall' | 'rarity' | 'log'>;
 /** Preço de referência desta cópia, com os selos dela. */
 const valueOf = (card: Priced): number => roundCoins(utMarketValue(card) * (1 + SEAL_VALUE * sealsOf(card).length));
 
-/** O que a carta deixa vendida pelo preço de referência, já sem a taxa. Presa ao clube não vende. */
-export const auctionNet = (card: Priced & Pick<UtCard, 'untradeable'>): number => (card.untradeable ? 0 : valueOf(card) * (1 - AUCTION_TAX));
+/**
+ * O que os clubes da casa pagam numa carta sua, em cima do preço de referência. Vender por menos do que se compra é o que impede
+ * a revenda de virar máquina de moedas: os compradores daqui não têm saldo que acabe.
+ */
+export const HOUSE_PAYS = 0.5;
+
+/** O que a carta costuma deixar vendida no leilão, já sem a taxa. Presa ao clube não vende. */
+export const auctionNet = (card: Priced & Pick<UtCard, 'untradeable'>): number => (card.untradeable ? 0 : valueOf(card) * HOUSE_PAYS * (1 - AUCTION_TAX));
 
 /** Menor lance aceito agora: o inicial, ou 5% acima do atual. */
 export const minNextBid = (l: UtListing) => (l.currentBid ? Math.max(l.currentBid + 50, roundCoins(l.currentBid * 1.05)) : l.startBid);
@@ -112,7 +119,7 @@ export function buyNowAuction(state: UtState, listingId: string): UtResult {
   const held = listing.userIsHighBidder ? listing.currentBid : 0;
   if (state.utCoins + held < listing.buyNowPrice) return fail(state, 'Moedas insuficientes.');
   return {
-    state: takeCard({ ...state, utCoins: state.utCoins + held - listing.buyNowPrice }, listing, listing.buyNowPrice), ok: true,
+    state: recordObjectiveMarket(takeCard({ ...state, utCoins: state.utCoins + held - listing.buyNowPrice }, listing, listing.buyNowPrice)), ok: true,
     message: `${listing.card.nick} é do seu clube.`,
   };
 }
@@ -129,8 +136,8 @@ export function placeAuctionBid(state: UtState, listingId: string, bidCoins: num
   const held = listing.userIsHighBidder ? listing.currentBid : 0;
   if (state.utCoins + held < bidCoins) return fail(state, 'Moedas insuficientes.');
   return {
-    state: withListings({ ...state, utCoins: state.utCoins + held - bidCoins }, state.market.listings.map((l) => (
-      l.id === listingId ? { ...l, currentBid: bidCoins, userIsHighBidder: true, bidCount: (l.bidCount ?? 0) + 1 } : l))),
+    state: recordObjectiveMarket(withListings({ ...state, utCoins: state.utCoins + held - bidCoins }, state.market.listings.map((l) => (
+      l.id === listingId ? { ...l, currentBid: bidCoins, userIsHighBidder: true, bidCount: (l.bidCount ?? 0) + 1 } : l)))),
     ok: true, message: `Lance de ${bidCoins.toLocaleString('pt-BR')} em ${listing.card.nick}.`,
   };
 }
@@ -151,16 +158,16 @@ export function listCardOnAuction(state: UtState, cardId: string, startBid: numb
     expiresAtSec: state.market.clockSec + LISTING_SECONDS, isUserListing: true, userIsHighBidder: false,
   };
   return {
-    state: {
+    state: recordObjectiveMarket({
       ...withListings(state, [listing, ...state.market.listings]), nextSerial: state.nextSerial + 1,
       clubCards: state.clubCards.filter((c) => c.id !== cardId),
-    },
+    }),
     ok: true, message: `${card.nick} está no leilão.`,
   };
 }
 
 /** Teto que os bots pagam nesta carta. Fixo por leilão: esperar não muda a avaliação deles. */
-const botCap = (l: UtListing) => valueOf(l.card) * (0.78 + (hashSeed(l.id + l.card.id) % 1000) / 1000 * 0.42);
+const botCap = (l: UtListing) => valueOf(l.card) * (l.isUserListing ? HOUSE_PAYS : 1) * (0.78 + (hashSeed(l.id + l.card.id) % 1000) / 1000 * 0.42);
 
 /**
  * Passa o tempo do mercado: bots disputam, leilões vencidos fecham e entram cartas novas. Devolve as moedas de

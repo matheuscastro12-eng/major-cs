@@ -5,6 +5,7 @@ import type { Watch } from './ground.ts';
 import { eyeHeight } from './guns.ts';
 import { between, gauss, gunOf, opposite, roll } from './state.ts';
 import type { Bot, Sim, Stage } from './state.ts';
+import * as exact from '../exact.ts';
 
 /** Olha para um ponto do mundo, e o acompanha enquanto anda. */
 export function lookAt(b: Bot, x: number, y: number, z: number, until: number): void {
@@ -18,7 +19,7 @@ export function lookAt(b: Bot, x: number, y: number, z: number, until: number): 
 const FAR = 400;
 /** Segura o ângulo, e não um ponto: a mira fica parada na tela e o cenário é que passa. */
 export function face(b: Bot, yaw: number, pitch: number, until: number): void {
-  lookAt(b, b.x + Math.sin(yaw) * FAR, b.y + eyeHeight(b.low) + Math.tan(pitch) * FAR, b.z + Math.cos(yaw) * FAR, until);
+  lookAt(b, b.x + exact.sin(yaw) * FAR, b.y + eyeHeight(b.low) + exact.tan(pitch) * FAR, b.z + exact.cos(yaw) * FAR, until);
 }
 
 /** Por onde um inimigo naquele ponto apareceria para mim: a primeira célula do caminho dele que eu vejo. */
@@ -76,7 +77,7 @@ export function gaze(st: Stage, s: Sim, b: Bot): void {
   }
   if (b.hand === 'gun') return sweep(st, s, b);
   // De faca ou com a granada na mão ele olha para onde corre, e de vez em quando espia de lado.
-  const heading = Math.atan2(b.vx, b.vz);
+  const heading = exact.atan2(b.vx, b.vz);
   if (roll(s) < 0.1) face(b, heading + (roll(s) < 0.5 ? -1 : 1) * between(s, 0.5, 1.9), 0, s.t + between(s, 0.25, 0.55));
   else face(b, heading + gauss(s) * 0.12, gauss(s) * 0.03, s.t + between(s, 0.15, 0.4));
 }
@@ -91,7 +92,7 @@ function notice(st: Stage, s: Sim, b: Bot, moving: boolean): boolean {
     const k = s.know[b.side][e.i];
     if (!k || !e.alive || e.side === b.side) continue;
     const age = s.t - k.t;
-    const d = Math.hypot(k.x - b.x, k.z - b.z);
+    const d = exact.hypot(k.x - b.x, k.z - b.z);
     if (age > (posted ? 2 : 6) || d > 48 || (posted && d > DISTRACT_M && !w.maySee(b.cell, k.cell))) continue;
     const score = (k.seen ? 1.2 : 0.8) * (1 - age / 7) * (1.2 - d / 60) * (0.7 + roll(s) * 0.6);
     if (score > best) [best, fresh] = [score, e.i];
@@ -100,8 +101,8 @@ function notice(st: Stage, s: Sim, b: Bot, moving: boolean): boolean {
   const k = s.know[b.side][fresh]!;
   const c = w.maySee(b.cell, k.cell) ? k.cell : intercept(st, b, k.cell);
   if (c < 0) return false;
-  const exact = c === k.cell;
-  lookAt(b, exact ? k.x : w.cellX(c), (exact ? k.y : w.cellY(c)) + 1.58, exact ? k.z : w.cellZ(c), s.t + between(s, 0.5, 1.3));
+  const there = c === k.cell;
+  lookAt(b, there ? k.x : w.cellX(c), (there ? k.y : w.cellY(c)) + 1.58, there ? k.z : w.cellZ(c), s.t + between(s, 0.5, 1.3));
   return true;
 }
 
@@ -110,7 +111,7 @@ function sweep(st: Stage, s: Sim, b: Bot): void {
   const w = st.world;
   const { vx, vz } = b;
   const soon = Math.max(0, w.below(b.x + vx * 0.55, b.z + vz * 0.55, b.y, 0.8));
-  const heading = Math.atan2(vx, vz);
+  const heading = exact.atan2(vx, vz);
   let pick: Watch | null = null;
   let top = 0.012;
   // Na retomada o perigo está em volta da bomba; antes dela, vem pelos caminhos.
@@ -121,9 +122,9 @@ function sweep(st: Stage, s: Sim, b: Bot): void {
     const now = w.maySee(b.cell, p.cell);
     if (!later && !now) continue;
     const [dx, dz] = [p.x - b.x, p.z - b.z];
-    const d = Math.hypot(dx, dz);
+    const d = exact.hypot(dx, dz);
     if (d < 2.5 || d > 52) continue;
-    const yaw = Math.atan2(dx, dz);
+    const yaw = exact.atan2(dx, dz);
     const side = Math.abs(turn(yaw - heading));
     const score = p.weight * (later && !now ? 1.6 : later ? 1 : 0.45) * (side < 0.5 ? 1 : side < 1.4 ? 1.1 : side < 2.2 ? 0.55 : 0.03)
       * (d < 7 ? 0.8 : d < 32 ? 1 : 0.6) * (0.5 + roll(s)) / (1 + Math.abs(turn(yaw - b.yaw)) * 0.5);
@@ -137,7 +138,7 @@ function sweep(st: Stage, s: Sim, b: Bot): void {
   // Metade das vezes a mira gruda na quina e gira com o passo dele; na outra, já para no ângulo do meio do intervalo.
   if (roll(s) < TRACK) return lookAt(b, pick.x, pick.y - 0.04, pick.z, s.t + dwell);
   const [dx, dz] = [pick.x - b.x - vx * dwell * 0.5, pick.z - b.z - vz * dwell * 0.5];
-  face(b, Math.atan2(dx, dz), Math.atan2(pick.y - 0.04 - b.y - eyeHeight(b.low), Math.max(2, Math.hypot(dx, dz))), s.t + dwell);
+  face(b, exact.atan2(dx, dz), exact.atan2(pick.y - 0.04 - b.y - eyeHeight(b.low), Math.max(2, exact.hypot(dx, dz))), s.t + dwell);
 }
 
 /** Parte das olhadas de quem anda em que a mira acompanha a quina. */
@@ -159,7 +160,7 @@ const choose = (s: Sim, list: Watch[]): Watch | null => {
 function scope(s: Sim, b: Bot, moving: boolean): void {
   if (!gunOf(b).scope || b.hand !== 'gun' || b.reloading) return;
   const slow = b.peek !== null && b.peek.kind !== 'wide';
-  const want = (!moving || slow) && Math.hypot(b.lookX - b.x, b.lookZ - b.z) > 11;
+  const want = (!moving || slow) && exact.hypot(b.lookX - b.x, b.lookZ - b.z) > 11;
   if (want === b.scoped) return;
   b.scoped = want;
   if (want) b.ready = Math.max(b.ready, s.t + 0.17);

@@ -189,7 +189,7 @@ describe('DME que já fecha', () => {
   });
 
   /** Vendidas uma a uma pelo preço de referência, com a taxa já fora. */
-  const sold = (cards: (U.UtCardTemplate & { untradeable?: boolean })[]) => cards.reduce((sum, c) => sum + (c.untradeable ? 0 : U.utMarketValue(c)), 0) * (1 - U.AUCTION_TAX);
+  const sold = (cards: (U.UtCardTemplate & { untradeable?: boolean })[]) => cards.reduce((sum, c) => sum + (c.untradeable ? 0 : U.utMarketValue(c)), 0) * U.HOUSE_PAYS * (1 - U.AUCTION_TAX);
   /** Cada pack e cada cápsula abertos e vendidos de verdade, em média. */
   const packs = {} as Record<U.UtPackId, number>, capsules = {} as Record<U.UtCapsuleId, number>;
   beforeAll(() => {
@@ -303,7 +303,7 @@ describe('DME que paga em quem joga', () => {
       return [U.suggestSbcCards(at, star.challengeId, FRIDAY).valid, H.starDme(at, FRIDAY)?.challengeId];
     };
     const cheap = s.clubCards.filter((c) => star.ids.includes(c.id));
-    const dear = cheap.map((c): UtCard => (c.role === card.role ? c : { ...c, overall: 90, rarity: 'LENDA', untradeable: false }));
+    const dear = cheap.map((c): UtCard => (c.role === card.role ? c : { ...c, overall: 97, rarity: 'LENDA', untradeable: false }));
     expect(holds(cheap)).toEqual([true, star.challengeId]);
     expect(holds(dear)).toEqual([true, undefined]);
   });

@@ -156,7 +156,7 @@ export default function UtReceipt({ before, result, close }: UtDone & { close: (
           </p>
         )}
         {/* A fase do mata-mata e o fim da campanha, só a frase da engine conta. */}
-        {["DRAFT", "SUICO"].includes(r.mode) && <p><Message text={result.message} /></p>}
+        {(["DRAFT", "SUICO"].includes(r.mode) || result.rechecked) && <p><Message text={result.message} /></p>}
       </div>
       <ul className="ut-gains">
         <CardNews before={before} after={after} />

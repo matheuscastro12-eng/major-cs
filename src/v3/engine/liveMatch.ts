@@ -1,4 +1,4 @@
-import { HALFTIME_AFTER_ROUND, isLastChance, isMapOver, isMapPoint, opensHalf, OVERTIME_HALF, OVERTIME_MONEY, REGULATION_ROUNDS, roundsToWin, swapsBy } from './overtime.ts';
+import { isLastChance, isMapOver, isMapPoint, isPistolRound, opensHalf, OVERTIME_HALF, OVERTIME_MONEY, PISTOL_MONEY, REGULATION_ROUNDS, roundsToWin, swapsBy } from './overtime.ts';
 import { makeRng, pick, weightedIndex } from '../../engine/rng.ts';
 import type { Rng } from '../../engine/rng.ts';
 import { findPlan, MAP_LANES, MAP_TACTICAL_PLANS, MAP_UNIT_POSITIONS, STAGE_LANES } from '../data/maps.ts';
@@ -26,7 +26,7 @@ import { flashArchitectBonus, headshotBonus, isEntering, playStyleEdge } from '.
 import {
   attributeEdge, castHolds, focusEdge, formSwing, OPENER_METRES, readSpeed, situationOf, tradeChance,
 } from './roleplay.ts';
-import { callInForce, isBait, noteCall, openCall } from './calls.ts';
+import { callInForce, callWait, isBait, noteCall, openCall } from './calls.ts';
 import { bookBlocker, bookSuits, CALL_BOOK, isBookCall } from './callBook.ts';
 import { heatOf, mustObey, obey } from './callObey.ts';
 import { callPoints, entersByCall, isMute, isParked, isPatient, launchBook, rotationPace, runCalls } from './callPlays.ts';
@@ -34,13 +34,16 @@ import { guideBlocker, guideNow, guideOf, readGuide } from './guide.ts';
 import { HABIT_ROUNDS, habitRoll, habitSite, habitWindow, hasHabit, hitSite, stackSite } from './habits.ts';
 import { cutRhythm, fightTilt, freshNerves, nervesAfterRound } from './nerves.ts';
 import { awaitedAt, awaitingAt } from './playMemory.ts';
+import { CT_OPENINGS, postLean, TR_OPENINGS } from './openings.ts';
 import { beat, carriesDoor, craftOf, drawPlay, fieldPp, keepNades, lateBy, livePlay, OPENING_SEC, slotOf, starOf, throwNades, watchPlay, wayOf } from './plays.ts';
 import { benchLogit, cardLogit, closePrep, notePrep } from './prep.ts';
 import { isOffBook, MOVE_SHAPE, MOVE_TEMPO, planMove } from './underdog.ts';
 import { readRoundFacts } from './matchCauses.ts';
 import { sightLevel } from './sight.ts';
-import { classifyDemoBuy, EXECUTE_CLOCK_RANGE, ctHolds, ctRotationDelay, demoHeadshotRate, demoZoneOf, engineHeadStart, executeUtility, GUARDED_COST, guardedByCt, oneMoreAt, pickCtSetup, pickTrStrat, postplantHolds, rivalDefence, sampleFirstContact, sampleFirstZone, trHolds } from './tactics/demoPlaybooks.ts';
+import { classifyDemoBuy, EXECUTE_CLOCK_RANGE, ctHolds, ctRotationDelay, demoHeadshotRate, demoZoneOf, engineHeadStart, executeUtility, fillSetup, GUARDED_COST, guardedByCt, oneMoreAt, pickCtSetup, pickTrStrat, postplantHolds, rivalDefence, sampleFirstContact, sampleFirstZone, trHolds } from './tactics/demoPlaybooks.ts';
 import type { DemoBuy, TrShape, TrStrat, Zone } from './tactics/demoPlaybooks.ts';
+import * as exact from './exact.ts';
+import { noted } from './proof.ts';
 
 // ─── Regras ──────────────────────────────────────────────────────────────────
 
@@ -250,7 +253,7 @@ export function getUnitPosition(unit: LiveUnit, meta: MapMeta): Position {
 
 /** Altura pesa mais, para separar os andares da Nuke. */
 function distance(a: Position, b: Position): number {
-  return Math.hypot(a.x - b.x, (a.y - b.y) * 2.5, a.z - b.z);
+  return exact.hypot(a.x - b.x, (a.y - b.y) * 2.5, a.z - b.z);
 }
 
 /** Onde a unidade está, ou para onde já está indo. */
@@ -421,14 +424,14 @@ export function applyCoachOrder(match: LiveMatchState, order: CoachOrder): LiveM
   if (!match.coach || match.finished) return match;
   const m = cloneMatch(match);
   giveOrder(m, order);
-  return m;
+  return noted(match, m, 'order', order);
 }
 
 /** Responde a decisão pendente. Escolha que não é dela, ou sem decisão aberta, devolve a mesma partida. */
 export function answerCoachDecision(match: LiveMatchState, choice: CoachChoice, by: 'TECNICO' | 'ASSISTENTE' = 'TECNICO'): LiveMatchState {
   if (!match.coach?.pending) return match;
   const m = cloneMatch(match);
-  return resolveDecision(m, choice, by, setTilt) ? m : match;
+  return resolveDecision(m, choice, by, setTilt) ? noted(match, m, 'bench', choice, by) : match;
 }
 
 // ─── Execuções ───────────────────────────────────────────────────────────────
@@ -920,8 +923,9 @@ export function trSpots(mapId: MapId, zone: Zone): { k: string; share: number }[
  * Formação de saída do TR, na ordem IGL, AWP, ENTRY, LURKER, ANCHOR: agrupado põe quatro ou cinco do mesmo lado, o split
  * divide três e dois, o default abre o mapa. Às vezes o grupo aparece longe do bomb que vai atacar.
  */
-function trFormation(m: LiveMatchState, strat: TrStrat, rng: Rng): string[] {
-  const roll = rng();
+/** `ordered`: o técnico disse o bomb, e o time se junta do lado dele. */
+function trFormation(m: LiveMatchState, strat: TrStrat, rng: Rng, ordered = false): string[] {
+  const roll = ordered ? 0 : rng();
   const other = otherSite(strat.site);
   const main: Zone = strat.shape === 'default' || roll < 0.72 ? strat.site : roll < 0.92 ? 'M' : other;
   const side: Zone = main === 'M' ? strat.site : 'M';
@@ -1130,7 +1134,7 @@ function holdSite(m: LiveMatchState, site: 'A' | 'B', turn = 0): void {
     for (let i = 0; free.length; i++) {
       const walk = (name: string) => Math.min(...free.map((u) => metresTo(m, u, name)));
       const worth = ([name, share]: readonly [string, number], k: number) =>
-        (share / (1 + 1.8 * (count.get(name) ?? 0))) * (walk(name) > HOLD_WALK_M ? 0.01 : 1) * Math.exp(-walk(name) / HOLD_REACH_M) * (0.7 + 0.12 * ((i * 3 + k * 2 + turn) % 6));
+        (share / (1 + 1.8 * (count.get(name) ?? 0))) * (walk(name) > HOLD_WALK_M ? 0.01 : 1) * exact.exp(-walk(name) / HOLD_REACH_M) * (0.7 + 0.12 * ((i * 3 + k * 2 + turn) % 6));
       const [to] = holds.reduce((a, b) => (worth(b, holds.indexOf(b)) > worth(a, holds.indexOf(a)) ? b : a));
       count.set(to, (count.get(to) ?? 0) + 1);
       const u = free.reduce((a, b) => (metresTo(m, b, to) < metresTo(m, a, to) ? b : a));
@@ -1219,7 +1223,11 @@ function sendCarrierToSite(m: LiveMatchState): void {
  */
 export function applyTacticalTimeout(match: LiveMatchState, planId: string): LiveMatchState {
   const plan = findPlan(match.mapId, planId);
-  if (!plan || match.finished) return match;
+  if (!plan || match.finished || (match.proof && !pausesLeft(match))) return match;
+  return noted(match, planTimeout(match, plan), 'plan', planId);
+}
+
+function planTimeout(match: LiveMatchState, plan: TacticalPlan): LiveMatchState {
   const m = cloneMatch(match);
   if (m.lastTimeoutRound !== m.round) {
     say(m, 'CASTER', [
@@ -1355,9 +1363,11 @@ export function applyLiveQuickCall(match: LiveMatchState, side: Side, call: Live
   if (match.finished || match.roundPhase === 'ended' || !alive(match, side).length) return match;
   if (call === 'SAVE' && allIn(match, side)) return match;
   if (isBookCall(call) && (bookBlocker(match, side, call, wanted) || (CALL_BOOK[call].sites && !wanted))) return match;
+  // Partida conferida: vale o que o painel deixaria chamar, só do lado da pessoa e com o intervalo entre as chamadas.
+  if (match.proof && (side !== match.userSide || (call !== 'SAVE' && callWait(match, side)))) return match;
   const m = cloneMatch(match);
   makeCall(m, side, call, wanted);
-  return m;
+  return noted(match, m, 'call', call, wanted ?? null);
 }
 
 /** Onde o jogador está indo, para desfazer a ordem de quem ainda não a ouviu. */
@@ -1509,7 +1519,7 @@ export function applyGuide(match: LiveMatchState, unitId: string, duty: GuideDut
   const { react, lasts } = readGuide(m, u, duty);
   const starts = m.roundElapsedSec + react;
   m.guides = [...(m.guides ?? []).filter((g) => g.unitId !== unitId), { unitId, duty, round: m.round, starts, until: starts + lasts, kills: u.kills }];
-  return m;
+  return noted(match, m, 'guide', unitId, duty);
 }
 
 /** Volta ao lugar de antes, se nada mais mudou o destino dele. */
@@ -1731,13 +1741,53 @@ const justWon = (m: LiveMatchState, side: Side) => m.round > 1 && lossStreak(m, 
 
 function buyByOrder(m: LiveMatchState, u: LiveUnit, order: BuyType, rng: Rng): void {
   if (order === 'ECO') return;
+  if (isPistolRound(m.round)) {
+    if (order === 'HALF') {
+      // Round pistol com foco em utilitários (e kit de defuse no CT) usando os $800 iniciais.
+      if (u.side === 'CT' && !u.hasKit && u.money >= 400) {
+        u.money -= 400;
+        u.hasKit = true;
+      }
+      for (const item of ['smoke', 'flash', 'he', 'molotov'] as const) {
+        if (!u.utilities.includes(item) && u.money >= UTILITY_PRICE[item]) {
+          u.money -= UTILITY_PRICE[item];
+          u.utilities.push(item);
+        }
+      }
+      return;
+    }
+    // Compra padrão de pistol (FORCE = Colete $650); nunca compra rifle em pistol.
+    buyLoadout(u, rng);
+    return;
+  }
+  if (order === 'HALF' && !isArmed(u)) {
+    // Metade do bolso, ou o que sobra depois de guardar a compra cheia do próximo: o que for maior.
+    const spare = u.money + nextLossBonus(lossStreak(m, u.side)) - FULL_BUY_MONEY - 300;
+    return buySpare(u, Math.max(spare, Math.floor(u.money / 2)), true);
+  }
   // Quem guardou o rifle completa o resto; quem não alcança a compra cheia economiza.
-  const canFull = isPistolRound(m.round) || justWon(m, u.side) || isArmed(u) || u.money >= FULL_BUY_MONEY;
+  const canFull = justWon(m, u.side) || isArmed(u) || u.money >= FULL_BUY_MONEY;
   if (order === 'FULL' && !canFull) return;
   buyLoadout(u, rng);
 }
 
 const isArmed = (u: LiveUnit) => WEAPONS[u.weapon].price >= 1700;
+
+/** Compra curta, sem passar de `spare`: pistola boa, colete e uma flash. `gun`: o CT troca a pistola pela MP9 quando dá. */
+function buySpare(u: LiveUnit, spare: number, gun = false): void {
+  const side: [number, () => void][] = [[WEAPONS['Desert Eagle'].price, () => { u.weapon = 'Desert Eagle'; }]];
+  if (gun && u.side === 'CT' && spare >= WEAPONS.MP9.price + 650) side[0] = [WEAPONS.MP9.price, () => { u.weapon = 'MP9'; }];
+  for (const [cost, take] of [
+    ...side,
+    [650, () => { if (u.armor === 'none') u.armor = 'kevlar'; }],
+    [UTILITY_PRICE.flash, () => { if (!u.utilities.includes('flash')) u.utilities.push('flash'); }],
+  ] as [number, () => void][]) {
+    if (spare < cost || u.money < cost) continue;
+    u.money -= cost;
+    spare -= cost;
+    take();
+  }
+}
 
 /** O que cada um recebe se perder este round também. */
 const nextLossBonus = (streak: number) => 1400 + 500 * Math.min(4, streak);
@@ -1791,17 +1841,7 @@ function buyAsTeam(m: LiveMatchState, side: Side, rng: Rng): boolean {
       continue;
     }
     // Eco: só sai o que não atrapalha a compra cheia do próximo round.
-    let spare = u.money + bonus - FULL_BUY_MONEY - 300;
-    for (const [cost, take] of [
-      [WEAPONS['Desert Eagle'].price, () => { u.weapon = 'Desert Eagle'; }],
-      [650, () => { if (u.armor === 'none') u.armor = 'kevlar'; }],
-      [UTILITY_PRICE.flash, () => { if (!u.utilities.includes('flash')) u.utilities.push('flash'); }],
-    ] as [number, () => void][]) {
-      if (spare < cost || u.money < cost) continue;
-      u.money -= cost;
-      spare -= cost;
-      take();
-    }
+    buySpare(u, u.money + bonus - FULL_BUY_MONEY - 300);
   }
   return false;
 }
@@ -1924,9 +1964,10 @@ function startRound(m: LiveMatchState, rng: Rng, orders: RoundOrders = {}): void
   // Depois da compra: jogada, setup, ritmo e forma dependem dela. Plano escolhido na pausa passa na frente da jogada do IGL e do
   // que se combinou contra o favorito. A que o banco escolheu depois dele passa na frente do plano, só neste round.
   const asked = drawPlay(m);
-  const userPlan = asked?.picked ? undefined
+  const opening = orders.openings?.TR && TR_OPENINGS[orders.openings.TR], guard = orders.openings?.CT && CT_OPENINGS[orders.openings.CT];
+  const userPlan = asked?.picked || opening ? undefined
     : findPlan(m.mapId, orders.trPlanId ?? null) ?? (m.userSide === 'TR' ? findPlan(m.mapId, m.activePlanId) : undefined);
-  const drawn = userPlan ? null : asked;
+  const drawn = userPlan || opening ? null : asked;
   const move = userPlan ? null : planMove(m, drawn);
   if (m.plan) m.plan = { ...m.plan, move };
   m.play = isOffBook(m) ? null : drawn;
@@ -1938,7 +1979,9 @@ function startRound(m: LiveMatchState, rng: Rng, orders: RoundOrders = {}): void
   const [attack, defence] = m.userSide === 'TR' ? [own, null] : [null, own];
   const stack = defence?.site ?? (m.userSide === 'CT' ? stackSite(m) : null);
   const light = m.userSide === 'TR' ? rivalDefence(m) : () => 1;
-  const usualSetup = pickCtSetup(m.mapId, m.roundBuy.CT, tacticsRng, (counts) => (stack ? stackWeight(counts[stack]) : 1) * light(counts));
+  const lean = guard?.lean && postLean(m.mapId, guard.lean);
+  const usualSetup = guard?.counts ? fillSetup(m.mapId, guard.counts, tacticsRng, lean)
+    : pickCtSetup(m.mapId, m.roundBuy.CT, tacticsRng, (counts) => (stack ? stackWeight(counts[stack]) : 1) * light(counts), lean);
   // Quem entra sempre no mesmo bomb é esperado: a defesa põe um a mais lá. De CT, com jogada no round, cada um fica no lugar da prancheta.
   const awaited = !m.board?.plays ? null : m.userSide === 'TR' ? awaitedAt(m, 'TR') : awaitingAt(m);
   const loaded = awaited && !stack && !ctPlay ? oneMoreAt(m.mapId, m.roundBuy.CT, usualSetup, awaited) : null;
@@ -1948,7 +1991,7 @@ function startRound(m: LiveMatchState, rng: Rng, orders: RoundOrders = {}): void
   const pace = (side: Side) => (own && side === m.userSide ? MOVE_TEMPO[own.kind] : STYLE_TEMPO[rush(side) ? 'AGRESSIVO' : orders.styles?.[side] ?? styleOf(m, side)]);
   const tempo = { TR: pace('TR'), CT: pace('CT') };
   m.braveAtSec.TR *= tempo.TR.brave;
-  m.braveAtSec.CT *= tempo.CT.brave * (ctPlay?.kind === 'RETAKE' ? 1.25 : 1);
+  m.braveAtSec.CT *= tempo.CT.brave * (ctPlay?.kind === 'RETAKE' ? 1.25 : 1) * (guard?.brave ?? 1);
   const fixedSite = userPlan && (getPlanSite(userPlan) ?? (rng() < 0.5 ? 'A' : 'B'));
   // O bomb que se ensaiou atacar, o que o rival repete sem perceber ou o lado para onde ele pende no mapa de calor.
   const roll = habitRoll(m, 'bomb');
@@ -1959,20 +2002,26 @@ function startRound(m: LiveMatchState, rng: Rng, orders: RoundOrders = {}): void
   const usual = favorite ? (roll < HABIT_ROUNDS ? favorite : null) : m.userSide === 'CT' && m.rivalLean ? (roll < m.rivalLean.attackA + away ? 'A' : 'B') : null;
   // O fake começa apontado para a isca, e troca na hora. O default vai para o lado em que a C4 espera.
   const called = trPlay?.kind === 'FAKE' ? otherSite(trPlay.site!) : trPlay && (trPlay.site ?? bombSide(m, trPlay));
-  const wanted = trPlay ? { shape: PLAY_SHAPE[trPlay.kind] ?? 'grouped', tempo: trPlay.tempo } : attack ? { shape: MOVE_SHAPE[attack.kind] } : undefined;
-  const strat = pickTrStrat(m.mapId, m.roundBuy.TR, tacticsRng, fixedSite || called || attack?.site || usual || undefined, wanted, m.userSide === 'CT' ? m.rivalLean?.rush : undefined);
+  const wanted = opening ? { shape: opening.shape, tempo: opening.tempo } : trPlay ? { shape: PLAY_SHAPE[trPlay.kind] ?? 'grouped', tempo: trPlay.tempo } : attack ? { shape: MOVE_SHAPE[attack.kind] } : undefined;
+  const strat = pickTrStrat(m.mapId, m.roundBuy.TR, tacticsRng, opening?.site ?? (fixedSite || called || attack?.site || usual || undefined), wanted, m.userSide === 'CT' ? m.rivalLean?.rush : undefined);
   m.trShape = userPlan ? null : strat.shape;
   const plan = userPlan ?? planForStrat(m, strat, tacticsRng);
   m.roundPlanId = plan.id;
   m.targetSite = strat.site;
   const hurry = tempo.TR.execute;
-  m.executeAtClockSec = trPlay?.kind === 'RUSH' ? RUSH_CLOCK
+  m.executeAtClockSec = trPlay?.kind === 'RUSH' || opening?.rush ? RUSH_CLOCK
     : hurry ? clamp(strat.executeAtClockSec + hurry, EXECUTE_CLOCK_RANGE.min, EXECUTE_CLOCK_RANGE.max) : strat.executeAtClockSec;
   if (trPlay && trPlay.kind !== 'DEFAULT' && m.play!.mastery !== 'RAW') m.executeAtClockSec = Math.max(m.executeAtClockSec, DOOR_CLOCK);
   m.utilityPending = false;
   // Com plano escolhido, quem dá nome à execução é ele.
   m.trStratLabel = userPlan ? null : strat.label;
-  const formation = trFormation(m, strat, tacticsRng);
+  // Meio pedido: a primeira briga é lá, e três começam nos pontos dele. A C4 fica com quem não vai.
+  if (opening?.mid) m.firstZone = 'M';
+  const formation = trFormation(m, strat, tacticsRng, opening?.site !== undefined);
+  if (opening?.mid) {
+    const mid = trSpots(m.mapId, 'M');
+    for (let i = 0; mid.length && i < opening.mid; i++) formation[i] = mid[i % mid.length].k;
+  }
   // Lurk tardio: ele começa do lado oposto ao bomb atacado.
   if (hasHabit(m, 'LURK_TARDIO', 'TR')) formation[3] = trSpots(m.mapId, otherSite(strat.site))[0]?.k ?? formation[3];
   const toBomb = (h: { zone: Zone; landmark: string }) =>
@@ -2002,6 +2051,7 @@ function startRound(m: LiveMatchState, rng: Rng, orders: RoundOrders = {}): void
     placeAt(u, u.side === 'TR' ? 'TSpawn' : 'CTSpawn');
     setRoute(u, m.mapId, u.side === 'TR' ? quietPath(m.mapId, 'TSpawn', spotOf(u)) : [spotOf(u)]);
   }
+  if (guard?.lean === 'AHEAD') pushOut(m, spotOf);
   m.ctSetupLabel = ctPlay ? zoneLabel(m, 'CT', spotOf) : setup.label;
   // A primeira briga sai onde a jogada pôs gente. No default, onde está quem vai abrir.
   if (trPlay && (trPlay.kind === 'DEFAULT' || !m.units.some((u) => u.side === 'TR' && zoneOf(m.mapId, spotOf(u)) === m.firstZone))) {
@@ -2016,6 +2066,25 @@ function startRound(m: LiveMatchState, rng: Rng, orders: RoundOrders = {}): void
   announcePistol(m);
   announceMapPoint(m);
   announceMove(m);
+}
+
+/** Metros que a defesa agressiva sai do posto antes de voltar para ele, e quantos vão. */
+const PUSH_OUT_M = 40;
+const PUSH_OUT_MEN = 2;
+/** Dois saem do posto na direção deles, brigam ou olham, e voltam. A AWP fica. */
+function pushOut(m: LiveMatchState, spotOf: (u: LiveUnit) => string): void {
+  const team = alive(m, 'CT').filter((u) => u.role !== 'AWP').sort((a, b) => pathMetres(m.mapId, spotOf(a), 'TSpawn') - pathMetres(m.mapId, spotOf(b), 'TSpawn'));
+  for (const u of team.slice(0, PUSH_OUT_MEN)) {
+    const spot = spotOf(u), out: string[] = [];
+    let [far, from] = [0, spot];
+    for (const hop of findPath(m.mapId, spot, 'TSpawn').slice(0, -1)) {
+      far += laneMetres(m.mapId, from, hop);
+      if (far > PUSH_OUT_M && out.length) break;
+      out.push(hop);
+      from = hop;
+    }
+    if (out.length) setRoute(u, m.mapId, [spot, ...out, spot]);
+  }
 }
 
 /** A marcação: quem marca o craque deles começa na zona em que ele está, quando o time também vai para lá. */
@@ -2098,7 +2167,7 @@ function tellNerves(m: LiveMatchState): void {
 }
 
 /** Round 1 e o primeiro depois da troca de lado. */
-export const isPistolRound = (round: number) => round === 1 || round === HALFTIME_AFTER_ROUND + 1;
+export { isPistolRound, PISTOL_MONEY };
 
 function announcePistol(m: LiveMatchState): void {
   if (isPistolRound(m.round)) crowd(m, [`${m.venueContext?.crowdSize.toLocaleString('pt-BR')} pessoas fazem a contagem do pistol.`]);
@@ -2284,7 +2353,7 @@ function crossesSmoke(m: LiveMatchState, a: Position, b: Position, meta: MapMeta
   return m.activeSmokes.some((name) => {
     const s = meta.landmarks[name];
     const t = clamp(((s.x - a.x) * dx + (s.z - a.z) * dz) / len2, 0, 1);
-    return Math.hypot(a.x + dx * t - s.x, a.z + dz * t - s.z) < 3.2 && Math.abs(a.y - s.y) < 4;
+    return exact.hypot(a.x + dx * t - s.x, a.z + dz * t - s.z) < 3.2 && Math.abs(a.y - s.y) < 4;
   });
 }
 
@@ -2485,7 +2554,7 @@ function duel(m: LiveMatchState, tr: LiveUnit, ct: LiveUnit, d: number, throughS
     + (m.userSide === 'TR' ? 1 : -1) * (userEdge(m, enemy) + focusEdge(m) + (teamworkEdge(m, m.teamwork, mine, enemy) / 100) * 1.6 + ultimateEdge(m, mine, enemy, throughSmoke));
   // Quem está com as mãos na bomba não atira de volta.
   const hands = handsOnBomb(m);
-  const first = rng() < 1 / (1 + Math.exp(-logit));
+  const first = rng() < 1 / (1 + exact.exp(-logit));
   const [shooter, target] = hands === ct || (first && hands !== tr) ? [tr, ct] : [ct, tr];
   // O tiro errado também sai: a cena mostra a bala passando.
   m.activeTracers = [...m.activeTracers.slice(-3), [m.units.indexOf(shooter), m.units.indexOf(target)]];
@@ -2554,7 +2623,7 @@ function resolveCombat(m: LiveMatchState, dt: number, meta: MapMeta, rng: Rng): 
       const avenging = isAvenging(m, tr, ct) || isAvenging(m, ct, tr);
       const brave = avenging ? AVENGE_RATE : opensAngles(m, tr) || opensAngles(m, ct) ? 1 : PATIENT_PEEK;
       const rate = (sight === 2 ? SEEN_RATE : peekRate(d, range) * brave) * (smoke ? SMOKE_RATE : 1);
-      if (rng() < 1 - Math.exp(-rate * dt)) contacts.push({ tr: i, ct: j, in: CONTACT_SECONDS[sight] * (avenging ? AVENGE_CONTACT : 1), left: 1 + Math.floor(rng() * 4), ...(smoke && { smoked: true }) });
+      if (rng() < 1 - exact.exp(-rate * dt)) contacts.push({ tr: i, ct: j, in: CONTACT_SECONDS[sight] * (avenging ? AVENGE_CONTACT : 1), left: 1 + Math.floor(rng() * 4), ...(smoke && { smoked: true }) });
     }
   }
 }
@@ -3043,14 +3112,40 @@ function tickOnStage(match: LiveMatchState, seconds: number, meta: MapMeta): Liv
   if (lagSec < ENGINE_STEP - 1e-6) return { ...match, lagSec };
   const m = cloneMatch(match);
   m.lagSec = lagSec;
+  let steps = 0;
   while (m.lagSec >= ENGINE_STEP - 1e-6 && !m.finished) {
     m.lagSec -= ENGINE_STEP;
-    const rng = makeRng(m.rngState);
-    step(m, ENGINE_STEP, meta, rng);
-    m.rngState = Math.floor(rng() * 4294967296);
+    fixedStep(m, meta);
+    steps++;
   }
   m.lagSec = Math.max(0, m.lagSec);
+  if (m.proof) m.proof = { ...m.proof, steps: m.proof.steps + steps };
   return m;
+}
+
+function fixedStep(m: LiveMatchState, meta: MapMeta): void {
+  const rng = makeRng(m.rngState);
+  step(m, ENGINE_STEP, meta, rng);
+  m.rngState = Math.floor(rng() * 4294967296);
+}
+
+/** Anda até `most` passos da engine com uma cópia só, e para antes na virada do round e no fim do mapa. Quem confere a partida usa. */
+export function walkSteps(match: LiveMatchState, most: number, meta: MapMeta): LiveMatchState {
+  if (match.finished || most <= 0) return match;
+  const m = cloneMatch(match);
+  let steps = 0;
+  while (steps < most && !m.finished && m.round === match.round) {
+    fixedStep(m, meta);
+    steps++;
+  }
+  if (m.proof) m.proof = { ...m.proof, steps: m.proof.steps + steps };
+  return m;
+}
+
+/** O mundo 3D chegou ou faltou desde o último passo: a troca de modo entra no registro. */
+function stageNoted(match: LiveMatchState, meta: MapMeta): LiveMatchState {
+  const stage = meta.stage ? 1 : 0, { proof } = match;
+  return !proof || proof.stage === stage ? match : noted(match, { ...match, proof: { ...proof, stage } }, 'stage', stage);
 }
 
 /**
@@ -3061,7 +3156,8 @@ export function tickLiveMatch(match: LiveMatchState, dtSec: number, meta: MapMet
   if (match.paused || match.finished || meta.map !== match.mapId || !Number.isFinite(dtSec) || dtSec <= 0) {
     return match;
   }
-  if (meta.stage) return tickOnStage(match, dtSec * match.speed, meta);
+  // A partida conferida anda em passo fixo mesmo sem o mundo 3D: o quadro de cada navegador não pode entrar na conta.
+  if (meta.stage || match.proof) return tickOnStage(stageNoted(match, meta), dtSec * match.speed, meta);
   const m = cloneMatch(match);
   const rng = makeRng(m.rngState);
   for (let left = dtSec * m.speed; left > 1e-9 && !m.finished; left -= STEP_SECONDS) {
@@ -3146,8 +3242,8 @@ export function estimateRoundWinProbability(m: LiveMatchState): number {
   const user = strength(m.userSide);
   const opponent = strength(opposite(m.userSide));
   const bomb = m.c4State === 'planted' ? (m.userSide === 'TR' ? 0.7 : -0.7) : 0;
-  const logit = 2.4 * Math.log((user + 0.05) / (opponent + 0.05)) + bomb + userEdge(m) * 2.5;
-  return Math.round(clamp(100 / (1 + Math.exp(-logit)), 1, 99));
+  const logit = 2.4 * exact.log((user + 0.05) / (opponent + 0.05)) + bomb + userEdge(m) * 2.5;
+  return Math.round(clamp(100 / (1 + exact.exp(-logit)), 1, 99));
 }
 
 // ─── Criação ─────────────────────────────────────────────────────────────────
@@ -3416,7 +3512,7 @@ export interface HltvMatchSummary {
 export function computeHltvPostMatchSummary(match: LiveMatchState): HltvMatchSummary {
   const m = cloneMatch(match);
   const rounds = Math.max(1, m.scoreTR + m.scoreCT);
-  const round = (v: number, digits: number) => Math.round(v * 10 ** digits) / 10 ** digits;
+  const round = (v: number, digits: number) => Math.round(v * exact.pow(10, digits)) / exact.pow(10, digits);
   const players = m.units.map((u): HltvPlayerLine => {
     const { stats } = u;
     const kpr = u.kills / rounds;
