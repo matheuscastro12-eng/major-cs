@@ -125,7 +125,7 @@ export const cloud = new CloudSync(
     ) as ConstructorParameters<typeof CloudSync>[0]["slots"],
     ledger: { read: (slot) => disk(`rtm-v3-cloud-${slot}`), write: (slot, text) => void makeRoom(() => put(`rtm-v3-cloud-${slot}`, text)) },
     pull: async (slot, since) => pullTogether(token(), `v3-${slot}`, since),
-    push: async (slot, data, base, leaving) => pushSave(token(), `v3-${slot}`, data, base, leaving),
+    push: async (slot, data, base, leaving, from) => pushSave(token(), `v3-${slot}`, data, base, leaving, from),
     keep: (slot, text, { device, when }) => keepSave({ slot, text, device, when, at: Date.now() }),
     // Sem o cadeado do navegador (Safari antigo), duas abas ainda se entendem pela versão que o servidor confere.
     lock: (slot, run) => (navigator.locks ? navigator.locks.request(`rtm-v3-cloud-${slot}`, run) : run()) as ReturnType<typeof run>,

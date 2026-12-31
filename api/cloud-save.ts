@@ -1,5 +1,7 @@
 // Save na nuvem (conta vitalícia): sincroniza o save da carreira entre aparelhos.
-// Só conta PAGA persiste. Ações (POST body.action): pull | pull-many | push.
+// Só conta PAGA persiste. Ações (POST body.action): pull | pull-many | push | push-delta.
+// push-delta manda só o que mudou desde `base` (server/cloud-save-delta.ts). Se não der para montar o save, a resposta é 422 e
+// o jogo manda o save inteiro por push. É outra ação de propósito: um servidor anterior a recusa, em vez de ler um save vazio.
 // pull-many confere vários saves num pedido só: ao abrir, o jogo pergunta por todos os slots. `accept: 'gzip-base64'` no pedido
 // deixa o save sair comprimido, como está no banco (server/cloud-save-codec.ts).
 // O site anterior manda só o relógio dele, e vence a gravação mais nova. O jogo novo manda também `base`, a versão de que o
@@ -7,6 +9,7 @@
 import { neon } from '@neondatabase/serverless';
 import { respondMissingSecret, verifyAccountToken } from '../server/auth.js';
 import { CloudSavePayloadError, decodeCloudSavePayload, packSave, packsSlot, sendSave } from '../server/cloud-save-codec.js';
+import { buildFromDelta, RecentSaves } from '../server/cloud-save-delta.js';
 import { CLOUD_MAX_FUTURE_MS, clampUpdatedAt, cloudSlotAllowed, pushBase } from '../server/cloud-save-policy.js';
 import { sessionEmail } from '../server/session.js';
 
@@ -15,6 +18,7 @@ const clean = (v?: string) => v?.replace(new RegExp('^\\uFEFF'), '').trim();
 
 const rlBuckets = new Map<string, { count: number; resetAt: number }>();
 let schemaReady = false;
+const recent = new RecentSaves();
 
 function rateLimited(key: string, limit: number, windowMs = 60_000): boolean {
   const now = Date.now();
@@ -63,7 +67,7 @@ export default async function handler(
   const action = String(body.action ?? '');
   const email = verifyToken(String(body.token ?? ''));
   if (!email) { res.status(401).json({ error: 'Entre na sua conta pra usar o save na nuvem.' }); return; }
-  if (rateLimited(`account:${email}:${action}`, action === 'push' ? 30 : 60)) {
+  if (rateLimited(`account:${email}:${action}`, action.startsWith('push') ? 30 : 60)) {
     res.setHeader('Retry-After', '60');
     res.status(429).json({ error: 'muitas sincronizações' });
     return;
@@ -134,9 +138,29 @@ export default async function handler(
     return;
   }
 
-  if (action === 'push') {
+  if (action === 'push' || action === 'push-delta') {
+    const key = `${email}/${slot}`;
     let data: string;
-    try {
+    if (action === 'push-delta') {
+      const from = pushBase(slot, body.base);
+      if (!slot.startsWith('v3-') || !from || from === 'bad') { res.status(400).json({ error: 'base inválida' }); return; }
+      let saved = recent.get(key, from);
+      if (saved === null) {
+        const cur = await sql`SELECT data, updated_at FROM rtm_saves WHERE email=${email} AND slot=${slot}`;
+        const at = Number(cur[0]?.updated_at ?? 0);
+        // A conta já andou: a mesma recusa do envio inteiro.
+        if (at !== from) { res.status(409).json({ error: 'conflict', conflict: true, updatedAt: at, ...(cur.length ? sendSave(String(cur[0].data ?? ''), gzip) : { data: null }) }); return; }
+        saved = String(cur[0].data ?? '');
+      }
+      const built = buildFromDelta(saved, body);
+      if (!built) {
+        recent.drop(key);
+        console.warn('[cloud-save 422]', JSON.stringify({ slot, wireChars: String(body.delta ?? '').length }));
+        res.status(422).json({ error: 'mande o save inteiro' });
+        return;
+      }
+      data = built;
+    } else try {
       data = decodeCloudSavePayload(String(body.data ?? ''), body.encoding, body.originalBytes);
     } catch (error) {
       const message = error instanceof CloudSavePayloadError ? error.message : 'save inválido';
@@ -147,7 +171,7 @@ export default async function handler(
       res.status(413).json({ error: message });
       return;
     }
-    const stored = packsSlot(slot) ? packSave(data, body.encoding === 'gzip-base64' ? { data: String(body.data), encoding: 'gzip-base64' } : undefined) : data;
+    const stored = packsSlot(slot) ? packSave(data, action === 'push' && body.encoding === 'gzip-base64' ? { data: String(body.data), encoding: 'gzip-base64' } : undefined) : data;
     // data vazio = tombstone (lápide) de exclusão. NÃO é erro: grava '' com o
     // timestamp pra que o last-write-wins marque o slot como apagado e ele não
     // ressuscite no próximo sync. Antes isso retornava 400 e o save voltava.
@@ -163,7 +187,12 @@ export default async function handler(
       const done = base
         ? await sql`UPDATE rtm_saves SET data=${stored}, updated_at=${at} WHERE email=${email} AND slot=${slot} AND updated_at=${base} RETURNING updated_at`
         : await sql`INSERT INTO rtm_saves (email, slot, data, updated_at) VALUES (${email}, ${slot}, ${stored}, ${at}) ON CONFLICT (email, slot) DO NOTHING RETURNING updated_at`;
-      if (done.length) { res.status(200).json({ ok: true, updatedAt: at, deleted: !data }); return; }
+      if (done.length) {
+        if (slot.startsWith('v3-')) recent.put(key, at, stored);
+        res.status(200).json({ ok: true, updatedAt: at, deleted: !data });
+        return;
+      }
+      recent.drop(key);
       const cur = await sql`SELECT data, updated_at FROM rtm_saves WHERE email=${email} AND slot=${slot}`;
       res.status(409).json({ error: 'conflict', conflict: true, updatedAt: Number(cur[0]?.updated_at ?? 0), ...(cur.length ? sendSave(String(cur[0].data ?? ''), gzip) : { data: null }) });
       return;

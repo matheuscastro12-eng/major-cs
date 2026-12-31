@@ -1,6 +1,7 @@
 // O save viaja num envelope: quem mandou, quando e o texto do save como ele está no aparelho, letra por letra.
-import { decodeCloudPayload, encodeCloudPayload, opensGzip } from "./cloudCodec";
+import { decodeCloudPayload, encodeCloudPayload, hashCloudPayload, opensGzip } from "./cloudCodec";
 import type { CloudWirePayload } from "./cloudCodec";
+import { applyDelta, makeDelta, OPEN, SPLIT } from "./cloudDelta";
 
 export interface Head {
   /** "Chrome 143, Windows" */
@@ -8,9 +9,6 @@ export interface Head {
   /** Relógio do aparelho que mandou, em ms. */
   when: number;
 }
-
-const OPEN = '{"rtm":1,"head":',
-  SPLIT = ',"save":';
 
 /** save é o texto gravado no aparelho, em JSON. */
 export const wrap = ({ device, when }: Head, save: string): string => `${OPEN}${JSON.stringify({ device, when })}${SPLIT}${save}}`;
@@ -159,9 +157,43 @@ async function ask(token: string, all: Ask[]): Promise<void> {
   }
 }
 
-/** base é a versão de que este save descende: se a conta já andou, o servidor recusa com 409 e nada muda lá. */
-export async function pushSave(token: string, slot: string, data: string, base: number, leaving = false): Promise<number> {
-  const now = Date.now(),
-    d = await call({ action: "push", token, slot, base, updatedAt: now, ...(await encodeCloudPayload(data)) }, leaving);
-  return Number(d.updatedAt) || now;
+/** Abaixo disto o save inteiro já é pequeno. */
+const DELTA_FROM = 4_000;
+
+/** O que mudou desde from, pronto para enviar. null: não compensa, ou este navegador não sabe conferir. */
+async function deltaOf(from: string, data: string): Promise<Record<string, unknown> | null> {
+  if (data.length < DELTA_FROM) return null;
+  try {
+    const ops = makeDelta(from, data);
+    // Aqui a receita ainda pode ser conferida contra os dois textos. Se um dia falhar, vai o save inteiro.
+    if (applyDelta(from, ops, data.length) !== data) return null;
+    const [{ data: delta, ...how }, hash] = await Promise.all([encodeCloudPayload(JSON.stringify(ops)), hashCloudPayload(data)]);
+    // O save inteiro viaja com cerca de um quinto do tamanho aberto. Perto disso, a receita não vale o trabalho do servidor.
+    return hash && delta.length < data.length / 8 ? { delta, ...how, hash } : null;
+  } catch {
+    return null;
+  }
+}
+/** Recusas que o save inteiro também receberia, ou que pedem para esperar. */
+const FINAL = [0, 401, 403, 409, 429];
+
+/**
+ * base é a versão de que este save descende: se a conta já andou, o servidor recusa com 409 e nada muda lá.
+ * from é o texto do save nessa versão, sem o envelope: com ele vai só o que mudou, e o save inteiro se o servidor não aceitar.
+ */
+export async function pushSave(token: string, slot: string, data: string, base: number, leaving = false, from?: string): Promise<number> {
+  const send = async (body: Record<string, unknown>) => {
+    const now = Date.now(),
+      d = await call({ token, slot, base, updatedAt: now, ...body }, leaving);
+    return Number(d.updatedAt) || now;
+  };
+  const delta = from !== undefined && base > 0 && data ? await deltaOf(from, data) : null;
+  if (delta) {
+    try {
+      return await send({ action: "push-delta", ...delta });
+    } catch (e) {
+      if (!(e instanceof CloudError) || FINAL.includes(e.status)) throw e;
+    }
+  }
+  return send({ action: "push", ...(await encodeCloudPayload(data)) });
 }

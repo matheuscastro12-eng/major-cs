@@ -80,7 +80,7 @@ class Device {
       }])) as unknown as CloudIo['slots'],
       ledger: { read: (slot) => this.disk.get(`ledger/${slot}`) ?? null, write: (slot, text) => void this.disk.set(`ledger/${slot}`, text) },
       pull: (slot, since) => pullTogether(token, wire(slot), since),
-      push: (slot, data, base, leaving) => pushSave(token, wire(slot), data, base, leaving),
+      push: (slot, data, base, leaving, from) => pushSave(token, wire(slot), data, base, leaving, from),
       keep: async (_slot, text) => { this.kept.push(text); return true; },
       lock: (_slot, run) => run(),
       device: () => name,
