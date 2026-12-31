@@ -73,7 +73,8 @@ export interface CloudIo {
   /** Memória deste aparelho sobre cada save da conta. */
   ledger: { read(slot: SlotId): string | null; write(slot: SlotId, text: string): void };
   pull(slot: SlotId, since: number): Promise<Pulled>;
-  push(slot: SlotId, data: string, base: number, leaving: boolean): Promise<number>;
+  /** from: o save na versão base, para mandar só o que mudou. */
+  push(slot: SlotId, data: string, base: number, leaving: boolean, from?: string): Promise<number>;
   /** Guarda uma cópia antes da troca. false: não deu, e a troca não acontece. */
   keep(slot: SlotId, text: string, head: Head): Promise<boolean>;
   /** Uma aba por vez em cada save. */
@@ -127,6 +128,8 @@ export class CloudSync {
   private next: Partial<Record<SlotId, { look: boolean; leaving: boolean; done: Promise<void> }>> = {};
   /** O save da conta que veio junto da recusa: a volta seguinte decide com ele, sem baixar de novo. */
   private told: Partial<Record<SlotId, Pulled>> = {};
+  /** O texto que a conta tem, e em que versão. Só na memória: sem ele, o próximo envio vai inteiro. */
+  private texts: Partial<Record<SlotId, { at: number; text: string }>> = {};
 
   constructor(io: CloudIo, tell: (views: Views) => void = () => {}) {
     this.io = io;
@@ -151,6 +154,7 @@ export class CloudSync {
     if (this.owner !== owner) {
       this.owner = owner;
       this.known.clear();
+      this.texts = {};
       for (const slot of SLOTS) this.show(slot, { phase: "checking" });
     }
     return this.check();
@@ -159,6 +163,7 @@ export class CloudSync {
   /** Saiu da conta. Os saves ficam no aparelho. */
   stop(): void {
     this.owner = null;
+    this.texts = {};
     for (const slot of SLOTS) {
       this.unplan(slot);
       this.show(slot, { phase: "off" });
@@ -366,6 +371,7 @@ export class CloudSync {
 
     if (move === "none") return this.show(slot, { phase: "none" });
     if (move === "same") {
+      if (here!.print === there!.print) this.texts[slot] = { at: cloud.at, text: text! };
       if (base?.at === cloud.at) this.write(slot, { ...entry, base: { ...base, up: this.io.now() } });
       else this.write(slot, { owner, base: { ...here!, at: cloud.at, up: this.io.now(), note: io.join?.note(text!) } });
       return this.show(slot, { phase: "saved" });
@@ -411,7 +417,8 @@ export class CloudSync {
     this.show(slot, { phase: "sending" });
     let at: number;
     try {
-      at = await this.io.push(slot, data, base, leaving);
+      const known = this.texts[slot];
+      at = await this.io.push(slot, data, base, leaving, known?.at === base ? known.text : undefined);
     } catch (e) {
       if (e instanceof CloudError && e.status === 409) {
         this.told[slot] = e.there;
@@ -422,6 +429,7 @@ export class CloudSync {
     }
     this.sentAt[slot] = this.io.now();
     if (this.owner !== entry.owner) return true;
+    this.texts[slot] = { at, text };
     this.write(slot, { owner: entry.owner, base: { ...here, at, up: this.io.now(), note: io.join?.note(text) } });
     // Jogou durante o envio: o resto vai no próximo.
     if (io.read() !== text) {
@@ -444,6 +452,7 @@ export class CloudSync {
       mark = box && box !== "newer" ? io.mark(box.save) : null;
     if (!box || box === "newer" || !mark) return "newer";
     const version = { ...mark, print: print(box.save) };
+    this.texts[slot] = { at, text: box.save };
     return { at, version, full: { ...version, ...box.head, at, text: box.save } };
   }
 

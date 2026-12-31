@@ -59,6 +59,10 @@ As linhas são as da base (`75750ab0`).
 - **Uma conferência ao abrir.** Se algum save tropeçou, ele é refeito quando a conta responde.
 - **Intervalo entre envios de 30 para 60 segundos.** O save mora no aparelho o tempo todo. Sair da aba ou fechar continua mandando na hora, e o fim da partida agora sobe em 2,5 segundos, sem esperar o intervalo.
 - Já existiam e continuam: comparação de conteúdo antes de enviar, espera de 2,5 s, nada durante a partida.
+- **Só o que mudou (31/12/2026).** Um dia de carreira muda cerca de 1 KB, e virar a semana, de 65 a 92 KB, de um save que viaja com 180 a 300 KB. O jogo lembra, na memória da aba, do texto que a conta já tem e manda a receita para montar o novo (`push-delta`, `src/state/cloudDelta.ts`). O servidor (`server/cloud-save-delta.ts`) confere a versão e o SHA-256 do resultado e grava o save **inteiro**, no `gz1:` de sempre. Se não der para montar, responde 422 e o jogo manda tudo na mesma hora.
+  - Em sessões simuladas de 30 a 32 minutos com o motor do jogo, os envios caíram de 76% a 85%.
+  - A base vem da memória da função (até 24 MB). Quando não está lá, o servidor lê aquele save do Neon uma vez, cerca de 250 KB.
+  - Voltar o servidor não estraga nada: o anterior recusa `push-delta` com 400, o jogo manda o save inteiro, e o banco só tem formatos que ele já lê.
 
 ### Arquivos do 3D
 - **Versão no endereço** (`?v=`), tirada do conteúdo no build (`scripts/heavy-assets.ts`), com cache de um ano só quando ela está lá. Cada mapa tem a sua. Isso também impede código novo de ler mapa velho.

@@ -158,8 +158,11 @@ class Device {
         const owner = this.owner!;
         return net(() => this.server.pull(owner, slot, since));
       },
-      push: (slot, data, base) => {
-        const owner = this.owner!;
+      push: (slot, data, base, _leaving, from) => {
+        const owner = this.owner!,
+          row = this.server.rows.get(`${owner}/${slot}`);
+        // O texto que serve de base para mandar só o que mudou tem de ser, letra por letra, o que a conta tem nessa versão.
+        if (from !== undefined && row?.at === base) expect(from).toBe((unwrap(row.data) as { save: string }).save);
         return net(() => this.server.push(owner, slot, data, base, this.clock()), true);
       },
       keep: async (_slot, text) => {
