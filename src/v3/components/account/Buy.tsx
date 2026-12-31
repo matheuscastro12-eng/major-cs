@@ -5,11 +5,12 @@ import { LEGAL_PATHS } from "../../../legal";
 import { AccountError, beginCheckout, beginPix, emailSignup, getToken, refreshAccount, useAccount, useAccountStore } from "../../../state/account";
 import { priceCents } from "../../../state/price";
 import { trackBuyPage, trackCheckoutBlocked, trackCheckoutError, trackCheckoutFormAbandon, trackCheckoutOpen, trackPixCharge, trackSignup } from "../../../state/track";
-import { useI18n } from "../../i18n";
+import { tk, useI18n } from "../../i18n";
 import Field from "./Field";
 import { leaveForCard, useCard } from "./card";
 import Gives from "./Gives";
 import { useOffer, usePriceTag } from "./offer";
+import { usePix } from "./pix";
 import Price from "./Price";
 import PixPay from "./PixPay";
 import type { Bill } from "./PixPay";
@@ -57,8 +58,10 @@ export default function Buy({ email, back, write, method, settling }: {
     [bill, open] = useState<Bill | null>(null),
     [moved, move] = useState(false),
     { busy, trouble, tell, ask } = useAsk(form),
-    // O Pix só existe no Brasil.
-    order: readonly Method[] = locale === "pt-BR" ? ["pix", "card"] : ["card", "pix"];
+    pix = usePix(),
+    order: readonly Method[] = !pix ? ["card"] : locale === "pt-BR" ? ["pix", "card"] : ["card", "pix"],
+    /** "Pague do outro jeito" não serve a quem só tem o cartão. */
+    said = !pix && trouble?.text === "account.payDown" ? { ...trouble, text: tk("account.cardDown") } : trouble;
 
   useEffect(() => {
     trackBuyPage(!!up && !billed.current);
@@ -142,7 +145,7 @@ export default function Buy({ email, back, write, method, settling }: {
     card = (
       <button type="button" className="second" aria-busy={busy === "card" || undefined} onClick={() => pay("card")}>{t(busy === "card" ? "account.wait" : "account.payCard")}</button>
     ),
-    refusal = moved ? <p className="acct-wrong" role="alert">{t("promo.over", { price })}</p> : trouble && !trouble.field && <p className="acct-wrong" role="alert"><Refusal trouble={trouble} /></p>;
+    refusal = moved ? <p className="acct-wrong" role="alert">{t("promo.over", { price })}</p> : said && !said.field && <p className="acct-wrong" role="alert"><Refusal trouble={said} /></p>;
 
   if (settling)
     return (
@@ -172,7 +175,7 @@ export default function Buy({ email, back, write, method, settling }: {
   return (
     <>
       <Title key="buy">{t("perk.buyTitle")}</Title>
-      {quit && <p className="enter-quit" role="status">{t("account.cardBack")}</p>}
+      {quit && <p className="enter-quit" role="status">{t(pix ? "account.cardBack" : "account.cardBackCard")}</p>}
       <Price />
       <form ref={form} noValidate onSubmit={submit}>
         <Field

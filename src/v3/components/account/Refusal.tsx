@@ -9,6 +9,7 @@ const WAYS: Record<Way, [TranslationKey, string]> = {
   enter: [tk("account.enter"), "#entrar"],
   buy: [tk("account.toPay"), "#entrar/criar"],
   reset: [tk("account.toReset"), "#entrar/senha"],
+  code: [tk("account.byCode"), "#entrar/senha"],
   support: [tk("account.support"), SUPPORT],
 };
 

@@ -5,7 +5,9 @@ import { checkoutKey, productOfTier, recordPurchase } from '../server/purchase-e
 import {
   accessOverridesDdl,
   accountReference,
+  ACCOUNT_CHECKOUT_KIND,
   assignFounderNumbers,
+  checkoutBrlCents,
   checkoutEmail,
   checkoutHasExpectedPrice,
   checkoutIsPaid,
@@ -85,6 +87,8 @@ async function fetchHandler(request: Request): Promise<Response> {
 
   // Conta vitalícia: exige o preço esperado do produto de conta.
   if (!checkoutHasExpectedPrice(session)) {
+    // Paga, nossa e recusada: alguém pagou e ficou sem a conta. Vai para o log, sem o e-mail.
+    if (session.metadata?.kind === ACCOUNT_CHECKOUT_KIND) console.error('account_price_mismatch', session.id, session.currency, session.amount_total);
     return Response.json({ received: true, processed: false });
   }
 
@@ -136,7 +140,7 @@ async function fetchHandler(request: Request): Promise<Response> {
   // número de Fundador na ordem do pagamento, atribuído uma vez só (O0-42).
   await assignFounderNumbers(sql);
   // funil: 1 purchase_done por sessão paga (o reenvio do Stripe não insere a sessão de novo)
-  if (newSession.length) await recordPurchase(sql, { provider: 'stripe', product: 'vitalicia', cents: stripePaidCents(session), corr: session.id });
+  if (newSession.length) await recordPurchase(sql, { provider: 'stripe', product: 'vitalicia', cents: checkoutBrlCents(session), corr: session.id });
 
   return Response.json({ received: true, processed: true });
 }

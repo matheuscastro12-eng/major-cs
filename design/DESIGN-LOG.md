@@ -135,3 +135,13 @@
 - Compra: botões, prazo de reembolso e só depois o texto legal. O selo passa a dizer o preço.
 - Revisão: 1440×900 e 390×844 em Entrar, compra, volta do cartão, os dois 409, janela no 1º e no 4º, Visão Geral e trava, no build de produção. Sem rolagem lateral em Entrar, compra e trava, onde foi medida, e sem erro no console.
 - Não testado: cobrança real no Stripe e no Woovi, celular e leitor de tela reais, tema claro. `/unslop` não foi rodado: a linguagem visual não mudou.
+
+## 28/12/2026: conversão · Entrar e Comprar separados, clube já marcado no celular (modo autônomo)
+- Pedido do Matheus: muita gente abria a compra pelo topo por curiosidade, porque lá só havia "Entrar". Agora são dois botões, e o de compra diz o preço.
+- Mantido: tokens, fontes, o contorno da porta da conta e a composição das telas. O botão cheio usa a cor de ação que já existia. Sem mockups: a composição veio no pedido.
+- No menu do Manager só há "Entrar": a placa da conta vitalícia já vende ali. Quem pagou continua vendo o selo, e nenhum botão de compra.
+- Espaço no topo, só para quem ainda não comprou: até 1000 px sai a escolha da sede; até 480, o atalho do perfil e as barras da marca; até 389, o tema claro ou escuro. Sede e tema continuam no menu do Manager; o perfil, no cartão da Central.
+- Escolha do clube abaixo de 1024 px: vem marcado o mesmo clube do desktop, e o comando de começar aparece no rodapé. Tocar no clube marcado abre a ficha dele, como em qualquer outro.
+- Compra fora do Brasil: some o Pix, o botão e os textos que o prometiam. O e-mail e o resto do formulário não mudaram.
+- Revisão: topo em 320, 360, 390, 600, 820, 940, 1024 e 1440, com alemão, russo e cazaque nas larguras estreitas, sem rolagem lateral; clube em 390, 800 e 1440.
+- Não testado: cobrança real no Stripe e no Woovi, celular e leitor de tela reais, tema claro. `/unslop` não foi rodado: a linguagem visual não mudou.
