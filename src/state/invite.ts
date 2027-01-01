@@ -67,9 +67,11 @@ export async function giveAccount(friend: string): Promise<void> {
 /** Temporadas que os amigos liberaram além da primeira, para quem não tem conta. Quem tem não passa por trava. */
 export const useExtraSeasons = (): number => useInvite((s) => (s.mine?.secret ? s.mine.extraSeasons : 0));
 
-/** O endereço do jogo nos textos que saem dele. Com o link da pessoa, quando ela tem um. */
-export const shareLink = (): string => {
-  const { mine } = useInvite.getState();
-  return mine ? `${SITE}/?ref=${mine.code}` : SITE;
+/** Os cards que saem do jogo. É o mesmo nome do share_card: compartilhou de um lado, chegou do outro. Não é código de indicação. */
+export type CardKind = "card-campeao" | "card-historia" | "card-partida";
+/** O endereço do jogo nos textos que saem dele. Com o link da pessoa, quando ela tem um; sem ele, com o card que o levou. */
+export const shareLink = (card?: CardKind): string => {
+  const ref = useInvite.getState().mine?.code ?? card;
+  return ref ? `${SITE}/?ref=${ref}` : SITE;
 };
-export const withLink = (text: string): string => text.replace(SITE, shareLink());
+export const withLink = (text: string, card: CardKind): string => text.replace(SITE, shareLink(card));

@@ -29,7 +29,7 @@ export default function ShareTitle({ s, v }: { s: F.FmCareerState; v: FmCompetit
     event = td(v.name),
     run = F.campaignOf(s, v.id, v.season),
     final = finalGame(v),
-    link = shareLink(),
+    link = shareLink("card-campeao"),
     text = t("title.post", { event, club: club.name, link }),
     card: TitleCard = {
       club, event, link,

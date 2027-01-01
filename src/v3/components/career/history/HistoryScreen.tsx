@@ -23,7 +23,7 @@ function Share({ s, h }: { s: F.FmCareerState; h: FmHistory }) {
   const { t } = useI18n(),
     club = F.getUserClub(s),
     top = h.chapters.find((c) => c.major && F.wonIt(c)) ?? h.chapters.find(F.wonIt) ?? h.chapters[0],
-    link = shareLink(),
+    link = shareLink("card-historia"),
     [state, send] = useSendCard({
       kind: "card-historia", name: `historia-${club.tag}`,
       text: t("hist.post", { cups: h.chapters.length, titles: h.titles, link }),

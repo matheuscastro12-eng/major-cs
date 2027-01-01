@@ -1,13 +1,14 @@
 // Um card pronto para sair do jogo. No celular vai pela folha de compartilhar, com a imagem; no computador o post abre escrito e a
 // imagem é baixada, porque o X não recebe arquivo por link.
 import { useState } from "react";
+import type { CardKind } from "../../state/invite";
 import { trackShare } from "../../state/track";
 import { onPhone, postOnX } from "./invite/sendLink";
 import { saveBlob } from "./shareCard";
 
 export type CardState = "" | "BUSY" | "SAVED" | "FAILED";
 
-export function useSendCard({ kind, name, text, draw }: { /** Para a medição. */ kind: string; name: string; text: string; draw: () => Promise<Blob> }) {
+export function useSendCard({ kind, name, text, draw }: { /** Para a medição. */ kind: CardKind; name: string; text: string; draw: () => Promise<Blob> }) {
   const [state, setState] = useState<CardState>("");
   const run = async (post: boolean) => {
     // A aba nova tem de nascer dentro do clique, senão o navegador bloqueia.

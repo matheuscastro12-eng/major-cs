@@ -4,7 +4,7 @@ import type { FormEvent } from "react";
 import { LEGAL_PATHS } from "../../../legal";
 import { AccountError, beginCheckout, beginPix, emailSignup, getToken, refreshAccount, useAccount, useAccountStore } from "../../../state/account";
 import { priceCents } from "../../../state/price";
-import { trackBuyPage, trackCheckoutBlocked, trackCheckoutError, trackCheckoutFormAbandon, trackCheckoutOpen, trackPixCharge, trackSignup } from "../../../state/track";
+import { checkoutVisit, trackBuyPage, trackCheckoutBlocked, trackCheckoutError, trackCheckoutOpen, trackPixCharge, trackSignup } from "../../../state/track";
 import { tk, useI18n } from "../../i18n";
 import Field from "./Field";
 import { leaveForCard, useCard } from "./card";
@@ -52,7 +52,8 @@ export default function Buy({ email, back, write, method, settling }: {
     [quit] = useState(() => useCard.getState().quit),
     form = useRef<HTMLFormElement>(null),
     carded = useRef(false),
-    typed = useRef(false),
+    /** Até onde a pessoa chegou, para quando ela sai sem gerar cobrança. */
+    [visit] = useState(checkoutVisit),
     /** Já há cobrança, ou a pessoa voltou de uma: sair daqui não é largar o formulário. */
     billed = useRef(!!settling),
     [bill, open] = useState<Bill | null>(null),
@@ -73,7 +74,7 @@ export default function Buy({ email, back, write, method, settling }: {
       // Menos de um segundo é passagem, não desistência.
       if (told || billed.current || carded.current || seconds < 1 || useAccountStore.getState().account?.paid) return;
       told = true;
-      trackCheckoutFormAbandon(seconds, typed.current);
+      visit.leave(seconds);
     };
     // Fechar a aba não desmonta a tela.
     window.addEventListener("pagehide", end);
@@ -81,11 +82,8 @@ export default function Buy({ email, back, write, method, settling }: {
       window.removeEventListener("pagehide", end);
       end();
     };
-  }, [up]);
+  }, [up, visit]);
   useEffect(() => useCard.setState({ quit: false }), []);
-  useEffect(() => {
-    typed.current = !!email.trim();
-  }, [email]);
 
   /** Quem vai pagar é a conta que já está neste navegador, ou um cadastro novo feito só com o e-mail. */
   async function asPayer<T>(begin: () => Promise<T>): Promise<T> {
@@ -102,6 +100,7 @@ export default function Buy({ email, back, write, method, settling }: {
     }
   }
   function pay(by: Method) {
+    visit.reach("pagar");
     if (!EMAIL.test(email.trim())) {
       trackCheckoutBlocked("email");
       return tell({ text: "account.badEmail", field: "email" });
@@ -133,6 +132,7 @@ export default function Buy({ email, back, write, method, settling }: {
         }
       } catch (e) {
         carded.current = false;
+        visit.reach("erro");
         trackCheckoutError(by === "pix" ? "pix" : "stripe", refusedWhy(e));
         throw e;
       }
@@ -187,7 +187,11 @@ export default function Buy({ email, back, write, method, settling }: {
           autoCapitalize="none"
           spellCheck={false}
           value={email}
-          write={write}
+          write={(value) => {
+            visit.wrote(value);
+            write(value);
+          }}
+          {...visit.field}
           note={t("account.emailNote")}
           wrong={trouble?.field === "email" && <Refusal trouble={trouble} />}
         />

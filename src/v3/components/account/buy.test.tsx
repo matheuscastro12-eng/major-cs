@@ -54,6 +54,7 @@ it("voltou do cartão sem pagar: o aviso aparece, o evento sai uma vez, e os bot
   await settleCard();
   expect(sent).toHaveLength(1);
   expect(sent[0]).toMatchObject({ type: "checkout_cancel", data: { src: "v3-menu", from: "v3-campeonatos", method: "stripe" } });
+  expect(kept.get("rtm-funnel-via")).toBe("volta");
   for (const { code } of LOCALES) {
     setLocale(code);
     const html = buy();

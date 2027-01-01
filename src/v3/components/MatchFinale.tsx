@@ -135,7 +135,7 @@ export function ShareMatch({ m }: { m: FinaleMatch }) {
     end = m.story.rounds[m.story.rounds.length - 1],
     tags = m.sides.map((s) => s.tag) as [string, string],
     map = mapDisplayName(m.mapId),
-    text = withLink(t("finale.post", { a: tags[0], x: end.scoreUser, y: end.scoreOpponent, b: tags[1], map, nick: mvp.nick, rating: num(mvp.rating, 2) })),
+    text = withLink(t("finale.post", { a: tags[0], x: end.scoreUser, y: end.scoreOpponent, b: tags[1], map, nick: mvp.nick, rating: num(mvp.rating, 2) }), "card-partida"),
     mine = useOwn(mvp.nick, mvp.id);
   const card = () =>
     drawMatchCard({

@@ -8,6 +8,7 @@ import { openLocale } from './v3/i18n/core.ts'
 import App from './App.tsx'
 import { movedTo } from './oldAddress.ts'
 import { showDraft5Address } from './portalAddress.ts'
+import { setCheckoutVia } from './state/track.ts'
 import Opened from './Opened.tsx'
 
 const DesktopLauncherGate = lazy(() => import('./desktop/DesktopLauncherGate.tsx'))
@@ -16,6 +17,8 @@ const AdminCrmRoute = lazy(() => import('./desktop/AdminCrmRoute.tsx'))
 // Antes de qualquer tela ler o endereço.
 const moved = movedTo(location)
 if (moved) history.replaceState(null, '', moved)
+// O endereço some da barra: a tela de compra não teria como saber que a pessoa veio de /premium.
+if (moved?.endsWith('#entrar/criar')) setCheckoutVia('premium')
 // Link antigo do portal, com hltv no endereço, abre o mesmo lugar com draft5.
 showDraft5Address()
 addEventListener('hashchange', showDraft5Address)
