@@ -79,7 +79,7 @@ describe('mundo que se mexe', () => {
       expect(c.players.length).toBeLessThanOrEqual(8);
       expect([c.id, c.balanceK >= 0]).toEqual([c.id, true]);
     }
-    expect(last.freeAgents.length).toBeLessThanOrEqual(45);
+    expect(last.freeAgents.length).toBeLessThanOrEqual(58);
     const level = (s: FmCareerState) => s.clubs.reduce((n, c) => n + c.players.filter((p) => p.isStarter).reduce((k, p) => k + p.overall, 0) / 5, 0) / s.clubs.length;
     expect(Math.abs(level(last) - level(start))).toBeLessThan(2.5);
   });
@@ -109,7 +109,7 @@ describe('mundo que se mexe', () => {
 });
 
 describe('quem conversa com a gente', () => {
-  const FULL = 40;
+  const FULL = 53;
   const weight = (p: RealPlayer) => p.overall + p.potential - p.age;
   const base = career('mibr');
   // Lista de livres no limite: o próximo que chegar tira o mais fraco dela.

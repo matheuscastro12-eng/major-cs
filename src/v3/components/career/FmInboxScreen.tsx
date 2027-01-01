@@ -45,7 +45,7 @@ const LINKS: Record<InboxLink, { href: string; label: string }> = {
   MERCADO: { href: "#carreira/mercado", label: tk("inbox.verMercado") },
   ACADEMY: { href: "#carreira/academy", label: tk("academy.open") },
   SEDE: { href: BASE, label: tk("inbox.verSede") },
-  HLTV: { href: "#carreira/hltv/noticias", label: tk("inbox.abrirHltv") },
+  HLTV: { href: "#carreira/draft5/noticias", label: tk("inbox.abrirHltv") },
 };
 /** Recados antigos sem destino tipado: o remetente decide. */
 const FALLBACK: Partial<Record<InboxMessage["from"], InboxLink>> = {
@@ -517,9 +517,9 @@ function Wire({ s, world }: { s: F.FmCareerState; world: PortalWorld }) {
         </div>
       </div>
       <div className="flex">
-        <a href="#carreira/hltv/ranking">{t("hltv.ranking")}</a>
-        <a href="#carreira/hltv/pickem">{t("hltv.pickEm2")}</a>
-        <a href="#carreira/hltv/hall">{t("app.hallDaFama")}</a>
+        <a href="#carreira/draft5/ranking">{t("hltv.ranking")}</a>
+        <a href="#carreira/draft5/pickem">{t("hltv.pickEm2")}</a>
+        <a href="#carreira/draft5/hall">{t("app.hallDaFama")}</a>
         {world.life && <a href={PHONE}>{t("inbox.bastidor")}</a>}
       </div>
     </details>

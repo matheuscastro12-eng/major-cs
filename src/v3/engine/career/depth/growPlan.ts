@@ -10,7 +10,7 @@ import { growthPull } from '../story/effects.ts';
 import type { FmCareerState } from '../types.ts';
 import { getPersonalityTraits } from './scouting.ts';
 import { getDepth, withDepth } from './state.ts';
-import type { GrowPlan, GrowTopic } from './types.ts';
+import type { GrowPlan, GrowTopic, RolePlan } from './types.ts';
 
 /** O que cada plano trabalha, em ordem de peso. */
 export const GROW_TOPICS: Record<GrowTopic, readonly number[]> = {
@@ -30,6 +30,11 @@ export const SECOND_PLAN_LEVEL = 3;
 export const growSlots = (state: FmCareerState): number => (staffLevel(state, 'ASSISTENTE_TATICO') >= SECOND_PLAN_LEVEL ? 2 : 1);
 export const growPlans = (state: FmCareerState): readonly GrowPlan[] => getDepth(state).growPlans ?? [];
 export const growPlanOf = (state: FmCareerState, playerId: string): GrowPlan | undefined => growPlans(state).find((p) => p.playerId === playerId);
+/** Os treinos de função em curso (rolePlan.ts). */
+export const rolePlans = (state: FmCareerState): readonly RolePlan[] => getDepth(state).rolePlans ?? [];
+export const rolePlanOf = (state: FmCareerState, playerId: string): RolePlan | undefined => rolePlans(state).find((p) => p.playerId === playerId);
+/** A mesma comissão cuida dos planos de evolução e dos treinos de função. */
+export const plansFull = (state: FmCareerState): boolean => growPlans(state).length + rolePlans(state).length >= growSlots(state);
 
 /** Semanas até o fim: garoto aprende rápido, e quem treina bem ganha uma. No teto só os atributos mexem, com prazo fixo. */
 export function growWeeks(player: RealPlayer): number {
@@ -48,12 +53,13 @@ const finish = (player: RealPlayer, topic: GrowTopic): RealPlayer => {
 /** Como ele fica no fim do plano. A tela mostra este jogador, e o plano entrega este. */
 export const growResult = (player: RealPlayer, topic: GrowTopic): Pick<RealPlayer, 'overall' | 'attributes'> => finish(player, topic);
 
-export type GrowBlocker = 'GONE' | 'BUSY' | 'MAXED';
+export type GrowBlocker = 'GONE' | 'BUSY' | 'MAXED' | 'ROLE';
 export function growBlocker(state: FmCareerState, playerId: string, topic: GrowTopic): GrowBlocker | null {
   const player = getUserClub(state).players.find((p) => p.id === playerId);
   if (!player) return 'GONE';
   if (GROW_TOPICS[topic].every((i) => player.attributes[i] >= 99) && player.overall >= player.potential) return 'MAXED';
-  return !growPlanOf(state, playerId) && growPlans(state).length >= growSlots(state) ? 'BUSY' : null;
+  if (rolePlanOf(state, playerId)) return 'ROLE';
+  return !growPlanOf(state, playerId) && plansFull(state) ? 'BUSY' : null;
 }
 
 /** Começa o plano, ou troca o assunto dele do zero. Sem vaga, devolve o mesmo estado. */

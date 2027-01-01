@@ -4,10 +4,14 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { AccountError } from "../../../state/account";
 import { takePrice } from "../../../state/price";
 import { getLocale, LOCALES, setLocale, t } from "../../i18n";
+import { useAccountStore } from "../../../state/account";
+import type { Account } from "../../../state/account";
+import AccountDoor from "./AccountDoor";
 import Buy from "./Buy";
 import { settleCard, useCard } from "./card";
 import EnterPage from "./EnterPage";
 import { useOffer } from "./offer";
+import { pixIn, useCountry } from "./pix";
 import Refusal from "./Refusal";
 import { refusedWhy, SUPPORT, troubleOf } from "./trouble";
 
@@ -19,6 +23,8 @@ beforeEach(() => { setLocale("pt-BR"); gate.on = true; went.length = 0; Object.a
 afterEach(() => { vi.unstubAllGlobals(); Object.assign(offer, was.offer); Object.assign(card, was.card); useCard.setState(was.card); setLocale(locale); });
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replaceAll("&#x27;", "'").replace(/\s+/g, " ");
 const buy = () => renderToStaticMarkup(<Buy email="" back="#hub" write={() => undefined} method={() => undefined} settling={null} />);
+/** O preço do topo, sem os centavos zerados, no idioma da vez. */
+const money = () => new Intl.NumberFormat(getLocale(), { style: "currency", currency: "BRL", minimumFractionDigits: 0 }).format(30);
 const enter = (tab: string, playing: unknown = null) => renderToStaticMarkup(<EnterPage tab={tab} back="#hub" cards={[] as never} nick="" career={null} playing={playing as never} />);
 
 it("nos dez idiomas, os dois botões de pagar e o prazo de reembolso vêm antes do texto legal", () => {
@@ -64,7 +70,7 @@ it("Entrar diz que dá para jogar sem conta, com quantos são grátis; a aba diz
     expect(text(html)).toContain(t("account.noNeed"));
     expect(text(html)).toContain(t("account.firstFree", { n: 5 }));
     expect(html).toContain(`href="#carreira">${t("account.playFree")}</a>`);
-    expect(html).toContain(`href="#entrar/criar">${t("saves.buy")}</a>`);
+    expect(html).toContain(`href="#entrar/criar">${t("account.buyFor", { price: money() })}</a>`);
   }
   setLocale("pt-BR");
   expect(text(enter(""))).toContain("Para jogar não precisa de conta. Os 5 primeiros campeonatos são grátis.");
@@ -89,6 +95,50 @@ it("cada 409 tem o próprio motivo na medição e a saída certa na tela", () =>
       expect(html).toContain(`href="${SUPPORT}"`);
     }
     expect(text(c)).toContain(t("account.payingElsewhere"));
+    // Preso em outro navegador: a primeira saída é provar o e-mail.
+    expect(c).toContain(`href="#entrar/senha">${t("account.byCode")}</a>`);
     expect(c).toContain(t("account.support"));
   }
+});
+
+it("no topo, entrar e comprar são dois botões, e a compra diz o preço nos dez idiomas", () => {
+  const door = (props: Parameters<typeof AccountDoor>[0]) => renderToStaticMarkup(<AccountDoor {...props} />);
+  for (const { code } of LOCALES) {
+    setLocale(code);
+    const html = door({ here: null, sell: true });
+    expect(html.match(/<a /g)).toHaveLength(2);
+    expect(html).toContain(`href="#entrar">${t("account.enter")}</a>`);
+    expect(html).toContain(`>${t("account.buyFor", { price: money() })}</a>`);
+    expect(text(html)).toMatch(/30/);
+  }
+  // No menu do Manager a placa já vende: ali só se entra.
+  expect(door({ here: null })).not.toContain("#entrar/criar");
+  expect(door({ here: "buy", sell: true })).toMatch(/data-buy="true" href="#entrar\/criar" aria-current="page"/);
+  Object.assign(offer, { up: false });
+  expect(door({ here: null, sell: true })).toBe("");
+  Object.assign(offer, { up: true });
+  const who = useAccountStore.getInitialState(), was = { ...who };
+  Object.assign(who, { account: { email: "a@b.c", nick: "a", paid: true } as Account, ready: true });
+  try {
+    expect(door({ here: null, sell: true })).not.toMatch(/#entrar|data-buy/);
+  } finally { Object.assign(who, was); }
+});
+
+it("o Pix segue o país, e não o idioma: brasileiro em inglês tem, e quem está fora não vê nem o botão nem a promessa", () => {
+  expect(["br", "us", "pt", null].map(pixIn)).toEqual([true, false, false, true]);
+  const from = useCountry.getInitialState();
+  try {
+    for (const { code } of LOCALES) {
+      setLocale(code);
+      Object.assign(from, { country: "br" });
+      expect([code, buy().includes(t("account.payPix"))]).toEqual([code, true]);
+      Object.assign(from, { country: "us" });
+      useCard.setState({ quit: true });
+      const html = buy();
+      expect(html).toContain(`type="submit" class="action">${t("account.payCard")}`);
+      expect(html).toContain(t("account.cardBackCard"));
+      expect([code, /pix/i.test(text(html))]).toEqual([code, false]);
+      useCard.setState({ quit: false });
+    }
+  } finally { Object.assign(from, { country: null }); }
 });

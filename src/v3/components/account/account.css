@@ -20,6 +20,10 @@
 .rtm .door { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 0; padding: 0 14px; border: 1px solid var(--line); border-radius: 2px; background: none; color: var(--white); font: 600 13px/18px var(--sans); white-space: nowrap; }
 .rtm .door:is(:hover, [aria-current]) { border-color: var(--orange); color: var(--orange); }
 .rtm .door[data-wait] { visibility: hidden; }
+.rtm > header .door { flex: none; }
+/* A compra é o botão cheio; entrar continua só no contorno. */
+.rtm .door[data-buy] { border-color: var(--lamp); background: var(--lamp); color: #080b10; }
+.rtm .door[data-buy]:is(:hover, [aria-current]) { box-shadow: inset 0 -3px #0004; color: #080b10; filter: brightness(1.08); }
 .rtm .door:has(.seal) { padding: 0; border: 0; }
 .door > span:first-child { display: none; }
 .rtm .fm-brand-menu .door { width: 100%; min-height: 40px; padding: 0 16px 0 44px; border: 0; font: 500 14px/18px var(--sans); }
@@ -39,9 +43,15 @@
 @media (max-width: 1200px) {
   header .seal > span { display: none; }
 }
+/* A compra com o preço ocupa o lugar da sede, que o menu do Manager também troca. */
+@media (max-width: 1000px) {
+  .rtm > header:has(.door[data-buy]) .venuePicker { display: none; }
+}
 @media (max-width: 480px) {
   .rtm .door { padding: 0 8px; border-color: transparent; }
-  .rtm > header .door { flex: none; }
+  .rtm > header .door[data-buy] { padding: 0 10px; border-color: var(--lamp); }
+  /* Entrar e comprar precisam do lugar do perfil, que já tem o cartão grande na Central. */
+  .rtm > header:has(.door[data-buy]) :is(.pill, .brand > span) { display: none; }
   .rtm > header .langTrigger::after { display: none; }
   .rtm > header .seal { padding-inline: 13px; clip-path: polygon(9px 0, 100% 0, calc(100% - 9px) 100%, 0 100%); }
   .rtm > header .seal b { font-size: 17px; }
@@ -52,7 +62,12 @@
 @media (max-width: 389px) {
   .rtm > header:has(.door) .pill { display: none; }
 }
+/* E nos estreitos, o do tema claro ou escuro, pelo mesmo motivo. */
+@media (max-width: 389px) {
+  .rtm > header:has(.door[data-buy]) .tool:not([aria-pressed]) { display: none; }
+}
 @media (max-width: 343px) {
+  .rtm > header .door, .rtm > header .door[data-buy] { padding-inline: 4px; }
   .rtm > header:has(.door) .brand > span { display: none; }
 }
 

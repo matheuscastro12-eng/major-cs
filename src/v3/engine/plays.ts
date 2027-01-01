@@ -138,10 +138,13 @@ export const OPENING_SEC: Partial<Record<PlayKind, number>> = { DEFAULT: 12, HOL
 
 const thrower = (m: LiveMatchState, { by }: PlayNade): number => m.units.findIndex((u) => m.play?.men[u.id] === by);
 
+/** Onde a jogada quer que a granada caia, em metros: o ponto escolhido ou o meio do callout. */
+export const landsAt = (w: EngineWorld, { at, spot }: PlayNade): { x: number; y: number; z: number } => (spot ? { x: spot[0], y: spot[1], z: spot[2] } : w.at(w.anchor(at)));
+
 /** O arremesso ensaiado de uma granada da jogada, no chão deste mapa. */
-export function playThrow(w: EngineWorld, { kind, at }: PlayNade, [x, y, z, yaw, pitch, hx, hy, hz, vx, vy, vz, fly, air]: PlayThrow, after = false): LineUp {
-  const { x: px, y: py, z: pz } = w.at(w.anchor(at));
-  return { kind, share: 0, from: 0, until: KEPT, after, x, y, z, cell: Math.max(0, w.below(x, z, y)), run: 0, dir: 0, air: air === 1, yaw, pitch, hx, hy, hz, vx, vy, vz, fly, px, py, pz };
+export function playThrow(w: EngineWorld, nade: PlayNade, [x, y, z, yaw, pitch, hx, hy, hz, vx, vy, vz, fly, air]: PlayThrow, after = false): LineUp {
+  const { x: px, y: py, z: pz } = landsAt(w, nade);
+  return { kind: nade.kind, share: 0, from: 0, until: KEPT, after, x, y, z, cell: Math.max(0, w.below(x, z, y)), run: 0, dir: 0, air: air === 1, yaw, pitch, hx, hy, hz, vx, vy, vz, fly, px, py, pz };
 }
 
 /**
@@ -207,7 +210,7 @@ export function watchPlay(m: LiveMatchState, { world }: Stage): void {
     if (m.units[n.by]?.side !== play.side) continue;
     const k = play.nades.findIndex((x, i) => {
       if (x.kind !== n.kind || out.includes(i)) return false;
-      const spot = world.at(world.anchor(x.at));
+      const spot = landsAt(world, x);
       return Math.hypot(n.tx - spot.x, n.tz - spot.z) < ON_SPOT_M;
     });
     if (k >= 0) out.push(k);

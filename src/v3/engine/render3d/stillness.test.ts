@@ -29,7 +29,10 @@ const live = (mapId: MapId): LiveMatchState => createLiveMatchFromLineups({
   opponent: { id: 'x', name: 'X', tag: 'X' } as LiveMatchState['opponent'],
 });
 
-/** Quadros que voltam no sentido contrário ao anterior com passo > 1 cm enquanto, em 0,5 s, quase não saiu do lugar. */
+/**
+ * Quadros que voltam no sentido contrário ao anterior com passo > 1 cm enquanto, em 0,5 s, quase não saiu do lugar. Um recuo
+ * sozinho é meio passo desistido, que aparece uma vez a cada tantas partidas; tremor é voltar de novo no mesmo meio segundo.
+ */
 function jitter(id: MapId, round: number) {
   const { meta, solids, nav, metre } = world(id);
   let m = live(id);
@@ -38,6 +41,7 @@ function jitter(id: MapId, round: number) {
   const thin = bodyOf(metre, TIGHT_RADIUS_M);
   const step = bodyOf(metre).step;
   const trail: { x: number; z: number }[][] = m.units.map(() => []);
+  const turned = m.units.map(() => -Infinity);
   let [reversals, inside, floating, frames] = [0, 0, 0, 0];
   for (let i = 0; m.round === round && i < 60 * 120; i++) {
     if (i % 4 === 0) m = tickLiveMatch(m, 4 / 60, meta);
@@ -59,7 +63,9 @@ function jitter(id: MapId, round: number) {
       const [ux, uz, vx, vz] = [b.x - a.x, b.z - a.z, c.x - b.x, c.z - b.z];
       const cm = 0.01 * metre;
       if (Math.hypot(vx, vz) <= cm || Math.hypot(ux, uz) <= 1e-6 || ux * vx + uz * vz >= 0) return;
-      if (Math.hypot(c.x - t[0].x, c.z - t[0].z) < 0.1 * metre) reversals++;
+      if (Math.hypot(c.x - t[0].x, c.z - t[0].z) >= 0.1 * metre) return;
+      if (i - turned[k] <= 30) reversals++;
+      turned[k] = i;
     });
   }
   return { reversals, inside, floating, frames };

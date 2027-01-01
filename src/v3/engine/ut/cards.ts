@@ -1,5 +1,5 @@
 // Catálogo de cartas e química. Usado pelo jogo e pelo servidor PvP: nada aqui depende do navegador.
-import { ALL_CLUBS, CIRCUIT, FORMER_PLAYERS, FREE_AGENTS, PLAYER_RATINGS, PLAYER_ROLES, REAL_CLUBS, STAND_INS } from '../../data/realTeams.ts';
+import { ALL_CLUBS, CIRCUIT, FORMER_PLAYERS, FREE_AGENTS, GC_PLAYERS, PLAYER_RATINGS, PLAYER_ROLES, REAL_CLUBS, STAND_INS } from '../../data/realTeams.ts';
 import type { RealPlayer } from '../../data/realTeams.ts';
 import type { PlayerAttributes, PlayerRole, PlayStyleId } from '../../types.ts';
 import { clamp } from '../career.ts';
@@ -96,7 +96,7 @@ function edition(p: RealPlayer, rarity: Exclude<UtRarity, 'LENDA'>): UtCardTempl
 }
 
 /** Titulares reais e agentes livres. Os jovens da base são fictícios e ficam de fora. */
-const REAL_PLAYERS = [...REAL_CLUBS.flatMap((c) => c.players.filter((p) => p.isStarter && !p.academy)), ...FREE_AGENTS];
+const REAL_PLAYERS = [...REAL_CLUBS.flatMap((c) => c.players.filter((p) => p.isStarter && !p.academy)), ...FREE_AGENTS.filter((p) => !GC_PLAYERS.includes(p))];
 
 export const UT_CARD_CATALOG: UtCardTemplate[] = [
   ...REAL_PLAYERS.flatMap((p) => editionsOf(p).map((r) => edition(p, r as Exclude<UtRarity, 'LENDA'>))), ...legends,

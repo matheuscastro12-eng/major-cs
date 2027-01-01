@@ -14,7 +14,7 @@ export const NAME_SIZE = { min: 2, max: 32 } as const;
 /** Lugares num caminho, contando o de espera. */
 export const WAY_LIMIT = 8;
 /** Granadas na jogada, na mão de um homem, e o que cada uma custa. Uma de cada tipo por homem, como ele compra. */
-export const NADE_LIMIT = { play: 6, man: 3 } as const;
+export const NADE_LIMIT = { play: 10, man: 4 } as const;
 export const NADE_PRICE: Record<UtilityId, number> = { smoke: 300, flash: 200, molotov: 400, he: 300 };
 export const NADE_KINDS: readonly UtilityId[] = ['smoke', 'flash', 'molotov', 'he'];
 /** O que sobra para granada, por homem, numa compra cheia comum: rifle e colete levam o resto. */
@@ -247,7 +247,7 @@ export function studyPlay(play: Play): PlayStudy {
         if (new Set(inside.map((role) => men[role][0])).size < 2) add('ONE_DOOR', -1.5, { site: site! });
       } else if (doorsUsed > 1) add('TWO_DOORS', 0, { n: doorsUsed }, 'good');
       for (const role of inside) if (read[role].metres > far(men[role][0], goal) * DETOUR) add('DETOUR', -0.8, { role, n: read[role].metres - Math.round(far(men[role][0], goal)) });
-      if (nades.some((n) => n.kind === 'smoke' && n.at === goal)) add('BLIND', -1.5, { site: site! });
+      if (nades.some((n) => n.kind === 'smoke' && n.at === goal && !n.spot)) add('BLIND', -1.5, { site: site! });
     }
     if (side === 'TR') {
       const lonely = placed.filter((role) => !read[role].enters && Math.min(...placed.filter((r) => r !== role).map((r) => far(end(role), end(r)))) > LONELY_M);
@@ -255,7 +255,7 @@ export function studyPlay(play: Play): PlayStudy {
       if (kind === 'DEFAULT' && new Set(placed.map((role) => zoneOf(mapId, men[role][0]))).size < 2) add('BUNCHED', -2);
       if (nades.length < 2) add('BARE', nades.length ? -1.5 : -3, { n: nades.length });
       else if (!nades.some((n) => n.kind === 'smoke')) add('NO_SMOKE', -1);
-      else if (goal && nades.filter((n) => n.kind === 'smoke' && n.at !== goal && !n.early).length > 1) add('SMOKED', 0, { n: nades.filter((n) => n.kind === 'smoke' && !n.early).length, site: site! }, 'good');
+      else if (goal && nades.filter((n) => n.kind === 'smoke' && (n.at !== goal || n.spot) && !n.early).length > 1) add('SMOKED', 0, { n: nades.filter((n) => n.kind === 'smoke' && !n.early).length, site: site! }, 'good');
     } else {
       const spots = placed.map((role) => men[role][0]);
       const near = (bomb: 'A' | 'B', metres: number) => spots.filter((spot) => far(spot, siteSpot(mapId, bomb)) <= metres).length;
@@ -268,7 +268,7 @@ export function studyPlay(play: Play): PlayStudy {
     }
     for (const role of placed) if (read[role].setup > POST_SEC) add('FAR_POST', -1, { role, n: Math.round(read[role].setup) });
     // O fogo da largada do ataque apaga antes de eles saírem.
-    nades.forEach((n, i) => { if (n.kind === 'molotov' && !(side === 'TR' && n.early) && placed.some((role) => men[role].slice(side === 'TR' ? 1 : 0).includes(n.at))) add('SELF_FIRE', -1.5, { nade: i, to: n.at }); });
+    nades.forEach((n, i) => { if (n.kind === 'molotov' && !n.spot && !(side === 'TR' && n.early) && placed.some((role) => men[role].slice(side === 'TR' ? 1 : 0).includes(n.at))) add('SELF_FIRE', -1.5, { nade: i, to: n.at }); });
     for (const role of PLAY_ROLES) if (cost[role] > NADE_BUDGET) add('COSTLY', -0.3, { role, n: cost[role] });
   }
   const pp = Math.max(FLOOR_PP, Math.round(issues.reduce((sum, i) => sum + i.pp, 0) * 10) / 10);
@@ -285,11 +285,14 @@ export function designPp(play: Play): number {
   return pp;
 }
 
+/** Cinco números de verdade: o resto do desenho confia neles. */
+const isSpot = (spot: unknown): boolean => spot === undefined || (Array.isArray(spot) && spot.length === 5 && spot.every(Number.isFinite));
+
 /** Uma jogada vinda do save ainda cabe neste mapa? O nome e o alcance de uma granada não a derrubam. */
 export function isSoundPlay(play: unknown): play is Play {
   const p = play as Partial<Play> | null;
   if (!p || !isOwnPlay(p.id) || typeof p.name !== 'string' || !p.mapId || !MAP_LANES[p.mapId] || !p.men || !Array.isArray(p.nades)) return false;
   if ((p.side !== 'TR' && p.side !== 'CT') || !SIDE_KINDS[p.side].includes(p.kind!) || !PLAY_ROLES.includes(p.star!) || (needsSite(p.kind!) ? p.site !== 'A' && p.site !== 'B' : p.site !== null)) return false;
   const spots = playSpots(p.mapId);
-  return PLAY_ROLES.every((role) => Array.isArray(p.men![role]) && p.men![role].length > 0 && p.men![role].every((at) => spots.includes(at))) && p.nades.every((n) => PLAY_ROLES.includes(n.by) && NADE_KINDS.includes(n.kind) && spots.includes(n.at));
+  return PLAY_ROLES.every((role) => Array.isArray(p.men![role]) && p.men![role].length > 0 && p.men![role].every((at) => spots.includes(at))) && p.nades.every((n) => PLAY_ROLES.includes(n.by) && NADE_KINDS.includes(n.kind) && spots.includes(n.at) && isSpot(n.spot));
 }

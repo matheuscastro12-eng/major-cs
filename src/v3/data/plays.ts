@@ -12,11 +12,16 @@ import { RADAR_POINTS } from './radarPoints.ts';
 export type PlayKind = 'DEFAULT' | 'EXEC' | 'SPLIT' | 'RUSH' | 'FAKE' | 'HOLD' | 'PUSH' | 'RETAKE' | 'STACK';
 export type PlayTempo = 'fast' | 'mid' | 'late';
 
+/** Um ponto fora dos callouts: metros no mapa da engine, e o radar em milésimos. */
+export type NadeSpot = readonly [x: number, y: number, z: number, rx: number, ry: number];
+
 export interface PlayNade {
   by: PlayerRole;
   kind: UtilityId;
   /** Callout em que ela cai. */
   at: string;
+  /** O lugar exato, quando não é o meio do callout: aí `at` é só o nome do pedaço do mapa. */
+  spot?: NadeSpot;
   /** Sai na largada da jogada, e não na porta do bomb. */
   early?: true;
 }

@@ -5,7 +5,7 @@ import * as F from "../../engine/career/fmCareer";
 import { getFmDesk } from "../../engine/career/pressDesk";
 import { playTitle } from "./plays/playTitle";
 import { portalName, portalNameAt } from "../portal/portalName";
-import { arrivalStep, BASE_SUB, CHEM_SUB, cupStepOf, fmHref, parseFmHash, RIVAL } from "./fmRoutes";
+import { arrivalStep, BASE_SUB, CHEM_SUB, cupStepOf, fmHref, parseFmHash, RIVAL, ROLES_SUB } from "./fmRoutes";
 import type { PageId } from "./fmRoutes";
 import { mailSubject, tagOf } from "./fmText";
 
@@ -32,7 +32,7 @@ export const PAGE_NAME: Record<PageId, TranslationKey> = {
 export function pageName(s: F.FmCareerState, hash: string): string {
   const portal = { hltv: s.hltv, clubs: s.clubs, desk: () => getFmDesk(s), player: (id: string) => F.findPlayer(s, id) };
   // O HLTV aberto da Central conta esta mesma carreira.
-  if (hash.startsWith("#hltv")) return portalNameAt(portal, hash);
+  if (/^#(?:hltv|draft5)(?:\/|$)/.test(hash)) return portalNameAt(portal, hash);
   if (/^#carreira\/demissao(\/|$)/.test(hash)) return t("job.fired");
   if (arrivalStep(hash)) return t("chegada.titulo");
   if (cupStepOf(hash)) return t("balanco.titulo");
@@ -54,6 +54,7 @@ export function pageName(s: F.FmCareerState, hash: string): string {
   if (page === "tatica" && F.playOf(s, item)) return playTitle(item, F.ownPlays(s));
   if (page === "vestiario" && sub === CHEM_SUB) return t("chem.title");
   if (page === "diretoria" && sub === BASE_SUB) return t("sede.title");
+  if (page === "staff" && sub === ROLES_SUB) return t("funcao.tab");
   if (page === "staff" && sub) return t("tactics.treinoDaSemana");
   if (page === "sala" && sub === RIVAL) return F.getNextFmOpponent(s)?.name ?? t(PAGE_NAME.sala);
   if (page === "hltv") return portalName(portal, sub, item);

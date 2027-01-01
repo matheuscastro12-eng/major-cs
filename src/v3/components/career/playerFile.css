@@ -84,13 +84,37 @@ div.fm-file-loan { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 /* Plano de evolução. */
 .fm-grow { display: grid; gap: 10px; }
 .fm-grow-bar { height: 6px; background: var(--line); overflow: hidden; }
-.fm-grow-bar > i { display: block; height: 100%; background: var(--accent); transform-origin: 0 50%; transition: transform var(--m-count) var(--m-out); }
+.fm-shell .fm-grow-bar > i { display: block; border-radius: 0; width: 100%; height: 100%; background: var(--accent); transform-origin: 0 50%; transition: transform var(--m-count) var(--m-out); }
 .fm-grow-topics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .fm-shell .fm-grow button { width: 100%; min-height: 44px; margin: 0; text-align: center; }
 .fm-shell .fm-grow-topics button { padding-inline: 6px; }
 .fm-shell .fm-grow-topics button[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 -3px 0 var(--accent); }
 .fm-grow-gains { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px 16px; }
+.fm-shell .fm-grow-gains dt { color: var(--gray); font: 500 13px/18px var(--sans); }
 .fm-grow-gains dd { font: 600 16px/22px var(--sans); }
 .fm-grow-gains b { color: var(--positive); }
+.fm-grow-gains b[data-bad] { color: var(--negative); }
+.fm-role-figs { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px 16px; margin: 0; }
+.fm-role-figs dt { color: var(--gray); font: 500 13px/18px var(--sans); }
+.fm-role-figs dd { margin: 0; color: var(--white); font: 700 20px/26px var(--display); font-variant-numeric: lining-nums tabular-nums; }
+.fm-shell .fm-role-figs small { color: var(--gray); font: 500 13px/18px var(--sans); }
+.fm-shell .fm-grow p.fm-role-says { margin: 0; color: var(--white); font: 500 15px/22px var(--sans); }
+.fm-shell .fm-grow p.fm-role-says[data-stance="RECUSA"] b { color: var(--negative); }
+.fm-role-figs b[data-bad] { color: var(--negative); }
+/* O fim do treino dos dois jeitos, no molde de "Boa hora / Hora ruim" das chamadas. */
+.fm-shell .fm-grow dl.fm-role-ends { display: grid; gap: 8px; margin: 2px 0; padding: 10px 0; border-block: 1px solid var(--line); }
+.fm-role-ends > div { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 12px; }
+.fm-shell .fm-role-ends dt { color: var(--positive); font: 600 14px/20px var(--sans); }
+.fm-shell .fm-role-ends [data-tone="bad"] dt { color: var(--negative); }
+.fm-role-ends dd { display: flex; flex-wrap: wrap; gap: 2px 16px; margin: 0; color: var(--white); font: 500 14px/20px var(--sans); }
+.fm-shell .fm-role-ends strong { flex: 1 0 100%; color: var(--negative); font: 600 15px/20px var(--sans); }
+.fm-role-ends b { color: var(--positive); font-weight: 600; font-variant-numeric: lining-nums tabular-nums; }
+.fm-role-ends b[data-bad] { color: var(--negative); }
+.fm-shell .fm-grow p.fm-role-sure { margin: 0; color: var(--white); font: 500 14px/20px var(--sans); }
+.fm-role-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.fm-shell .fm-role-pair button[data-bad] { border-color: var(--negative); color: var(--negative); }
+.fm-shell .fm-grow p.fm-one-plan { margin: 0; color: var(--white); font: 500 14px/20px var(--sans); }
+/* A função que ele aprende, embaixo da de hoje. */
+.fm-shell .fm-role-next { display: block; color: var(--accent); font: 600 12px/16px var(--sans); white-space: normal; }
 @container fm-work (width < 520px) { .fm-grow-topics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (prefers-reduced-motion: reduce) { .fm-grow-bar > i { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .fm-shell .fm-grow-bar > i { transition: none; } }

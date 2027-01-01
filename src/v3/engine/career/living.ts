@@ -3,7 +3,7 @@ import { getActiveTournamentForWeek, getCalendarWeek, SEASON_CALENDAR } from '..
 import type { Tournament } from '../../data/tournaments.ts';
 import { dormantCrest, dormantOrg } from '../../data/dormantOrgs.ts';
 import { RATINGS_REV, rebaseRated, rebaseRoster } from '../../data/ratingsRebase.ts';
-import { getAllRealPlayers, getClubById, STAND_INS } from '../../data/realTeams.ts';
+import { GC_PLAYERS, getAllRealPlayers, getClubById, STAND_INS } from '../../data/realTeams.ts';
 import type { RealClub, RealPlayer } from '../../data/realTeams.ts';
 import type { LiveMatchState } from '../../types.ts';
 import { clamp, decimalText } from '../career.ts';
@@ -57,7 +57,7 @@ import { specOf } from './formats.ts';
 import { CLOSING_DAY, firstDayOf, getDiary, hydrateDiary, MATCH_DAY } from './diary.ts';
 import { debutOf, reigningOf, tellChampions, tellRun } from './news.ts';
 import {
-  absWeek, benchOf, drawKey, getUserClub, isBuilding, lineupStrength, mean, pushInbox, rngFor, shiftBoard, startersOf, updateUserPlayers, vrsExpectation, winProbability,
+  absWeek, benchOf, drawKey, getUserClub, isBuilding, lineupStrength, mean, ownFuture, pushInbox, rngFor, shiftBoard, startersOf, updateUserPlayers, vrsExpectation, winProbability,
 } from './shared.ts';
 import type { FmCareerState, FmMapResult, FmMatchRecord, FmQuickMatch, FmStar } from './types.ts';
 
@@ -134,7 +134,7 @@ function replayHistory(hall: HallOfFameState, state: FmCareerState): HallOfFameS
  * caixa, moral, confiança nem numeração do que já existia.
  */
 export function migrateFmCareer(old: CoreFmCareer): FmCareerState {
-  const saved = withCrests(withStandIns(freshRatings(old)));
+  const saved = withCrests(withGcPlayers(withStandIns(freshRatings(old))));
   const { hltv, boardroom, demoRoom, meta, comms, legacy, immersion } = saved;
   if (hltv && boardroom && demoRoom && meta && comms && legacy && immersion) return noteHistory(openAcademies(hydrateDiary(upgradeBooks(hydrateDepth(freshGoalText(saved as FmCareerState))), canRunSchedule)));
   const core = saved as FmCareerState;
@@ -182,6 +182,14 @@ function freshRatings(saved: CoreFmCareer): CoreFmCareer {
     ...saved, ratingsRev: RATINGS_REV,
     clubs: saved.clubs.map((c) => ({ ...c, players: rebaseRoster(c.players) })), freeAgents: saved.freeAgents.map((p) => rebaseRated(p, p.id)),
   };
+}
+
+/** Carreira que já corria quando os da Gamers Club chegaram: eles entram no mercado uma vez só, com a idade que têm nesta temporada. */
+function withGcPlayers(saved: CoreFmCareer): CoreFmCareer {
+  if (saved.gcIn) return saved;
+  const known = new Set([...saved.freeAgents, ...saved.academy, ...saved.clubs.flatMap((c) => c.players)].map((p) => p.id));
+  const fresh = GC_PLAYERS.filter((p) => !known.has(p.id)).map((p) => ({ ...structuredClone(saved.seed ? ownFuture(p, saved.seed) : p), age: p.age + saved.season - 1 }));
+  return { ...saved, gcIn: true, freeAgents: [...saved.freeAgents, ...fresh] };
 }
 
 const standInOf = new Map(getAllRealPlayers().map((p) => [p.id, p]));

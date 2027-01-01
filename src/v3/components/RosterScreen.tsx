@@ -12,6 +12,7 @@ import { fmHref, goTo } from "./career/fmRoutes";
 import { monthsText } from "./career/fmText";
 import { decimal } from "./career/fmWeek";
 import { lineupSwap } from "./career/lineupSwap";
+import { InTraining } from "./career/RolePlan";
 import { ROLE } from "./career/roles";
 import NumberShift from "./motion/NumberShift";
 import { useOver } from "./motion/over";
@@ -130,6 +131,7 @@ export default function RosterScreen({ s, set }: { s: F.FmCareerState; set: (s: 
             {p.nick}
           </a>
           <small>{t("roster.anos", { nationality: p.nationality, age: ageText(p), academy: "" })}{p.academy && <span> {t("roster.base")}</span>}</small>
+          <InTraining s={s} id={p.id} />
         </td>
         <td data-col="role">
           <span className="fm-role" data-role={p.role}>

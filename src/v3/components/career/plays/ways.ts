@@ -48,6 +48,10 @@ export function pointOf(map: MapId, spot: string): Point {
   return upstairs(map, spot) ? p : { x: p.x + shiftOf(map), y: p.y };
 }
 
+/** Onde a granada aparece no quadro: no ponto exato ou no callout. */
+export const landOf = (map: MapId, { at, spot }: Pick<PlayNade, "at" | "spot">): Point =>
+  (spot ? { x: spot[3] + (upstairs(map, at) ? 0 : shiftOf(map)), y: spot[4] } : pointOf(map, at));
+
 // ─── Caminhos ────────────────────────────────────────────────────────────────
 
 /** Um trecho andado sem trocar de andar. O próximo começa onde a escada chega. */
@@ -150,7 +154,7 @@ export function throwsOf(play: Play, spots: Spots, mastery: PlayMastery): Throw[
     // O lugar do arremesso fica no andar do callout mais perto dele no caminho.
     const near = p && stops.reduce((a, b) => (far(raw(mapId, b), p) < far(raw(mapId, a), p) ? b : a));
     return {
-      nade, to: pointOf(mapId, nade.at), at: when[i],
+      nade, to: landOf(mapId, nade), at: when[i],
       from: !p ? pointOf(mapId, stops[0]) : upstairs(mapId, near!) ? p : { x: p.x + shiftOf(mapId), y: p.y },
     };
   });

@@ -30,17 +30,17 @@ export default function HubScreen({
     // O Hall mora na carreira. Sem nenhuma, o portal explica como abrir uma.
     portal = [
       {
-        href: "#hltv/noticias",
+        href: "#draft5/noticias",
         name: t("app.hltvVivo"),
         text: story ? headlineOf(story) : t("hub.noticiasRankingMundialELideresDo"),
       },
       {
-        href: "#hltv/pickem",
+        href: "#draft5/pickem",
         name: t("hltv.pickEm"),
         text: t("hub.monteACartelaDoProximoMajor"),
       },
       {
-        href: "#hltv/hall",
+        href: "#draft5/hall",
         name: t("app.hallDaFama"),
         text: t("hub.replaysGrafitesEStickersDaCarreira"),
       },

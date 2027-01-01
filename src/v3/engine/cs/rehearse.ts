@@ -6,7 +6,7 @@ import { PLAY_ROLES } from '../../data/plays.ts';
 import type { Play, PlayNade } from '../../data/plays.ts';
 import type { PlayThrow } from '../../data/playThrows.ts';
 import type { MapMeta, UtilityId } from '../../types.ts';
-import { OPENING_SEC } from '../plays.ts';
+import { landsAt, OPENING_SEC } from '../plays.ts';
 import { SMOKE_R } from './combat.ts';
 import type { LineUp } from './ground.ts';
 import { eyeHeight, KNIFE_TOP } from './guns.ts';
@@ -127,12 +127,12 @@ export function search(st: Stage, play: Play, nade: PlayNade, aside: number, oth
   const w = st.world;
   // O fogo não fecha o nosso caminho, e a fumaça que sai junto não pode cair em cima dele.
   const lane = nade.kind === 'molotov' ? ours(w, play, nade) : [];
-  const wet = nade.kind === 'molotov' ? play.nades.filter((n) => n.kind === 'smoke' && n.early === nade.early).map((n) => w.at(w.anchor(n.at))) : [];
+  const wet = nade.kind === 'molotov' ? play.nades.filter((n) => n.kind === 'smoke' && n.early === nade.early).map((n) => landsAt(w, n)) : [];
   const { ground } = st;
   const { siteA, siteB } = MAP_UNIT_POSITIONS[play.mapId];
   const goal = play.site ? w.field(w.anchor(play.site === 'A' ? siteA : siteB)) : null;
   const { way, at } = stretch(w, play, nade);
-  const target = w.at(w.anchor(nade.at));
+  const target = landsAt(w, nade);
   const danger = ground.danger(play.side);
   const [arrival, met] = [ground.arrival(play.side), ground.exposedAt(play.side)];
   const hour = OPENING_SEC[play.kind];

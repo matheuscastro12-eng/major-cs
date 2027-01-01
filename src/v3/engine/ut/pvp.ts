@@ -139,6 +139,7 @@ export function mirrorMatch(m: LiveMatchState, opponent: ClubInfo): LiveMatchSta
     ...(m.winner ? { winner: other(m.winner) } : {}),
     roundLog: m.roundLog.map((r) => ({ ...r, winner: other(r.winner) })),
     userLossStreak: m.opponentLossStreak, opponentLossStreak: m.userLossStreak,
+    ...(m.userLossStep !== undefined || m.opponentLossStep !== undefined ? { userLossStep: m.opponentLossStep, opponentLossStep: m.userLossStep } : {}),
     ...(m.teamwork || m.rivalTeamwork ? { teamwork: m.rivalTeamwork, rivalTeamwork: m.teamwork } : {}),
     // 70 é a moral neutra da engine.
     userMorale: 140 - m.userMorale, tacticalBonus: negate(m.tacticalBonus), antiStratBonus: negate(m.antiStratBonus),
@@ -191,7 +192,7 @@ const READERS = {
   roundClockSec: 'ALL', roundElapsedSec: 'ALL', intermissionSec: 'ALL', paused: 'ALL', speed: 'ALL', cameraMode: 'ALL', finished: 'ALL', winner: 'ALL',
   c4State: 'ALL', c4Site: 'ALL', c4TimerSec: 'ALL', roundLog: 'ALL', roundKills: 'ALL', clutch: 'ALL', venueContext: 'ALL',
   // O que cada um tem na mão a tela já mostra, como na TV.
-  ecoSide: 'ALL', roundBuy: 'ALL', userLossStreak: 'ALL', opponentLossStreak: 'ALL', userMorale: 'ALL', lastTimeoutRound: 'ALL',
+  ecoSide: 'ALL', roundBuy: 'ALL', userLossStreak: 'ALL', opponentLossStreak: 'ALL', userLossStep: 'ALL', opponentLossStep: 'ALL', userMorale: 'ALL', lastTimeoutRound: 'ALL',
   teamwork: 'ALL', rivalTeamwork: 'NEVER',
   units: 'CUT', killFeed: 'CUT', liveComms: 'CUT', activeSmokes: 'CUT', activeMolotov: 'CUT', activeTracers: 'CUT', contacts: 'CUT',
   activePlanId: 'CUT', activeCalloutLabel: 'CUT', tacticalBonus: 'CUT', quickCall: 'CUT', calls: 'CUT',

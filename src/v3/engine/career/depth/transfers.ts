@@ -31,7 +31,7 @@ const MOVES_LIMIT = 40;
 /** Quem acabou de chegar, comprado ou na troca, tem um tempo de casa: não vira alvo nem moeda de troca na semana seguinte. E quem ouviu um não espera o mesmo tempo para tentar o mesmo nome. */
 const SETTLE_WEEKS = 8;
 const RIVAL_ROSTER = 6;
-const FREE_LIMIT = 40;
+const FREE_LIMIT = 53;
 /** Parte do caixa que um clube põe num nome só. */
 const CASH_SHARE = 0.55;
 const PAYROLL_SHARE = 0.95;

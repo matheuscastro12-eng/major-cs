@@ -2,6 +2,7 @@
 // vem riscado do lado e a linha de baixo diz até quando.
 import { useI18n } from "../../i18n";
 import { usePriceTag, usePromo } from "./offer";
+import { usePix } from "./pix";
 import "./perks.css";
 
 /** O preço cheio, riscado. Sem promoção, nada. */
@@ -24,12 +25,13 @@ export function PromoNote() {
 }
 
 export default function Price() {
-  const { t } = useI18n();
+  const { t } = useI18n(),
+    pix = usePix();
   return (
     <div className="enter-cost">
       <Cost className="enter-price" />
       <PromoNote />
-      <p>{t("account.noFee")}</p>
+      <p>{t(pix ? "account.noFee" : "account.noFeeCard")}</p>
     </div>
   );
 }

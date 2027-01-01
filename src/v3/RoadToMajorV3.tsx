@@ -41,6 +41,7 @@ import type { UtDone } from "./components/ut/UtReceipt";
 import type { LiveLife } from "./components/LiveMatchScreen";
 import { wakeInvite } from "../state/invite";
 import { isOpen, openHash } from "./openModes";
+import { legacyHash } from "../portalAddress";
 import { makeRoom } from "../state/saveSpace";
 import { noteVisit } from "../state/support";
 import AccountDialog from "./components/account/AccountDialog";
@@ -112,7 +113,7 @@ function Game() {
     [utLast, utDone] = useState<UtDone | null>(null),
     // Com as duas carreiras salvas, o portal do Hub mostra uma de cada vez.
     [lens, see] = useState<"carreira" | "solo">("carreira");
-  const [mode, tab = "hub", sub = "", item = ""] = hash.slice(1).split("/");
+  const [mode, tab = "hub", sub = "", item = ""] = legacyHash(hash).slice(1).split("/");
   useEffect(() => setMuted(p.audioMuted), [p.audioMuted]);
   // Todo comando do Manager passa por aqui: concilia as decisões e grava uma vez.
   const fm = (update: SaveUpdate) =>
@@ -253,7 +254,8 @@ function Game() {
     entering = mode === "entrar";
   // O cartaz do site não é um lugar do jogo, e a central por onde a volta do cartão passa também não conta.
   if (!entering && mode !== "convite" && hash && !carded && stop !== hash) stopAt(hash);
-  const door = <AccountDoor here={entering} />;
+  const door = <AccountDoor here={null} />,
+    mast = <AccountDoor sell here={!entering ? null : tab === "criar" ? "buy" : "enter"} />;
   function finish(m: LiveMatchState, plan = false) {
     const lines = computeHltvPostMatchSummary(m).players.filter(
       (l) => l.team === "USER",
@@ -393,13 +395,13 @@ function Game() {
           <div className="mastLinks" data-menu>
             <a href="#hub" aria-current={mode === "hub" ? "page" : undefined}>{t("app.central")}</a>
             <a
-              href="#hltv/noticias"
+              href="#draft5/noticias"
               aria-current={
                 mode === "hltv" && tab !== "hall" ? "page" : undefined
               }
             >{t("app.hltvVivo")}</a>
             <a
-              href="#hltv/hall"
+              href="#draft5/hall"
               aria-current={
                 mode === "hltv" && tab === "hall" ? "page" : undefined
               }
@@ -411,7 +413,7 @@ function Game() {
             )}
           </div>
           {controls}
-          {door}
+          {mast}
           {pill}
         </header>
       )}
@@ -533,7 +535,7 @@ function Game() {
               ))}
             </div>
           )}
-          <Portal key={world.id} world={world} base="#hltv/" section={tab} itemId={sub} />
+          <Portal key={world.id} world={world} base="#draft5/" section={tab} itemId={sub} />
         </main>
       ) : (
         <Landing />

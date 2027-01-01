@@ -3,6 +3,7 @@ import * as F from "../../engine/career/fmCareer";
 import type { FmStop } from "../../engine/career/fmCareer";
 import { MAP_IDS } from "../../data/maps";
 import { SEASON_CALENDAR } from "../../data/tournaments";
+import { legacyHash } from "../../../portalAddress";
 import { go } from "../motion/screen";
 
 export const PAGE_IDS = [
@@ -44,7 +45,8 @@ function decode(raw: string): string | null {
 
 /** Separa antes de decodificar: uma barra codificada continua dentro do id. */
 export function parseFmHash(hash: string): FmRoute {
-  const [, tab = "", rawSub = "", rawItem = ""] = hash.replace(/^#/, "").split("/"),
+  // O portal atende por draft5 e, em link antigo, por hltv: por dentro ele continua sendo a página hltv.
+  const [, tab = "", rawSub = "", rawItem = ""] = legacyHash(hash).replace(/^#/, "").split("/"),
     sub = decode(rawSub),
     item = decode(rawItem),
     view = tab in PARENT ? (tab as InnerView) : null,
@@ -103,16 +105,19 @@ export const RIVAL = "rival";
 export const REST = "folga";
 /** O treino das chamadas do meio do round, com a chave de uma delas depois. Mora em Tática e treino. */
 export const CALLS_SUB = "calls";
+/** O treino de função, na mesma página de Tática e treino. */
+export const ROLES_SUB = "funcoes";
 /** A sede do clube, e o país para onde ele pode ir. Mora em Diretoria. */
 export const BASE_SUB = "sede";
 /** A química do time. Mora no Vestiário. */
 export const CHEM_SUB = "quimica";
 export const BASE = "#carreira/diretoria/sede";
 /** O celular de bastidor abre por cima de qualquer página. */
-export const PHONE = "#carreira/hltv/celular";
+export const PHONE = "#carreira/draft5/celular";
 export const goTo = (href: string) => go(href);
+// O portal sai no endereço como draft5.
 export const fmHref = (...parts: string[]) =>
-  "#carreira/" + parts.map(encodeURIComponent).join("/");
+  "#carreira/" + parts.map((part, i) => encodeURIComponent(i === 0 && part === "hltv" ? "draft5" : part)).join("/");
 
 /** Tela e item onde a parada se resolve. */
 export function stopHref(s: F.FmCareerState, stop: Pick<FmStop, "kind" | "ref">): string {
@@ -201,7 +206,7 @@ export function itemMissing(s: F.FmCareerState, r: FmRoute): boolean {
     case "vestiario":
       return sub !== CHEM_SUB && !has(F.getUserClub(s).players);
     case "staff":
-      return sub !== REST && sub !== CALLS_SUB && !/^[0-4]$/.test(sub);
+      return sub !== REST && sub !== CALLS_SUB && sub !== ROLES_SUB && !/^[0-4]$/.test(sub);
     case "treinos":
       return sub !== "hoje" && !depth.scrims.some((r) => r.id === sub && r.report);
     case "mercado":

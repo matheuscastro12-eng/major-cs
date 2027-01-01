@@ -269,3 +269,9 @@ export function toClubInfo(club: RealClub): ClubInfo {
   const { id, name, tag, region, vrsRank, vrsPoints, form, primaryColor, secondaryColor, accentColor, crest, mapWinrates } = club;
   return { id, name, tag, region, vrsRank, vrsPoints, form, primaryColor, secondaryColor, accentColor, ...(crest && { crest }), mapWinrates };
 }
+
+/** Até esta idade ninguém sabe ao certo onde o jogador chega. */
+const UNWRITTEN_AGE = 22;
+/** O teto de cada jovem muda um pouco de uma carreira para outra: quem já jogou uma não sabe de cor quem vai explodir na próxima. */
+export const ownFuture = <P extends Pick<RealPlayer, 'id' | 'age' | 'overall' | 'potential'>>(p: P, seed: string): P =>
+  (p.age > UNWRITTEN_AGE ? p : { ...p, potential: clamp(p.potential + Math.round((makeRng(hashSeed(`${seed}-teto-${p.id}`))() - 0.5) * 8), p.overall, 99) });

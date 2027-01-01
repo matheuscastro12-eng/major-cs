@@ -156,3 +156,21 @@ test('GET ?price=1 devolve o preço cobrado sem tocar no banco, com e sem a prom
     if (prev === undefined) delete process.env.PIX_PRICE_CENTS; else process.env.PIX_PRICE_CENTS = prev;
   }
 });
+
+test('GET ?country=1 devolve o país do pedido, fora de qualquer cache e sem banco; o preço, que tem cache, nunca o leva', async () => {
+  const { db, uninstall } = setup();
+  const get = async (query: string, country?: string) => {
+    const out = { body: {} as Record<string, unknown>, headers: {} as Record<string, string> };
+    await account({ method: 'GET', url: `/api/account?${query}`, headers: country === undefined ? {} : { 'x-vercel-ip-country': country } }, {
+      status: () => ({ json: (b: unknown) => { out.body = b as Record<string, unknown>; } }), setHeader: (k: string, v: string) => { out.headers[k] = v; },
+    });
+    return out;
+  };
+  try {
+    const br = await get('country=1', 'BR');
+    assert.deepEqual([br.body, br.headers['Cache-Control']], [{ country: 'br' }, 'private, no-store']);
+    assert.deepEqual([(await get('country=1', 'US')).body, (await get('country=1')).body, (await get('country=1', '<x>')).body], [{ country: 'us' }, { country: null }, { country: null }]);
+    assert.equal('country' in (await get('price=1', 'BR')).body, false);
+    assert.equal(db.seen.length, 0);
+  } finally { uninstall(); }
+});

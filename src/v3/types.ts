@@ -886,6 +886,9 @@ export interface LiveMatchState {
   intermissionSec: number;
   userLossStreak: number;
   opponentLossStreak: number;
+  /** Degrau em que a próxima derrota de cada time paga, de 0 a 5. Sem ele (partida salva antes), vale a sequência. */
+  userLossStep?: number;
+  opponentLossStep?: number;
   userMorale: number;
   /** Round do último timeout, para a moral só subir uma vez por round. */
   lastTimeoutRound: number | null;

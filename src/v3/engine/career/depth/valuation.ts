@@ -17,6 +17,7 @@ import { bondLevel, bondOf, formerOf } from '../story/people.ts';
 import { getLanguageAdaptation, isAtMajor, languagePenalty, tenureWeeks } from './lockerRoom.ts';
 import { getPlayerKnowledge } from './scouting.ts';
 import { SHELF_DROP, SHELF_PRICE, SHELF_WILL, shelfOf } from './shelf.ts';
+import { roleDip } from './rolePlan.ts';
 import { conditionSkillDelta } from './staff.ts';
 import { getDepth, hash01, withDepth } from './state.ts';
 import type { DealMemory, MemoryCode, PlayerTie, DealTemper } from './types.ts';
@@ -265,7 +266,7 @@ export const swapCandidate = (state: FmCareerState, target: RealPlayer): RealPla
 /** Força do quinteto com tudo que uma contratação mexe: nível, entrosamento, moral, forma física, idioma e duplas. */
 function fieldStrength(state: FmCareerState): number {
   return computeFmTeamRating(state) + duoAverage(state) * PP_STRENGTH
-    + mean(startersOf(getUserClub(state)).map((p) => conditionSkillDelta(state, p) - languagePenalty(getLanguageAdaptation(state, p))));
+    + mean(startersOf(getUserClub(state)).map((p) => conditionSkillDelta(state, p) - languagePenalty(getLanguageAdaptation(state, p)) - roleDip(state, p.id)));
 }
 
 /** O que uma troca no quinteto muda, em pontos percentuais por round: a unidade das fichas da semana. */

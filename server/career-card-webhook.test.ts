@@ -88,3 +88,21 @@ test('desistir, vencer, não ter sido pago ou valer menos que o preço não libe
     } finally { w.end(); }
   }
 });
+
+test('moeda local: a venda convertida do BRL libera a conta e entra no funil em reais; a sem conversão é recusada e vai para o log', async () => {
+  const cents = accountPriceCents(), local = (currency_conversion: unknown) => sessionOf({ currency: 'usd', amount_total: 545, currency_conversion }),
+    good = world(local({ source_currency: 'brl', amount_total: cents, amount_subtotal: cents, fx_rate: '5.5' }));
+  try {
+    assert.deepEqual(await (await notice()).json(), { received: true, processed: true });
+    assert.equal(await keeps(), 200);
+    assert.ok(JSON.stringify(good.sales).includes(String(cents)));
+    assert.ok(!JSON.stringify(good.sales).includes('-1'));
+  } finally { good.end(); }
+  const bad = world(local(null)), said: unknown[][] = [], error = console.error;
+  console.error = (...x: unknown[]) => { said.push(x); };
+  try {
+    assert.deepEqual(await (await notice()).json(), { received: true, processed: false });
+    assert.equal(await keeps(), 403);
+    assert.deepEqual(said, [['account_price_mismatch', 'cs_test_1', 'usd', 545]]);
+  } finally { console.error = error; bad.end(); }
+});

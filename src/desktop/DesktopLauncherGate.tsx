@@ -95,7 +95,7 @@ export default function DesktopLauncherGate() {
   );
   const [update, setUpdate] = useState<DesktopUpdateInfo>({
     status: demo ? "up-to-date" : "checking",
-    currentVersion: "3.0.0",
+    currentVersion: "3.0.2",
   });
   const [device, setDevice] = useState(demo ? "A9F2E8104C1B" : "");
   const [account, setAccount] = useState<DesktopAccountInfo | undefined>(
@@ -245,7 +245,7 @@ export default function DesktopLauncherGate() {
   }
   if (launched) return <App />;
   const version = update.currentVersion.startsWith("0.0.0")
-    ? "3.0.0"
+    ? "3.0.2"
     : update.currentVersion;
   const status = {
     "up-to-date": "Atualizado • v" + version,

@@ -2,16 +2,18 @@
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
+import { NADE_POINTS } from '../data/nadePoints.ts';
 import { findPlay, PLAY_ROLES, playsOf } from '../data/plays.ts';
 import type { Play } from '../data/plays.ts';
 import type { LiveMatchState, MapMeta, PlayerRole, PlayMastery, TeamBoard } from '../types.ts';
 import { Ground } from './cs/ground.ts';
-import { rehearse } from './cs/rehearse.ts';
+import { placeNade, radarOf, rehearse, rowOf } from './cs/rehearse.ts';
 import { EngineWorld } from './cs/world.ts';
 import { trianglesOf, unpackWorld } from './cs/worldFormat.ts';
 import { createLiveMatchFromLineups, startNextRound, tickLiveMatch } from './liveMatch.ts';
 import { fitPlay, sameIdea, studyPlay } from './playDesign.ts';
 import { seenLately } from './playMemory.ts';
+import { playThrow } from './plays.ts';
 
 const file = (name: string) => { const f = readFileSync(`public/maps3d/${name}`); return f.buffer.slice(f.byteOffset, f.byteOffset + f.byteLength) as ArrayBuffer; };
 const world = new EngineWorld(unpackWorld(gunzipSync(new Uint8Array(file('de_mirage_engine.bin')))), trianglesOf(file('de_mirage.bin')));
@@ -44,6 +46,18 @@ describe('a jogada do técnico em campo', () => {
     expect(own.throws).toHaveLength(own.nades.length);
     expect(own.throws!.every(Boolean)).toBe(true);
     expect([findPlay(own.id), findPlay(own.id, [own])]).toEqual([undefined, own]);
+  });
+
+  it('a granada mirada num ponto fora dos callouts abre nele, e não no meio do callout', () => {
+    const radar = radarOf(meta, world.metre), reached = NADE_POINTS.de_mirage.filter((p) => ['Jungle', 'Stairs', 'Connector'].includes(p.at)).flatMap((point) => {
+      const nade = { by: 'IGL', kind: 'smoke', ...point } as const, hit = placeNade(meta.stage!, { ...drawn, nades: [nade] }, nade);
+      if (!hit) return [];
+      const aim = playThrow(world, nade, rowOf(hit.line, radar));
+      expect([aim.px, aim.py, aim.pz]).toEqual(point.spot.slice(0, 3));
+      return [hit.off];
+    });
+    expect(reached.length).toBeGreaterThan(2);
+    for (const off of reached) expect(off).toBeLessThan(4.7);
   });
 
   it('os cinco andam pelo caminho dela, e não pelo da jogada de onde ela saiu; afiada leva mais granada do que crua', () => {

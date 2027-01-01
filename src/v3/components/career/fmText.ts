@@ -12,6 +12,7 @@ import { causeText, TOPIC_NAME } from "../causeText";
 import { stakeText } from "./bracket";
 import type { RealPlayer } from "../../data/realTeams";
 import { decimal, mapName, moneyK, weekOf } from "./fmWeek";
+import { ROLE } from "./roles";
 import { weekSpotLines } from "./spotText";
 
 const SHORT = ["staff.seg", "staff.ter", "staff.qua", "staff.qui", "staff.sex", "fm.day.sat", "fm.day.sun"] as const;
@@ -459,7 +460,9 @@ const GROW_NAME = { PLAN_MIRA: "roster.mira", PLAN_UTILITARIA: "roster.utilitari
 
 /** Linha do registro. */
 export function noteText(s: F.FmCareerState, n: FmDiaryNote): string {
-  const nick = nickOf(s, n.refId ?? "");
+  const nick = nickOf(s, n.refId ?? ""),
+    [, end, role] = /^ROLE_(DONE|FAILED)_(\w+)$/.exec(n.code) ?? [];
+  if (role) return t(end === "DONE" ? "funcao.log.done" : "funcao.log.failed", { nick, role: td(ROLE[role as keyof typeof ROLE]) });
   switch (n.code) {
     case "WORK_BETTER":
     case "WORK_SAME":

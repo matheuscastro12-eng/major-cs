@@ -12,7 +12,9 @@ export const SETUP_PREFIX = 'setup:';
 /** janela em que um pendente de outra credencial não pode ser sobrescrito */
 export const SETUP_LOCK_SEC = 2 * 3600;
 /** depois que o cadastro pede uma cobrança, ele fica com quem pediu enquanto a
- *  cobrança pode ser paga (Pix vale 24 h e 5 min; folga até 25 h) */
+ *  cobrança pode ser paga (Pix vale 24 h e 5 min; folga até 25 h). A trava não
+ *  afrouxa por tempo nem por e-mail digitado: a conta paga herda a credencial do
+ *  pendente. Quem mudou de navegador sai dela provando o e-mail (resetConfirm) */
 export const HELD_LOCK_SEC = 25 * 3600;
 
 export function isSetupHash(stored: unknown): boolean {

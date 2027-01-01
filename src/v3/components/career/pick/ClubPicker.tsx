@@ -23,18 +23,20 @@ import ClubSheet from "./ClubSheet";
 import OwnOrg from "./OwnOrg";
 import { blankOrg, comebacksOf, DIFFICULTY, FEAT, findClubs, findComebacks, homeRegion, orgInput, REGION, REGIONS, SORT, startsOf, TEMPER } from "./pickText";
 import type { Comeback, Hit, Org, SortKey } from "./pickText";
-import { twoSides, useTwoSides } from "./sides";
+import { twoSides } from "./sides";
 import "../arrival/arrival.css";
 import "./pick.css";
 
 const COLUMNS = [["rank", "fm.nav.club"], ["room", "ut.dificuldade"], ["cash", "career.caixa"]] as const satisfies [SortKey, string][];
 
+/** Sem a ficha ao lado, tocar no clube que já está marcado abre a ficha dele: o rádio sozinho não avisa, porque nada mudou. */
+const again = (on: boolean, open: () => void) => (on ? () => { if (!twoSides()) open(); } : undefined);
 type RowProps = { hit: Hit; on: boolean; region: boolean; pick: (id: string) => void };
 function Row({ hit: { offer: { club, goal, difficulty }, nick }, on, region, pick }: RowProps) {
   const { t } = useI18n();
   return (
     <label className="pick-row">
-      <input type="radio" name="clube" checked={on} onChange={() => pick(club.id)} />
+      <input type="radio" name="clube" checked={on} onChange={() => pick(club.id)} onClick={again(on, () => pick(club.id))} />
       <span>{club.vrsRank}</span>
       <Logo id={club.id} />
       <b>{club.name} {nick ? <small>{t("pick.with", { nick })}</small> : region && <small data-region>{t(REGION[club.region])}</small>}</b>
@@ -51,7 +53,7 @@ function BackRow({ x: { org, club }, on, pick }: { x: Comeback; on: boolean; pic
     [best] = org.feats;
   return (
     <label className="pick-row" data-back>
-      <input type="radio" name="clube" checked={on} onChange={() => pick(org.id)} />
+      <input type="radio" name="clube" checked={on} onChange={() => pick(org.id)} onClick={again(on, () => pick(org.id))} />
       <span>{org.left}</span>
       <Logo id={org.id} clubs={[club]} />
       <b>{org.name} <small>{t(FEAT[best.place])}, {best.event} {best.year}</small></b>
@@ -105,9 +107,6 @@ export default function ClubPicker({ desk, s, brazil, hash }: Props) {
     backHits = query.trim() ? findComebacks(backs, query) : back ? backs.filter((x) => !region || x.org.region === region) : [],
     count = (r: RegionId | "") => (back ? backs.map((x) => x.org) : offers.map((x) => x.club)).filter((x) => !r || x.region === r).length,
     chosen = opened || initial,
-    wide = useTwoSides(),
-    // Sem a ficha ao lado, a lista não marca ninguém: o toque num clube já marcado não abriria a ficha dele.
-    marked = opened || (wide ? initial : ""),
     own = chosen === OWN_CLUB,
     career = useNewCareer(chosen, org, brazil),
     // A marca anda na hora; a ficha, logo atrás.
@@ -159,10 +158,10 @@ export default function ClubPicker({ desk, s, brazil, hash }: Props) {
             {!query.trim() && (
               <div className="pick-starts" role="group" aria-label={t("pick.starts")}>
                 {startsOf(here).map(({ label, offer: { club } }) => (
-                  <button type="button" key={label} aria-pressed={!back && marked === club.id} onClick={() => { showBack(false); pick(club.id); }}><Logo id={club.id} /> <span>{t(label)}</span> <b>{club.name}</b></button>
+                  <button type="button" key={label} aria-pressed={!back && chosen === club.id} onClick={() => { showBack(false); pick(club.id); }}><Logo id={club.id} /> <span>{t(label)}</span> <b>{club.name}</b></button>
                 ))}
                 <button type="button" aria-pressed={back} onClick={() => { showBack(!back); if (!back) { only(""); if (twoSides()) pick(backs[0].org.id); } }}><Logo id={backs[0].org.id} clubs={[backs[0].club]} /> <span>{t("volta.door")}</span> <b>{t("volta.count", { count: backs.length })}</b></button>
-                <button type="button" aria-pressed={marked === OWN_CLUB} onClick={() => { showBack(false); pick(OWN_CLUB); }}><span>{t("pick.zero")}</span> <b>{t("pick.own")}</b></button>
+                <button type="button" aria-pressed={chosen === OWN_CLUB} onClick={() => { showBack(false); pick(OWN_CLUB); }}><span>{t("pick.zero")}</span> <b>{t("pick.own")}</b></button>
               </div>
             )}
             {!brazil && (
@@ -181,8 +180,8 @@ export default function ClubPicker({ desk, s, brazil, hash }: Props) {
               ))}
               <span>{t("pick.goal")}</span>
             </div>
-            {!(back && !query.trim()) && hits.map((hit) => <Row key={hit.offer.club.id} hit={hit} on={marked === hit.offer.club.id} region={!brazil && (!region || !!query)} pick={pick} />)}
-            {backHits.map((x) => <BackRow key={x.org.id} x={x} on={marked === x.org.id} pick={pick} />)}
+            {!(back && !query.trim()) && hits.map((hit) => <Row key={hit.offer.club.id} hit={hit} on={chosen === hit.offer.club.id} region={!brazil && (!region || !!query)} pick={pick} />)}
+            {backHits.map((x) => <BackRow key={x.org.id} x={x} on={chosen === x.org.id} pick={pick} />)}
           </div>
           <p role="status">{query.trim() ? !hits.length && !backHits.length && t("pick.none", { query }) : back && !backHits.length && t("volta.none")}</p>
         </div>
