@@ -23,12 +23,12 @@ function Share({ s, h }: { s: F.FmCareerState; h: FmHistory }) {
   const { t } = useI18n(),
     club = F.getUserClub(s),
     top = h.chapters.find((c) => c.major && F.wonIt(c)) ?? h.chapters.find(F.wonIt) ?? h.chapters[0],
-    link = shareLink("card-historia"),
     [state, send] = useSendCard({
       kind: "card-historia", name: `historia-${club.tag}`,
-      text: t("hist.post", { cups: h.chapters.length, titles: h.titles, link }),
+      text: t("hist.post", { cups: h.chapters.length, titles: h.titles, link: shareLink("card-historia") }),
       draw: () => drawTitleCard({
-        club, link, word: t("hist.card"), event: t("hist.cardTitles", { titles: h.titles, cups: h.chapters.length }), where: h.clubs.join(" · "),
+        // Na imagem ninguém clica: sem o link da pessoa, fica só o endereço do jogo.
+        club, link: shareLink(), word: t("hist.card"), event: t("hist.cardTitles", { titles: h.titles, cups: h.chapters.length }), where: h.clubs.join(" · "),
         facts: [[t("balanco.series"), h.series.join("–")], [t("title.maps"), h.maps.join("–")], [t("hist.finals"), String(h.finals)]],
         arena: `/art/arena/${stageArt(top.venue)}.webp`, trophy: F.wonIt(top) ? `/art/arena/trophy-${top.major ? "major" : "cup"}.webp` : undefined, accent: VENUE_THEMES[top.venue].accent,
       }),

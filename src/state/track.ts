@@ -263,7 +263,8 @@ export function setCheckoutSrc(src: string, fallback = false): void {
  *    convite     → qualquer outro convite dentro do jogo
  *    aba         → a aba "Comprar", em Entrar
  *    topo        → o botão do topo do site
- *    volta       → voltou do cartão sem pagar
+ *    volta       → saiu do cartão pelo link de cancelar do Stripe. O botão Voltar do navegador chega sem ?conta=cancelada e não
+ *                  é gravado
  *    falta-pagar → tentou entrar com uma conta que ainda não foi paga
  *    premium     → o endereço antigo /premium, que o aplicativo do computador ainda usa
  *    direto      → nenhum dos outros nesta aba: link ou endereço digitado */
