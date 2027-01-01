@@ -135,3 +135,15 @@
 - Compra: botões, prazo de reembolso e só depois o texto legal. O selo passa a dizer o preço.
 - Revisão: 1440×900 e 390×844 em Entrar, compra, volta do cartão, os dois 409, janela no 1º e no 4º, Visão Geral e trava, no build de produção. Sem rolagem lateral em Entrar, compra e trava, onde foi medida, e sem erro no console.
 - Não testado: cobrança real no Stripe e no Woovi, celular e leitor de tela reais, tema claro. `/unslop` não foi rodado: a linguagem visual não mudou.
+
+## 29/12/2026: treino de função na carreira (modo autônomo)
+- Pedido do Matheus: treinar um jogador para mudar de posição, na tela de treino e na ficha.
+- Composição: terceira aba de Tática e treino, com a mesma divisão das Chamadas (duas listas e o escolhido por extenso). Na ficha, uma seção logo abaixo do Plano de evolução, com as mesmas peças dele: botões de escolha, barra de progresso e "antes → depois".
+- Sem cor, fonte ou componente novo, e sem mockups: a linguagem é a das duas telas vizinhas.
+- Regra da tela: reação do jogador, prazo, chance, queda em campo e resultado aparecem antes do botão.
+- Corrigido na revisão: Banco em coluna própria deixava um vazio no meio da tela (o elenco virou uma coluna só, com o detalhe mais largo); no celular o elenco vem antes do detalhe, em duas colunas; o aviso de treino quebrava em cinco linhas na coluna Papel do Elenco em 390 (foi para baixo do nome); na ficha, o treino de função em andamento sobe acima do Plano de evolução.
+- A barra de progresso do Plano de evolução media 7 px e tinha ponta oval, por herdar o estilo de ícone. Agora ocupa a faixa inteira, nos dois planos.
+- Revisão: 1440×900 e 390×844 em Funções, ficha e Elenco, com e sem treino em andamento; Funções também em alemão, russo e japonês em 390. Sem rolagem lateral e sem erro da página no console.
+- Não testado: tema claro, celular e leitor de tela reais. `/unslop` não foi rodado: a linguagem visual não mudou.
+- Crítica independente, no mesmo dia: o fim do treino ganhou duas linhas antes do botão, "Se der certo" e "Se não der", no molde de "Boa hora / Hora ruim" das Chamadas; a função que o time perde e a força que cai usam `--negative`; o painel de Funções tem retrato, função de hoje e a que ele aprende; parar pede confirmação; a ficha avisa que é um treino por vez; o caminho de volta diz "Funções". Retratos com `PlayerJerseyPortrait`. Em 390, a função desce para baixo do nome, por extenso.
+- Ficou como estava: dez valores sem agrupamento forte, afinidade só depois de tocar na função e "Mental" sozinho na segunda linha em 390.

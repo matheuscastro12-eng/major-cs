@@ -103,6 +103,8 @@ export const RIVAL = "rival";
 export const REST = "folga";
 /** O treino das chamadas do meio do round, com a chave de uma delas depois. Mora em Tática e treino. */
 export const CALLS_SUB = "calls";
+/** O treino de função, na mesma página de Tática e treino. */
+export const ROLES_SUB = "funcoes";
 /** A sede do clube, e o país para onde ele pode ir. Mora em Diretoria. */
 export const BASE_SUB = "sede";
 /** A química do time. Mora no Vestiário. */
@@ -201,7 +203,7 @@ export function itemMissing(s: F.FmCareerState, r: FmRoute): boolean {
     case "vestiario":
       return sub !== CHEM_SUB && !has(F.getUserClub(s).players);
     case "staff":
-      return sub !== REST && sub !== CALLS_SUB && !/^[0-4]$/.test(sub);
+      return sub !== REST && sub !== CALLS_SUB && sub !== ROLES_SUB && !/^[0-4]$/.test(sub);
     case "treinos":
       return sub !== "hoje" && !depth.scrims.some((r) => r.id === sub && r.report);
     case "mercado":

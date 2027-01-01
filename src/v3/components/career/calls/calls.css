@@ -58,3 +58,27 @@
   .cl-days { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .fm-shell .cl-days button { min-height: 62px; }
 }
+/* Funções: o elenco numa coluna e o escolhido ao lado. No celular o elenco vem antes, em duas colunas: escolher é o primeiro passo. */
+.fm-shell .cl-roles { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); }
+.cl-roles > div { display: grid; align-content: start; gap: 16px; min-width: 0; }
+.fm-shell .cl-roles section { min-width: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; }
+.fm-shell .cl-roles .cl-detail { grid-column: auto; grid-row: auto; }
+@media (max-width: 860px) {
+  .fm-shell .cl-roles { grid-template-columns: minmax(0, 1fr); }
+  .cl-roles .cl-list ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fm-shell .cl-roles .cl-list button { height: 100%; padding-inline: 10px; }
+}
+.fm-shell .cl-roles .cl-list button { grid-template-columns: 36px minmax(0, 1fr) auto; }
+.cl-roles .cl-list .portrait { width: 36px; height: 36px; }
+.cl-who { display: grid; grid-template-columns: 64px minmax(0, 1fr); align-items: center; gap: 2px 14px; }
+.cl-who .portrait { grid-row: 1 / 3; width: 64px; height: 64px; }
+.fm-shell .cl-who h2 { align-self: end; text-transform: none; }
+.fm-shell .cl-who p { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; align-self: start; }
+.fm-shell .cl-who .fm-role-next { font: 600 14px/20px var(--sans); }
+/* Duas colunas estreitas: a função desce para baixo do nome, por extenso. */
+@media (max-width: 480px) {
+  .fm-shell .cl-roles .cl-list button { grid-template-columns: 36px minmax(0, 1fr); align-content: center; column-gap: 8px; padding-inline: 8px; }
+  .fm-shell .cl-roles .cl-list small { font-size: 12px; letter-spacing: -0.01em; }
+  .cl-roles .cl-list .portrait { grid-row: 1 / 3; }
+  .cl-roles .cl-list .fm-role { grid-column: 2; justify-self: start; }
+}
