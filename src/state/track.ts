@@ -249,11 +249,35 @@ let memoryFrom = '';
 export function setCheckoutSrc(src: string, fallback = false): void {
   if (!fallback) {
     memoryFrom = src;
+    setCheckoutVia(viaOf(src));
     try { sessionStorage.setItem(FROM_KEY, src); } catch { /* storage bloqueado: fica em memória */ }
   }
   if (getCheckoutSrc()) return;
   memorySrc = src;
   try { sessionStorage.setItem(SRC_KEY, src); } catch { /* storage bloqueado: fica em memória */ }
+}
+
+/** Como a tela de compra abriu da última vez, para o checkout_view. `src` e `from` dizem o lugar; `via` diz o caminho, também o de
+ *  quem chega sem clicar em convite nenhum.
+ *    trava       → saiu de um lugar travado (os de PAYWALL_GATES; `from` diz qual)
+ *    convite     → qualquer outro convite dentro do jogo
+ *    aba         → a aba "Comprar", em Entrar
+ *    topo        → o botão do topo do site
+ *    volta       → saiu do cartão pelo link de cancelar do Stripe. O botão Voltar do navegador chega sem ?conta=cancelada e não
+ *                  é gravado
+ *    falta-pagar → tentou entrar com uma conta que ainda não foi paga
+ *    premium     → o endereço antigo /premium, que o aplicativo do computador ainda usa
+ *    direto      → nenhum dos outros nesta aba: link ou endereço digitado */
+export type CheckoutVia = 'trava' | 'convite' | 'aba' | 'topo' | 'volta' | 'falta-pagar' | 'premium' | 'direto';
+const VIA_KEY = 'rtm-funnel-via';
+let memoryVia = '';
+const viaOf = (src: string): CheckoutVia => (src === 'v3-aba' ? 'aba' : src === 'v3-topo' ? 'topo' : paywallTrigger(src) === 'gate' ? 'trava' : 'convite');
+export function setCheckoutVia(via: CheckoutVia): void {
+  memoryVia = via;
+  try { sessionStorage.setItem(VIA_KEY, via); } catch { /* storage bloqueado: fica em memória */ }
+}
+function getCheckoutVia(): string {
+  try { return sessionStorage.getItem(VIA_KEY) || memoryVia || 'direto'; } catch { return memoryVia || 'direto'; }
 }
 
 function getCheckoutSrc(): string {
@@ -271,10 +295,11 @@ export function trackPaywallCta(src: string, moment?: string): void {
   setCheckoutSrc(src);
   track('paywall_cta_clicked', { ...origin(), placement: src, ...(moment && { moment }) });
 }
-/** A tela de compra abriu, com o e-mail e os botões de pagar. 1x por sessão por origem. */
+/** A tela de compra abriu, com o e-mail e os botões de pagar. 1x por sessão por origem e por caminho: a volta do cartão tem a
+ *  mesma origem da ida, e sem o caminho ela não contaria. */
 export function trackCheckoutView(): void {
-  const at = origin();
-  if (!seenOnce(`checkout_view:${at.from}`)) track('checkout_view', at);
+  const at = { ...origin(), via: getCheckoutVia() };
+  if (!seenOnce(`checkout_view:${at.from}:${at.via}`)) track('checkout_view', at);
 }
 /** A tela de compra apareceu. Ela não é uma oferta: conta como checkout, nunca como paywall_view. selling false: é a volta de um
  *  pagamento, e ninguém está comprando de novo. */
@@ -285,11 +310,38 @@ export function trackBuyPage(selling: boolean): void {
 }
 /** Voltou da página do cartão sem pagar. A origem é a de quando saiu: a aba é a mesma. */
 export function trackCheckoutCancel(): void {
+  setCheckoutVia('volta');
   track('checkout_cancel', { ...origin(), method: 'stripe' });
 }
-/** Saiu da tela de compra sem gerar cobrança. typed: chegou a escrever um e-mail (o e-mail nunca vai). */
-export function trackCheckoutFormAbandon(secondsOpen: number, typed: boolean): void {
-  track('checkout_form_abandon', { ...origin(), secondsOpen: Math.round(secondsOpen), typed });
+/** O ponto mais longe a que a pessoa chegou numa visita à tela de compra. pagar: clicou num dos botões, mesmo que o e-mail
+ *  estivesse errado (esse motivo está no checkout_blocked). erro: o pedido de pagamento foi recusado (checkout_error). */
+export type CheckoutStep = 'abriu' | 'focou' | 'digitou' | 'pagar' | 'erro';
+const CHECKOUT_STEPS: readonly CheckoutStep[] = ['abriu', 'focou', 'digitou', 'pagar', 'erro'];
+/** Saiu da tela de compra sem gerar cobrança. typed: escreveu um e-mail nesta tela (o e-mail nunca vai). */
+export function trackCheckoutFormAbandon(secondsOpen: number, typed: boolean, step: CheckoutStep): void {
+  track('checkout_form_abandon', { ...origin(), secondsOpen: Math.round(secondsOpen), typed, step });
+}
+/** Uma visita à tela de compra. Guarda só o ponto alcançado, nunca o que foi escrito. */
+export function checkoutVisit() {
+  let step: CheckoutStep = 'abriu', typed = false;
+  const reach = (to: CheckoutStep): void => {
+    if (CHECKOUT_STEPS.indexOf(to) > CHECKOUT_STEPS.indexOf(step)) step = to;
+  };
+  return {
+    reach,
+    /** No campo do e-mail: foi a pessoa que chegou nele, com clique, toque ou Tab. O foco que a tela dá sozinha não passa por aqui. */
+    field: {
+      onClick: () => reach('focou'),
+      onKeyUp: ({ key }: { key: string }) => { if (key === 'Tab') reach('focou'); },
+    },
+    /** Só o que é escrito nesta tela: o e-mail que veio de Entrar já chega no campo sem passar por aqui. */
+    wrote: (value: string) => {
+      if (!value.trim()) return;
+      typed = true;
+      reach('digitou');
+    },
+    leave: (secondsOpen: number) => trackCheckoutFormAbandon(secondsOpen, typed, step),
+  };
 }
 /** O servidor devolveu um Pix. Ele pode devolver a mesma cobrança duas vezes: cada código conta uma vez por sessão. */
 export function trackPixCharge(brCode: string | null): void {
@@ -368,7 +420,9 @@ export function trackPixCopy(ok: boolean): void {
  *  o checkout_open já tinha sido contado, mas até aqui a falha ficava muda —
  *  sem esse evento não dá pra separar "abriu e desistiu" de "nem chegou a abrir". */
 export function trackCheckoutError(method: 'stripe' | 'pix', reason: string): void {
-  track('checkout_error', { src: getCheckoutSrc() || 'direto', method, reason: reason.slice(0, 120) });
+  const why = reason.slice(0, 120);
+  // kind repete o motivo: é por ele que o relatório agrupa.
+  track('checkout_error', { src: getCheckoutSrc() || 'direto', method, reason: why, kind: why });
 }
 
 /** Clicou em "Pagar com Pix"/"Ativar com cartão" com o cadastro incompleto —

@@ -4,7 +4,7 @@ import type { FormEvent, ReactNode } from "react";
 import { confirmPasswordReset, hasSetupKey, login, requestPasswordReset, setInitialPassword, useAccount } from "../../../state/account";
 import type { Account } from "../../../state/account";
 import { usePaywallGate } from "../../../state/paywallGate";
-import { setCheckoutSrc } from "../../../state/track";
+import { setCheckoutSrc, setCheckoutVia } from "../../../state/track";
 import type { FmCareerState } from "../../engine/career/fmCareer";
 import { priceCents } from "../../../state/price";
 import { useI18n } from "../../i18n";
@@ -112,7 +112,10 @@ function Reset({ form, write, leave }: Step) {
     let unpaid = false;
     if (!(await ask("reset", "change", async () => { unpaid = await confirmPasswordReset(email, form.code.trim(), form.password); }))) return;
     // Falta pagar: a compra que estava presa em outro navegador continua aqui.
-    if (unpaid) return go("#entrar/criar", undefined, { instead: true });
+    if (unpaid) {
+      setCheckoutVia("falta-pagar");
+      return go("#entrar/criar", undefined, { instead: true });
+    }
     if (await ask("back", "change", () => login(email, form.password))) leave();
   }
   function submit(e: FormEvent) {

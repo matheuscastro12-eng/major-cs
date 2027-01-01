@@ -29,10 +29,10 @@ export default function ShareTitle({ s, v }: { s: F.FmCareerState; v: FmCompetit
     event = td(v.name),
     run = F.campaignOf(s, v.id, v.season),
     final = finalGame(v),
-    link = shareLink(),
-    text = t("title.post", { event, club: club.name, link }),
+    text = t("title.post", { event, club: club.name, link: shareLink("card-campeao") }),
     card: TitleCard = {
-      club, event, link,
+      // Na imagem ninguém clica: sem o link da pessoa, fica só o endereço do jogo.
+      club, event, link: shareLink(),
       word: t("title.did"),
       where: [t("pickem.temporada", { season: v.season }), v.tournament.lan ? td(venue.city) : t("landing.online")].join(" · "),
       facts: [
