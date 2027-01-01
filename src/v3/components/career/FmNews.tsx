@@ -19,7 +19,7 @@ export default function FmNews({ world }: { world: PortalWorld }) {
     { hltv, clubs, clubId, absWeek, day, protagonist } = world,
     /** O nome do atleta, na carreira solo. */
     nick = world.id === "solo" ? protagonist : null,
-    base = nick === null ? "#carreira/hltv/" : "#solo/hltv/",
+    base = nick === null ? "#carreira/draft5/" : "#solo/draft5/",
     list = useMemo(() => (nick === null ? careerNews(hltv.articles, { absWeek, day }, clubId) : soloNews(hltv.articles, { absWeek, day }, clubId, nick)), [hltv.articles, absWeek, day, clubId, nick]),
     [lead, ...rest] = list;
   useArrivals(rows);

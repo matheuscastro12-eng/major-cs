@@ -39,11 +39,12 @@ afterAll(() => setLocale(locale));
 describe("menu do Road to Pro", () => {
   it("leva a todas as páginas, na ordem em que a troca de tela anda, e marca a que está aberta", () => {
     const side = html(training, "radar").split("<aside")[1].split("</aside>")[0],
-      links = [...side.matchAll(/class="fm-nav-link" href="#solo\/([a-z]+)[^"]*"/g)].map((m) => m[1]);
-    expect(links).toEqual([...SOLO_PAGES]);
-    expect(ORDER.solo).toEqual(links);
-    expect([...side.matchAll(/href="#solo\/([a-z]+)[^"]*" aria-current="page"/g)].map((m) => m[1])).toEqual(["radar"]);
-    for (const part of ["data-tools", "data-pill", "data-door", 'href="#hub"', 'href="#hltv/noticias"']) expect(side).toContain(part);
+      links = [...side.matchAll(/class="fm-nav-link" href="#solo\/([a-z0-9]+)[^"]*"/g)].map((m) => m[1]);
+    // O portal sai no menu como draft5; por dentro a página dele continua hltv.
+    expect(links).toEqual(SOLO_PAGES.map((p) => (p === "hltv" ? "draft5" : p)));
+    expect(ORDER.solo).toEqual(SOLO_PAGES);
+    expect([...side.matchAll(/href="#solo\/([a-z0-9]+)[^"]*" aria-current="page"/g)].map((m) => m[1])).toEqual(["radar"]);
+    for (const part of ["data-tools", "data-pill", "data-door", 'href="#hub"', 'href="#draft5/noticias"']) expect(side).toContain(part);
   });
 
   it("cada página abre no endereço dela, e o que não existe cai na semana", () => {

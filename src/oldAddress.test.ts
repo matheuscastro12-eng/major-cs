@@ -18,8 +18,8 @@ describe('endereços do site antigo', () => {
     ['/jogo/partida/detalhes', '/#hub'],
     ['/perfil', '/#perfil'],
     ['/criar-manager', '/#perfil'],
-    ['/ranking', '/#hltv/ranking'],
-    ['/hall', '/#hltv/hall'],
+    ['/ranking', '/#draft5/ranking'],
+    ['/hall', '/#draft5/hall'],
     ['/ultimate', '/#ut'],
     ['/ultimateteam', '/#ut'],
     ['/ultimate-team', '/#ut'],
@@ -49,14 +49,14 @@ describe('endereços do site antigo', () => {
   })
 
   it.each([
-    ['/#hall', '/#hltv/hall'],
+    ['/#hall', '/#draft5/hall'],
     ['/#banners', '/'],
     ['/#admin', '/admin'],
     ['/#carreira-crm', '/admin'],
     ['/#carreira-acessos', '/admin/receita'],
   ])('tela antiga por #: %s vai para %s', (from, to) => expect(at(from)).toBe(to))
 
-  it.each(['/', '/?ref=x', '/#hub', '/#carreira/elenco', '/#hltv/hall', '/admin/receita', '/termos', '/constructor'])('%s já é daqui e fica como está', (href) => expect(at(href)).toBeNull())
+  it.each(['/', '/?ref=x', '/#hub', '/#carreira/elenco', '/#draft5/hall', '/admin/receita', '/termos', '/constructor'])('%s já é daqui e fica como está', (href) => expect(at(href)).toBeNull())
 
   it('os textos jurídicos têm página própria, e arquivo que falta continua 404', () => {
     for (const path of Object.values(LEGAL_PATHS)) expect(served(path)).toBe(`${path}.html`)

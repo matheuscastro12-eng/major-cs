@@ -31,6 +31,13 @@ describe("troca de tela", () => {
     expect(move("#carreira/elenco/p1", "#carreira/tatica")).toBe("next");
   });
 
+  it("o portal, com draft5 no endereço, anda como com o nome antigo", () => {
+    expect(move("#carreira/elenco", "#carreira/draft5/noticias")).toBe("next");
+    expect(move("#carreira/draft5/noticias", "#carreira/hub")).toBe("prev");
+    expect(move("#carreira/draft5/noticias", "#carreira/draft5/hall")).toBe("next");
+    expect(move("#draft5/partidas", "#draft5/partida/m1")).toBe("in");
+  });
+
   it("entra no detalhe e sai dele", () => {
     expect(move("#carreira/elenco", "#carreira/elenco/p1")).toBe("in");
     expect(move("#carreira/elenco/p1", "#carreira/elenco")).toBe("out");

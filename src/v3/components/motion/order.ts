@@ -64,7 +64,10 @@ export const OVER: Over = {
   "carreira/calendario": "away",
   "carreira/diretoria": board,
   // O celular não é seção do portal: abre na mão de quem pediu. O que o portal conta abre por cima do jogo e, dentro dele, é página.
+  "carreira/draft5": (id, from) => (/^celular(\/|$)/.test(id) ? "only" : from === null && story(id) ? "any" : portal(id, from)),
   "carreira/hltv": (id, from) => (/^celular(\/|$)/.test(id) ? "only" : from === null && story(id) ? "any" : portal(id, from)),
   "solo/hltv": portal,
+  "solo/draft5": portal,
   hltv: portal,
+  draft5: portal,
 };
