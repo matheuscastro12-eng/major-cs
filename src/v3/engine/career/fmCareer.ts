@@ -1,6 +1,5 @@
 // Carreira FM: criação do save, semana, treino, bootcamp, Major e partida. Ponto de entrada do módulo.
 // Importe sempre por este caminho; ../career.ts é a engine antiga, com cartas.
-import { makeRng } from '../../../engine/rng.ts';
 import { createVetoState } from '../../data/initialState.ts';
 import { MAP_IDS } from '../../data/maps.ts';
 import { MARKET_NOW } from '../../data/marketNow.ts';
@@ -98,7 +97,7 @@ import { advanceScouting, settleLoans, tellLeft } from './market.ts';
 import { resolveTeamBoard } from './tactics.ts';
 import {
   absWeek, ageGrowthFactor, book, changeOverall, circuitChance, clubById, completeMilestone, computeFmTeamRating, ensureFiveStarters,
-  getUserClub, isBuilding, lineupStrength, lowerFirst, mean, pushInbox, pushNews, rankClubs, rngFor, shiftBoard, shiftChemistry, staffLevel,
+  getUserClub, isBuilding, lineupStrength, lowerFirst, mean, ownFuture, pushInbox, pushNews, rankClubs, rngFor, shiftBoard, shiftChemistry, staffLevel,
   raceChance, seriesFatigue, seriesPoints, startersOf, syncFinances, toClubInfo, toFreeAgent, updateClub, updateUserPlayers, vrsExpectation,
 } from './shared.ts';
 import { closeYear } from './yearAsk.ts';
@@ -282,12 +281,6 @@ const emptyDesk = (club: RealClub, region: RegionId) => ({
   legacy: createLegacyStaff(),
 });
 
-/** Até esta idade ninguém sabe ao certo onde o jogador chega. */
-const UNWRITTEN_AGE = 22;
-/** O teto de cada jovem muda um pouco de uma carreira para outra: quem já jogou uma não sabe de cor quem vai explodir na próxima. */
-const ownFuture = <P extends Pick<RealPlayer, 'id' | 'age' | 'overall' | 'potential'>>(p: P, seed: string): P =>
-  (p.age > UNWRITTEN_AGE ? p : { ...p, potential: clamp(p.potential + Math.round((makeRng(hashSeed(`${seed}-teto-${p.id}`))() - 0.5) * 8), p.overall, 99) });
-
 /**
  * Save novo com um clube real (id de REAL_CLUBS) ou com options.customClub; neste caso o primeiro
  * argumento é ignorado. BRASIL_MAJOR só existe para clube BR/SA: em outra região, a carreira vira GLOBAL.
@@ -323,7 +316,7 @@ export function createFmCareer(clubIdOrCustom: string, options: CreateFmCareerOp
   const city = customClub?.base ? cityOffer(customClub.base) : null;
   const base: CoreFmCareer = {
     ...(city && city.region !== club.region && { base: { city: city.id, region: city.region, since: 1, born: true as const } }),
-    ...(matchSalt && { matchSalt }), ...(seed && { seed }), ratingsRev: RATINGS_REV,
+    ...(matchSalt && { matchSalt }), ...(seed && { seed }), ratingsRev: RATINGS_REV, gcIn: true,
     careerMode, season: 1, week: 1, userClubId, clubs, freeAgents,
     ...emptyDesk(club, city?.region ?? club.region),
     chemistry: customClub || org ? 48 : 62,
@@ -374,7 +367,7 @@ export function takeJob(state: FmCareerState, clubId: string): FmCareerState {
   const desk = emptyDesk(club, club.region), left = leaveAcademies(state);
   const opening = new Set(getCalendarWeek(state.week).tournaments.filter((t) => !t.opensAt && t.majorStage !== 'LEGENDS').map((t) => competitionIdOf(state.season, t)));
   const base: CoreFmCareer = {
-    ...(state.matchSalt && { matchSalt: state.matchSalt }), ...(state.seed && { seed: state.seed }), ...(state.saveName && { saveName: state.saveName }), ratingsRev: state.ratingsRev,
+    ...(state.matchSalt && { matchSalt: state.matchSalt }), ...(state.seed && { seed: state.seed }), ...(state.saveName && { saveName: state.saveName }), ratingsRev: state.ratingsRev, ...(state.gcIn && { gcIn: true as const }),
     careerMode: state.careerMode, season: state.season, week: state.week, userClubId: clubId, clubs: world.clubs, freeAgents: [...world.freeAgents, ...left.free],
     ...desk, academy: desk.academy.filter((p) => !taken.has(p.id)), ...(left.world && { academies: left.world }),
     chemistry: 62, brazilMilestones: state.brazilMilestones, nextSerial: state.nextSerial,

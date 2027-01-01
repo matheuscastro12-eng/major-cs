@@ -360,7 +360,7 @@ describe('partida ao vivo', () => {
     expect(ended.roundLog[0]).toMatchObject({ winner: 'USER', winnerSide: 'TR', reason: 'ELIMINACAO' });
     const start = roundOne();
     expect(ended.units[0].money).toBe(start.units[0].money + 3250);
-    expect(ended.units[5].money).toBe(start.units[5].money + 1400);
+    expect(ended.units[5].money).toBe(start.units[5].money + 1900);
     const next = tickLiveMatch(ended, 4.2, metaOf('de_mirage'));
     expect(next).toMatchObject({ round: 2, roundPhase: 'setup', c4State: 'carried' });
     expect(next.units.every((u) => u.alive && u.hp === 100)).toBe(true);
@@ -389,6 +389,32 @@ describe('partida ao vivo', () => {
     expect(planted).toMatchObject({ c4State: 'planted', c4Site: 'A', roundPhase: 'postplant' });
     expect(planted.c4TimerSec).toBeGreaterThan(C4_SECONDS - 1);
     expect(planted.units.some((u) => u.hasC4)).toBe(false);
+    // $300 só para quem plantou.
+    expect(planted.units.map((u, i) => u.money - m.units[i].money)).toEqual(m.units.map((u) => (u.hasC4 ? 300 : 0)));
+  });
+
+  it('o dinheiro do round segue o do CS2: derrota em degraus, bomba plantada e desarme', () => {
+    const over = (from: LiveMatchState, loser: 'TR' | 'CT') => {
+      const broke = { ...from, units: from.units.map((u) => ({ ...u, money: 0 })) };
+      const ended = tickLiveMatch(eliminate(broke, loser), 0.2, metaOf('de_mirage'));
+      return { ended, paid: Math.max(...ended.units.filter((u) => u.side === loser).map((u) => u.money)) };
+    };
+    const paid: number[] = [];
+    let m = roundOne();
+    for (const loser of ['CT', 'CT', 'CT', 'CT', 'TR', 'CT', 'TR', 'TR', 'CT'] as const) {
+      const round = over(m, loser);
+      paid.push(round.paid);
+      m = tickLiveMatch(round.ended, 4.2, metaOf('de_mirage'));
+    }
+    // Quatro derrotas do CT até o teto; a primeira vitória depois tira um degrau do último pago, e cada uma seguida tira mais um.
+    expect(paid).toEqual([1900, 2400, 2900, 3400, 1400, 2900, 1400, 1900, 1900]);
+    const site = MAP_UNIT_POSITIONS.de_mirage.siteA;
+    const base = eliminate(createLiveMatch(createInitialCareerState()), 'TR');
+    const before = { ...base, userLossStep: 2, opponentLossStep: 2, units: base.units.map((u) => ({ ...u, money: 0, hasKit: true, originLandmark: site, targetLandmark: site, progress: 1, route: [] })) };
+    const done = tickLiveMatch(before, 5.3, metaOf('de_mirage'));
+    expect(done.roundLog[0]).toMatchObject({ reason: 'DEFUSE' });
+    expect(new Set(done.units.filter((u) => u.side === 'TR').map((u) => u.money))).toEqual(new Set([2400 + 600]));
+    expect(done.units.filter((u) => u.side === 'CT').map((u) => u.money).sort()).toEqual([3500, 3500, 3500, 3500, 3800]);
   });
 
   it.each([[true, 5], [false, 10]])('CT desarma sem oposição (kit: %s) em %i segundos', (hasKit, seconds) => {

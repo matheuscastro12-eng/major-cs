@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import { MAP_IDS } from "../../../data/maps";
 import { isOwnPlay, PLAY_ROLES, playSpots } from "../../../data/plays";
-import type { Play, PlayKind, PlayTempo } from "../../../data/plays";
+import type { NadeSpot, Play, PlayKind, PlayTempo } from "../../../data/plays";
+import { NADE_POINTS } from "../../../data/nadePoints";
 import type { RealClub } from "../../../data/realTeams";
 import type { PlayThrow } from "../../../data/playThrows";
 import * as F from "../../../engine/career/fmCareer";
@@ -125,8 +126,8 @@ export default function PlayDesigner({ s, w, design: { start, base }, onSave, on
     mine = nades.filter((n) => n.by === on),
     held = (k: UtilityId) => mine.some((n) => n.kind === k),
     hour = hours.length > 1 ? early : hours[0] === "early",
-    land = (at: string) => {
-      const nade = { by: on, kind: tool as UtilityId, at, ...(hour && { early: true as const }) },
+    land = (at: string, spot?: NadeSpot) => {
+      const nade = { by: on, kind: tool as UtilityId, at, ...(spot && { spot }), ...(hour && { early: true as const }) },
         i = nades.findIndex((n) => n.by === on && n.kind === tool);
       change({ nades: i < 0 ? [...nades, nade] : nades.map((n, j) => (j === i ? nade : n)) });
       take("WAY");
@@ -246,7 +247,7 @@ export default function PlayDesigner({ s, w, design: { start, base }, onSave, on
             <PlayRadar play={full} mastery={masteryOf(level)} men={crew} spots={spots} allowed={[]} theirs={drawn.site ?? "A"} clubId={club.id} clubs={s.clubs} cue={cue} onMove={() => {}} />
           ) : (
             <div className="pl-map" data-side={side}>
-              <DesignBoard play={drawn} men={crew} on={on} targets={targets} clubId={club.id} clubs={s.clubs} onPick={pick} onRefuse={deny} />
+              <DesignBoard play={drawn} men={crew} on={on} targets={targets} points={tool === "WAY" ? [] : NADE_POINTS[mapId]} clubId={club.id} clubs={s.clubs} onPick={pick} onLand={(p) => land(p.at, p.spot)} onRefuse={deny} />
             </div>
           )}
           <div className="pd-tools" role="group" aria-label={t("design.nades")}>
@@ -290,7 +291,7 @@ export default function PlayDesigner({ s, w, design: { start, base }, onSave, on
                         <UtilityIcon type={n.kind} size={16} />
                         <span>{t(`plays.nade.${n.kind}`)} · {placeText(mapId, n.at)}</span>
                         {hours.length > 1 && (
-                          <button type="button" className="fm-textlink" onClick={() => change({ nades: nades.map((x) => (x !== n ? x : x.early ? { by: x.by, kind: x.kind, at: x.at } : { ...x, early: true })) })}>{t(n.early ? "design.early" : "design.door")}</button>
+                          <button type="button" className="fm-textlink" onClick={() => change({ nades: nades.map((x) => (x !== n ? x : x.early ? { ...x, early: undefined } : { ...x, early: true })) })}>{t(n.early ? "design.early" : "design.door")}</button>
                         )}
                         <button type="button" className="pd-drop" aria-label={t("design.nadeRemove", { nade: t(`plays.nade.${n.kind}`) })} onClick={() => change({ nades: nades.filter((x) => x !== n) })}>
                           <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M3 3l8 8M11 3l-8 8" /></svg>

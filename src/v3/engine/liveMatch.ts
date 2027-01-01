@@ -1739,8 +1739,23 @@ function buyByOrder(m: LiveMatchState, u: LiveUnit, order: BuyType, rng: Rng): v
 
 const isArmed = (u: LiveUnit) => WEAPONS[u.weapon].price >= 1700;
 
+// A regra do dinheiro foi lida nas nove demos do Major de dezembro de 2026: 183 derrotas, todas iguais à conta daqui.
+/** Degrau mais alto do bônus de derrota, e quanto vale cada um. */
+const TOP_LOSS_STEP = 4;
+const lossBonus = (step: number) => 1400 + 500 * Math.min(TOP_LOSS_STEP, step);
+/** O que o TR que perde com a bomba plantada recebe a mais, e o prêmio de quem planta e de quem desarma. */
+const PLANTED_LOSS = 600;
+const BOMB_REWARD = 300;
+
+/** Em que degrau a próxima derrota deste lado paga. Partida salva antes da regra nova conta pela sequência. */
+const lossStep = (m: LiveMatchState, side: Side): number =>
+  (side === m.userSide ? m.userLossStep ?? m.userLossStreak : m.opponentLossStep ?? m.opponentLossStreak);
+const setLossStep = (m: LiveMatchState, side: Side, step: number): void => {
+  if (side === m.userSide) m.userLossStep = step;
+  else m.opponentLossStep = step;
+};
 /** O que cada um recebe se perder este round também. */
-const nextLossBonus = (streak: number) => 1400 + 500 * Math.min(4, streak);
+const nextLossBonus = (m: LiveMatchState, side: Side) => lossBonus(lossStep(m, side));
 
 /**
  * Sem ordem de compra, o time decide junto como um time de verdade: todo mundo de rifle, ou todo mundo de pistola para
@@ -1777,7 +1792,7 @@ function buyAsTeam(m: LiveMatchState, side: Side, rng: Rng): boolean {
     }
   }
   const ready = team.filter((u) => isArmed(u) || u.money >= FULL_BUY_MONEY).length;
-  const bonus = nextLossBonus(lossStreak(m, side));
+  const bonus = nextLossBonus(m, side);
   const [mine, theirs] = side === 'TR' ? [m.scoreTR, m.scoreCT] : [m.scoreCT, m.scoreTR];
   const noTomorrow = opensHalf(m.round + 1) || theirs === roundsToWin(mine, theirs) - 1 || (mine === roundsToWin(mine, theirs) - 1 && ready > 2);
   const lostPistol = isPistolRound(m.round - 1);
@@ -2153,6 +2168,9 @@ function openHalf(m: LiveMatchState): void {
   }
   m.userLossStreak = 0;
   m.opponentLossStreak = 0;
+  // Cada metade começa um degrau acima: quem perde o pistol leva $1.900.
+  m.userLossStep = 1;
+  m.opponentLossStep = 1;
 }
 
 function endRound(m: LiveMatchState, winnerSide: Side, reason: RoundEndReason): void {
@@ -2168,6 +2186,11 @@ function endRound(m: LiveMatchState, winnerSide: Side, reason: RoundEndReason): 
   m.activeTracers = [];
   m.contacts = [];
 
+  const loserSide = opposite(winnerSide);
+  const step = Math.min(TOP_LOSS_STEP, lossStep(m, loserSide));
+  // Derrotas seguidas sobem um degrau. Cada vitória desce um, contado da última derrota paga.
+  setLossStep(m, winnerSide, Math.max(0, lossStep(m, winnerSide) - (lossStreak(m, winnerSide) > 0 ? 2 : 1)));
+  setLossStep(m, loserSide, step + 1);
   if (userWon) {
     m.userLossStreak = 0;
     m.opponentLossStreak++;
@@ -2184,8 +2207,7 @@ function endRound(m: LiveMatchState, winnerSide: Side, reason: RoundEndReason): 
     }
     // TR vivo quando o tempo acaba sem plant não recebe.
     if (reason === 'TEMPO' && u.alive) continue;
-    const streak = isUserUnit(m, u) ? m.userLossStreak : m.opponentLossStreak;
-    pay(u, 1400 + 500 * Math.min(4, streak - 1) + (u.side === 'TR' && planted ? 800 : 0));
+    pay(u, lossBonus(step) + (u.side === 'TR' && planted ? PLANTED_LOSS : 0));
   }
   if (isMapOver(m.scoreTR, m.scoreCT)) {
     m.finished = true;
@@ -2781,7 +2803,9 @@ function updateDefuse(m: LiveMatchState, dt: number, meta: MapMeta, rng: Rng): v
     m.defuseHoldSec = 2 + rng() * 2;
     return drop();
   }
-  if (m.defuseProgressSec >= defuseTime(defuser)) m.c4State = 'defused';
+  if (m.defuseProgressSec < defuseTime(defuser)) return;
+  m.c4State = 'defused';
+  pay(defuser, BOMB_REWARD);
 }
 
 /** Bomb em que a C4 ficou de verdade: uma chamada de última hora troca o alvo com o plant já começado. */
@@ -2807,7 +2831,7 @@ function updateObjective(m: LiveMatchState, dt: number, meta: MapMeta, rng: Rng)
     if (m.sim) plantAt(m.sim, m.units.indexOf(carrier));
     m.targetSite = plantedSite(m, meta);
     carrier.hasC4 = false;
-    pay(carrier, 300);
+    pay(carrier, BOMB_REWARD);
     m.c4State = 'planted';
     m.c4Site = m.targetSite;
     m.c4TimerSec = C4_SECONDS;
@@ -3304,7 +3328,7 @@ export function createLiveMatchFromLineups(setup: LineupMatchSetup): LiveMatchSt
     units, killFeed: [], activeSmokes: [], activeMolotov: null, activeTracers: [], finished: false,
     roundPhase: 'setup', executeAtClockSec: 0, roundPlanId: plan.id, targetSite: 'A', ctRotated: false, retakeAtC4Sec: null,
     plantProgressSec: 0, defuseProgressSec: 0, smokeTimerSec: 0, molotovTimerSec: 0, tracerTimerSec: 0,
-    intermissionSec: 0, userLossStreak: 0, opponentLossStreak: 0, userMorale: Math.round(setup.userMorale),
+    intermissionSec: 0, userLossStreak: 0, opponentLossStreak: 0, userLossStep: 1, opponentLossStep: 1, userMorale: Math.round(setup.userMorale),
     lastTimeoutRound: null, roundLog: [], rngState: 0,
     ...(venueContext ? { venueContext } : {}),
     ...(setup.teamwork ? { teamwork: setup.teamwork } : {}),

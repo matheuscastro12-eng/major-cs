@@ -1,12 +1,14 @@
 // As jogadas do técnico no save: desenhar, copiar, mudar, tirar e trazer de volta, e o que o time sabe de cada uma.
 import { describe, expect, it } from 'vitest';
 import { MAP_IDS } from '../../../data/maps.ts';
-import { findPlay, isOwnPlay, PLAY_ROLES, playsOf, throwsOfPlay } from '../../../data/plays.ts';
+import { findPlay, isOwnPlay, PLAY_ROLES, playSpots, playsOf, throwsOfPlay } from '../../../data/plays.ts';
+import { NADE_POINTS } from '../../../data/nadePoints.ts';
 import type { Play } from '../../../data/plays.ts';
 import type { MapId, Side } from '../../../types.ts';
 import { makeRng } from '../../../../engine/rng.ts';
 import { blankPlay, changeOf, fitPlay, hoursOf, isSoundPlay, NADE_KINDS, nextSpots, OWN_LIMIT, SIDE_KINDS, sideSpots, siteSpot, studyPlay, walks, WAY_LIMIT } from '../../playDesign.ts';
 import { swapToday } from './staff.ts';
+import { BOUNDS, LOWER_BOUNDS, onFloor } from '../../../components/career/radarFloors.ts';
 import * as F from '../fmCareer.ts';
 import { career, quiet } from './testKit.ts';
 
@@ -30,6 +32,24 @@ function drawn(rng: () => number, mapId: MapId, side: Side): Play {
 }
 
 describe('jogadas do técnico no save', () => {
+  it('a granada guarda o ponto exato, e o desenho com ponto estragado não entra', () => {
+    for (const mapId of MAP_IDS) {
+      const names = playSpots(mapId), points = NADE_POINTS[mapId];
+      expect(points.length).toBeGreaterThan(80);
+      expect(new Set(points.map((p) => p.spot.join())).size).toBe(points.length);
+      for (const { at, spot } of points) {
+        expect(names).toContain(at);
+        const [l, t, r, b] = onFloor(mapId, at, 'upper') ? BOUNDS[mapId] : LOWER_BOUNDS[mapId]!;
+        expect(spot.every(Number.isFinite) && spot[3] >= l && spot[3] <= r && spot[4] >= t && spot[4] <= b, `${mapId} ${at}`).toBe(true);
+      }
+    }
+    const play = playsOf('de_mirage', 'TR')[1], [{ at, spot }] = NADE_POINTS.de_mirage;
+    const draft = fitPlay({ ...F.drawnNow(s, play), name: 'Ponto exato', nades: [{ by: 'ENTRY', kind: 'smoke', at, spot }, { by: 'AWP', kind: 'flash', at }] });
+    const mine = own(F.saveDesign(s, draft, { edit: play.id }));
+    expect(mine.nades[0].spot).toEqual(spot);
+    expect(isSoundPlay(mine)).toBe(true);
+    expect(isSoundPlay({ ...mine, nades: [{ ...mine.nades[0], spot: [1, 2, null] }] })).toBe(false);
+  });
   it('o dia que ensaia uma jogada segue com a versão nova dela; apagada, volta à mais crua do livro', () => {
     const play = playsOf('de_mirage', 'TR').find((p) => bookOf(s, p).includes(p.id) && p.id !== F.weakestPlay(s, 'de_mirage'))!, day = F.openDays(s)[1];
     const booked = F.bookPlay(s, play.id, day), lesson = (state: F.FmCareerState) => F.playLessons(state).find((l) => l.day === day)!.playId;

@@ -231,7 +231,7 @@ describe('o que veio das demos', () => {
     for (const [side, names] of [['TR', TR], ['CT', CT]] as const) expect(ground.doors(side), side).toEqual(names.map((at) => ({ ...world.at(world.anchor(at)), weight: 1, from: 0, until: Infinity })));
   });
 
-  it('a fumaça improvisada fecha porta que os profissionais fecham, e ninguém atravessa o mapa com a granada na mão', () => {
+  it('a fumaça improvisada cai onde os profissionais põem a deles, e ninguém atravessa o mapa com a granada na mão', () => {
     const smokes = new Set<string>();
     const lost = new Set<string>();
     let long = 0;
@@ -246,7 +246,9 @@ describe('o que veio das demos', () => {
         else if (kind === 'smoke') {
           const at = `${m.round} ${b.i} ${x.toFixed(1)} ${z.toFixed(1)}`;
           smokes.add(at);
-          if (![...stage.ground.doors(b.side), ...(s.bomb ? [s.bomb] : [])].some((d) => Math.hypot(d.x - x, d.z - z) < 0.1)) lost.add(at);
+          // A porta que as demos fecham, ou o lugar exato em que uma smoke delas abriu.
+          const known = stage.ground.landings(b.side).filter((p) => p.kind === 'smoke');
+          if (![...stage.ground.doors(b.side), ...known, ...(s.bomb ? [s.bomb] : [])].some((d) => Math.hypot(d.x - x, d.z - z) < 0.1)) lost.add(at);
         }
       }
     });
@@ -439,7 +441,7 @@ describe('o corpo e o terreno', () => {
 
   it.each(MAP_IDS)('%s: o default do livro abre o mapa e, na hora de entrar, fecha junto no bomb', (id) => {
     const on = metaOf(id, stageOf(id));
-    let [rounds, attackers, closing] = [0, 0, 0];
+    let [rounds, attackers, closing, short] = [0, 0, 0, 0];
     for (let seed = 1; rounds < 6; seed++) {
       const { units, ...open } = start(id, seed);
       const rich = units.map((u) => ({ ...u, money: 16_000 }));
@@ -448,8 +450,13 @@ describe('o corpo e o terreno', () => {
       let m = startNextRound({ ...open, units: rich, roundPhase: 'ended', round: 3, userSide: 'TR', board: book });
       if (m.trShape !== 'default') continue;
       expect(!!m.play).toBe(!!book);
-      rounds++;
       while (m.roundPhase === 'setup') m = tickLiveMatch(m, 0.5, on);
+      // Um em cada cinquenta rounds se decide na abertura, antes da hora de entrar: esse não diz nada da entrada.
+      if (m.roundPhase === 'ended') {
+        expect(++short).toBeLessThan(2);
+        continue;
+      }
+      rounds++;
       expect(m.roundPhase).toBe('execute');
       expect(getPlanSite(findPlan(id, m.roundPlanId)!)).toBe(m.targetSite);
       for (const u of m.units.filter((x) => x.alive && x.side === 'TR' && x.role !== 'LURKER')) {

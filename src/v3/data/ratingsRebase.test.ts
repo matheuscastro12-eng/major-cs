@@ -6,7 +6,7 @@ import { cardFromId } from '../engine/ut/cards.ts';
 import type { UtCard } from '../engine/ut/types.ts';
 import { createUtState, loadUtState } from '../engine/ut/utEngine.ts';
 import { RATINGS_REV, rebaseRated, rebaseRoster } from './ratingsRebase.ts';
-import { buildPlayer, getClubById, PLAYER_RATINGS } from './realTeams.ts';
+import { buildPlayer, GC_PLAYERS, getClubById, PLAYER_RATINGS } from './realTeams.ts';
 import type { RealClub, RealPlayer } from './realTeams.ts';
 
 /** O jogador como ele nascia antes: mesma chave, nota e função antigas. */
@@ -44,6 +44,17 @@ describe('save de antes da nota por estatística de verdade', () => {
     const mixed = rebaseRoster(old.players.map((p) => (p.nick === 'nqz' ? lux : p)));
     expect(roles(mixed)).toEqual(FIVE);
     expect(mixed.find((p) => p.nick === 'try')!.role).toBe('AWP');
+  });
+
+  it('os da Gamers Club entram uma vez só no mercado de quem já jogava, com a idade da temporada', () => {
+    const fresh = createFmCareer('mibr'), gc = new Set(GC_PLAYERS.map((p) => p.id));
+    expect(GC_PLAYERS.every((p) => p.age >= 18 && fresh.freeAgents.some((f) => f.id === p.id))).toBe(true);
+    const before: FmCareerState = { ...fresh, gcIn: undefined, season: 3, freeAgents: fresh.freeAgents.filter((p) => !gc.has(p.id)) };
+    const loaded = loadFmCareer(stored(before))!;
+    for (const p of GC_PLAYERS) expect(loaded.freeAgents.filter((f) => f.id === p.id).map((f) => f.age)).toEqual([p.age + 2]);
+    // Quem saiu do mercado depois não volta ao abrir de novo.
+    const signed = loadFmCareer(stored({ ...loaded, freeAgents: loaded.freeAgents.filter((p) => !gc.has(p.id)) }))!;
+    expect(signed.freeAgents.some((p) => gc.has(p.id))).toBe(false);
   });
 
   it('a carreira gravada é corrigida uma vez só, com caixa, moral e adversário no lugar', () => {

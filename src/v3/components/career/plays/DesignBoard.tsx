@@ -3,6 +3,7 @@ import type { CSSProperties, PointerEvent } from "react";
 import { MAP_UNIT_POSITIONS } from "../../../data/maps";
 import { PLAY_ROLES, playSpots } from "../../../data/plays";
 import type { Play } from "../../../data/plays";
+import type { NadePoint } from "../../../data/nadePoints";
 import type { RealClub } from "../../../data/realTeams";
 import { useI18n } from "../../../i18n";
 import type { PlayerRole } from "../../../types";
@@ -12,25 +13,30 @@ import { mapName } from "../fmWeek";
 import type { Man } from "./PlayRadar";
 import { placesOn, placeText } from "./places";
 import RadarImage from "./RadarImage";
-import { apart, boardOf, fit, pointOf, wayOf } from "./ways";
+import { apart, boardOf, fit, landOf, pointOf, wayOf } from "./ways";
 import type { Box, Point } from "./ways";
 
 /** Até onde um toque ainda escolhe um ponto, e quanto o aceso pode estar mais longe do que um apagado e ganhar dele, em px. */
 const REACH = { lit: 40, dark: 26, lean: 10 };
+/** Entre dois pontos de granada, em px: no quadro pequeno entram menos, e o dedo acerta o que quis. */
+const APART = 17;
 const DISC = { wide: 38, tight: 28, from: 460 };
 const line = (part: Point[]) => part.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
 const halfOf = (text: string) => [...text].reduce((sum, c) => sum + (c > "\u2e80" ? 6.2 : 3.5), 4);
 
 /** O radar em que a jogada é desenhada: os pontos acesos são os que valem agora, e tocar num apagado diz por que ele não vale. */
-export default function DesignBoard({ play, men, on, targets, clubId, clubs, onPick, onRefuse }: {
+export default function DesignBoard({ play, men, on, targets, points, clubId, clubs, onPick, onLand, onRefuse }: {
   play: Play;
   men: Man[];
   /** De quem é a vez. */
   on: PlayerRole;
   targets: readonly string[];
+  /** Com uma granada na mão, onde mais ela pode cair além dos callouts. */
+  points: readonly NadePoint[];
   clubId: string;
   clubs: RealClub[];
   onPick: (spot: string) => void;
+  onLand: (point: NadePoint) => void;
   onRefuse: (spot: string) => void;
 }) {
   const { t } = useI18n(),
@@ -52,6 +58,10 @@ export default function DesignBoard({ play, men, on, targets, clubId, clubs, onP
     disc = width < DISC.from ? DISC.tight : DISC.wide,
     px = (p: Point): Point => ({ x: (p.x - board.x) * k, y: (p.y - board.y) * k }),
     spots = playSpots(map).map((id) => ({ id, ...px(pointOf(map, id)), lit: targets.includes(id) })),
+    fine = points.reduce<(Point & { id: string; point: NadePoint })[]>((done, point) => {
+      const p = px(landOf(map, point));
+      return [...spots, ...done].some((q) => Math.hypot(q.x - p.x, q.y - p.y) < APART) ? done : [...done, { ...p, id: point.spot.join(), point }];
+    }, []),
     placed = men.filter((m) => play.men[m.slot].length),
     starts = placed.map((m) => pointOf(map, play.men[m.slot][0])),
     shift = apart(starts, disc * unit, board),
@@ -59,8 +69,8 @@ export default function DesignBoard({ play, men, on, targets, clubId, clubs, onP
     tall = board.h * k,
     { siteA, siteB } = MAP_UNIT_POSITIONS[map],
     sites = ([["A", siteA], ["B", siteB]] as const).map(([letter, id]) => ({ letter, ...px(pointOf(map, id)), half: 13, tall: 13 })),
-    drops = play.nades.reduce<Box[]>((done, { at }) => {
-      const land = { ...px(pointOf(map, at)), half: 12, tall: 12, said: true };
+    drops = play.nades.reduce<Box[]>((done, nade) => {
+      const land = { ...px(landOf(map, nade)), half: 12, tall: 12, said: true };
       return [...done, fit([land], [...sites, ...done], width, tall)[0] ?? land];
     }, []),
     cited = [...PLAY_ROLES.flatMap((slot) => play.men[slot]), ...play.nades.map((n) => n.at), ...targets],
@@ -74,14 +84,19 @@ export default function DesignBoard({ play, men, on, targets, clubId, clubs, onP
   function tap(e: PointerEvent<HTMLDivElement>) {
     if (e.button) return;
     const r = e.currentTarget.getBoundingClientRect(),
-      near = (lit: boolean) => spots.filter((s) => s.lit === lit).map((s) => ({ id: s.id, d: Math.hypot(s.x - (e.clientX - r.x), s.y - (e.clientY - r.y)) })).sort((a, b) => a.d - b.d)[0],
-      [yes, no] = [near(true), near(false)];
+      nearest = <T extends Point>(list: readonly T[]) => list.map((s) => ({ s, d: Math.hypot(s.x - (e.clientX - r.x), s.y - (e.clientY - r.y)) })).sort((a, b) => a.d - b.d)[0],
+      near = (lit: boolean) => {
+        const hit = nearest(spots.filter((s) => s.lit === lit));
+        return hit && { id: hit.s.id, d: hit.d };
+      },
+      [yes, no, free] = [near(true), near(false), nearest(fine)];
+    if (free && free.d < REACH.lit && (!yes || free.d < yes.d)) return onLand(free.s.point);
     if (yes && yes.d < REACH.lit && (!no || yes.d <= no.d + REACH.lean)) onPick(yes.id);
     else if (no && no.d < REACH.dark) onRefuse(no.id);
   }
   /** No teclado o ponto escolhido some: o foco segue para o primeiro dos próximos. */
-  const press = (id: string) => {
-    onPick(id);
+  const press = (act: () => void) => {
+    act();
     requestAnimationFrame(() => box.current?.querySelector<HTMLElement>(".pl-spot")?.focus());
   };
   return (
@@ -117,8 +132,11 @@ export default function DesignBoard({ play, men, on, targets, clubId, clubs, onP
           <span key={i} className="pl-nade" data-kind={nade.kind} data-dim={nade.by !== on || undefined} style={{ left: drops[i].x, top: drops[i].y }}><span><UtilityIcon type={nade.kind} size={15} /></span></span>
         ))}
         {spots.map((s) => (s.lit
-          ? <button key={s.id} type="button" className="pl-spot" style={{ left: s.x, top: s.y }} aria-label={called(s.id)} onClick={(e) => e.detail === 0 && press(s.id)} />
+          ? <button key={s.id} type="button" className="pl-spot" style={{ left: s.x, top: s.y }} aria-label={called(s.id)} onClick={(e) => e.detail === 0 && press(() => onPick(s.id))} />
           : <span key={s.id} className="pd-dark" style={{ left: s.x, top: s.y }} />))}
+        {fine.map((s, i) => (
+          <button key={s.id} type="button" className="pl-spot pd-fine" style={{ left: s.x, top: s.y }} aria-label={`${placeText(map, s.point.at)} · ${i + 1}`} onClick={(e) => e.detail === 0 && press(() => onLand(s.point))} />
+        ))}
       </div>
     </div>
   );

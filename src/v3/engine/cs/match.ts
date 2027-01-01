@@ -13,7 +13,7 @@ import { BARE, exposed, share } from './brain.ts';
 import { dropC4, note } from './combat.ts';
 import { DemoLog } from './demo.ts';
 import { EXPOSED } from './ground.ts';
-import type { LineUp } from './ground.ts';
+import type { Landing, LineUp } from './ground.ts';
 import { reaches } from './nades.ts';
 import { tickSim } from './sim.ts';
 import { between, createSim, DOOR_POST, KEPT, quiet, roll, TICK } from './state.ts';
@@ -537,7 +537,7 @@ const isKept = (s: Sim, b: Bot, kind: UtilityId): boolean =>
   s.asks.some((ask) => ask.by === b.i && ask.kind === kind) && b.nades.filter((k) => k === kind).length < 2;
 
 /** Quanto se sorteia a mais, porque nem sempre há alguém por perto com a granada certa. */
-const BOOK_BOOST = 1.35;
+const BOOK_BOOST = 1.8;
 /** Até que segundo se vai longe por um arremesso, e quantos metros a mais ele aceita andar: na abertura e depois. */
 const OPENING_BOOK_SEC = 24;
 const OPENING_DETOUR_M = 26;
@@ -594,6 +594,47 @@ function lineUp(m: LiveMatchState, s: Sim, st: Stage, u: LiveUnit, b: Bot): bool
   b.toss = { ...toss(s, p.kind, p.px, p.py, p.pz, Math.max(real / RUN_THERE, p.from - s.t) + 5), pro: p };
   return true;
 }
+
+/** Quantas ideias de arremesso se resolve por vez: cada uma voa a granada inteira, e a partida roda no aparelho de quem joga. */
+const BORROW_TRIES = 5;
+/** Entre quantos metros a granada emprestada cai, e a quantos de um companheiro o fogo não pode abrir. */
+const BORROW_M = { min: 9, max: 34 };
+const OWN_FIRE_M = 8;
+/** Quantos de um lado podem estar de granada na mão ao mesmo tempo. */
+const HANDS_BUSY = 3;
+
+/**
+ * Sem estar no lugar do profissional, ele joga de onde está e a granada abre onde a deles abre: a smoke na porta que se fecha,
+ * o molotov no canto que se limpa. Só na hora em que as demos a jogam, e num ponto que ainda não é do time.
+ */
+function borrow(m: LiveMatchState, s: Sim, st: Stage, u: LiveUnit, b: Bot, ripe: readonly UtilityId[]): boolean {
+  const planted = m.c4State === 'planted';
+  const execute = m.roundPhase === 'execute';
+  const goal = st.world.at(st.world.anchor(destination(u)));
+  const ideas = st.ground.landings(b.side).filter((p) => {
+    if ((p.after !== null && p.after !== planted) || !ripe.includes(p.kind)) return false;
+    const d = Math.hypot(p.x - b.x, p.z - b.z);
+    if (d < BORROW_M.min || d > BORROW_M.max) return false;
+    // Na execução só serve o que abre o bomb em que se entra; antes dela, o que os profissionais já jogaram a esta altura.
+    if (execute && b.side === 'TR' ? Math.hypot(p.x - goal.x, p.z - goal.z) > DOOR_SITE_M : !planted && (s.t < p.from - SOONER || s.t > p.until + LATE_DOOR_SEC)) return false;
+    if (p.kind === 'smoke') return !isShut(s, b.side, p.x, p.z);
+    // A execução no outro bomb não é motivo para o CT gastar tudo num corredor vazio.
+    if (execute && b.side === 'CT' && !hasNews(s, b.side, p)) return false;
+    if (p.kind === 'molotov' && (s.fires.some((c) => Math.hypot(c.x - p.x, c.z - p.z) < 5)
+      || s.bots.some((o) => o.alive && o.side === b.side && Math.hypot(o.x - p.x, o.z - p.z) < OWN_FIRE_M))) return false;
+    return !cleared(st, s, b.side, p.x, p.y, p.z);
+  });
+  for (let k = 0; k < BORROW_TRIES && ideas.length; k++) {
+    // Primeiro o tipo, depois o ponto: a smoke tem muito mais arremesso gravado e tomaria a vez das outras.
+    const kind = pickFrom(s, [...new Set(ideas.map((i) => i.kind))]);
+    const [p] = ideas.splice(weightedIndex(() => roll(s), ideas.map((i) => (i.kind !== kind ? 0 : i.share * (hasNews(s, b.side, i) ? 3 : 1)))), 1);
+    if (!reaches(st, b, p)) continue;
+    b.toss = toss(s, p.kind, p.x, p.y, p.z, 4);
+    return true;
+  }
+  return false;
+}
+const hasNews = (s: Sim, side: Side, p: Landing): boolean => p.kind !== 'smoke' && heardAt(s, side, p.x, p.z);
 
 /** Até quantos metros a porta fechada fica do bomb que o TR vai abrir, e do ponto que o CT vigia. */
 const DOOR_SITE_M = 24;
@@ -653,13 +694,16 @@ function utility(m: LiveMatchState, s: Sim, st: Stage, u: LiveUnit, b: Bot): voi
     if (r < 0.32 && go('he', k.x, k.y, k.z)) return;
     if (r < 0.45 && go('molotov', k.x, k.y, k.z)) return;
   }
-  // O resto não tem essa pressa.
-  if (beat % 15) return;
+  // O resto não tem essa pressa, menos na entrada do TR, em que cada meio segundo conta.
+  if (beat % 15 && !(execute && u.side === 'TR')) return;
+  // Com metade do time de granada na mão ninguém segura a mira: os outros esperam a vez.
+  if (s.bots.filter((o) => o.alive && o.side === b.side && o.toss).length >= HANDS_BUSY) return;
   // Bomba no chão: o TR queima quem desarma, o CT entra atrás de flash e fumaça.
   if (m.c4State === 'planted' && s.bomb) {
     const { x, y, z } = s.bomb;
     if (u.side === 'TR') { if (m.defuseProgressSec > 0.4 && !go('molotov', x, y, z)) go('he', x, y, z); }
     else if (m.retakeAtC4Sec === null && roll(s) < 0.6) { if (roll(s) > 0.6 || !go('flash', x, y + 2.2, z)) go('smoke', x, y, z); }
+    if (!b.toss) borrow(m, s, st, u, b, b.nades.filter((kind) => !isKept(s, b, kind)));
     return;
   }
   // Na execução ninguém guarda granada; antes dela, só a que já chegou na hora.
@@ -667,6 +711,8 @@ function utility(m: LiveMatchState, s: Sim, st: Stage, u: LiveUnit, b: Bot): voi
   const keep = u.side === 'CT' && callInForce(m, 'CT') === 'SEGURAR_BOMB';
   // Com os arremessos das demos no mapa, o resto fica para a execução e para quem se deixou ver. A fumaça, que tem porta certa, não espera.
   const ripe = b.nades.filter((kind, k) => !isKept(s, b, kind) && (execute || (!keep && s.t >= b.ripe[k] && (kind === 'smoke' || !st.ground.throws(u.side).length))));
+  const due = b.nades.filter((kind, k) => !isKept(s, b, kind) && (execute || (!keep && s.t >= b.ripe[k])));
+  if (due.length && borrow(m, s, st, u, b, due)) return;
   if (!ripe.length) return;
   const kind = pickFrom(s, ripe);
   if (kind === 'smoke') {

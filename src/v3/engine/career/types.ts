@@ -833,6 +833,8 @@ export interface FmCareerState extends CalendarState {
   saveName?: string;
   /** Versão das notas dos jogadores reais neste save (ratingsRebase.ts). */
   ratingsRev?: number;
+  /** Os jogadores da Gamers Club já entraram no mercado deste save. */
+  gcIn?: true;
   careerMode: CareerMode;
   season: number;
   /** 1..26. */

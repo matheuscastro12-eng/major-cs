@@ -348,7 +348,7 @@ export async function accountCheckoutUrl(email: string, origin?: unknown, locale
   return session.url || legacyCheckoutUrl(email);
 }
 
-/** O nome e a descrição da conta na página do Stripe e no recibo. Os dez idiomas do jogo. */
+/** O nome e a descrição da conta na página do Stripe e no recibo. Os idiomas do jogo. */
 const ACCOUNT_PRODUCT: Record<string, readonly [name: string, description: string]> = {
   'pt-BR': ['Road to Major · Conta vitalícia', 'Campeonatos sem limite, 5 carreiras salvas e história completa, pagamento único'],
   pt: ['Road to Major · Conta vitalícia', 'Campeonatos sem limite, 5 carreiras guardadas e história completa, pagamento único'],
@@ -360,6 +360,8 @@ const ACCOUNT_PRODUCT: Record<string, readonly [name: string, description: strin
   ja: ['Road to Major · 無期限アカウント', '大会は無制限、キャリア保存5件、全履歴の閲覧。買い切り'],
   zh: ['Road to Major · 终身账号', '赛事不限次数，5 个生涯存档，完整历史记录，一次性付费'],
   kk: ['Road to Major · Өмірлік аккаунт', 'Шектеусіз турнирлер, 5 сақталған мансап және толық тарих, бір реттік төлем'],
+  pl: ['Road to Major · Konto na zawsze', 'Turnieje bez limitu, 5 zapisanych karier i pełna historia, jednorazowa płatność'],
+  tr: ['Road to Major · Ömür boyu hesap', 'Sınırsız turnuva, 5 kayıtlı kariyer ve tüm geçmiş, tek seferlik ödeme'],
 };
 /** O texto no mesmo idioma em que o Stripe abre a página. Idioma que o Stripe não fala e o jogo sim (cazaque) vale pelo pedido;
  *  os que só o Stripe fala leem em inglês. Sem pedido nenhum, é uma aba antiga: português, como sempre foi. */

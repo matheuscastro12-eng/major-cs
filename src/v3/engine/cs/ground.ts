@@ -33,6 +33,30 @@ const CALLOUT_DOORS: Partial<Record<MapId, Record<Side, readonly string[]>>> = {
   de_nuke: { TR: ['Cross', 'Rafters', 'Admin', 'Garage'], CT: ['Outside', 'Hut', 'Squeaky', 'Tunnels'] },
   de_train: { TR: ['Connector', 'Tunnels', 'Ivy', 'CTSpawn'], CT: ['Ivy', 'Alley'] },
 };
+/** Nos mesmos mapas, onde a flash, a HE e o molotov de cada lado costumam cair: o TR tira o CT do canto, o CT para quem vem. */
+const CALLOUT_LANDINGS: Partial<Record<MapId, Record<Side, readonly string[]>>> = {
+  de_anubis: {
+    TR: ['BombsiteA', 'BombsiteB', 'Heaven', 'Connector', 'BackofB', 'Walkway', 'PalaceInterior', 'Middle', 'MidDoors', 'Alley', 'Bricks'],
+    CT: ['Main', 'OutsideLong', 'Ruins', 'Middle', 'MidDoors', 'Bridge', 'Canal', 'TStairs', 'Street', 'TunnelStairs', 'Connector'],
+  },
+  de_nuke: {
+    TR: ['BombsiteA', 'BombsiteB', 'Hut', 'Squeaky', 'Heaven', 'Rafters', 'Mini', 'Garage', 'Cross', 'Control', 'Admin', 'Decon', 'Outside'],
+    CT: ['Hut', 'Squeaky', 'Lobby', 'Main', 'Outside', 'Silo', 'Red', 'Yard', 'Ramp', 'Control', 'Secret', 'Tunnels'],
+  },
+  de_train: {
+    TR: ['BombsiteA', 'BombsiteB', 'Connector', 'Ivy', 'LongDog', 'ElectricalBox', 'BackofB', 'Tunnels', 'Entrance', 'Alley'],
+    CT: ['TMain', 'TStairs', 'TSideUpper', 'Ivy', 'Alley', 'Dumpster', 'LongDog', 'Connector'],
+  },
+};
+/** A altura em que a flash abre, acima do chão do callout. */
+const FLASH_UP = 1.8;
+/** Quantos cantos de cada callout entram na lista, e quanto a smoke num deles pesa perto da que fecha uma porta. */
+const SPOTS_EACH = 4;
+const SPOT_SMOKE = 0.3;
+
+/** Onde uma granada abre, sem dizer de onde ela sai. `after`: só depois do plant, só antes, ou nos dois (null). */
+export interface Landing extends Vec { kind: UtilityId; share: number; from: number; until: number; after: boolean | null }
+
 /** Até quantos metros do callout pedido a porta ainda é a dele. */
 const SAME_DOOR_M = 20;
 
@@ -59,6 +83,7 @@ export class Ground {
   private readonly plantTable = new Map<string, number[]>();
   private readonly throwTable = new Map<Side, LineUp[]>();
   private readonly doorTable = new Map<Side, Door[]>();
+  private readonly landingTable = new Map<Side, Landing[]>();
   private readonly roadTable = new Map<string, Road[]>();
   private readonly dangerTable = new Map<Side, Float32Array>();
   private readonly exposedTable = new Map<Side, Float32Array>();
@@ -319,6 +344,29 @@ export class Ground {
           run, dir, air: air > 0, yaw, pitch, hx, hy, hz, vx, vy, vz, fly, px, py, pz,
         }));
       this.throwTable.set(side, list);
+    }
+    return list;
+  }
+
+  /** Onde as granadas daquele lado abrem: as das demos ou, sem demo, as portas e os cantos da lista. */
+  landings(side: Side): Landing[] {
+    let list = this.landingTable.get(side);
+    if (!list) {
+      const w = this.world;
+      const demo = this.throws(side);
+      list = demo.length
+        ? demo.map(({ kind, share, from, until, after, px, py, pz }) => ({ kind, share, from, until, after, x: px, y: py, z: pz }))
+        : [
+          ...this.doors(side).map(({ x, y, z, weight }): Landing => ({ kind: 'smoke', share: weight, from: 0, until: Infinity, after: null, x, y, z })),
+          // Em cada callout, o meio dele e os cantos que o outro lado segura: de onde se está, quase sempre um deles dá arco.
+          ...(CALLOUT_LANDINGS[this.mapId]?.[side] ?? []).flatMap((at) => [w.anchor(at), ...this.spots(at, side === 'TR' ? 'CT' : 'TR').slice(0, SPOTS_EACH).map((p) => p.cell)].flatMap((cell) => {
+            const p = w.at(cell);
+            // Smoke no meio do bomb tapa a visão de quem entra.
+            const kinds: UtilityId[] = at.startsWith('Bombsite') ? ['flash', 'molotov', 'he'] : ['flash', 'molotov', 'he', 'smoke'];
+            return kinds.map((kind): Landing => ({ kind, share: kind === 'smoke' ? SPOT_SMOKE : 1, from: 0, until: Infinity, after: null, x: p.x, y: p.y + (kind === 'flash' ? FLASH_UP : 0), z: p.z }));
+          })),
+        ];
+      this.landingTable.set(side, list);
     }
     return list;
   }

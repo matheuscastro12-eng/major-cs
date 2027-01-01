@@ -580,10 +580,31 @@ const FREE_AGENT_ROWS: FreeAgentRow[] = [
   ['zevy', '', 22, 'AWP', 70, 76],
 ];
 
-export const FREE_AGENTS: RealPlayer[] = FREE_AGENT_ROWS.map(([nick, name, age, role, overall, potential, nationality = 'BR']) => buildPlayer({
+// Quem jogou a Gamers Club Liga Série A em 2026. Idade e elenco em fonte pública (scripts/gc-facts.json); nota, teto e quase todas
+// as funções são estimativas do jogo. Estão no mercado como livres, o que também é uma escolha do jogo.
+const GC_ROWS: FreeAgentRow[] = [
+  ['nyezin', 'Marcelo Ramos', 23, 'ENTRY', 72, 77],
+  ['Leomonster', 'Leonardo Enrique', 23, 'LURKER', 71, 76],
+  ['CutzMeretz', 'Lucas Freitas', 29, 'IGL', 70],
+  ['n1cks', 'Nicolas Paixão', 21, 'AWP', 69, 78],
+  ['olga', 'Olga Rodrigues Locatelli', 32, 'ENTRY', 71],
+  ['Bruninho', 'Bruno Rodrigues', 23, 'LURKER', 70, 75],
+  ['FasteR', 'Pedro Carriel Asato', 20, 'ENTRY', 70, 81],
+  ['sanc', 'Bruno Musa', 19, 'ANCHOR', 67, 80],
+  ['beg0d', 'Rawan Tavares', 21, 'LURKER', 69, 77],
+  ['timid', 'Lucas Primentel', 19, 'ENTRY', 67, 79],
+  ['mello', 'Leonardo Melo da Silva', 24, 'LURKER', 70, 74],
+  ['poppins', 'Nadjila Rodrigues', 20, 'LURKER', 69, 80],
+  ['Dani', 'Daniele Amabille Angelo Cavallari', 19, 'ENTRY', 69, 80],
+];
+
+const freeAgent = ([nick, name, age, role, overall, potential, nationality = 'BR']: FreeAgentRow): RealPlayer => buildPlayer({
   id: `fa-${slug(nick)}`, nick, name, nationality, age, role, overall, potential,
   clubId: FREE_AGENT_CLUB_ID, isStarter: false, contractMonths: 0,
-}));
+});
+/** Os da Gamers Club. Ficam fora do Ultimate: carta nova mudaria a chance de todas as outras. */
+export const GC_PLAYERS: RealPlayer[] = GC_ROWS.map(freeAgent);
+export const FREE_AGENTS: RealPlayer[] = [...FREE_AGENT_ROWS.map(freeAgent), ...GC_PLAYERS];
 
 /**
  * Quem já teve carta com uma chave que não existe mais: os titulares dos clubes que saíram, o BIT, que virou técnico, e os
