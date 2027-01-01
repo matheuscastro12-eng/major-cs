@@ -254,7 +254,8 @@ function Game() {
     entering = mode === "entrar";
   // O cartaz do site não é um lugar do jogo, e a central por onde a volta do cartão passa também não conta.
   if (!entering && mode !== "convite" && hash && !carded && stop !== hash) stopAt(hash);
-  const door = <AccountDoor here={entering} />;
+  const door = <AccountDoor here={null} />,
+    mast = <AccountDoor sell here={!entering ? null : tab === "criar" ? "buy" : "enter"} />;
   function finish(m: LiveMatchState, plan = false) {
     const lines = computeHltvPostMatchSummary(m).players.filter(
       (l) => l.team === "USER",
@@ -412,7 +413,7 @@ function Game() {
             )}
           </div>
           {controls}
-          {door}
+          {mast}
           {pill}
         </header>
       )}

@@ -61,6 +61,12 @@ it("quem entra pela aba de Entrar leva v3-aba, e a volta de um pagamento não ab
   expect(sent.map(({ type, data }) => [type, data.from])).toEqual([["checkout_view", "v3-aba"], ["checkout_cancel", "v3-aba"]]);
 });
 
+it("quem compra pelo botão do topo leva v3-topo, separado de quem passou pela aba", () => {
+  T.trackPaywallCta("v3-topo");
+  T.trackBuyPage(true);
+  expect(sent.map(({ type, data }) => [type, data.from])).toEqual([["paywall_cta_clicked", "v3-topo"], ["checkout_view", "v3-topo"]]);
+});
+
 it("cada passo da carreira conta uma vez, mesmo depois de recarregar, e outra carreira conta de novo", async () => {
   T.trackCareerMilestone("career_hub_opened", "a");
   T.trackCareerMilestone("career_hub_opened", "a");

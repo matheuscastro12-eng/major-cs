@@ -17,7 +17,7 @@ export type Doing =
   | "export"
   | "support";
 export type FieldName = "email" | "password" | "code" | "nick";
-export type Way = "enter" | "buy" | "reset" | "support";
+export type Way = "enter" | "buy" | "reset" | "code" | "support";
 export interface Trouble {
   text: TranslationKey;
   field?: FieldName;
@@ -36,7 +36,7 @@ const OFFLINE: Trouble = { text: tk("account.offline") },
     login: { 401: { text: tk("account.wrongLogin"), field: "password", way: "reset" }, 403: { text: tk("account.unpaid") } },
     // O código provou que o e-mail é da pessoa: se nem assim ela entra, falta pagar.
     back: { 401: { text: tk("account.unpaid"), way: "buy" }, 403: { text: tk("account.unpaid") } },
-    buy: { 400: { text: tk("account.badEmail"), field: "email" }, 409: { text: tk("account.payingElsewhere"), field: "email", way: "support" }, 500: { text: tk("account.payDown") }, 502: { text: tk("account.payDown") } },
+    buy: { 400: { text: tk("account.badEmail"), field: "email" }, 409: { text: tk("account.payingElsewhere"), field: "email", way: "code", also: ["support"] }, 500: { text: tk("account.payDown") }, 502: { text: tk("account.payDown") } },
     code: { 400: { text: tk("account.badEmail"), field: "email" }, 502: { text: tk("account.mailFailed") }, 503: { text: tk("account.noMail"), way: "support" } },
     reset: { 400: { text: tk("account.wrongCode"), field: "code" }, 401: { text: tk("account.wrongCode"), field: "code" }, 410: { text: tk("account.oldCode"), field: "code" }, 429: { text: tk("account.oldCode"), field: "code" } },
     password: { 401: { text: tk("account.ended"), way: "enter" }, 403: { text: tk("account.needsCode"), way: "reset" }, 409: { text: tk("account.hasPassword"), way: "enter" } },

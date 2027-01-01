@@ -268,8 +268,15 @@ export async function setInitialPassword(email: string, password: string, nick: 
 export async function requestPasswordReset(email: string): Promise<void> {
   await post({ action: 'resetRequest', email });
 }
-export async function confirmPasswordReset(email: string, code: string, password: string): Promise<void> {
-  await post({ action: 'resetConfirm', email, code, password });
+/** true: o e-mail ainda não pagou. A compra começada em outro navegador passa para este, já com a sessão dela. */
+export async function confirmPasswordReset(email: string, code: string, password: string): Promise<boolean> {
+  const d = await post({ action: 'resetConfirm', email, code, password });
+  if (!d.pending || typeof d.token !== 'string' || !d.token) return false;
+  setToken(d.token);
+  // A senha já existe: a chave deste e-mail não cria mais nenhuma.
+  dropSetupKey(cleanEmail(email));
+  setAccount(toAcct(d));
+  return true;
 }
 
 export async function login(email: string, password: string): Promise<Account> {

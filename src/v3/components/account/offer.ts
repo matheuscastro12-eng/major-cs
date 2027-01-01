@@ -59,6 +59,14 @@ export function usePriceTag(): string {
   usePrice();
   return known ? formatCurrency(priceCents() / 100, "BRL", VALUE) : "";
 }
+/** O mesmo preço sem os centavos zerados, para caber num botão do topo. */
+export function useShortPrice(): string {
+  const { formatCurrency } = useI18n(),
+    known = useOffer((o) => o.up) !== null;
+  usePrice();
+  const cents = priceCents();
+  return known ? formatCurrency(cents / 100, "BRL", cents % 100 ? VALUE : { minimumFractionDigits: 0, maximumFractionDigits: 0 }) : "";
+}
 /** A promoção que o servidor anunciou, enquanto ela vale: o preço cheio, para riscar, e o último dia. */
 export function usePromo(): { full: string; until: string } | null {
   const { formatCurrency, formatDate } = useI18n(),

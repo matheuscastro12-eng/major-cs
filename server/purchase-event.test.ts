@@ -130,7 +130,7 @@ test('Stripe: purchase_done depois da baixa nova (coins/Passe por status paid, v
   const src = readFileSync(new URL('../api/stripe-webhook.ts', import.meta.url), 'utf8');
   assert.match(src, /if \(r\.status === 'paid'\) await recordPurchase\(sql, \{ provider: 'stripe', product: productOfTier\(tier\), tier, cents, corr: coinCorr \}\)/);
   assert.match(src, /ON CONFLICT \(session_id\) DO NOTHING RETURNING session_id/);
-  assert.match(src, /if \(newSession\.length\) await recordPurchase\(sql, \{ provider: 'stripe', product: 'vitalicia', cents: stripePaidCents\(session\), corr: session\.id \}\)/);
+  assert.match(src, /if \(newSession\.length\) await recordPurchase\(sql, \{ provider: 'stripe', product: 'vitalicia', cents: checkoutBrlCents\(session\), corr: session\.id \}\)/);
   // a gravação vem DEPOIS da baixa e do número de Fundador
   assert.ok(src.indexOf("product: 'vitalicia'") > src.indexOf('await assignFounderNumbers(sql);'));
 });

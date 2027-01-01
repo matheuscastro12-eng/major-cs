@@ -240,3 +240,50 @@ test('checkout da conta leva o idioma pedido, e a volta sem pagar avisa o jogo',
   assert.equal(params.cancel_url, 'https://roadtomajor.com.br/jogar?conta=cancelada');
   assert.equal(accountCheckoutParams('player@example.com', 'https://roadtomajor.com.br').locale, 'auto');
 });
+
+test('preço esperado: BRL certo passa; moeda local só com a conversão do Stripe a partir do BRL certo', async () => {
+  const { checkoutBrlCents, LAUNCH_PROMO } = await import('./payments.js');
+  const prev = process.env.PIX_PRICE_CENTS;
+  process.env.PIX_PRICE_CENTS = '3500';
+  try {
+    const created = Date.parse(LAUNCH_PROMO.endsAt) / 1000 - 86_400, // na promoção: R$ 30
+      from = (source_currency: string, amount_total: number) => ({ source_currency, amount_total, amount_subtotal: amount_total, fx_rate: '5.5' }),
+      paid = (currency: string | null, amount_total: number | null, currency_conversion: unknown = null, extra: object = {}) =>
+        session({ line_items: undefined, metadata: { kind: 'account' }, created, currency, amount_total, currency_conversion, ...extra } as Partial<Stripe.Checkout.Session>);
+    const cases: [string, Stripe.Checkout.Session, boolean, number][] = [
+      ['BRL certo', paid('brl', 3000), true, 3000],
+      ['BRL a menos', paid('brl', 2999), false, 2999],
+      ['BRL sem valor', paid('brl', null), false, -1],
+      // API de 2025-03-31 em diante: a sessão segue em BRL, e a moeda da pessoa vai à parte
+      ['dólar apresentado, BRL certo', paid('brl', 3000, null, { presentment_details: { presentment_amount: 545, presentment_currency: 'usd' } }), true, 3000],
+      ['dólar apresentado, BRL a menos', paid('brl', 100, null, { presentment_details: { presentment_amount: 99_999, presentment_currency: 'usd' } }), false, 100],
+      // API anterior: a sessão vem na moeda da pessoa, e o BRL fica em currency_conversion
+      ['dólar convertido do BRL certo', paid('usd', 545, from('brl', 3000)), true, 3000],
+      ['iene convertido do BRL certo', paid('jpy', 820, from('BRL', 3000)), true, 3000],
+      ['dólar convertido de BRL a menos', paid('usd', 545, from('brl', 1000)), false, 1000],
+      ['dólar sem conversão, por maior que seja', paid('usd', 999_999), false, -1],
+      ['dólar convertido de outra moeda', paid('usd', 999_999, from('eur', 999_999)), false, -1],
+      ['dólar de valor zero', paid('usd', 0, from('brl', 3000)), false, -1],
+      ['sem moeda', paid(null, 3000, from('brl', 3000)), false, -1],
+    ];
+    for (const [name, s, ok, cents] of cases) assert.deepEqual([checkoutHasExpectedPrice(s), checkoutBrlCents(s)], [ok, cents], name);
+    // Sem a marca do produto, nem a conversão certa libera a conta.
+    assert.equal(checkoutHasExpectedPrice(paid('usd', 545, from('brl', 3000), { metadata: {} })), false);
+  } finally { if (prev === undefined) delete process.env.PIX_PRICE_CENTS; else process.env.PIX_PRICE_CENTS = prev; }
+});
+
+test('o produto no Stripe sai no idioma da página, e quem o jogo não fala lê em inglês', async () => {
+  const { accountCheckoutParams, accountProduct } = await import('./payments.js');
+  const names = (asked?: unknown) => accountProduct(asked).name.replace('Road to Major · ', '');
+  const cases: [unknown, string][] = [
+    [['pt-BR'], 'Conta vitalícia'], [['pt-PT'], 'Conta vitalícia'], [['en-GB'], 'Lifetime account'], [['es-MX'], 'Cuenta vitalicia'], [['fr-CA'], 'Compte à vie'],
+    [['de-AT'], 'Lebenslanges Konto'], [['ru'], 'Аккаунт навсегда'], [['ja'], '無期限アカウント'], [['zh-CN'], '终身账号'], [['zh-TW'], '终身账号'],
+    [['kk'], 'Өмірлік аккаунт'], [['kk', 'ru-KZ'], 'Аккаунт навсегда'], [['cs-CZ'], 'Lifetime account'], [['xx'], 'Lifetime account'], [['constructor'], 'Lifetime account'],
+    [undefined, 'Conta vitalícia'], [[], 'Conta vitalícia'],
+  ];
+  for (const [asked, name] of cases) assert.equal(names(asked), name, JSON.stringify(asked));
+  const { price_data } = accountCheckoutParams('player@example.com', 'https://roadtomajor.com.br', ['de']).line_items[0];
+  assert.deepEqual([price_data.currency, price_data.product_data], ['brl', accountProduct('de')]);
+  // Quem escolhe os meios de pagamento é o painel do Stripe: é assim que Apple Pay e Google Pay aparecem.
+  assert.equal('payment_method_types' in accountCheckoutParams('player@example.com', 'https://roadtomajor.com.br'), false);
+});

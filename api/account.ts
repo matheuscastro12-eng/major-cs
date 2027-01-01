@@ -214,6 +214,14 @@ export default async function handler(
       res.status(200).json({ ...accountPriceOut(), accounts: !!cleanEnv(process.env.DATABASE_URL) });
       return;
     }
+    // GET ?country=1: de que país é o pedido, para a tela de compra só oferecer o Pix no Brasil. Resposta à parte e sem cache:
+    // junto do preço, que a CDN guarda, o país de uma pessoa iria para todas.
+    if (/[?&]country=1(&|$)/.test(String(req.url ?? ''))) {
+      const geo = req.headers?.['x-vercel-ip-country'], country = String(Array.isArray(geo) ? geo[0] : (geo ?? '')).trim().toLowerCase();
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.status(200).json({ country: /^[a-z]{2}$/.test(country) ? country : null });
+      return;
+    }
     const dbUrl = cleanEnv(process.env.DATABASE_URL);
     if (!dbUrl) { res.status(500).json({ error: 'indisponível', ...accountPriceOut() }); return; }
     try {
@@ -592,7 +600,7 @@ export default async function handler(
     // senha trocada pelo código do e-mail: toda sessão aberta antes deixa de valer
     await raiseSessionFloor(sql, email);
     await sql`UPDATE rtm_accounts SET pass_hash=${newHash} WHERE email=${email}`;
-    await sql`UPDATE rtm_pending_signups SET pass_hash=${newHash} WHERE email=${email}`;
+    const waiting = await sql`UPDATE rtm_pending_signups SET pass_hash=${newHash} WHERE email=${email} RETURNING nick`;
     // pagou mas a conta nunca nasceu (sem cadastro pendente): o código provou a
     // posse do e-mail, então a conta nasce aqui. Antes esse pagante ficava preso:
     // o Pix em 1 passo dizia "já tem conta" e a recuperação não achava ninguém.
@@ -601,6 +609,12 @@ export default async function handler(
       WHERE p.email=${email} AND NOT EXISTS (SELECT 1 FROM rtm_pending_signups s WHERE s.email = p.email)
       ON CONFLICT (email) DO NOTHING`;
     await sql`DELETE FROM rtm_password_resets WHERE email=${email}`;
+    // Compra começada em outro navegador: o código provou de quem é o e-mail, e o cadastro agora tem a senha desta pessoa.
+    // Com a sessão dele a compra continua aqui, sem esperar as 25 h (server/setup-password.ts).
+    if (waiting.length && !(await sql`SELECT 1 FROM rtm_accounts WHERE email=${email}`).length) {
+      res.status(200).json({ ok: true, pending: true, token: issueAccountToken(email, newHash), email, nick: waiting[0].nick ?? '', paid: false });
+      return;
+    }
     res.status(200).json({ ok: true });
     return;
   }

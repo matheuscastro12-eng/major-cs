@@ -147,3 +147,13 @@
 - Não testado: tema claro, celular e leitor de tela reais. `/unslop` não foi rodado: a linguagem visual não mudou.
 - Crítica independente, no mesmo dia: o fim do treino ganhou duas linhas antes do botão, "Se der certo" e "Se não der", no molde de "Boa hora / Hora ruim" das Chamadas; a função que o time perde e a força que cai usam `--negative`; o painel de Funções tem retrato, função de hoje e a que ele aprende; parar pede confirmação; a ficha avisa que é um treino por vez; o caminho de volta diz "Funções". Retratos com `PlayerJerseyPortrait`. Em 390, a função desce para baixo do nome, por extenso.
 - Ficou como estava: dez valores sem agrupamento forte, afinidade só depois de tocar na função e "Mental" sozinho na segunda linha em 390.
+
+## 28/12/2026: conversão · Entrar e Comprar separados, clube já marcado no celular (modo autônomo)
+- Pedido do Matheus: muita gente abria a compra pelo topo por curiosidade, porque lá só havia "Entrar". Agora são dois botões, e o de compra diz o preço.
+- Mantido: tokens, fontes, o contorno da porta da conta e a composição das telas. O botão cheio usa a cor de ação que já existia. Sem mockups: a composição veio no pedido.
+- No menu do Manager só há "Entrar": a placa da conta vitalícia já vende ali. Quem pagou continua vendo o selo, e nenhum botão de compra.
+- Espaço no topo, só para quem ainda não comprou: até 1000 px sai a escolha da sede; até 480, o atalho do perfil e as barras da marca; até 389, o tema claro ou escuro. Sede e tema continuam no menu do Manager; o perfil, no cartão da Central.
+- Escolha do clube abaixo de 1024 px: vem marcado o mesmo clube do desktop, e o comando de começar aparece no rodapé. Tocar no clube marcado abre a ficha dele, como em qualquer outro.
+- Compra fora do Brasil: some o Pix, o botão e os textos que o prometiam. O e-mail e o resto do formulário não mudaram.
+- Revisão: topo em 320, 360, 390, 600, 820, 940, 1024 e 1440, com alemão, russo e cazaque nas larguras estreitas, sem rolagem lateral; clube em 390, 800 e 1440.
+- Não testado: cobrança real no Stripe e no Woovi, celular e leitor de tela reais, tema claro. `/unslop` não foi rodado: a linguagem visual não mudou.
