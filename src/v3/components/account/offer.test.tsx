@@ -31,6 +31,9 @@ const all = () => [<OfferPlate s={s} />, <OfferPlate s={s} chip />, <OfferCard s
 it("grátis: a conta dos campeonatos, o preço cheio riscado ao lado do de hoje, e a data em que volta", () => {
   const [plate, chip, card, cloud] = all();
   expect(text(plate)).toContain("/5 campeonatos grátis");
+  // A placa do rodapé lembra o maior benefício; o chip do celular não tem espaço para isso.
+  expect(plate).toContain(t("perk.cups"));
+  expect(chip).not.toContain(t("perk.cups"));
   // O selo também diz quanto custa.
   expect(text(chip)).toMatch(/R\$\s?30,00/);
   expect(chip).toContain(t("offer.open"));

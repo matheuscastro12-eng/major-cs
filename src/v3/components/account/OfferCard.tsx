@@ -40,6 +40,8 @@ export function OfferPlate({ s, chip }: { s: F.FmCareerState; chip?: boolean }) 
         <span aria-hidden="true">{Array.from({ length: total }, (_, i) => <i key={i} data-done={i < n || undefined} />)}</span>
         {t("offer.free", { n, total })}
       </span>
+      {/* Só na placa do rodapé (v3-menu): quem clica o chip no celular já vê o preço logo ao lado, sem espaço para isto. */}
+      {!chip && <p className="offer-hint">{t("perk.cups")}</p>}
       <span className="offer-go"><b>{t("offer.open")}</b> <span><Was /><strong>{price}</strong></span></span>
     </a>
   );
